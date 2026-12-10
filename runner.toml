@@ -1,0 +1,8 @@
+# agent-runner's settings for this repo. `agent-runner settings` lists every key.
+
+[run]
+test = "cargo test --locked --workspace"
+build = "cargo check --locked --workspace"
+rules = "AGENTS.md"
+slots = 2
+notes = ".runner"   # the runner's own files here: git-ignored

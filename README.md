@@ -1,0 +1,36 @@
+# lumen
+
+A remote-desktop client for Sunshine and Apollo hosts, written from scratch in Rust. It's built for working on a
+remote desktop, not for gaming.
+
+It takes ideas from two Moonlight forks:
+- **VoidLink** (iOS): touch-first control, custom gestures and swipes, multitouch, a keyboard toolbar.
+- **Artemis** (Android, paired with the Apollo host): a virtual display sized to the client, portrait mode and
+  rotation, clipboard sync, and server commands.
+
+lumen re-implements the GameStream/Moonlight protocol in Rust. It doesn't wrap moonlight-common-c. The goal is
+one codebase that runs on Linux, Windows, macOS, iOS and Android.
+
+## Goals
+
+1. **Desktop first.** Text must stay sharp: prefer 4:4:4 chroma, HEVC/AV1 and high bitrates, and match the
+   display 1:1 with no scaling blur. Latency should be low enough for typing and moving the mouse. Gamepads,
+   rumble and on-screen game controls are out of scope.
+2. **Portrait mode.** Ask the host for a portrait (rotated) resolution. Apollo's virtual display follows the
+   client's size and orientation, and mobile clients re-negotiate when the device rotates.
+3. **Better key combos.** One local chord prefix (by default Ctrl+Alt+Shift) runs lumen actions: release or
+   grab input, fullscreen, quit, switch display, show stats. When input is grabbed, system keys (Super, Alt+Tab,
+   Ctrl+Alt+Del) go to the host. Every binding can be changed, and mobile gets the same actions as gestures and
+   toolbar keys.
+4. **Every platform.** winit and wgpu everywhere, with a hardware decoder on each platform (VA-API/D3D11VA via
+   FFmpeg, VideoToolbox, MediaCodec) and a software fallback.
+5. **Apollo extras.** Clipboard sync, client permissions, and a virtual display at the client's resolution and
+   refresh rate.
+
+## Layout
+
+See `AGENTS.md`. Read-only reference sources go in `ref/` (`scripts/fetch-refs.sh`), which git ignores.
+
+## License
+
+GPL-3.0-or-later, the same license as Moonlight, VoidLink and Artemis, whose behaviour lumen follows.
