@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Start lumen's virtual test host: a headless Sunshine in a Docker container on this machine.
+# See docs/test-host.md. Usage: scripts/test-host/up.sh
+#
+# Settings (environment):
+#   TEST_HOST_PORT   Sunshine's base HTTP port (default 57989). The other ports follow it as in
+#                    Sunshine: HTTPS = port-5, web UI = port+1, RTSP = port+21, video/control/audio
+#                    = port+9..+11. Not 47989, so it never clashes with a real Sunshine on this machine.
+#   TEST_HOST_RES    Virtual display size (default 1920x1080).
+#   TEST_HOST_NAME   Container name (default lumen-test-host).
+#
+# Generated web UI credentials and Sunshine's state (its certificate, paired clients) live in
+# scripts/test-host/state/, which git ignores. down.sh --purge deletes it.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+state="$here/state"
+name="${TEST_HOST_NAME:-lumen-test-host}"
+image="lumen-test-host:latest"
+port="${TEST_HOST_PORT:-57989}"
+res="${TEST_HOST_RES:-1920x1080}"
+
+if [ "$port" -lt 1030 ] || [ "$port" -gt 65500 ]; then
+  echo "TEST_HOST_PORT must be between 1030 and 65500" >&2
+  exit 2
+fi
+
+if docker container inspect "$name" >/dev/null 2>&1; then
+  echo "A container named $name already exists; run scripts/test-host/down.sh first." >&2
+  exit 1
+fi
+
+tcp_ports=($((port - 5)) "$port" $((port + 1)) $((port + 21)))
+udp_ports=($((port + 9)) $((port + 10)) $((port + 11)))
+for p in "${tcp_ports[@]}"; do
+  if ss -Htln "sport = :$p" | grep -q .; then
+    echo "TCP port $p is already in use on this machine; pick another TEST_HOST_PORT." >&2
+    exit 1
+  fi
+done
+for p in "${udp_ports[@]}"; do
+  if ss -Hunl "sport = :$p" | grep -q .; then
+    echo "UDP port $p is already in use on this machine; pick another TEST_HOST_PORT." >&2
+    exit 1
+  fi
+done
+
+mkdir -p "$state/home"
+chmod 700 "$state"
+creds="$state/credentials.env"
+if [ ! -f "$creds" ]; then
+  umask 077
+  {
+    echo "TEST_HOST_USER=lumen"
+    echo "TEST_HOST_PASS=$(head -c 18 /dev/urandom | base64 | tr -d '/+=')"
+  } >"$creds"
+fi
+# shellcheck disable=SC1090
+. "$creds"
+{
+  echo "TEST_HOST_PORT=$port"
+  echo "TEST_HOST_ADDR=127.0.0.1"
+} >"$state/host.env"
+
+echo "Building $image ..."
+docker build -q -t "$image" "$here" >/dev/null
+
+publish=()
+for p in "${tcp_ports[@]}"; do publish+=(-p "127.0.0.1:$p:$p/tcp"); done
+for p in "${udp_ports[@]}"; do publish+=(-p "127.0.0.1:$p:$p/udp"); done
+
+# No --device /dev/uinput: input from a stream would then reach this machine's own desktop.
+docker run -d --name "$name" \
+  --user "$(id -u):$(id -g)" \
+  -e HOME=/state/home \
+  -e TEST_HOST_PORT="$port" \
+  -e TEST_HOST_RES="$res" \
+  -v "$state:/state" \
+  --shm-size 256m \
+  "${publish[@]}" \
+  "$image" >/dev/null
+
+echo "Waiting for Sunshine on 127.0.0.1:$port ..."
+for _ in $(seq 1 60); do
+  if curl -fsS -m 2 "http://127.0.0.1:$port/serverinfo" >/dev/null 2>&1; then
+    echo "Test host is up."
+    echo "  serverinfo: http://127.0.0.1:$port/serverinfo"
+    echo "  web UI:     https://127.0.0.1:$((port + 1))  (credentials in $creds)"
+    echo "  pair:       scripts/test-host/pin.sh <PIN>  while the client waits for its PIN"
+    exit 0
+  fi
+  if [ "$(docker container inspect -f '{{.State.Running}}' "$name")" != "true" ]; then
+    echo "The container stopped. Its log:" >&2
+    docker logs "$name" 2>&1 | tail -40 >&2
+    exit 1
+  fi
+  sleep 1
+done
+echo "Sunshine did not answer within 60 s. Last log lines:" >&2
+docker logs "$name" 2>&1 | tail -40 >&2
+exit 1
