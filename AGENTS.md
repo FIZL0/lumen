@@ -32,3 +32,5 @@ Windows, macOS, iOS and Android. Desktop use comes first and gaming not at all. 
   reference for desktop behaviour, discovery and decoding), `moonlight-android` (upstream of Artemis).
 - Artemis is only a reference: lumen forks no client. Host discovery must not depend on mDNS alone, because
   the person's hosts are reached over Tailscale, where mDNS doesn't work.
+
+Tasks: this repo is worked by agent-runner. Use the agent-runner skill (or run `agent-runner guide`): queue work with `agent-runner plan add`, never edit the plan's TODO.md by hand, never merge task/* or wip/* branches. Asked to do something now? Use `agent-runner take "what" --kind K` (a worktree of your own; `--here` brings edits already made along); never edit the main checkout.
