@@ -15,33 +15,44 @@ pub enum PixelLayout {
     /// 4:4:4, 10 bit: three full-size planes of 16-bit little-endian words with the value in the low
     /// 10 bits (FFmpeg's `yuv444p10le`).
     Yuv444P10,
+    /// 4:2:0, 8 bit, planar: a Y plane, then a Cb and a Cr plane at half width and height (FFmpeg's
+    /// `yuv420p`).
+    I420,
+    /// 4:2:0, 10 bit, planar like [`PixelLayout::I420`], in 16-bit little-endian words with the value
+    /// in the low 10 bits (FFmpeg's `yuv420p10le`).
+    I420P10,
 }
 
 impl PixelLayout {
     /// Bits per sample value.
     pub fn bit_depth(self) -> u32 {
         match self {
-            PixelLayout::Nv12 | PixelLayout::Yuv444 => 8,
-            PixelLayout::P010 | PixelLayout::Yuv444P10 => 10,
+            PixelLayout::Nv12 | PixelLayout::Yuv444 | PixelLayout::I420 => 8,
+            PixelLayout::P010 | PixelLayout::Yuv444P10 | PixelLayout::I420P10 => 10,
         }
     }
 
     /// Bytes per sample (one component).
     pub fn bytes_per_sample(self) -> u32 {
-        match self {
-            PixelLayout::Nv12 | PixelLayout::Yuv444 => 1,
-            PixelLayout::P010 | PixelLayout::Yuv444P10 => 2,
-        }
+        if self.bit_depth() > 8 { 2 } else { 1 }
     }
 
     /// True for 4:2:0 (chroma at half width and height).
     pub fn is_subsampled(self) -> bool {
+        matches!(
+            self,
+            PixelLayout::Nv12 | PixelLayout::P010 | PixelLayout::I420 | PixelLayout::I420P10
+        )
+    }
+
+    /// True when Cb and Cr are interleaved in one plane (NV12, P010).
+    pub fn is_interleaved(self) -> bool {
         matches!(self, PixelLayout::Nv12 | PixelLayout::P010)
     }
 
-    /// Number of planes: 2 for NV12/P010, 3 for planar 4:4:4.
+    /// Number of planes: 2 for NV12/P010, 3 for the planar layouts.
     pub fn plane_count(self) -> usize {
-        if self.is_subsampled() { 2 } else { 3 }
+        if self.is_interleaved() { 2 } else { 3 }
     }
 
     /// Right shift that brings a stored word down to its value.
@@ -54,9 +65,10 @@ impl PixelLayout {
 
     /// Width, height and components per texel of plane `index` for a `width` x `height` frame.
     pub fn plane_size(self, index: usize, width: u32, height: u32) -> (u32, u32, u32) {
+        let comps = if self.is_interleaved() { 2 } else { 1 };
         match (self.is_subsampled(), index) {
             (_, 0) => (width, height, 1),
-            (true, _) => (width.div_ceil(2), height.div_ceil(2), 2),
+            (true, _) => (width.div_ceil(2), height.div_ceil(2), comps),
             (false, _) => (width, height, 1),
         }
     }
@@ -182,5 +194,20 @@ mod tests {
     fn odd_sizes_round_chroma_up() {
         assert_eq!(PixelLayout::P010.plane_size(1, 5, 3), (3, 2, 2));
         assert_eq!(PixelLayout::Yuv444.plane_size(2, 5, 3), (5, 3, 1));
+        assert_eq!(PixelLayout::I420.plane_size(1, 5, 3), (3, 2, 1));
+        assert_eq!(PixelLayout::I420P10.plane_size(2, 5, 3), (3, 2, 1));
+    }
+
+    #[test]
+    fn planar_420_has_three_planes() {
+        for layout in [PixelLayout::I420, PixelLayout::I420P10] {
+            assert_eq!(layout.plane_count(), 3);
+            assert!(layout.is_subsampled());
+            assert!(!layout.is_interleaved());
+            assert_eq!(layout.shift(), 0);
+        }
+        assert_eq!(PixelLayout::I420.bytes_per_sample(), 1);
+        assert_eq!(PixelLayout::I420P10.bytes_per_sample(), 2);
+        assert_eq!(PixelLayout::I420P10.bit_depth(), 10);
     }
 }

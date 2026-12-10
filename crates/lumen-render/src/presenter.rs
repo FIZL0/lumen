@@ -193,7 +193,7 @@ impl Presenter {
             rows: ConversionMatrix::new(frame.matrix, frame.range, layout.bit_depth()).rows,
             flags: [
                 layout.shift(),
-                u32::from(layout.is_subsampled()),
+                u32::from(layout.is_interleaved()),
                 u32::from(layout.is_subsampled()),
                 0,
             ],

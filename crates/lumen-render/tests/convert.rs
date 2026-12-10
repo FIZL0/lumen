@@ -88,9 +88,9 @@ fn pattern(layout: PixelLayout, matrix: ColorMatrix, range: ColorRange) -> Vec<V
     let bits = layout.bit_depth();
     let word = |v: u16| -> Vec<u8> {
         match layout {
-            PixelLayout::Nv12 | PixelLayout::Yuv444 => vec![v as u8],
+            PixelLayout::Nv12 | PixelLayout::Yuv444 | PixelLayout::I420 => vec![v as u8],
             PixelLayout::P010 => (v << 6).to_le_bytes().to_vec(),
-            PixelLayout::Yuv444P10 => v.to_le_bytes().to_vec(),
+            PixelLayout::Yuv444P10 | PixelLayout::I420P10 => v.to_le_bytes().to_vec(),
         }
     };
     let code = |x, y| encode(colour_at(x, y), matrix, range, bits);
@@ -104,8 +104,10 @@ fn pattern(layout: PixelLayout, matrix: ColorMatrix, range: ColorRange) -> Vec<V
         for y in (0..H).step_by(2) {
             for x in (0..W).step_by(2) {
                 let c = code(x, y);
+                // Interleaved Cb,Cr in plane 1 (NV12, P010), or Cb in 1 and Cr in 2 (I420).
+                let cr_plane = if layout.is_interleaved() { 1 } else { 2 };
                 planes[1].extend(word(c[1]));
-                planes[1].extend(word(c[2]));
+                planes[cr_plane].extend(word(c[2]));
             }
         }
     } else {
@@ -256,6 +258,8 @@ fn every_layout_matrix_and_range_converts() {
         PixelLayout::P010,
         PixelLayout::Yuv444,
         PixelLayout::Yuv444P10,
+        PixelLayout::I420,
+        PixelLayout::I420P10,
     ] {
         for matrix in [ColorMatrix::Bt601, ColorMatrix::Bt709] {
             for range in [ColorRange::Limited, ColorRange::Full] {
