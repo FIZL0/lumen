@@ -1,6 +1,6 @@
 # TODO — open tasks, in order
 
-Goal: lumen, a ground-up Rust remote-desktop client for Sunshine/Apollo on Linux, Windows, macOS, iOS and Android, built on VoidLink and Artemis ideas: desktop streaming (sharp text, low latency, no gaming), portrait mode, and a configurable key-combo system.
+Goal: lumen, a ground-up, fast Rust remote-desktop client for Sunshine/Apollo hosts on Linux, Windows, macOS, iOS and Android, built on VoidLink and Artemis ideas: desktop streaming (sharp text, low latency, no gaming), portrait mode, a configurable key-combo system, and host discovery that works over Tailscale. Done means a phone (the iPhone 15 Pro) and a computer each connect to a host and stream a usable desktop, proven against a virtual test host on this machine, not only unit tests.
 
 ### Next
 
