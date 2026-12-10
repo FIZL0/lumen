@@ -93,3 +93,17 @@ The running record of what the person said and answered, and the runner improvem
 _Said_: the watcher's notes
 _In code_: watcher W1
 _Avoid_: log
+
+**Scaling mode**:
+How the host's picture is sized when it does not match the window: smooth fit, sharp fit, or whole-number scaling; a picture that matches is always shown pixel for pixel
+_Said_: scaling, stretch, sharp pixels
+_On screen_: Scaling
+_In code_: lumen-render ScalingMode, Placement
+_Avoid_: zoom, stretch
+
+**Jitter buffer**:
+The short wait that puts audio from the host back in order and covers gaps before it plays; kept under 40 ms
+_Said_: audio buffer, lag
+_On screen_: Audio buffer
+_In code_: lumen-audio JitterBuffer, JitterConfig
+_Avoid_: audio queue, delay buffer

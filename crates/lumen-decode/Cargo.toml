@@ -4,4 +4,15 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = ["ffmpeg"]
+# The FFmpeg backend (software decode, VA-API on Linux, D3D11VA on Windows). Needs FFmpeg's
+# libraries and headers at build time; it is never built for iOS or Android.
+ffmpeg = ["dep:ffmpeg-next"]
+
 [dependencies]
+thiserror.workspace = true
+tracing.workspace = true
+
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+ffmpeg-next = { version = "9.1", optional = true, default-features = false, features = ["codec", "format"] }

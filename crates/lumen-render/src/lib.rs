@@ -1,9 +1,16 @@
 //! wgpu presenter for decoded frames, YUV 4:2:0 and 4:4:4.
+//!
+//! [`Presenter`] uploads a [`YuvFrame`] (NV12 or P010 for 4:2:0, planar 8 or 10 bit for 4:4:4),
+//! converts it to RGB in a shader with the frame's colour matrix and range, and draws it into any
+//! target view: 1:1 when the picture matches the target, fitted and letterboxed otherwise, optionally
+//! rotated. The window and surface belong to the caller.
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn crate_builds() {
-        assert_eq!(env!("CARGO_PKG_NAME"), "lumen-render");
-    }
-}
+pub mod color;
+pub mod frame;
+pub mod placement;
+mod presenter;
+
+pub use color::{ColorMatrix, ColorRange, ConversionMatrix, yuv_to_rgb};
+pub use frame::{FrameError, PixelLayout, Plane, YuvFrame};
+pub use placement::{Filter, Placement, Rotation, ScalingMode};
+pub use presenter::Presenter;

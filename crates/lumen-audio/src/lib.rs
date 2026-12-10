@@ -1,9 +1,34 @@
 //! Audio decoding and playback for the stream.
+//!
+//! Opus packets from the stream go into an [`AudioStream`]: a small [`jitter::JitterBuffer`] puts
+//! them back in order and conceals losses, an [`OpusDecoder`] turns them into samples (stereo, 5.1
+//! or 7.1), and [`AudioOutput`] (feature `playback`) plays them on the default output device,
+//! downmixing when the device has fewer channels.
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn crate_builds() {
-        assert_eq!(env!("CARGO_PKG_NAME"), "lumen-audio");
-    }
+mod config;
+mod decoder;
+pub mod jitter;
+pub mod mix;
+#[cfg(feature = "playback")]
+mod output;
+mod stream;
+
+pub use config::{CHANNEL_ORDER, OpusConfig, SAMPLE_RATE};
+pub use decoder::OpusDecoder;
+pub use jitter::{JitterBuffer, JitterConfig, JitterStats, Playout, PushOutcome};
+#[cfg(feature = "playback")]
+pub use output::AudioOutput;
+pub use stream::AudioStream;
+
+/// Why audio failed.
+#[derive(Debug, thiserror::Error)]
+pub enum AudioError {
+    #[error("bad audio layout: {0}")]
+    Config(String),
+    #[error("opus: {0}")]
+    Opus(String),
+    #[error("no audio output device")]
+    NoDevice,
+    #[error("audio device: {0}")]
+    Device(String),
 }
