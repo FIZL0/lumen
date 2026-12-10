@@ -9,3 +9,4 @@
 
 ### Follow-ups
 - [x] **T6** (follow-up, normal) CI: install FFmpeg development libraries on the Windows and macOS test runners (lumen-decode's default ffmpeg feature links libavcodec; Linux runner needs libavcodec-dev too), or run those jobs with --no-default-features for lumen-decode. Check: the ci.yml jobs pass on a pushed branch. | files: .github/workflows/ci.yml | after: F7 — Also: lumen-audio's default playback feature uses cpal, which needs ALSA development headers (libasound2-dev) on the Linux runner.
+- [x] **T5** (follow-up, normal) CI: install FFmpeg development libraries on the Windows and macOS test runners (lumen-decode's default ffmpeg feature links libavcodec; Linux runner needs libavcodec-dev too), or run those jobs with --no-default-features for lumen-decode. Check: the ci.yml jobs pass on a pushed branch. | files: .github/workflows/ci.yml | after: F7
