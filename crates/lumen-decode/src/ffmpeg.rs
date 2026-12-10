@@ -80,6 +80,8 @@ pub struct FfmpegDecoder {
     hw: Option<HwApi>,
     /// Owned reference to the hardware device context (null in software).
     hw_device: *mut ffi::AVBufferRef,
+    /// True once FFmpeg chose software for this stream although a hardware device is open.
+    fell_back: bool,
 }
 
 // SAFETY: the codec context and device reference are only used through `&mut self`, from one thread
@@ -155,6 +157,7 @@ impl FfmpegDecoder {
             decoder,
             hw,
             hw_device,
+            fell_back: false,
         })
     }
 
@@ -194,25 +197,45 @@ fn create_device(api: HwApi) -> Result<*mut ffi::AVBufferRef, DecodeError> {
 
 impl VideoDecoder for FfmpegDecoder {
     fn backend(&self) -> &'static str {
-        self.hw.map_or("ffmpeg-software", |h| h.name)
+        match self.hw {
+            Some(h) if !self.fell_back => h.name,
+            _ => "ffmpeg-software",
+        }
     }
 
     fn is_hardware(&self) -> bool {
-        self.hw.is_some()
+        self.hw.is_some() && !self.fell_back
     }
 
     fn send(&mut self, frame: &EncodedFrame<'_>) -> Result<(), DecodeError> {
         let mut packet = ff::Packet::copy(frame.data);
         packet.set_pts(Some(frame.pts));
-        self.decoder
-            .send_packet(&packet)
-            .map_err(|e| backend_err("sending a frame", e))
+        match self.decoder.send_packet(&packet) {
+            Ok(()) => Ok(()),
+            Err(ff::Error::Other { errno }) if errno == ff::util::error::EAGAIN => {
+                Err(DecodeError::Full)
+            }
+            Err(e) => Err(backend_err("sending a frame", e)),
+        }
     }
 
     fn receive(&mut self) -> Result<Option<DecodedFrame>, DecodeError> {
         let mut frame = ff::frame::Video::empty();
         match self.decoder.receive_frame(&mut frame) {
-            Ok(()) => self.convert(frame).map(Some),
+            Ok(()) => {
+                // FFmpeg may pick software in get_format (say, a profile the device cannot decode).
+                if let Some(api) = self.hw {
+                    let on_gpu = frame.format() == ff::format::Pixel::from(api.pixel);
+                    if !on_gpu && !self.fell_back {
+                        tracing::info!(
+                            "{}: the device cannot decode this stream; decoding in software",
+                            api.name
+                        );
+                    }
+                    self.fell_back = !on_gpu;
+                }
+                self.convert(frame).map(Some)
+            }
             Err(ff::Error::Other { errno }) if errno == ff::util::error::EAGAIN => Ok(None),
             Err(ff::Error::Eof) => Ok(None),
             Err(e) => Err(backend_err("receiving a frame", e)),
@@ -279,11 +302,12 @@ fn format_of(width: u32, height: u32, layout: CpuLayout, frame: &ff::frame::Vide
 
 /// The format of a hardware frame, from the software format of its surface pool.
 fn gpu_format(frame: &ff::frame::Video, decoder: &ff::decoder::Video) -> FrameFormat {
-    // SAFETY: a hardware frame carries a valid hw_frames_ctx describing its pool.
+    // SAFETY: a hardware frame carries a valid hw_frames_ctx describing its pool; without one, the
+    // codec context's software pixel format says what the surfaces hold.
     let sw = unsafe {
         let ctx = (*frame.as_ptr()).hw_frames_ctx;
         if ctx.is_null() {
-            ffi::AVPixelFormat::AV_PIX_FMT_NV12
+            (*decoder.as_ptr()).sw_pix_fmt
         } else {
             (*((*ctx).data as *const ffi::AVHWFramesContext)).sw_format
         }

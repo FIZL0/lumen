@@ -24,6 +24,10 @@ pub enum DecodeError {
     /// The backend failed (bad data, device lost, ...).
     #[error("decoder error: {0}")]
     Backend(String),
+    /// The decoder holds decoded frames that must be taken with `receive` before it accepts more
+    /// input; send the same frame again afterwards.
+    #[error("decoder is full: receive frames first")]
+    Full,
 }
 
 /// Whether to use a hardware decoder.
@@ -55,9 +59,11 @@ pub trait VideoDecoder: Send {
     fn backend(&self) -> &'static str;
     /// True when frames are decoded in hardware.
     fn is_hardware(&self) -> bool;
-    /// Hands one encoded frame to the decoder.
+    /// Hands one encoded frame to the decoder. [`DecodeError::Full`] means: receive first, then
+    /// send this frame again.
     fn send(&mut self, frame: &EncodedFrame<'_>) -> Result<(), DecodeError>;
-    /// The next decoded frame, if one is ready.
+    /// The next decoded frame, if one is ready. `None` means more input is needed, or, after
+    /// [`VideoDecoder::flush`], that the decoder is drained.
     fn receive(&mut self) -> Result<Option<DecodedFrame>, DecodeError>;
     /// Tells the decoder no more input comes; [`VideoDecoder::receive`] then drains what is left.
     fn flush(&mut self) -> Result<(), DecodeError>;
