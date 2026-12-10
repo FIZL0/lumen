@@ -49,11 +49,13 @@ mkdir -p "$state/home"
 chmod 700 "$state"
 creds="$state/credentials.env"
 if [ ! -f "$creds" ]; then
-  umask 077
-  {
-    echo "TEST_HOST_USER=lumen"
-    echo "TEST_HOST_PASS=$(head -c 18 /dev/urandom | base64 | tr -d '/+=')"
-  } >"$creds"
+  (
+    umask 077
+    {
+      echo "TEST_HOST_USER=lumen"
+      echo "TEST_HOST_PASS=$(head -c 18 /dev/urandom | base64 | tr -d '/+=')"
+    } >"$creds"
+  )
 fi
 # shellcheck disable=SC1090
 . "$creds"

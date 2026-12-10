@@ -89,6 +89,12 @@ Hosts without that list (older Sunshine, Apollo) get the PIN alone.
 Verified: a throwaway Python client was paired this way. The PIN was accepted, and an HTTPS serverinfo call with
 the client certificate showed `PairStatus 1` and an applist with `Desktop`.
 
+If a client gives up halfway through pairing, Sunshine keeps that session and answers the next request from the
+same client with 409 "A pairing session with this uniqueid already exists". Restart the host to clear it
+(`scripts/test-host/down.sh` then `scripts/test-host/up.sh`; paired clients and credentials are kept).
+
+The client half of pairing is lumen's own pairing code: the test host only scripts the person's half (the PIN).
+
 ## Looking at the virtual screen
 
 ```

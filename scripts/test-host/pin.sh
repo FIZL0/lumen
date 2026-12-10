@@ -30,9 +30,13 @@ call() { curl -sS -k -m 10 -u "$TEST_HOST_USER:$TEST_HOST_PASS" "$@" "$api"; }
 pairing_id=""
 deadline=$((SECONDS + wait_s))
 while :; do
-  list="$(call || true)"
-  if ! jq -e 'has("pairings")' >/dev/null 2>&1 <<<"$list"; then
-    break # no list on this host version
+  ids=""
+  if list="$(call -f 2>/dev/null)" && jq -e 'type == "object"' >/dev/null 2>&1 <<<"$list"; then
+    if ! jq -e 'has("pairings")' >/dev/null <<<"$list"; then
+      break # a good reply with no list: this host version takes the PIN alone
+    fi
+  else
+    list='{"pairings": []}' # the call failed: try again until the deadline
   fi
   if [ -n "$device" ]; then
     ids="$(jq -r --arg n "$device" '.pairings[] | select(.name == $n) | .id' <<<"$list")"
