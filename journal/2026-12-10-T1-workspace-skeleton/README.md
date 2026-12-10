@@ -1,6 +1,10 @@
 # T1: Workspace skeleton and CI
 
-Date: 2026-12-10. Branch `task/T1`. Not committed.
+Date: 2026-12-10. Branch `task/T1`.
+
+Spec review found nothing missing or wrong. It listed small extras, all kept: the three
+shared external dependencies (the brief asks for "shared workspace.dependencies"), the
+binary name `lumen`, a `main` that prints the version, and CI caching/permissions.
 
 ## What changed
 
