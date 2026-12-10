@@ -22,7 +22,7 @@ each table below marks the exceptions.
 
 ## 0. Overview and ports
 
-A Stream is five connections, all to one Host address. Ports are offsets from a base port (default **47989**,
+A Stream is six connections (two HTTP ports, RTSP, and three UDP flows), all to one Host address. Ports are offsets from a base port (default **47989**,
 `SUN config.cpp` `port`, range checked in `config.cpp` near `int_between_f(vars, "port"...)`; mapping in
 `SUN network.cpp map_port`). The Host reports the real HTTPS port in `/serverinfo` (`HttpsPort`), so the Client
 must not hard-code offsets, only use the defaults when the field is missing (`QT backend/nvhttp.cpp` `getServerInfo`,
@@ -541,7 +541,7 @@ Messages the Host sends unencrypted on an encrypted stream are dropped (`SUN str
 Table differences between hosts (**lumen must handle**):
 
 * The type numbers are the same in Sunshine and Apollo for 0x0200-0x0350 and 0x5500-0x5504 (Sunshine adds `0x5504` player LEDs; Apollo's table has
-  no `0x5504` but has `0x3000-0x3002`, section 9). `SUN stream.cpp` lists 17 types; `APO stream.cpp` lists 19.
+  was not confirmed to list `0x5503`/`0x5504`, but has `0x3000-0x3002`, section 9). `SUN stream.cpp` lists 17 types; `APO stream.cpp` lists 19.
 * Moonlight (GFE) table for Gen 7 **without** control encryption (7.1.3xx - 7.1.430): input `0x0206`, termination `0x0100` (u16 reason),
   IDR via `0x0302` is not available (`supportsIdrFrameRequest = false`) (`MCC packetTypesGen7`).
 * Gen 3/4/5 tables differ again (`MCC packetTypesGen3/4/5`); out of scope.
@@ -615,8 +615,8 @@ Field byte order is marked; everything else is LE. `size` does not include itsel
 | Mouse button release | `0x00000009` | same | 5 |
 | Vertical scroll | `0x0000000A` (Gen >= 5; `0x09` older) | `i16 BE amount`, `i16 BE amount` (same value twice), `i16 0`; **120 units = one wheel notch** (`SUN input.cpp WHEEL_DELTA`) | 10 |
 | Horizontal scroll | `0x55000001` (Sunshine ext.) | `i16 BE amount` | 6 |
-| Touch | `0x55000002` (Sunshine ext.; needs host feature bit `LI_FF_PEN_TOUCH_EVENTS`) | `u8 eventType`, `u8 0`, `u16 rotation` (`0xFFFF` unknown), `u32 pointerId`, then five `float32` LE: `x`, `y`, `pressureOrDistance`, `contactAreaMajor`, `contactAreaMinor`. x,y are **normalised 0..1** of the stream. | 28 |
-| Pen | `0x55000003` (Sunshine ext.; same feature bit) | `u8 eventType`, `u8 toolType`, `u8 penButtons`, `u8 0`, `f32 x`, `f32 y`, `f32 pressureOrDistance`, `u16 rotation`, `u8 tilt` (`0xFF` unknown), `u8 0`, `f32 contactAreaMajor`, `f32 contactAreaMinor` | 28 |
+| Touch | `0x55000002` (Sunshine ext.; needs host feature bit `LI_FF_PEN_TOUCH_EVENTS`) | `u8 eventType`, `u8 0`, `u16 rotation` (`0xFFFF` unknown), `u32 pointerId`, then five `float32` LE: `x`, `y`, `pressureOrDistance`, `contactAreaMajor`, `contactAreaMinor`. x,y are **normalised 0..1** of the stream. | 32 |
+| Pen | `0x55000003` (Sunshine ext.; same feature bit) | `u8 eventType`, `u8 toolType`, `u8 penButtons`, `u8 0`, `f32 x`, `f32 y`, `f32 pressureOrDistance`, `u16 rotation`, `u8 tilt` (`0xFF` unknown), `u8 0`, `f32 contactAreaMajor`, `f32 contactAreaMinor` | 32 |
 
 Keyboard modifiers byte: `SHIFT 0x01`, `CTRL 0x02`, `ALT 0x04`, `META 0x08` (`MCC Limelight.h`; `0x10` = "extended" is
 stripped before sending on GFE but allowed for Sunshine). `keyCode` is a **Windows virtual-key code**; Moonlight sends it as
@@ -718,7 +718,7 @@ index in that list is the id (`APO nvhttp.cpp` ~919-924, parse `ART NvHTTP.java`
 | `/serverinfo` | base fields | + `Permission`, `VirtualDisplayCapable`, `VirtualDisplayDriverReady`, `ServerCommand*`, `currentgameuuid` |
 | `/applist` | `AppTitle`, `ID`, `IsHdrSupported` | + `UUID`, `IDX`, permission-denied placeholder |
 | `/launch` | `appid` | + `appuuid`, `virtualDisplay`, `scaleFactor`, permission checks |
-| Control types | `0x5500-0x5504` | `0x5500-0x5502`, `0x3000-0x3002` (no `0x5503/4` listed) |
+| Control types | `0x5500-0x5504` | `0x5500-0x5502`, `0x3000-0x3002` (`0x5503`/`0x5504` not confirmed) |
 | Clipboard | none | HTTPS `/actions/clipboard` |
 
 ## 11. Things lumen does not implement
@@ -736,7 +736,7 @@ lumen's minimum: **7.1.431**. For anything older, show "Host too old" instead of
 |---|---|---|
 | major >= 7 | SHA-256 for pairing (SHA-1 before) | `MCC Pairing.c configureHashAlgorithmForAppVersion` |
 | >= 7.1.0 | haptics-enable input packet; Gen-7 SDP attributes (`dynamicRangeMode`, `clientRefreshRateX100`, `encoderCscMode`) | `MCC InputStream.c:664`, `SdpGenerator.c` |
-| >= 7.1.350 / 320 | frame-header size rules | `MCC VideoDepacketizer.c:1042,1046` |
+| >= 7.1.350 / 320 | frame-header rules start here; sizes per 5.4 | `MCC VideoDepacketizer.c:1042,1046` |
 | >= 7.1.404 | RTSP over TCP instead of ENet (`useEnet` false) | `MCC RtspConnection.c:951` |
 | >= 7.1.408 | HEVC split-encode quirk removed | `MCC SdpGenerator.c:454` |
 | >= 7.1.409 | input: keyboard packet changes | `MCC InputStream.c:110` |
