@@ -1,0 +1,95 @@
+# lumen glossary
+
+The words for each thing in lumen: what the person says, what the app shows and what the code calls it, with
+a plain definition and the words to avoid. Kept by `agent-runner glossary` (add, show, forget); no implementation
+detail. (Format after mattpocock/skills domain-modeling, MIT.)
+
+## Language
+
+**Host**:
+A computer running Sunshine or Apollo that lumen connects to and streams.
+_Said_: the computer, the PC
+_On screen_: Host
+_In code_: lumen-proto http.rs, discover.rs
+_Avoid_: server, PC
+
+**Client**:
+lumen itself, on the phone or computer you stream to.
+_Said_: the app, lumen
+_On screen_: lumen
+_In code_: lumen-app
+_Avoid_: viewer
+
+**Pairing**:
+The one-time PIN step that makes a host trust this client.
+_Said_: pair, the PIN
+_On screen_: Pair
+_In code_: lumen-proto pair.rs, lumen-crypto
+_Avoid_: login
+
+**Stream**:
+The live video, audio and input link to a host's desktop.
+_Said_: connection, session
+_On screen_: Stream
+_In code_: lumen-proto rtsp.rs, video.rs, audio.rs
+_Avoid_: session
+
+**Discovery**:
+How lumen finds hosts: mDNS on a LAN, Tailscale peers, and addresses you add.
+_Said_: finding hosts
+_On screen_: Hosts
+_In code_: lumen-proto discover.rs
+_Avoid_: scan
+
+**Key combo**:
+The prefix keys plus a key that run a lumen action instead of going to the host.
+_Said_: shortcut, hotkey
+_On screen_: Key combo
+_In code_: lumen-input combos
+_Avoid_: hotkey, shortcut
+
+**Input grab**:
+When every key, Super and Alt+Tab included, goes to the host.
+_Said_: grab, capture
+_On screen_: Grab input
+_In code_: lumen-app grab
+_Avoid_: capture
+
+**Portrait mode**:
+Streaming a tall desktop, by asking the host for a rotated resolution.
+_Said_: portrait, rotate
+_On screen_: Portrait
+_In code_: lumen-app portrait.rs
+_Avoid_: rotation
+
+**Virtual display**:
+An Apollo screen that matches the client's size and orientation.
+_Said_: virtual screen
+_On screen_: Virtual display
+_In code_: Apollo feature
+_Avoid_: fake monitor
+
+**Trackpad mode**:
+On a phone, the screen acts as a laptop trackpad moving the host's pointer.
+_Said_: touchpad
+_On screen_: Trackpad
+_In code_: lumen-input touch
+_Avoid_: touchpad, mouse mode
+
+**Test host**:
+A throwaway Sunshine host in a container on this machine, used for live checks.
+_Said_: virtual environment
+_In code_: scripts/test-host
+_Avoid_: virtual environment, fake host
+
+**Live check**:
+A check that streams from a real or test host, outside the offline test gate.
+_Said_: real test
+_In code_: scripts/live-check.sh, scripts/iphone-check.sh
+_Avoid_: integration test
+
+**Person ledger**:
+The running record of what the person said and answered, and the runner improvements it suggests.
+_Said_: the watcher's notes
+_In code_: watcher W1
+_Avoid_: log
