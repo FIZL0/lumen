@@ -18,7 +18,7 @@ useful on desktop).
 | 4 | Touch modes | adapt |
 | 5 | Multitouch gestures | adapt |
 | 6 | Custom swipes, toolbox, keyboard toolbar | adapt |
-| 7 | Special keys, key combos, input grab | adopt |
+| 7 | Special keys, key combos, input grab | adapt (moonlight-qt's actions, lumen's own prefix) |
 | 8 | Frame pacing | adapt |
 | 9 | Stats overlay | adopt |
 | 10 | Host discovery and adding hosts | adapt |
@@ -82,7 +82,7 @@ useful on desktop).
 - **Verdict: adapt.** Build text sync first with Apollo's endpoints, on focus change plus an explicit "send" and
   "fetch" command, with an echo guard and a per-host off switch. Never log clipboard contents. Images later.
   Keep the "paste as keystrokes" fallback from moonlight-qt for hosts without clipboard support (Sunshine
-  answers "200 with 404", which counts as unsupported).
+  answers HTTP 200 with a body carrying status 404, which Artemis counts as unsupported).
 
 ## 4. Touch modes
 
@@ -149,7 +149,7 @@ useful on desktop).
   style) from a menu: press keys in order with accumulating modifiers, then release in reverse after a delay
   (needed on slow links). Combos are user-editable lists of `VK_*` names or hex codes. Scancodes go to the host
   as Win32 VK codes, with Command mapped to Meta.
-- **Verdict: adopt.** This is lumen's *Key combo* engine and *Input grab*: a configurable prefix plus action
+- **Verdict: adapt.** This is lumen's *Key combo* engine and *Input grab*: a configurable prefix plus action
   table (adopt moonlight-qt's actions), a host-combo list with auto-release, and grab modes off, fullscreen,
   always. Keep Alt+Tab, Super and Alt+F4 on the host while grabbed, with an always-reachable ungrab combo.
 
@@ -160,7 +160,7 @@ useful on desktop).
   `Utility/FrameQueue.m`, `Metal/MetalViewController.m:90-186`, `Stream/FrameInterpolator.swift`.
   moonlight-qt: `streaming/video/ffmpeg-renderers/pacer/pacer.cpp`, `session.cpp:2225-2250`.
 - **How it works.** moonlight-qt's pacer keeps a short queue (max 3 frames), driven by a vsync source, and
-  drops down to a target depth of 1 (3 when the stream rate is at or above display rate). Vsync is forced off
+  drops frames above a target depth of 1. When the stream rate is at or above the display rate, the target relaxes to 3 if the queue fell back to 1 or less within the last 500 ms (`pacer.cpp:239-274`). Vsync is forced off
   when display Hz + 5 is below the stream fps. Artemis offers latency (render at once), balanced
   (Choreographer-based, adaptive drop on jitter and pressure), cap-fps and smoothness. VoidLink: pull renderer or
   a frame queue, a `CADisplayLink` that pins the refresh range to the stream fps, and optional interpolation.
@@ -220,7 +220,7 @@ useful on desktop).
 - **How it works.** `serverinfo` carries a permission bitmask: input (controller, touch, pen, mouse, keyboard),
   operations (clipboard set and read, file upload and download, server command), actions (list, view, launch).
   New clients get view and list only. OTP pairing: a passphrase and a 4-digit PIN, and the client adds
-  `otpauth=hex(SHA-256(pin + salt + passphrase))` to the `getservercert` request, so no one has to type the
+  `otpauth=` plus uppercase hex of SHA-256 over the string `pin + saltHex + passphrase` (in that order, checked in `PairingManager.java:212-223`) to the `getservercert` request, so no one has to type the
   PIN on the host.
 - **Verdict.** Adopt OTP pairing (it works over a VPN where nobody sits at the host) and show the permission
   state, greying out features the host denies (clipboard, touch). Adapt server commands: list them from
@@ -297,9 +297,10 @@ useful on desktop).
 
 ## 21. Gaming-only features (all dropped)
 
-Gamepad and controller handling (`ControllerHandler`, VoidLink `ControllerSupport.m`, `VoidController`, GameSir,
-Kishi), rumble and trigger rumble, motion and gyro (`MotionHandler.swift`), battery and LED, on-screen gamepad and
-its editor (`OnScreenControls.m`, `GamingWidget.swift`, Artemis `virtual_controller`), frame interpolation,
+Gamepad and controller handling (Artemis `binding/input/ControllerHandler.java`, VoidLink `Input/ControllerSupport.m`,
+`VoidController`, GameSir, Kishi), rumble and trigger rumble, motion and gyro (VoidLink `Input/MotionHandler.swift`),
+battery and LED, on-screen gamepad and its editor (VoidLink `Input/OnScreenControls.m`, `GamingWidget.swift`,
+Artemis `binding/input/virtual_controller/`), frame interpolation (VoidLink `Stream/FrameInterpolator.swift`),
 stereo 3D, HDR modes, USB Xbox drivers, PiP and TV channels, VoidLink's in-app purchase manager and TV app.
 Where the protocol needs fields (`remoteControllersBitmap`, `gcmap`, HDR caps), send neutral values.
 
