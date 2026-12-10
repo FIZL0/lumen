@@ -2,3 +2,4 @@
 /ref
 .runner/
 runner.local.toml
+/scripts/test-host/state/
