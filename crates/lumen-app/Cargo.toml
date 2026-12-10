@@ -1,0 +1,11 @@
+[package]
+name = "lumen-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+
+[[bin]]
+name = "lumen"
+path = "src/main.rs"
