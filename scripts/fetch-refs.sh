@@ -11,4 +11,6 @@ clone voidlink https://github.com/The-Fried-Fish/VoidLink-previously-moonlight-z
 clone artemis https://github.com/ClassicOldSong/moonlight-android
 clone apollo https://github.com/ClassicOldSong/Apollo
 clone moonlight-common-c https://github.com/moonlight-stream/moonlight-common-c
+clone moonlight-qt https://github.com/moonlight-stream/moonlight-qt
+clone moonlight-android https://github.com/moonlight-stream/moonlight-android
 clone sunshine https://github.com/LizardByte/Sunshine

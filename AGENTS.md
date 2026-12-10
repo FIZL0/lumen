@@ -28,4 +28,7 @@ Windows, macOS, iOS and Android. Desktop use comes first and gaming not at all. 
   presenter, YUV 4:2:0 and 4:4:4), `lumen-input` (key-combo engine, capture, touch-as-trackpad),
   `lumen-audio`, `lumen-app` (winit shell and UI).
 - Reference repos in `ref/`: `voidlink` (iOS, Integration branch), `artemis` (Android), `apollo` (host),
-  `moonlight-common-c` (protocol), `sunshine` (host).
+  `moonlight-common-c` (protocol), `sunshine` (host), `moonlight-qt` (the upstream desktop client: the
+  reference for desktop behaviour, discovery and decoding), `moonlight-android` (upstream of Artemis).
+- Artemis is only a reference: lumen forks no client. Host discovery must not depend on mDNS alone, because
+  the person's hosts are reached over Tailscale, where mDNS doesn't work.
