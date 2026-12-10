@@ -4,7 +4,9 @@ use std::collections::HashMap;
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::color::{ColorMatrix, ColorRange, ConversionMatrix};
+use wgpu::util::DeviceExt;
+
+use crate::color::ConversionMatrix;
 use crate::frame::{FrameError, PixelLayout, YuvFrame};
 use crate::placement::{Filter, Placement, Rotation, ScalingMode};
 
@@ -46,14 +48,16 @@ pub struct Presenter {
     convert_pipeline: wgpu::RenderPipeline,
     present_pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     convert_params: wgpu::Buffer,
-    present_params: wgpu::Buffer,
     nearest: wgpu::Sampler,
     linear: wgpu::Sampler,
     planes: Option<Planes>,
-    /// Matrix and range of the last uploaded frame.
-    color: (ColorMatrix, ColorRange),
+    /// How a picture that does not match the target is scaled.
     pub scaling: ScalingMode,
+    /// How the picture is turned on screen.
     pub rotation: Rotation,
+    /// When set, a landscape picture in a portrait target (or the other way round) is turned a
+    /// quarter clockwise, and `rotation` is ignored.
+    pub auto_rotate: bool,
 }
 
 impl Presenter {
@@ -139,19 +143,15 @@ impl Presenter {
                 "lumen-render convert params",
                 size_of::<ConvertParams>() as u64,
             ),
-            present_params: buffer(
-                "lumen-render present params",
-                size_of::<PresentParams>() as u64,
-            ),
             nearest: sampler(wgpu::FilterMode::Nearest),
             linear: sampler(wgpu::FilterMode::Linear),
             module,
             convert_layout,
             present_layout,
             planes: None,
-            color: Default::default(),
             scaling: ScalingMode::default(),
             rotation: Rotation::default(),
+            auto_rotate: false,
         }
     }
 
@@ -200,7 +200,6 @@ impl Presenter {
         };
         self.queue
             .write_buffer(&self.convert_params, 0, bytemuck::bytes_of(&params));
-        self.color = (frame.matrix, frame.range);
 
         let mut encoder = self
             .device
@@ -235,11 +234,16 @@ impl Presenter {
     /// Where the current picture goes in a target of `target_size`.
     pub fn placement(&self, target_size: (u32, u32)) -> Option<Placement> {
         let size = self.frame_size()?;
+        let rotation = if self.auto_rotate {
+            Rotation::to_fit(size, target_size)
+        } else {
+            self.rotation
+        };
         Some(Placement::compute(
             size,
             target_size,
             self.scaling,
-            self.rotation,
+            rotation,
         ))
     }
 
@@ -289,8 +293,14 @@ impl Presenter {
         let params = PresentParams {
             flags: [p.rotation.index(), u32::from(target_format.is_srgb()), 0, 0],
         };
-        self.queue
-            .write_buffer(&self.present_params, 0, bytemuck::bytes_of(&params));
+        // A buffer per draw, so two renders recorded before one submit keep their own settings.
+        let params = self
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("lumen-render present params"),
+                contents: bytemuck::bytes_of(&params),
+                usage: wgpu::BufferUsages::UNIFORM,
+            });
         let sampler = match p.filter {
             Filter::Nearest => &self.nearest,
             Filter::Linear => &self.linear,
@@ -301,7 +311,7 @@ impl Presenter {
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: self.present_params.as_entire_binding(),
+                    resource: params.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,

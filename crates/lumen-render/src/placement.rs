@@ -15,6 +15,18 @@ pub enum Rotation {
 }
 
 impl Rotation {
+    /// The rotation for portrait: a quarter turn clockwise when the `stream` picture is landscape and
+    /// the `window` portrait, or the other way round; none when both have the same orientation.
+    pub fn to_fit(stream: (u32, u32), window: (u32, u32)) -> Rotation {
+        let landscape = |(w, h): (u32, u32)| w > h;
+        let portrait = |(w, h): (u32, u32)| h > w;
+        if (landscape(stream) && portrait(window)) || (portrait(stream) && landscape(window)) {
+            Rotation::Cw90
+        } else {
+            Rotation::None
+        }
+    }
+
     /// True when width and height swap on screen.
     pub fn is_quarter(self) -> bool {
         matches!(self, Rotation::Cw90 | Rotation::Ccw90)
@@ -219,6 +231,14 @@ mod tests {
             Rotation::Ccw90,
         );
         assert_eq!((p.width, p.height), (608, 1080));
+    }
+
+    #[test]
+    fn to_fit_turns_only_on_orientation_mismatch() {
+        assert_eq!(Rotation::to_fit((1920, 1080), (1080, 1920)), Rotation::Cw90);
+        assert_eq!(Rotation::to_fit((1080, 1920), (1920, 1080)), Rotation::Cw90);
+        assert_eq!(Rotation::to_fit((1920, 1080), (2560, 1440)), Rotation::None);
+        assert_eq!(Rotation::to_fit((1000, 1000), (1080, 1920)), Rotation::None);
     }
 
     #[test]

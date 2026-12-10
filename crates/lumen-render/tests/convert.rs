@@ -38,17 +38,23 @@ fn gpu() -> Option<Gpu> {
         match pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
         {
             Ok(a) => a,
-            Err(e) => {
-                eprintln!(
-                    "SKIP: no wgpu adapter on this machine ({e}); the GPU conversion was not tested"
-                );
-                return None;
-            }
+            Err(e) => return skip(&format!("no wgpu adapter on this machine ({e})")),
         };
-    let (device, queue) =
-        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
-            .expect("adapter gives a device");
-    Some(Gpu { device, queue })
+    match pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())) {
+        Ok((device, queue)) => Some(Gpu { device, queue }),
+        Err(e) => skip(&format!("the wgpu adapter gave no device ({e})")),
+    }
+}
+
+/// Skips a GPU test with a message (shown with `--nocapture`), or fails it when the
+/// `LUMEN_REQUIRE_GPU` environment variable is set, so a machine that must test the GPU path cannot
+/// pass by skipping.
+fn skip(why: &str) -> Option<Gpu> {
+    if std::env::var_os("LUMEN_REQUIRE_GPU").is_some() {
+        panic!("LUMEN_REQUIRE_GPU is set but {why}");
+    }
+    eprintln!("SKIP: {why}; the GPU conversion was not tested");
+    None
 }
 
 /// Forward conversion R'G'B' -> integer YUV codes, written out independently of the crate.
@@ -378,41 +384,6 @@ fn integer_scaling_doubles_pixels() {
 }
 
 #[test]
-fn quarter_turn_rotates_picture() {
-    let Some(gpu) = gpu() else { return };
-    let mut presenter = Presenter::new(&gpu.device, &gpu.queue);
-    presenter.rotation = Rotation::Cw90;
-    // Turned clockwise into a H x W target: the screen's top-left shows the picture's bottom-left
-    // block, and the screen's top-right shows the picture's top-left block.
-    let pixels = render(
-        &gpu,
-        &mut presenter,
-        PixelLayout::Yuv444,
-        ColorMatrix::Bt709,
-        ColorRange::Full,
-        (H, W),
-    );
-    expect_pixel(
-        pixels[(4 * H + 4) as usize],
-        colour_at(4, H - 5),
-        3,
-        "top-left after turn",
-    );
-    expect_pixel(
-        pixels[(4 * H + H - 5) as usize],
-        colour_at(4, 4),
-        3,
-        "top-right after turn",
-    );
-    expect_pixel(
-        pixels[((W - 5) * H + H - 5) as usize],
-        colour_at(W - 5, 4),
-        3,
-        "bottom-right after turn",
-    );
-}
-
-#[test]
 fn srgb_target_keeps_values() {
     // An sRGB target must show the same encoded values as a plain one, not encode them twice.
     let Some(gpu) = gpu() else { return };
@@ -435,4 +406,143 @@ fn srgb_target_keeps_values() {
         wgpu::TextureFormat::Rgba8UnormSrgb,
     );
     check_blocks(&pixels, "sRGB target");
+}
+
+/// The picture pixel that a screen pixel shows, for a 1:1 picture turned by `rotation`.
+fn source_of(rotation: Rotation, sx: u32, sy: u32) -> (u32, u32) {
+    match rotation {
+        Rotation::None => (sx, sy),
+        Rotation::Cw90 => (sy, H - 1 - sx),
+        Rotation::Half => (W - 1 - sx, H - 1 - sy),
+        Rotation::Ccw90 => (W - 1 - sy, sx),
+    }
+}
+
+fn check_rotated(pixels: &[[u8; 4]], rotation: Rotation, (tw, th): (u32, u32)) {
+    let near_edge = |v: u32| v % BLOCK < 2 || v % BLOCK >= BLOCK - 2;
+    for sy in (0..th).step_by(3) {
+        for sx in (0..tw).step_by(3) {
+            let (x, y) = source_of(rotation, sx, sy);
+            if near_edge(x) || near_edge(y) {
+                continue;
+            }
+            expect_pixel(
+                pixels[(sy * tw + sx) as usize],
+                colour_at(x, y),
+                3,
+                &format!("{rotation:?} screen ({sx},{sy}) shows picture ({x},{y})"),
+            );
+        }
+    }
+}
+
+#[test]
+fn every_rotation_turns_the_picture() {
+    let Some(gpu) = gpu() else { return };
+    let mut presenter = Presenter::new(&gpu.device, &gpu.queue);
+    for rotation in [
+        Rotation::None,
+        Rotation::Cw90,
+        Rotation::Half,
+        Rotation::Ccw90,
+    ] {
+        presenter.rotation = rotation;
+        let size = if rotation.is_quarter() {
+            (H, W)
+        } else {
+            (W, H)
+        };
+        let pixels = render(
+            &gpu,
+            &mut presenter,
+            PixelLayout::Yuv444,
+            ColorMatrix::Bt709,
+            ColorRange::Full,
+            size,
+        );
+        check_rotated(&pixels, rotation, size);
+    }
+}
+
+#[test]
+fn auto_rotate_turns_landscape_for_a_portrait_window() {
+    let Some(gpu) = gpu() else { return };
+    let mut presenter = Presenter::new(&gpu.device, &gpu.queue);
+    presenter.auto_rotate = true;
+    let pixels = render(
+        &gpu,
+        &mut presenter,
+        PixelLayout::Yuv444,
+        ColorMatrix::Bt709,
+        ColorRange::Full,
+        (H, W),
+    );
+    check_rotated(&pixels, Rotation::Cw90, (H, W));
+}
+
+/// 4:2:0 chroma is sited left and vertically between luma rows: the chroma sample (i, j) sits at
+/// luma (2i, 2j + 0.5). With Cb stepping from 64 to 192 at chroma column 8 and row 8, the luma pixels
+/// around the step must show the interpolated values, which nearest chroma would not give.
+#[test]
+fn chroma_420_is_interpolated_at_the_right_site() {
+    let Some(gpu) = gpu() else { return };
+    let mut presenter = Presenter::new(&gpu.device, &gpu.queue);
+    let (matrix, range) = (ColorMatrix::Bt709, ColorRange::Full);
+    let (cw, ch) = (W / 2, H / 2);
+    // Horizontal step in the first picture, vertical step in the second.
+    for vertical in [false, true] {
+        let y = vec![128u8; (W * H) as usize];
+        let mut uv = Vec::new();
+        for j in 0..ch {
+            for i in 0..cw {
+                let k = if vertical { j } else { i };
+                uv.push(if k < 8 { 64u8 } else { 192 });
+                uv.push(128);
+            }
+        }
+        let planes = [
+            Plane {
+                data: &y,
+                stride: W,
+            },
+            Plane {
+                data: &uv,
+                stride: W,
+            },
+        ];
+        let frame = YuvFrame {
+            width: W,
+            height: H,
+            layout: PixelLayout::Nv12,
+            matrix,
+            range,
+            planes: &planes,
+        };
+        presenter.upload(&frame).unwrap();
+        let pixels = read_back(&gpu, &mut presenter, (W, H));
+        let expect = |cb: f64| {
+            let c = lumen_render::yuv_to_rgb(matrix, range, 8, 128, cb.round() as u16, 128);
+            [f64::from(c[0]), f64::from(c[1]), f64::from(c[2])]
+        };
+        // Luma position along the step, and the Cb it must show.
+        let cases: &[(u32, f64)] = if vertical {
+            // Row 15 -> chroma row 7.25, row 16 -> 7.75, row 14 -> 6.75 (still 64), row 18 -> 8.75.
+            &[(14, 64.0), (15, 96.0), (16, 160.0), (18, 192.0)]
+        } else {
+            // Column 14 -> chroma column 7, 15 -> 7.5, 16 -> 8.
+            &[(14, 64.0), (15, 128.0), (16, 192.0)]
+        };
+        for &(pos, cb) in cases {
+            let (x, yy) = if vertical { (20, pos) } else { (pos, 20) };
+            expect_pixel(
+                pixels[(yy * W + x) as usize],
+                expect(cb),
+                2,
+                &format!(
+                    "{} step at luma {pos}: Cb {cb}",
+                    if vertical { "vertical" } else { "horizontal" }
+                ),
+            );
+        }
+    }
 }
