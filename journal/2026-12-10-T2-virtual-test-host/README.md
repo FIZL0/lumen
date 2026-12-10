@@ -11,6 +11,9 @@
 - `.gitignore`: added `/scripts/test-host/state/`.
 - `docs/test-host.md`: how to run the test host.
 
+Lint: shellcheck (via `uvx --from shellcheck-py shellcheck`) is clean on up.sh, down.sh, pin.sh and on the
+start script embedded in the Dockerfile (one SC1091 info for the runtime-mounted credentials file, marked).
+
 ## Decisions
 
 - **Port base 57989.** The person's own Sunshine runs on this machine at 47989. The brief's check URL
@@ -45,7 +48,6 @@
 
 ## Not verified
 
-- shellcheck: not installed on this machine.
 - The Apollo-in-windows-vm notes in `docs/test-host.md`: optional, the VM is shared and has no Apollo ports
   published, and it was not tried.
 - A full video stream (RTSP, ENet, RTP) against the test host. lumen has no streaming client yet; that is the

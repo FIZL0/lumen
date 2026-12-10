@@ -72,6 +72,7 @@ fi
 # Web UI credentials come from the mounted state folder (not the environment, which
 # `docker inspect` would show).
 if [ -f /state/credentials.env ]; then
+  # shellcheck disable=SC1091
   . /state/credentials.env
   sunshine "$conf" --creds "$TEST_HOST_USER" "$TEST_HOST_PASS"
 fi
