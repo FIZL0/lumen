@@ -100,3 +100,10 @@ _Said_: scaling, stretch, sharp pixels
 _On screen_: Scaling
 _In code_: lumen-render ScalingMode, Placement
 _Avoid_: zoom, stretch
+
+**Jitter buffer**:
+The short wait that puts audio from the host back in order and covers gaps before it plays; kept under 40 ms
+_Said_: audio buffer, lag
+_On screen_: Audio buffer
+_In code_: lumen-audio JitterBuffer, JitterConfig
+_Avoid_: audio queue, delay buffer
