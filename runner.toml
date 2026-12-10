@@ -6,3 +6,5 @@ build = "cargo check --locked --workspace"
 rules = "AGENTS.md"
 slots = 2
 notes = ".runner"   # the runner's own files here: git-ignored
+# Files a research task (R1, R2, R3) may change: its findings are docs/*.md and research notes.
+findings = ["docs/*.md", "docs/research/**", "research/**"]
