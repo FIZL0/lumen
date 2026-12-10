@@ -6,3 +6,15 @@ members = ["crates/*"]
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
+
+# Shared versions: a crate opts in with `name.workspace = true`.
+[workspace.dependencies]
+lumen-proto = { path = "crates/lumen-proto" }
+lumen-crypto = { path = "crates/lumen-crypto" }
+lumen-decode = { path = "crates/lumen-decode" }
+lumen-render = { path = "crates/lumen-render" }
+lumen-input = { path = "crates/lumen-input" }
+lumen-audio = { path = "crates/lumen-audio" }
+thiserror = "2"
+tracing = "0.1"
+bytes = "1"
