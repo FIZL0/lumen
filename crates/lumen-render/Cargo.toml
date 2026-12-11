@@ -11,3 +11,7 @@ thiserror.workspace = true
 
 [dev-dependencies]
 pollster = "1"
+
+# tests/decoded_frames.rs feeds frames from the FFmpeg software decoder into the presenter.
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dev-dependencies]
+lumen-decode = { path = "../lumen-decode" }
