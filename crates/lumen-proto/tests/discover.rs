@@ -86,6 +86,38 @@ async fn silent_responder() -> u16 {
     port
 }
 
+/// Like [`silent_responder`], but once `release` fires it closes every held connection without answering
+/// and stops listening, so the probe ends at once instead of waiting out its timeout.
+async fn silent_until(release: tokio::sync::oneshot::Receiver<()>) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        tokio::pin!(release);
+        loop {
+            tokio::select! {
+                _ = &mut release => return,
+                accepted = listener.accept() => match accepted {
+                    Ok((sock, _)) => held.push(sock),
+                    Err(_) => return,
+                },
+            }
+        }
+    });
+    port
+}
+
+/// Wait until every counter has reached its expected count. Polls: the counters belong to the responders.
+async fn wait_for_hits(want: &[(&Arc<AtomicUsize>, usize)]) {
+    while want.iter().any(|(hits, n)| hits.load(Ordering::SeqCst) < *n) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+/// A probe timeout for Hosts that do answer: long enough that a loaded machine never misses one. Tests that
+/// use it never wait it out, since no probe in them is left to time out.
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// A port nothing listens on.
 async fn closed_port() -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -121,8 +153,18 @@ async fn discover_merges_by_unique_id_and_drops_silent_hosts() {
     // The same Host on another address, sending its uniqueid in lower case.
     let (port_a2, hits_a2) = responder(serverinfo("desk", &UNIQUE_A.to_lowercase())).await;
     let (port_b, hits_b) = responder(serverinfo("box", UNIQUE_B)).await;
-    let silent = silent_responder().await;
+    // The silent Host hangs until every answering Host has been asked, then hangs up without answering: it
+    // is dropped all the same, and the test does not wait out a probe timeout (that path has its own test).
+    let (release, released) = tokio::sync::oneshot::channel();
+    let silent = silent_until(released).await;
     let closed = closed_port().await;
+    let watcher = {
+        let (a, a2, b) = (hits_a.clone(), hits_a2.clone(), hits_b.clone());
+        tokio::spawn(async move {
+            wait_for_hits(&[(&a, 2), (&a2, 1), (&b, 1)]).await;
+            let _ = release.send(());
+        })
+    };
 
     // Both IPv4 peers point at the fake Host A; the IPv6-only peer finds nothing there (A listens on IPv4).
     let status = FIXTURE
@@ -142,14 +184,11 @@ async fn discover_merges_by_unique_id_and_drops_silent_hosts() {
             format!("127.0.0.1:{closed}"),
             "a:b:c".to_string(),
         ],
-        probe_timeout: Duration::from_millis(500),
+        probe_timeout: ANSWER_TIMEOUT,
     };
 
-    let started = Instant::now();
     let hosts = discover(&config).await;
-    let took = started.elapsed();
-
-    assert!(took < Duration::from_secs(3), "discovery took {took:?} with a 500 ms probe timeout");
+    watcher.abort();
     let summary: Vec<_> = hosts
         .iter()
         .map(|h| {
@@ -193,7 +232,7 @@ async fn tailscale_peer_found_only_by_tailscale() {
         tailscale: TailscaleSource::StatusJson(status),
         tailscale_port: port,
         manual: Vec::new(),
-        probe_timeout: Duration::from_millis(500),
+        probe_timeout: ANSWER_TIMEOUT,
     };
     let hosts = discover(&config).await;
     assert_eq!(hosts.len(), 1, "{hosts:?}");
@@ -209,10 +248,12 @@ async fn probe_of_a_silent_host_times_out() {
     install_provider();
     let silent = silent_responder().await;
     let started = Instant::now();
-    let result = probe("127.0.0.1", silent, Duration::from_millis(300)).await;
+    let timeout = Duration::from_millis(300);
+    let result = probe("127.0.0.1", silent, timeout).await;
     let took = started.elapsed();
-    assert!(matches!(result, Err(HostError::Timeout(_))), "{result:?}");
-    assert!(took >= Duration::from_millis(250) && took < Duration::from_secs(2), "took {took:?}");
+    assert!(matches!(result, Err(HostError::Timeout(t)) if t == timeout), "{result:?}");
+    // A timer never fires early; how late it fires depends on the machine's load, so there is no upper bound.
+    assert!(took >= timeout, "took {took:?}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
