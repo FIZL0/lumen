@@ -325,7 +325,7 @@ without defaults. The values lumen must send, with where the Host reads them:
 | `x-nv-video[0].clientViewportWd` / `Ht` | stream width / height | `monitor.width/height` |
 | `x-nv-video[0].maxFPS` | fps (integer) | `monitor.framerate` |
 | `x-nv-video[0].clientRefreshRateX100` | fps*100 (>= 7.1.x only) | `monitor.framerateX100` |
-| `x-nv-video[0].packetSize` | UDP payload bytes per video packet; keep a multiple of 16; minus 28 (`sizeof(ENC_VIDEO_HEADER)`) when video is encrypted. Typical 1392 (local) / 1024 (remote). | `packetsize` |
+| `x-nv-video[0].packetSize` | UDP payload bytes per video packet; keep a multiple of 16; minus 32 (`sizeof(ENC_VIDEO_HEADER)`: 12-byte IV + u32 frame number + 16-byte tag) when video is encrypted. Typical 1392 (local) / 1024 (remote). | `packetsize` |
 | `x-nv-video[0].rateControlMode` `4`, `timeoutLengthMs` `7000`, `framesWithInvalidRefThreshold` `0` | constants | ignored/legacy |
 | `x-nv-video[0].initialBitrateKbps`, `initialPeakBitrateKbps`, `x-nv-vqos[0].bw.minimumBitrateKbps`, `bw.maximumBitrateKbps` | bitrate*0.80, capped 100000 (minus 500 when remote) | `monitor.bitrate` (reads `bw.maximumBitrateKbps`) |
 | `x-ml-video.configuredBitrateKbps` | the user's bitrate | host FEC budget |
@@ -341,7 +341,7 @@ without defaults. The values lumen must send, with where the Host reads them:
 | `x-nv-aqos.packetDuration` | `5` or `10` ms audio packet length | `audio.packetDuration` |
 | `x-nv-audio.surround.numChannels`, `channelMask`, `enable`, `AudioQuality` | from the chosen layout; `AudioQuality` `1` = high-quality surround | `audio.channels/mask/enable` |
 | `x-nv-general.useReliableUdp` | `13` (only Gen >= 7.1.431; selects encrypted control v2) or `1` | `controlProtocolType` |
-| `x-nv-general.featureFlags` | `135` (bit 0x20 = audio encryption on legacy hosts) | `nvFeatureFlags` |
+| `x-nv-general.featureFlags` | `135`, or `167` (bit 0x20 `NVFF_AUDIO_ENCRYPTION` added) when audio is encrypted (`MCC SdpGenerator.c addGen5Options`) | `nvFeatureFlags` |
 | `x-ml-general.featureFlags` | `3` = `ML_FF_FEC_STATUS (1) | ML_FF_SESSION_ID_V1 (2)` | `mlFeatureFlags` |
 | `x-ss-general.encryptionEnabled` | the subset of `SS_ENC_*` the Client turns on (always `0x01` if offered; `0x02` video and `0x04` audio if wanted/requested) | `encryptionFlagsEnabled` |
 
@@ -392,7 +392,7 @@ HEVC) in front. YUV 4:4:4 uses the 4:4:4 profiles above.
 Every UDP datagram is one **shard** of a Reed-Solomon block (5.5):
 
 ```
-(only if video encryption is on) ENC_VIDEO_HEADER, 28 bytes:
+(only if video encryption is on) ENC_VIDEO_HEADER, 32 bytes:
     iv[12]            AES-GCM IV (host-chosen, see below)
     frameNumber u32   LE   frame index in clear, for early drop
     tag[16]           GCM tag
@@ -527,7 +527,7 @@ Messages the Host sends unencrypted on an encrypted stream are dropped (`SUN str
 | `0x0305` | Start A | C->H | 2 bytes `00 00` (first message after connect, reliable, wait for the ENet ack; `MCC startAGen5`) |
 | `0x0307` | Start B | C->H | 1 byte `00` |
 | `0x0200` | Periodic ping | C->H | 8 bytes: `u32 LE 4`, `u32 LE 0` |
-| `0x0201` | Loss stats | C->H | 32 bytes (**unused on Sunshine, still sent** by moonlight-common-c: `u32 0, u32 50 (interval ms), u32 1000, u64 lastGoodFrame, u32 0, u32 0, u32 0x14`) (`MCC lossStatsThreadFunc`) |
+| `0x0201` | Loss stats | C->H | 32 bytes (**unused on Sunshine; moonlight-common-c sends it only before 7.1.415**, from then on just the periodic ping `0x0200`, `usePeriodicPing`; legacy body: `u32 0, u32 50 (interval ms), u32 1000, u64 lastGoodFrame, u32 0, u32 0, u32 0x14`) (`MCC lossStatsThreadFunc`) |
 | `0x0204` | Frame stats | C->H | unused; Sunshine ignores |
 | `0x5502` | Frame FEC status | C->H | `SS_FRAME_FEC_STATUS` (`MCC Video.h`): BE fields: `u32 frameIndex, u16 highestReceivedSeq, u16 nextContiguousSeq, u16 missingBeforeHighest, u16 totalData, u16 totalParity, u16 receivedData, u16 receivedParity, u8 fecPercent, u8 multiFecBlockIndex, u8 multiFecBlockCount`. Sent unsequenced when `x-ml-general.featureFlags` has `ML_FF_FEC_STATUS`; lets the Host pick FEC percentage. (note: the same numeric value `0x5502` is used on the Host-to-Client side for "Set RGB LED", a gamepad message lumen ignores; direction disambiguates.) |
 | `0x0302` | Request IDR frame | C->H | 2 bytes `00 00` (urgent channel `0x01`) |
