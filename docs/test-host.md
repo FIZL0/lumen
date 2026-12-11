@@ -142,9 +142,10 @@ Logs: `docker logs lumen-test-host`.
 - Audio is a null sink. Nothing is heard.
 - Software encoding only.
 
-## Optional: Apollo in the `windows-vm` container
+## Optional: Apollo in the `windows-vm` container (verified for pairing and clipboard only)
 
-T24 streamed to Apollo in this container and used its clipboard this way. Use it only for Apollo-only features, such as the virtual display and clipboard sync.
+T17 and T21 paired with Apollo in this container. T24 set up a Stream (control stream only, no video or audio) and
+used Apollo's clipboard. Nothing else has been checked here. Use it only for Apollo-only features, such as the virtual display and clipboard sync.
 
 The VM is the Docker container `windows-vm`: dockurr/windows, Windows Server 2025 evaluation, 4 GB RAM. Access
 details are in `~/.claude/ACCESS.md`:
@@ -178,7 +179,8 @@ is not part of the test gate. Facts are in `journal/2026-12-11-T17-apollo-pairin
 3. Set the web UI login. In `C:\Program Files\Apollo` run
    `sunshine.exe config\sunshine.conf --creds <user> <pass>`, then restart the service. Generate the
    credentials locally and never commit or log them.
-4. Open the tunnel from this machine (TCP only, no stream ports):
+4. Optional: open a tunnel from this machine (TCP only, no stream ports). You can skip it and use the container's
+   bridge address with the stock ports instead (see above), which also carries the stream ports:
    `ssh -N -L 58984:127.0.0.1:47984 -L 58989:127.0.0.1:47989 -L 58990:127.0.0.1:47990 -p 2222 runner@127.0.0.1`
    (with the key in `~/.local/share/windows-vm/`).
 5. Run the client with a random 4-digit PIN:
@@ -208,7 +210,7 @@ Cleanup, to leave the shared VM as found:
 - Delete `C:\Program Files\Apollo` and the installer.
 - Check that the registry key `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Apollo` is gone:
   `reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Apollo"`. If it is still there, delete it with `reg delete ... /f`.
-- Close the ssh tunnel, delete the `<dir>` identity and the cookie jar, and stop the VM: `docker stop windows-vm`.
+- Close the ssh tunnel if you opened one, delete the `<dir>` identity and the cookie jar, and stop the VM: `docker stop windows-vm`.
 
 ## Checking Apollo's clipboard (Live check, `clipboard_live`)
 
