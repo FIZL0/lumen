@@ -1,9 +1,38 @@
 //! lumen application shell: winit window and UI.
 
+/// Install rustls's process-wide crypto provider (ring). Call once at start-up, before any
+/// `lumen_proto::HostClient` is built: lumen-proto picks no crypto backend itself.
+///
+/// Returns true when a provider is installed afterwards (by this call or an earlier one). On iOS no
+/// backend is linked yet (ring needs the Apple SDK to build), so it returns false there.
+pub fn install_tls_provider() -> bool {
+    #[cfg(not(target_os = "ios"))]
+    {
+        // Err only means a provider is already installed, which is just as good. rustls marks ring's
+        // provider deprecated (no post-quantum key exchange); aws-lc-rs has that but needs cmake and more C.
+        #[allow(deprecated)]
+        let _ =rustls::crypto::ring::default_provider().install_default();
+        true
+    }
+    #[cfg(target_os = "ios")]
+    {
+        false
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
     fn crate_builds() {
         assert_eq!(env!("CARGO_PKG_NAME"), "lumen-app");
+    }
+
+    #[test]
+    fn host_client_builds_after_provider_install() {
+        assert!(super::install_tls_provider());
+        // A second call is harmless.
+        assert!(super::install_tls_provider());
+        let client = lumen_proto::HostClient::new("127.0.0.1", 47989, lumen_proto::UniqueId::random());
+        assert!(client.is_ok(), "HostClient::new failed: {:?}", client.err());
     }
 }

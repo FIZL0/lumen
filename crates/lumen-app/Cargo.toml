@@ -5,6 +5,13 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lumen-proto.workspace = true
+
+# The process-wide rustls crypto provider (lumen-proto picks none, see its http.rs `tls_provider`).
+# ring compiles C that needs the Apple SDK for iOS, which the iOS cross-check on Linux lacks, so it is left
+# out of iOS builds; an iOS build chooses its provider when that target gets its app shell.
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [[bin]]
 name = "lumen"
