@@ -1,8 +1,8 @@
 //! Input packets (docs/protocol.md section 8): keyboard, text, mouse, scroll, touch and pen.
 //!
 //! Every event becomes one [`InputPacket`]: the packet bytes (`size u32 BE | magic u32 LE | fields`), the ENet
-//! channel it goes on and whether it must be reliable. [`ControlStream::send_input_packet`] sends it as control
-//! message `0x0206`, which the control stream seals with AES-128-GCM like every other message (input has no
+//! channel it goes on and whether it must be reliable. `ControlStream::send_input(p.channel, p.bytes,
+//! p.reliable)` ([`crate::control::ControlStream::send_input`]) sends it as control message `0x0206`, which the control stream seals with AES-128-GCM like every other message (input has no
 //! second encryption layer on an encrypted control stream).
 //!
 //! Keys are named by [`Key`], a platform-neutral physical key (US-layout position; the variant names match
@@ -16,7 +16,7 @@
 //! base client), so this module has nothing to encode for it. Typing text into the Host, the fallback for plain
 //! Sunshine, is [`text_packets`].
 
-use crate::control::{ControlError, ControlStream, channel, message_type};
+use crate::control::channel;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Wire constants
@@ -80,13 +80,6 @@ fn packet(channel: u8, reliable: bool, magic: u32, fields: &[u8]) -> InputPacket
     bytes.extend_from_slice(&magic.to_le_bytes());
     bytes.extend_from_slice(fields);
     InputPacket { channel, reliable, bytes }
-}
-
-impl ControlStream {
-    /// Send one input packet on its channel, sealed like every control message.
-    pub fn send_input_packet(&self, packet: InputPacket) -> Result<(), ControlError> {
-        self.send(packet.channel, message_type::INPUT, packet.bytes, packet.reliable)
-    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -218,11 +211,27 @@ impl std::ops::BitOrAssign for Modifiers {
     }
 }
 
-/// A key press or release. `modifiers` is the modifier keys held (either side); the extended bit is added from
-/// the key. The Host only uses the modifiers to press missing ones for a non-modifier key, so whether a
-/// modifier's own event carries its bit does not matter to Sunshine or Apollo.
+impl Key {
+    /// The modifier bit this key is, if it is a modifier key.
+    pub fn modifier(self) -> Option<Modifiers> {
+        match self {
+            Key::LeftShift | Key::RightShift => Some(Modifiers::SHIFT),
+            Key::LeftCtrl | Key::RightCtrl => Some(Modifiers::CTRL),
+            Key::LeftAlt | Key::RightAlt => Some(Modifiers::ALT),
+            Key::LeftSuper | Key::RightSuper => Some(Modifiers::META),
+            _ => None,
+        }
+    }
+}
+
+/// A key press or release. `modifiers` is the modifier keys held (either side). A modifier key's own event
+/// does not carry its own bit (docs/protocol.md 8.2), so that bit is cleared here; the extended bit is added
+/// from the key.
 pub fn key_packet(key: Key, down: bool, modifiers: Modifiers) -> InputPacket {
     let mut modifiers = modifiers;
+    if let Some(own) = key.modifier() {
+        modifiers = Modifiers(modifiers.0 & !own.0);
+    }
     if key.is_extended() {
         modifiers |= Modifiers::EXTENDED;
     }

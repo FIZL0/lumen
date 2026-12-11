@@ -37,6 +37,14 @@ fn key_up_left_arrow_is_extended() {
     check(&p, channel::KEYBOARD, true, &[0, 0, 0, 0x0A, 0x04, 0, 0, 0, 0x00, 0x25, 0x80, 0x10, 0, 0]);
 }
 
+/// A modifier key's own event does not carry its own bit (docs/protocol.md 8.2); other held modifiers stay.
+/// Right Ctrl is VK 0xA3 and extended (moonlight-qt `SDL_SCANCODE_RCTRL`).
+#[test]
+fn modifier_key_drops_its_own_bit() {
+    let p = key_packet(Key::RightCtrl, true, Modifiers::CTRL | Modifiers::SHIFT);
+    check(&p, channel::KEYBOARD, true, &[0, 0, 0, 0x0A, 0x03, 0, 0, 0, 0x00, 0xA3, 0x80, 0x11, 0, 0]);
+}
+
 /// The virtual keys of moonlight-qt's `keyboard.cpp` table for a few keys that are easy to get wrong.
 #[test]
 fn virtual_key_table() {
