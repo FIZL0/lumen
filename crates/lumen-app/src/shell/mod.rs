@@ -363,6 +363,30 @@ impl LumenApp {
         self.resize.stream_started(base);
     }
 
+    /// Follows a new `base` size or orientation (a window resize, a turned phone, Portrait mode turned on or
+    /// off): when the size to ask the Host for stays the same (a Host that cannot turn its display), only the
+    /// picture turns; otherwise the Stream is set up again, with `status` shown meanwhile.
+    fn follow_stream(&mut self, base: (u32, u32), status: String) {
+        let window = self.window_size();
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        let plan = portrait::plan(
+            base,
+            Orientation::wanted(s.portrait, portrait::follows_device(), window),
+            Strategy::for_host(&s.connected.info, self.config.settings.virtual_display),
+        );
+        if plan.size == s.size && s.session.is_some() && s.restart_at.is_none() {
+            if let Some(w) = &mut self.win {
+                w.gpu.presenter.rotation = plan.rotation;
+            }
+            self.resize.stream_started(base);
+            return;
+        }
+        s.status = status;
+        self.restart_stream(base);
+    }
+
     /// Sets the running Stream up again at `base` (a new window size, or Portrait mode turned on or off).
     fn restart_stream(&mut self, base: (u32, u32)) {
         let Screen::Stream(s) = &mut self.screen else {
@@ -534,24 +558,12 @@ impl LumenApp {
                     .unwrap_or_else(|| self.resize.initial(window));
                 if let Screen::Stream(s) = &mut self.screen {
                     s.portrait = !s.portrait;
-                    let plan = portrait::plan(
-                        base,
-                        Orientation::wanted(s.portrait, portrait::follows_device(), window),
-                        Strategy::for_host(&s.connected.info, self.config.settings.virtual_display),
-                    );
-                    if plan.size == s.size {
-                        // The Host keeps its size (it cannot turn its display): only the picture turns.
-                        if let Some(w) = &mut self.win {
-                            w.gpu.presenter.rotation = plan.rotation;
-                        }
+                    let status = if s.portrait {
+                        "Turning to portrait…"
                     } else {
-                        s.status = if s.portrait {
-                            "Turning to portrait…".into()
-                        } else {
-                            "Turning to landscape…".into()
-                        };
-                        self.restart_stream(base);
-                    }
+                        "Turning to landscape…"
+                    };
+                    self.follow_stream(base, status.into());
                 }
             }
             // Not built yet: switching Host displays needs Apollo's display list.
@@ -935,7 +947,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                         )
                         && let Some(base) = self.resize.current()
                     {
-                        self.restart_stream(base);
+                        self.follow_stream(base, "Following the device's turn…".into());
                     }
                 }
             }
@@ -1038,10 +1050,9 @@ impl ApplicationHandler<UserEvent> for LumenApp {
         let now = Instant::now();
         // A window that kept its new size long enough: set the Stream up again at that size.
         if let Some(size) = self.resize.poll(now)
-            && let Screen::Stream(s) = &mut self.screen
+            && matches!(self.screen, Screen::Stream(_))
         {
-            s.status = format!("Resizing to {}x{}…", size.0, size.1);
-            self.restart_stream(size);
+            self.follow_stream(size, format!("Resizing to {}x{}…", size.0, size.1));
         }
         let mut deadline = self.resize.deadline();
         if let Screen::Stream(s) = &self.screen

@@ -209,9 +209,12 @@ fn settings_ui(ui: &mut egui::Ui, s: &mut Settings) -> bool {
             );
             ui.end_row();
 
-            ui.label("Portrait");
-            ui.checkbox(&mut s.portrait, "Ask for a tall Stream");
-            ui.end_row();
+            // Phones follow the way the device is held instead.
+            if !crate::portrait::follows_device() {
+                ui.label("Portrait");
+                ui.checkbox(&mut s.portrait, "Ask for a tall Stream");
+                ui.end_row();
+            }
 
             ui.label("Audio");
             ui.checkbox(&mut s.audio, "Play the Host's sound here");

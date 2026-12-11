@@ -56,7 +56,7 @@ _In code_: lumen-app grab
 _Avoid_: capture
 
 **Portrait mode**:
-Streaming a tall desktop, by asking the host for a rotated resolution.
+Streaming a tall desktop, by asking the host for a rotated resolution, or, on a host that cannot turn its screen (Sunshine), by turning the picture in the window.
 _Said_: portrait, rotate
 _On screen_: Portrait
 _In code_: lumen-app portrait.rs
