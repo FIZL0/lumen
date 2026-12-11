@@ -46,6 +46,26 @@ pub enum HostError {
     Tls(String),
     #[error("this needs HTTPS: pair with the Host first")]
     NotPinned,
+    #[error("the Host refused clipboard access: {0}")]
+    ClipboardRefused(ClipboardRefusal),
+}
+
+/// Why Apollo turned down a clipboard request (`APO nvhttp.cpp getClipboard/setClipboard`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ClipboardRefusal {
+    /// HTTP 401: this Client lacks `view` plus `clipboard_read` (get) or `clipboard_set` (set).
+    NoPermission,
+    /// HTTP 403: this Client has no connected Stream; the clipboard only works during one.
+    NoStream,
+}
+
+impl fmt::Display for ClipboardRefusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            ClipboardRefusal::NoPermission => "this Client has no clipboard permission",
+            ClipboardRefusal::NoStream => "this Client has no connected Stream",
+        })
+    }
 }
 
 impl HostError {
@@ -642,6 +662,46 @@ impl HostClient {
     pub async fn cancel(&self) -> Result<bool, HostError> {
         let body = self.get(true, "/cancel", &[], Some(REQUEST_TIMEOUT)).await?;
         Ok(Reply::parse(&body)?.text("cancel").map(str::trim) == Some("1"))
+    }
+
+    /// Apollo's clipboard (HTTPS, section 9.5): the Host clipboard's text. Only during a Stream of this Client.
+    pub async fn clipboard_text(&self) -> Result<String, HostError> {
+        self.clipboard(None).await
+    }
+
+    /// Apollo's clipboard (HTTPS, section 9.5): set the Host clipboard to `text`. Only during a Stream of this Client.
+    pub async fn set_clipboard_text(&self, text: &str) -> Result<(), HostError> {
+        self.clipboard(Some(text.to_string())).await.map(drop)
+    }
+
+    /// GET (`body: None`) or POST `/actions/clipboard?type=text`; the body is plain text, not XML.
+    async fn clipboard(&self, body: Option<String>) -> Result<String, HostError> {
+        let client = self.tls.as_ref().ok_or(HostError::NotPinned)?;
+        let url = format!(
+            "https://{}:{}/actions/clipboard?uniqueid={}&uuid={}&type=text",
+            self.host,
+            self.https_port,
+            self.unique_id,
+            request_uuid()
+        );
+        tracing::debug!(set = body.is_some(), "host clipboard request");
+        let req = match body {
+            Some(text) => client.post(url).header(reqwest::header::CONTENT_TYPE, "text/plain; charset=utf-8").body(text),
+            None => client.get(url),
+        };
+        let timeout = Some(REQUEST_TIMEOUT);
+        let resp = req.timeout(REQUEST_TIMEOUT).send().await.map_err(|e| HostError::from_reqwest(e, timeout))?;
+        let status = resp.status().as_u16();
+        match status {
+            401 => return Err(HostError::ClipboardRefused(ClipboardRefusal::NoPermission)),
+            403 => return Err(HostError::ClipboardRefused(ClipboardRefusal::NoStream)),
+            _ => {}
+        }
+        let text = resp.text().await.map_err(|e| HostError::from_reqwest(e, timeout))?;
+        if !(200..300).contains(&status) {
+            return Err(HostError::Http(status));
+        }
+        Ok(text)
     }
 }
 
