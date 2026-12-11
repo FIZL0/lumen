@@ -76,6 +76,11 @@ if [ -f /state/credentials.env ]; then
   . /state/credentials.env
   sunshine "$conf" --creds "$TEST_HOST_USER" "$TEST_HOST_PASS"
 fi
+# TEST_HOST_LOG_LEVEL (verbose, debug, info, ...) overrides min_log_level for this run only, on
+# Sunshine's command line; input_live's check needs debug, which logs every input packet.
+if [ -n "${TEST_HOST_LOG_LEVEL:-}" ]; then
+  exec sunshine "$conf" "min_log_level=$TEST_HOST_LOG_LEVEL"
+fi
 exec sunshine "$conf"
 EOF
 

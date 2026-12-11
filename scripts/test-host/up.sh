@@ -8,6 +8,8 @@
 #                    = port+9..+11. Not 47989, so it never clashes with a real Sunshine on this machine.
 #   TEST_HOST_RES    Virtual display size (default 1920x1080).
 #   TEST_HOST_NAME   Container name (default lumen-test-host).
+#   TEST_HOST_LOG_LEVEL  Sunshine's min_log_level for this run (default: the config's, info).
+#                    input-live.sh needs debug, which logs every input packet the Host decodes.
 #
 # Generated web UI credentials and Sunshine's state (its certificate, paired clients) live in
 # scripts/test-host/state/, which git ignores. down.sh --purge deletes it.
@@ -77,6 +79,7 @@ docker run -d --name "$name" \
   -e HOME=/state/home \
   -e TEST_HOST_PORT="$port" \
   -e TEST_HOST_RES="$res" \
+  -e TEST_HOST_LOG_LEVEL="${TEST_HOST_LOG_LEVEL:-}" \
   -v "$state:/state" \
   --shm-size 256m \
   "${publish[@]}" \
