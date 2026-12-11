@@ -32,8 +32,9 @@ pub const TAILSCALE_TIMEOUT: Duration = Duration::from_secs(3);
 /// The mDNS service type Hosts announce.
 pub const MDNS_SERVICE: &str = "_nvstream._tcp.local.";
 
-/// Where tailscaled listens for its LocalAPI on Linux and the open-source macOS daemon.
-pub const TAILSCALE_SOCKET: &str = "/var/run/tailscale/tailscaled.sock";
+/// Where tailscaled listens for its LocalAPI: Linux, then the open-source macOS daemon. (Windows has a named
+/// pipe instead, but its installer always brings the CLI; the macOS App Store app also ships the CLI.)
+pub const TAILSCALE_SOCKETS: [&str; 2] = ["/var/run/tailscale/tailscaled.sock", "/var/run/tailscaled.socket"];
 
 /// Where a candidate address came from. Ordered by preference: a Host's addresses are listed in this order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -230,7 +231,11 @@ async fn tailscale_cli_status() -> Result<String, String> {
 async fn tailscale_socket_status() -> Result<String, String> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let talk = async {
-        let mut sock = tokio::net::UnixStream::connect(TAILSCALE_SOCKET).await?;
+        let mut sock = tokio::net::UnixStream::connect(TAILSCALE_SOCKETS[0]).await;
+        if sock.is_err() {
+            sock = tokio::net::UnixStream::connect(TAILSCALE_SOCKETS[1]).await;
+        }
+        let mut sock = sock?;
         // HTTP/1.0: the answer is the plain body up to the close, never chunked.
         sock.write_all(b"GET /localapi/v0/status HTTP/1.0\r\nHost: local-tailscaled.sock\r\n\r\n").await?;
         let mut buf = Vec::new();
