@@ -135,3 +135,9 @@ _Said_: the connection
 _On screen_: none
 _In code_: lumen-proto control.rs ControlStream
 _Avoid_: control channel, ENet connection
+
+**Input packet**:
+One keyboard, text, mouse, scroll, touch or pen event as the host receives it over the control stream
+_Said_: input event
+_In code_: lumen_proto::input::InputPacket, key_packet, text_packets
+_Avoid_: input message, event packet
