@@ -6,9 +6,9 @@ landed) and from what this machine and `mba` have. Nothing here was built: comma
 
 ## What exists today
 
-- `lumen-app` builds as a library plus the `lumen` binary. Its window code (`desktop/`, winit 0.30 + wgpu 30 +
-  egui 0.38) is behind `cfg(not(any(ios, android)))`; the Host list, pairing, `session` (RTSP, control, video,
-  audio, input) and `config` have no cfg and are shared with the phones.
+- `lumen-app` builds as a library plus the `lumen` binary. Its window code (`shell/`, winit 0.30 + wgpu 30 +
+  egui 0.38) compiles for desktop, Android and iOS; the Host list, pairing, `session` (RTSP, control, video,
+  audio, input) and `config` are shared with the phones.
 - `lumen-decode::open` already picks `videotoolbox::VideoToolboxDecoder` on Apple and
   `mediacodec::MediaCodecDecoder` on Android; both are stubs that return `Unsupported`. On iOS there is no
   FFmpeg fallback, by design.
@@ -19,10 +19,9 @@ landed) and from what this machine and `mba` have. Nothing here was built: comma
 - Rust targets installed on this Linux machine: `aarch64-linux-android`, `x86_64-linux-android`,
   `aarch64-apple-ios`. Android SDK at `~/Android/Sdk` (platform 36, build-tools 35 and 36, NDK 28.2.13676358,
   emulator, system images); Java 27 is on PATH; no Gradle, `cargo-apk`, `xbuild` or `xcodegen` installed.
-- `mba` (macOS 15.8.3): Rust (`rustup`, only `aarch64-apple-darwin`), but **no Xcode**: `/Applications` has no
-  `Xcode*.app` and `xcode-select` points at the Command Line Tools, so `xcodebuild` fails. The brief says
-  Xcode 26; that was not found. Someone has to install it (App Store / developer portal sign-in) before any
-  iOS build.
+- `mba` (macOS 15.8.3): Rust (`rustup`). Xcode 26.3 is installed at `/Applications/Xcode.app`, but `xcode-select`
+  still points at the Command Line Tools. Set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` before
+  `xcodebuild`.
 
 ## Android: Gradle wrapper project around a Rust `cdylib` (recommended)
 
@@ -35,11 +34,11 @@ built by `cargo-ndk`.
 
 Layout:
 
-- `crates/lumen-app` gets `crate-type = ["lib", "cdylib"]` and, for Android only, a feature
-  `android` that enables `winit/android-game-activity` and exports `#[no_mangle] fn android_main(app:
+- `crates/lumen-app` has `crate-type = ["lib", "cdylib", "staticlib"]`; on Android winit always has
+  `android-game-activity`, and `shell/mobile.rs` exports `#[no_mangle] fn android_main(app:
   winit::platform::android::activity::AndroidApp)`, which builds the event loop with
-  `EventLoopBuilder::with_android_app` and calls the shared window code. The desktop `desktop/` module is
-  re-used (its `cfg(not(any(ios, android)))` gate changes to cover winit-based targets) rather than copied.
+  `EventLoopBuilder::with_android_app` and calls the shared window code. The App shell in `shell/` is re-used
+  rather than copied; it has no platform gate.
 - `android/` holds `settings.gradle.kts`, `app/build.gradle.kts` (applicationId `app.lumen`, minSdk 29 for
   `AMediaCodec` + `AHardwareBuffer` import, targetSdk 36), `AndroidManifest.xml` with a `GameActivity`
   subclass (`MainActivity.kt`) whose `android.app.lib_name` is `lumen_app`, plus the Gradle wrapper
@@ -51,10 +50,16 @@ Build commands (Linux, this machine):
 cargo install --locked cargo-ndk
 export ANDROID_HOME=$HOME/Android/Sdk
 export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358
-cargo ndk -t arm64-v8a -t x86_64 -o android/app/src/main/jniLibs build -p lumen-app --lib --release --features android --no-default-features
+cargo ndk -t arm64-v8a -t x86_64 -o android/app/src/main/jniLibs build -p lumen-app --lib --release --no-default-features
 cd android && ./gradlew assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
+
+Android always uses GameActivity, so there is no `android` feature to pass. A plain `cargo check` for
+`aarch64-linux-android` also needs the NDK clang in the environment, or ring's and GameActivity's C fail with
+"failed to find tool aarch64-linux-android-clang": `CC_aarch64_linux_android`, `CXX_aarch64_linux_android` and
+`AR_aarch64_linux_android` set to `aarch64-linux-android29-clang`, `aarch64-linux-android29-clang++` and
+`llvm-ar` from `$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin`.
 
 The emulator (`x86_64` system image already here) runs the debug APK for UI and touch checks; decoder checks
 need a real phone, as the emulator's MediaCodec is a software codec.
@@ -94,8 +99,8 @@ decode thread without attaching to the JVM. In `mediacodec.rs`:
   Tab, Ctrl, Alt, Super, arrows) as egui buttons that send `lumen-input::Key` events directly. Committed text
   that has no key code goes to the Host as UTF-8 text packets (the Host protocol has a UTF-8 text input packet, see `ref/moonlight-common-c/src/InputStream.c`; it is
   not in `docs/protocol.md` yet and lumen-proto does not send it yet, so F33 needs a small lumen-proto task first).
-- Hardware keyboards: winit reports `PhysicalKey::Code`, so the existing `desktop/keys.rs` mapping applies
-  unchanged. Move it out of `desktop/` into a shared module. Hide the soft keyboard when a hardware one is
+- Hardware keyboards: winit reports `PhysicalKey::Code`, so the existing `shell/keys.rs` mapping applies
+  unchanged. It already sits in the shared `shell/` module. Hide the soft keyboard when a hardware one is
   attached (`Configuration.keyboard`, check through `AndroidApp::config()`).
 - Window insets: on resize for the IME, read `AndroidApp::content_rect()` and keep the video above the
   keyboard.
@@ -110,15 +115,16 @@ settings ordinary, and gives the future spot for `UIKeyInput` work (below). `xco
 
 Layout:
 
-- `crates/lumen-app` gets `crate-type = ["lib", "staticlib"]` and a C entry point
+- `crates/lumen-app` has `crate-type = ["lib", "cdylib", "staticlib"]` and a C entry point
   `#[no_mangle] pub extern "C" fn lumen_main()` that builds the winit event loop and runs the shared window
   code (the same refactor as Android).
 - `ios/project.yml` (xcodegen): one app target `Lumen`, bundle id `app.lumen`, iOS 17 deployment, a prebuild
   script that runs `cargo build`, links `liblumen_app.a` plus `Metal`, `QuartzCore`, `UIKit`, `VideoToolbox`,
   `CoreMedia`, `CoreVideo`, `AudioToolbox`.
 - `ios/Sources/main.swift`: `lumen_main()` through a bridging header. (winit calls `UIApplicationMain` itself.)
-- TLS: iOS needs a crypto provider that builds without ring's C. Use `rustls` with `aws-lc-rs` (builds with
-  Xcode's clang) or `rustls-rustcrypto`; decide in the build task and do it in `install_tls_provider`.
+- TLS: decided. iOS uses ring, the same provider as desktop, behind the cargo feature `ios-tls`. Xcode runs
+  `ios/build-rust.sh` as its pre-build step, and that script builds with `--features ios-tls`. The `cargo build`
+  lines below are for manual builds only. Without the feature, `install_tls_provider` returns false on iOS.
 
 Build commands (on `mba`, once Xcode is installed there; Rust builds for `aarch64-apple-ios*` can also run on
 this Linux box only as `cargo check`, as linking needs the SDK):
@@ -165,7 +171,9 @@ blocks), not FFmpeg's `videotoolbox` hwaccel, because iOS has no FFmpeg at all. 
 - Soft keyboard: winit 0.30 on iOS has **no** working `set_ime_allowed` for a game-style view (it is a no-op
   for a plain `UIView`). Plan: a hidden `UITextField` subview, added in Swift (or `objc2-ui-kit`), made first
   responder to show the keyboard and resigned to hide it, whose delegate forwards `insertText:` /
-  `deleteBackward` to Rust as callbacks (`extern "C" fn lumen_key_text(ptr, len)`, `lumen_key_backspace()`).
+  `deleteBackward` to Rust as callbacks. Built in `ios/Sources/KeyboardBridge.swift`: `lumen_soft_key_text(ptr,
+  len)`, `lumen_soft_key_backspace()`, and `lumen_set_soft_keyboard_hook` for Rust's show/hide request
+  (`crates/lumen-app/src/soft_keyboard.rs`).
   Same extra-keys row as Android (a bar above the keyboard through `inputAccessoryView`).
 - Hardware keyboards: `UIPress`/`pressesBegan` carries `UIKey.keyCode` (HID usage). winit forwards these as
   `KeyboardInput` with `PhysicalKey` on 0.30, so the shared mapping works; check Caps Lock, Cmd and Globe
@@ -196,8 +204,8 @@ decoder and latency checks; judging how touch feels.
 
 ## Follow-up build tasks (queued)
 
-Queued as F26 (1), F27 (2), F28 (3), F29 (4), F30 (5), F31 (6), F32 (7), F33 (8), F34 (9). F26 also adds the
-`android` feature the Android commands use. Installing Xcode on `mba` is a person's job (Apple ID).
+Queued as F26 (1), F27 (2), F28 (3), F29 (4), F30 (5), F31 (6), F32 (7), F33 (8), F34 (9). Xcode is now
+installed on `mba`.
 
 In order; each names its own files so they can run in parallel where they do not share a file.
 

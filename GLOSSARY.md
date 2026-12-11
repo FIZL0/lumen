@@ -176,3 +176,16 @@ _Said_: resolution follows window
 _On screen_: Follow window
 _In code_: ResolutionChoice::FollowWindow, ResizeTracker
 _Avoid_: auto resolution, native resolution
+
+**Soft keyboard**:
+The keyboard a phone or tablet draws on its screen, as opposed to a hardware keyboard plugged in or paired.
+_Said_: on-screen keyboard
+_On screen_: Keyboard
+_In code_: soft_keyboard, SoftKey, KeyboardBridge
+_Avoid_: virtual keyboard, IME
+
+**App shell**:
+The window, its screens and its event loop: the one part of lumen that each platform starts, the same on desktop and phones.
+_Said_: the app
+_In code_: shell, shell::run, android_main, lumen_main
+_Avoid_: desktop window (for the shared code), frontend
