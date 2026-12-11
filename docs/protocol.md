@@ -71,7 +71,7 @@ Order of a Stream:
   `plaincert` during pairing; the Host cert is self-signed (RSA 2048, CN "Sunshine Gamestream Host",
   `SUN httpcommon.cpp` `gen_creds(..., 2048)`), so hostname/CA validation does not apply. Allowed:
   `/serverinfo`, `/applist`, `/appasset`, `/launch`, `/resume`, `/cancel`, `/pair` (only the final
-  `phrase=pairchallenge`), plus Apollo's `/actions/clipboard`.
+  `phrase=pairchallenge`), plus Apollo's `/actions/clipboard`. Sunshine (2026.1210, tested) fails a resumed TLS session with an InternalError alert, so the Client must not resume TLS sessions (lumen turns resumption off).
 * Timeouts: 5 s for ordinary requests; **no timeout** for the first pairing request (the Host holds the reply
   until a person types the PIN) (`MCC Pairing.c emitGetServerCertRequest`, `PAIRING_REQUEST_TIMEOUT_MS = 5000`).
   `/launch` gets a longer timeout (QT: `LAUNCH_TIMEOUT_MS`).
@@ -145,7 +145,7 @@ Notes for lumen:
 * Moonlight signs with the default digest of the key (SHA-256 for RSA) (`MCC PlatformCrypto.c getDigestForKey`).
 * If any step fails, a Client that got past step 1 sends `GET /unpair` (HTTP) so the Host drops its half-finished state
   (`MCC Pairing.c failWithUnpair`). Sunshine registers **no** `/unpair` route (it replies 404 via `not_found`; its
-  half-finished state expires by itself, see 2.3), so the call is best-effort.
+  half-finished state expires by itself, see 2.3), so the call is best-effort. lumen instead sends the Pairing cancel request, a `/pair` step that always fails (`clientpairingsecret=00`), because both Sunshine and Apollo drop the pending pairing when a step fails, whatever phase it is in, while neither has an `/unpair` route and Apollo ignores an unknown `phrase` (404, session kept) (`SUN`/`APO nvhttp.cpp fail_pair`).
 * Never log the PIN, `aesKey`, certificates or keys.
 
 ### 2.3 Host-side pairing rules that change what lumen sees
