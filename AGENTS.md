@@ -17,6 +17,9 @@ Windows, macOS, iOS and Android. Desktop use comes first and gaming not at all. 
   own keys and certificates.
 - **No real hosts in tests.** Unit tests run offline. Protocol tests use recorded or synthetic packets in
   `tests/fixtures/`. A live-host check must be a separate script that a person runs.
+- **Never start the `windows-vm` container.** It uses too much of the person's PC. Agents never run
+  `docker start windows-vm` or any live check against it. A check that needs Apollo is left for a person, and the
+  task's outcome names it as not checked (`--skipped-check "..." --by person`).
 
 ## Agent notes
 

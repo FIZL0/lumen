@@ -144,6 +144,9 @@ Logs: `docker logs lumen-test-host`.
 
 ## Optional: Apollo in the `windows-vm` container (verified for pairing, clipboard and a decoded Stream only)
 
+**Person-run only.** The VM uses too much of the person's PC, so agents never start it or run a live check against
+it (see AGENTS.md). A task that needs Apollo leaves the check for a person and names it as not checked.
+
 T17 and T21 paired with Apollo in this container. T24 set up a Stream (control stream only, no video or audio) and
 used Apollo's clipboard. T26 ran the same clipboard check with the Stream's video and audio received and decoded
 (software H.264 and Opus; audio needs the VB-CABLE step below). Nothing else has been checked here. Use it only for Apollo-only features, such as the virtual display and clipboard sync.
@@ -164,10 +167,12 @@ dockurr/windows runs in NAT mode and forwards the container's ports, TCP and UDP
 ports 47984, 47989, 47990 and 48010 work, the Stream's UDP ports work, and they do not clash with the person's own
 Sunshine on 127.0.0.1.
 
-## Apollo in the Windows VM (Live check, Windows only)
+## Apollo in the Windows VM (Live check, Windows only, person-run only)
+
+Only a person runs these steps; agents never start the VM.
 
 How T17 paired lumen-crypto with Apollo 0.4.6. Apollo is a Host that runs only on Windows, so it goes in the
-`windows-vm` container above, not in the Test host. This is a Live check run by a person or an agent by hand. It
+`windows-vm` container above, not in the Test host. This is a Live check run by a person by hand. It
 is not part of the test gate. Facts are in `journal/2026-12-11-T17-apollo-pairing/README.md`.
 
 1. Start the VM: `docker start windows-vm`. Wait until ssh answers on 127.0.0.1:2222.
@@ -213,11 +218,11 @@ Cleanup, to leave the shared VM as found:
   `reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Apollo"`. If it is still there, delete it with `reg delete ... /f`.
 - Close the ssh tunnel if you opened one, delete the `<dir>` identity and the cookie jar, and stop the VM: `docker stop windows-vm`.
 
-## Checking Apollo's clipboard (Live check, `clipboard_live`)
+## Checking Apollo's clipboard (Live check, `clipboard_live`, person-run only)
 
 `crates/lumen-proto/examples/clipboard_live.rs` checks Apollo's clipboard during a Stream. Run it after the Apollo
 steps above, against the container address from `docker inspect`, never a person's own Host. It is a Live check
-run by a person or an agent by hand, not part of the test gate.
+run by a person by hand (agents never start the VM), not part of the test gate.
 
 1. Pair, if there is no Pairing yet. Post the PIN with `/api/login` and `/api/pin` on `https://<container-address>:47990`,
    as in step 6 above.
