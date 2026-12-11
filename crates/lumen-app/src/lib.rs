@@ -1,4 +1,23 @@
-//! lumen application shell: winit window and UI.
+//! lumen application shell: the Host list, pairing, Streams, and the desktop window.
+//!
+//! * [`config`]: settings, saved Hosts and the paired identity in the platform config dir.
+//! * [`resolution`]: which Stream size to ask for, and when a window resize asks for a new one.
+//! * [`hosts`]: the Host list, discovery, pairing and the pinned HTTPS client.
+//! * [`session`]: one Stream: launch, RTSP, control, video, audio and input.
+//! * [`keymap`], [`stats`]: key packets with modifiers, and the Stream's statistics.
+//! * [`live_check`]: the headless check behind `scripts/live-check.sh`.
+//! * `desktop` (Linux, Windows, macOS): the winit + wgpu window with its egui screens.
+
+pub mod config;
+pub mod hosts;
+pub mod keymap;
+pub mod live_check;
+pub mod resolution;
+pub mod session;
+pub mod stats;
+
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+pub mod desktop;
 
 /// Install rustls's process-wide crypto provider (ring). Call once at start-up, before any
 /// `lumen_proto::HostClient` is built: lumen-proto picks no crypto backend itself.
@@ -11,7 +30,7 @@ pub fn install_tls_provider() -> bool {
         // Err only means a provider is already installed, which is just as good. rustls marks ring's
         // provider deprecated (no post-quantum key exchange); aws-lc-rs has that but needs cmake and more C.
         #[allow(deprecated)]
-        let _ =rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::ring::default_provider().install_default();
         true
     }
     #[cfg(target_os = "ios")]
@@ -32,7 +51,8 @@ mod tests {
         assert!(super::install_tls_provider());
         // A second call is harmless.
         assert!(super::install_tls_provider());
-        let client = lumen_proto::HostClient::new("127.0.0.1", 47989, lumen_proto::UniqueId::random());
+        let client =
+            lumen_proto::HostClient::new("127.0.0.1", 47989, lumen_proto::UniqueId::random());
         assert!(client.is_ok(), "HostClient::new failed: {:?}", client.err());
     }
 }

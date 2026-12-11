@@ -1,0 +1,557 @@
+//! One Stream: `/launch` (or `/resume`), the RTSP handshake, the control stream, video into the decoder, audio
+//! into the speakers and input out to the Host. Runs on a tokio runtime; decoding has a thread of its own and
+//! the audio device another.
+//!
+//! The window (or the live check) gives a [`SessionSink`] that gets decoded frames and [`SessionEvent`]s, and
+//! talks to the running Stream through the [`Session`] handle.
+
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, mpsc as std_mpsc};
+use std::time::{Duration, Instant};
+
+use lumen_crypto::AesKey;
+use lumen_decode::{Acceleration, Codec, CpuFrame, DecoderConfig, EncodedFrame};
+use lumen_proto::audio::{AudioDepacketizer, AudioEvent, AudioKey};
+use lumen_proto::control::{ControlConfig, ControlEvent, ControlStream};
+use lumen_proto::http::{App, HostKind, LaunchRequest};
+use lumen_proto::input::InputPacket;
+use lumen_proto::rtsp::{
+    EncryptionFlags, RtspError, StreamConfig, StreamSetup, VideoCodec, setup_stream,
+};
+use lumen_proto::video::{FrameKind, VideoConfig, VideoEvent, receive_video};
+use rand_core::{OsRng, RngCore};
+use tokio::net::UdpSocket;
+use tokio::sync::mpsc;
+
+use crate::config::CodecChoice;
+use crate::hosts::Connected;
+use crate::stats::{StatsCounter, StreamStats};
+
+/// `ServerCodecModeSupport` bit for HEVC Main.
+pub const SCM_HEVC: u32 = 0x100;
+/// `ServerCodecModeSupport` bit for AV1 Main 8-bit.
+pub const SCM_AV1_MAIN8: u32 = 0x1_0000;
+
+/// Encoded frames waiting for the decoder; more than this and the decoder is behind.
+const DECODE_QUEUE: usize = 4;
+
+/// What to stream and how.
+#[derive(Clone)]
+pub struct StreamRequest {
+    pub connected: Connected,
+    pub app: App,
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    pub bitrate_kbps: u32,
+    pub codec: CodecChoice,
+    /// Ask Apollo for a virtual display of the Stream's size.
+    pub virtual_display: bool,
+    pub audio: bool,
+}
+
+/// What a running Stream tells its window.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SessionEvent {
+    /// The Stream is set up and video is coming at this size.
+    Started {
+        width: u32,
+        height: u32,
+        codec: VideoCodec,
+        decoder: String,
+    },
+    /// Statistics for the last second.
+    Stats(StreamStats),
+    /// The Stream ended: `Ok` when asked to stop, `Err` with why otherwise.
+    Ended(Result<(), String>),
+}
+
+/// Where a Stream's output goes. Called from the session's threads.
+pub trait SessionSink: Send + Sync + 'static {
+    fn event(&self, event: SessionEvent);
+    /// A decoded frame, in CPU memory.
+    fn frame(&self, frame: CpuFrame);
+}
+
+enum Command {
+    Input(InputPacket),
+    Stop { quit_app: bool },
+}
+
+/// The handle to a running Stream. Dropping it stops the Stream (leaving the app running on the Host).
+pub struct Session {
+    commands: mpsc::UnboundedSender<Command>,
+}
+
+impl Session {
+    /// Starts a Stream on `runtime`.
+    pub fn start(
+        runtime: &tokio::runtime::Handle,
+        request: StreamRequest,
+        sink: Arc<dyn SessionSink>,
+    ) -> Session {
+        let (commands, rx) = mpsc::unbounded_channel();
+        runtime.spawn(async move {
+            let result = run(request, sink.clone(), rx).await;
+            sink.event(SessionEvent::Ended(result));
+        });
+        Session { commands }
+    }
+
+    /// Sends one input packet to the Host (dropped when the Stream is not up yet or has ended).
+    pub fn send_input(&self, packet: InputPacket) {
+        let _ = self.commands.send(Command::Input(packet));
+    }
+
+    /// Ends the Stream; `quit_app` also asks the Host to close the app (`/cancel`), which ends Apollo's virtual
+    /// display.
+    pub fn stop(&self, quit_app: bool) {
+        let _ = self.commands.send(Command::Stop { quit_app });
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        let _ = self.commands.send(Command::Stop { quit_app: false });
+    }
+}
+
+/// The codec to ask for: `choice`, or for Auto HEVC when the Host's `ServerCodecModeSupport` lists it, else
+/// H.264.
+pub fn choose_codec(choice: CodecChoice, codec_mode_support: u32) -> VideoCodec {
+    match choice {
+        CodecChoice::H264 => VideoCodec::H264,
+        CodecChoice::Hevc => VideoCodec::Hevc,
+        CodecChoice::Av1 => VideoCodec::Av1,
+        CodecChoice::Auto if codec_mode_support & SCM_HEVC != 0 => VideoCodec::Hevc,
+        CodecChoice::Auto => VideoCodec::H264,
+    }
+}
+
+fn decoder_codec(codec: VideoCodec) -> Codec {
+    match codec {
+        VideoCodec::H264 => Codec::H264,
+        VideoCodec::Hevc => Codec::Hevc,
+        VideoCodec::Av1 => Codec::Av1,
+    }
+}
+
+fn random_key() -> (AesKey, i32) {
+    let mut key = [0u8; 16];
+    OsRng.fill_bytes(&mut key);
+    (AesKey::from_bytes(key), OsRng.next_u32() as i32)
+}
+
+async fn udp_to(addr: SocketAddr) -> std::io::Result<UdpSocket> {
+    let bind: SocketAddr = if addr.is_ipv4() {
+        ([0, 0, 0, 0], 0).into()
+    } else {
+        (std::net::Ipv6Addr::UNSPECIFIED, 0).into()
+    };
+    let socket = UdpSocket::bind(bind).await?;
+    socket.connect(addr).await?;
+    Ok(socket)
+}
+
+/// `/launch` (or `/resume` when the Host runs an app already) and the RTSP handshake.
+async fn launch(request: &StreamRequest) -> Result<(StreamSetup, AesKey, i32, VideoCodec), String> {
+    let Connected { client, info, ip } = &request.connected;
+    let (key, key_id) = random_key();
+    let mut launch = LaunchRequest::new(
+        request.app.id,
+        request.width,
+        request.height,
+        request.fps,
+        key.clone(),
+        key_id,
+    );
+    launch.app_uuid = request.app.uuid.clone();
+    if info.kind() == HostKind::Apollo && request.virtual_display {
+        launch.virtual_display = Some(true);
+    }
+    // Let the Host set its display to the Stream's mode (Sunshine), so a resize asks for a matching desktop.
+    launch.sops = true;
+    // A fresh serverinfo: a Stream set up again after a resize finds the app still running.
+    let running = client
+        .server_info()
+        .await
+        .ok()
+        .and_then(|i| i.running_app())
+        .or(info.running_app());
+    let reply = if running.is_some() {
+        client
+            .resume(&launch)
+            .await
+            .map_err(|e| format!("resume: {e}"))?
+    } else {
+        client
+            .launch(&launch)
+            .await
+            .map_err(|e| format!("launch: {e}"))?
+    };
+
+    let mut codec = choose_codec(request.codec, info.codec_mode_support);
+    loop {
+        let mut config = StreamConfig::new(
+            request.width,
+            request.height,
+            request.fps,
+            request.bitrate_kbps,
+            codec,
+        );
+        // lumen-proto does not decrypt video yet: ask for none (the Host still encrypts audio when it wants to).
+        config.encrypt_media = false;
+        match setup_stream(*ip, &reply.session_url, &key, &config).await {
+            Ok(setup) => return Ok((setup, key, key_id, codec)),
+            Err(RtspError::CodecUnsupported(c))
+                if c != VideoCodec::H264 && request.codec == CodecChoice::Auto =>
+            {
+                tracing::info!("the Host does not offer {c}; asking for H.264");
+                codec = VideoCodec::H264;
+            }
+            Err(e) => return Err(format!("RTSP: {e}")),
+        }
+    }
+}
+
+async fn run(
+    request: StreamRequest,
+    sink: Arc<dyn SessionSink>,
+    mut commands: mpsc::UnboundedReceiver<Command>,
+) -> Result<(), String> {
+    let (setup, key, key_id, codec) = launch(&request).await?;
+    let ip = request.connected.ip;
+    let control_config = ControlConfig {
+        addr: (ip, setup.control_port).into(),
+        connect_data: setup.control_connect_data.unwrap_or(0),
+        key: key.clone(),
+    };
+    let mut control = ControlStream::connect(control_config)
+        .await
+        .map_err(|e| format!("control stream: {e}"))?;
+
+    let stats = Arc::new(Mutex::new(StatsCounter::default()));
+    let stop = Arc::new(AtomicBool::new(false));
+
+    // Video: packets -> depacketizer (lumen-proto) -> this task -> decode thread -> sink.
+    let video_socket = udp_to((ip, setup.video_port).into())
+        .await
+        .map_err(|e| format!("video socket: {e}"))?;
+    let (video_tx, mut video_rx) = mpsc::channel(64);
+    let video_task = tokio::spawn(receive_video(
+        video_socket,
+        VideoConfig {
+            packet_size: setup.packet_size as usize,
+        },
+        setup.video_ping_payload,
+        video_tx,
+    ));
+    let (decode_tx, decode_rx) =
+        std_mpsc::sync_channel::<lumen_proto::video::VideoFrame>(DECODE_QUEUE);
+    let (decoder_name_tx, decoder_name_rx) = tokio::sync::oneshot::channel();
+    let decode_thread = {
+        let sink = sink.clone();
+        let stats = stats.clone();
+        std::thread::Builder::new()
+            .name("lumen-decode".into())
+            .spawn(move || decode_loop(codec, decode_rx, sink, stats, decoder_name_tx))
+            .map_err(|e| format!("decode thread: {e}"))?
+    };
+
+    // Audio: its own socket task and the device on a thread of its own. The socket runs even with audio off:
+    // the Host ends a Stream whose audio port is never pinged.
+    let audio_key = setup
+        .encryption
+        .contains(EncryptionFlags::AUDIO)
+        .then(|| AudioKey {
+            key: key.clone(),
+            key_id,
+        });
+    let audio = udp_to((ip, setup.audio_port).into())
+        .await
+        .map_err(|e| format!("audio socket: {e}"))?;
+    let audio = start_audio(
+        audio,
+        audio_key,
+        setup.audio_ping_payload,
+        request.audio,
+        stop.clone(),
+        stats.clone(),
+    );
+
+    let decoder_name = match decoder_name_rx.await {
+        Ok(Ok(name)) => name,
+        failed => {
+            stop.store(true, Ordering::Relaxed);
+            control.disconnect();
+            video_task.abort();
+            audio.task.abort();
+            let _ = audio.thread.join();
+            return Err(match failed {
+                Ok(Err(why)) => why,
+                _ => "the decoder thread ended".into(),
+            });
+        }
+    };
+    sink.event(SessionEvent::Started {
+        width: request.width,
+        height: request.height,
+        codec,
+        decoder: decoder_name,
+    });
+
+    // The first window closes a second from now (a bare `interval` ticks at once, an empty window).
+    let mut ticker = tokio::time::interval_at(
+        tokio::time::Instant::now() + Duration::from_secs(1),
+        Duration::from_secs(1),
+    );
+    let mut window_start = Instant::now();
+    let mut video_seen = false;
+    // After a lost or dropped frame, later frames refer to it: skip them until an IDR frame comes.
+    let mut waiting_for_idr = false;
+    let mut quit_app = false;
+    let result = loop {
+        tokio::select! {
+            command = commands.recv() => match command {
+                Some(Command::Input(packet)) => {
+                    if let Err(e) = control.send_input(packet.channel, packet.bytes, packet.reliable) {
+                        break Err(format!("control stream: {e}"));
+                    }
+                }
+                Some(Command::Stop { quit_app: q }) => { quit_app = q; break Ok(()); }
+                None => break Ok(()),
+            },
+            event = control.next_event() => match event {
+                Some(ControlEvent::Terminated(reason)) => break Err(format!("the Host ended the Stream: {reason:?}")),
+                Some(ControlEvent::Disconnected) | None => break Err("the control stream disconnected".into()),
+                Some(ControlEvent::Message { .. }) => {}
+            },
+            event = video_rx.recv() => match event {
+                Some(VideoEvent::Frame(frame)) => {
+                    if !video_seen {
+                        control.video_seen();
+                        video_seen = true;
+                    }
+                    stats.lock().unwrap().frame_received(frame.host_latency);
+                    if waiting_for_idr && frame.kind != FrameKind::Idr {
+                        stats.lock().unwrap().frame_dropped();
+                        continue;
+                    }
+                    waiting_for_idr = false;
+                    match decode_tx.try_send(frame) {
+                        Ok(()) => {}
+                        Err(std_mpsc::TrySendError::Full(_)) => {
+                            stats.lock().unwrap().frame_dropped();
+                            waiting_for_idr = true;
+                            stats.lock().unwrap().idr_requested();
+                            let _ = control.request_idr();
+                        }
+                        Err(std_mpsc::TrySendError::Disconnected(_)) => break Err("the decoder stopped".into()),
+                    }
+                }
+                Some(VideoEvent::RequestIdr { .. }) => {
+                    waiting_for_idr = true;
+                    stats.lock().unwrap().idr_requested();
+                    let _ = control.request_idr();
+                }
+                None => break Err("the video stream stopped".into()),
+            },
+            _ = ticker.tick() => {
+                let now = Instant::now();
+                let window = now - window_start;
+                window_start = now;
+                let snapshot = stats.lock().unwrap().take(window, control.stats().round_trip_time);
+                sink.event(SessionEvent::Stats(snapshot));
+            }
+        }
+    };
+
+    stop.store(true, Ordering::Relaxed);
+    control.disconnect();
+    video_task.abort();
+    audio.task.abort();
+    let _ = audio.thread.join();
+    drop(decode_tx);
+    let _ = decode_thread.join();
+    if quit_app {
+        // Sunshine answers /cancel once the session is gone; a few tries cover its shutdown.
+        for _ in 0..3 {
+            if request.connected.client.cancel().await.is_ok() {
+                break;
+            }
+        }
+    }
+    result
+}
+
+fn decode_loop(
+    codec: VideoCodec,
+    frames: std_mpsc::Receiver<lumen_proto::video::VideoFrame>,
+    sink: Arc<dyn SessionSink>,
+    stats: Arc<Mutex<StatsCounter>>,
+    ready: tokio::sync::oneshot::Sender<Result<String, String>>,
+) {
+    let config = DecoderConfig {
+        codec: decoder_codec(codec),
+        acceleration: Acceleration::Auto,
+    };
+    let mut decoder = match lumen_decode::open(config) {
+        Ok(d) => {
+            let _ = ready.send(Ok(d.backend().to_string()));
+            d
+        }
+        Err(e) => {
+            let _ = ready.send(Err(format!("no {codec} decoder: {e}")));
+            return;
+        }
+    };
+    let mut pts = 0i64;
+    while let Ok(frame) = frames.recv() {
+        let started = Instant::now();
+        pts += 1;
+        let encoded = EncodedFrame {
+            data: &frame.data,
+            pts,
+        };
+        let mut sent = decoder.send(&encoded);
+        if matches!(sent, Err(lumen_decode::DecodeError::Full)) {
+            // Take what the decoder holds, then hand the frame over again.
+            while let Ok(Some(f)) = decoder.receive() {
+                deliver(f, &sink);
+            }
+            sent = decoder.send(&encoded);
+        }
+        if let Err(e) = sent {
+            tracing::debug!("decode: {e}");
+            decoder.reset();
+            continue;
+        }
+        let mut got = false;
+        loop {
+            match decoder.receive() {
+                Ok(Some(f)) => {
+                    got = true;
+                    deliver(f, &sink);
+                }
+                Ok(None) => break,
+                Err(e) => {
+                    tracing::debug!("decode: {e}");
+                    break;
+                }
+            }
+        }
+        if got {
+            stats.lock().unwrap().frame_decoded(started.elapsed());
+        }
+    }
+}
+
+fn deliver(frame: lumen_decode::DecodedFrame, sink: &Arc<dyn SessionSink>) {
+    match frame.into_cpu() {
+        Ok(cpu) => sink.frame(cpu),
+        Err(e) => tracing::debug!("download decoded frame: {e}"),
+    }
+}
+
+struct Audio {
+    task: tokio::task::JoinHandle<()>,
+    thread: std::thread::JoinHandle<()>,
+}
+
+/// Receives audio packets (stamping each with its arrival time for the adaptive jitter buffer) and, when `play_audio`
+/// is set and an output device opens, plays them.
+fn start_audio(
+    socket: UdpSocket,
+    key: Option<AudioKey>,
+    ping_payload: Option<[u8; 16]>,
+    play_audio: bool,
+    stop: Arc<AtomicBool>,
+    stats: Arc<Mutex<StatsCounter>>,
+) -> Audio {
+    let (stream_tx, stream_rx) = std_mpsc::channel::<Option<Arc<lumen_audio::AudioStream>>>();
+    // The device: cpal's stream may not leave the thread that made it, so it lives on one of its own.
+    let thread = std::thread::Builder::new()
+        .name("lumen-audio".into())
+        .spawn(move || {
+            if !play_audio {
+                let _ = stream_tx.send(None);
+                return;
+            }
+            // 5 ms packets (StreamConfig's audio_packet_ms): 240 samples at 48 kHz.
+            let stream = lumen_audio::OpusConfig::stereo(240)
+                .and_then(|config| {
+                    lumen_audio::AudioStream::adaptive(
+                        config,
+                        lumen_audio::AdaptiveConfig::default(),
+                    )
+                })
+                .map(Arc::new);
+            let stream = match stream {
+                Ok(s) => s,
+                Err(e) => {
+                    tracing::warn!("audio: {e}; no audio");
+                    let _ = stream_tx.send(None);
+                    return;
+                }
+            };
+            let output = play(stream.clone());
+            let _ = stream_tx.send(output.is_some().then_some(stream));
+            while !stop.load(Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            drop(output);
+        })
+        .expect("spawn the audio thread");
+
+    let task = tokio::spawn(async move {
+        // With no output device the packets are dropped, but the socket still pings the Host: Sunshine ends a
+        // Stream whose audio port never hears from the Client ("Initial Ping Timeout").
+        let stream = tokio::task::spawn_blocking(move || stream_rx.recv().ok().flatten())
+            .await
+            .ok()
+            .flatten();
+        let mut depacketizer = AudioDepacketizer::new(key);
+        let mut buf = vec![0u8; 2048];
+        let mut out = Vec::new();
+        let mut ping = tokio::time::interval(lumen_proto::video::PING_INTERVAL);
+        let mut count = 0u32;
+        loop {
+            tokio::select! {
+                _ = ping.tick() => {
+                    count = count.wrapping_add(1);
+                    if socket.send(&lumen_proto::video::ping_packet(ping_payload.as_ref(), count)).await.is_err() {
+                        return;
+                    }
+                }
+                n = socket.recv(&mut buf) => {
+                    let Ok(n) = n else { return };
+                    let arrived = Instant::now();
+                    depacketizer.push(&buf[..n], &mut out);
+                    for event in out.drain(..) {
+                        match event {
+                            AudioEvent::Frame(f) => {
+                                if let Some(stream) = &stream {
+                                    stream.push_at(f.sequence, &f.data, arrived);
+                                }
+                            }
+                            AudioEvent::Lost { .. } => stats.lock().unwrap().audio_lost(),
+                        }
+                    }
+                }
+            }
+        }
+    });
+    Audio { task, thread }
+}
+
+/// Opens the default output device for `stream`.
+fn play(stream: Arc<lumen_audio::AudioStream>) -> Option<lumen_audio::AudioOutput> {
+    match lumen_audio::AudioOutput::open(stream) {
+        Ok(output) => Some(output),
+        Err(e) => {
+            tracing::warn!("audio output: {e}; no audio");
+            None
+        }
+    }
+}

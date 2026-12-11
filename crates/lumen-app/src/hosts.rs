@@ -1,0 +1,265 @@
+//! The Host list and the steps before a Stream: discovery, pairing and a pinned HTTPS client.
+
+use std::net::IpAddr;
+
+use lumen_proto::discover::{self, DiscoverConfig, DiscoveredHost, Source, TailscaleSource};
+use lumen_proto::http::App;
+use lumen_proto::{HostClient, ServerInfo, UniqueId};
+use rand_core::{OsRng, RngCore};
+
+use crate::config::{AppConfig, ConfigStore, SavedHost};
+
+/// The name the Host lists for this Client after pairing.
+pub const DEVICE_NAME: &str = "lumen";
+
+/// One row of the Host list: a saved Host, a discovered one, or both.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HostRow {
+    pub name: String,
+    /// Empty for a typed address that has not answered yet.
+    pub unique_id: String,
+    /// Addresses, the preferred one first.
+    pub addresses: Vec<String>,
+    /// Where the first address came from ("added", "LAN", "Tailscale").
+    pub route: &'static str,
+    pub saved: bool,
+    pub paired: bool,
+    /// Answered the last discovery.
+    pub online: bool,
+    /// Busy streaming to someone (from the last discovery).
+    pub busy: bool,
+}
+
+fn route_name(source: Source) -> &'static str {
+    match source {
+        Source::Manual => "added",
+        Source::Mdns => "LAN",
+        Source::Tailscale => "Tailscale",
+    }
+}
+
+/// `host:port`, with brackets for IPv6.
+pub fn join_address(address: &str, port: u16) -> String {
+    if address.contains(':') {
+        format!("[{address}]:{port}")
+    } else {
+        format!("{address}:{port}")
+    }
+}
+
+/// The Host list: saved Hosts first (in their saved order), each marked online when discovery found it, then the
+/// discovered Hosts nobody saved yet.
+pub fn merge_hosts(config: &AppConfig, discovered: &[DiscoveredHost]) -> Vec<HostRow> {
+    let found = |h: &SavedHost| -> Option<&DiscoveredHost> {
+        discovered.iter().find(|d| {
+            (!h.unique_id.is_empty() && d.unique_id == h.unique_id)
+                || d.addresses
+                    .iter()
+                    .any(|a| h.addresses.contains(&join_address(&a.address, a.port)))
+        })
+    };
+    let mut rows: Vec<HostRow> = config
+        .hosts
+        .iter()
+        .map(|h| {
+            let d = found(h);
+            let mut addresses = h.addresses.clone();
+            for a in d.iter().flat_map(|d| &d.addresses) {
+                let joined = join_address(&a.address, a.port);
+                if !addresses.contains(&joined) {
+                    addresses.push(joined);
+                }
+            }
+            HostRow {
+                name: if h.name.is_empty() {
+                    h.addresses.first().cloned().unwrap_or_default()
+                } else {
+                    h.name.clone()
+                },
+                unique_id: if h.unique_id.is_empty() {
+                    d.map(|d| d.unique_id.clone()).unwrap_or_default()
+                } else {
+                    h.unique_id.clone()
+                },
+                addresses,
+                route: "added",
+                saved: true,
+                paired: h.paired,
+                online: d.is_some(),
+                busy: d.is_some_and(|d| d.info.busy()),
+            }
+        })
+        .collect();
+    for d in discovered {
+        if rows.iter().any(|r| r.unique_id == d.unique_id) {
+            continue;
+        }
+        rows.push(HostRow {
+            name: d.info.hostname.clone(),
+            unique_id: d.unique_id.clone(),
+            addresses: d
+                .addresses
+                .iter()
+                .map(|a| join_address(&a.address, a.port))
+                .collect(),
+            route: d
+                .addresses
+                .first()
+                .map(|a| route_name(a.source))
+                .unwrap_or("LAN"),
+            saved: false,
+            paired: false,
+            online: true,
+            busy: d.info.busy(),
+        });
+    }
+    rows
+}
+
+/// What to search: every saved address, plus mDNS and Tailscale peers unless the settings turn them off.
+pub fn discover_config(config: &AppConfig) -> DiscoverConfig {
+    let defaults = DiscoverConfig::default();
+    DiscoverConfig {
+        manual: config
+            .hosts
+            .iter()
+            .flat_map(|h| h.addresses.iter().cloned())
+            .collect(),
+        mdns: if config.settings.discover_lan {
+            defaults.mdns
+        } else {
+            None
+        },
+        tailscale: if config.settings.discover_tailscale {
+            defaults.tailscale
+        } else {
+            TailscaleSource::Off
+        },
+        ..defaults
+    }
+}
+
+/// Looks for Hosts (see [`discover_config`]).
+pub async fn discover_hosts(config: &AppConfig) -> Vec<DiscoveredHost> {
+    discover::discover(&discover_config(config)).await
+}
+
+/// A fresh 4-digit pairing PIN that lumen shows and the person types on the Host.
+pub fn generate_pin() -> String {
+    format!("{:04}", OsRng.next_u32() % 10_000)
+}
+
+/// The Client's `uniqueid` from the config.
+pub fn client_id(config: &AppConfig) -> UniqueId {
+    UniqueId::parse(&config.client_id).unwrap_or_else(UniqueId::random)
+}
+
+/// The IP address of `host` (a name or an address, IPv6 with or without brackets).
+pub async fn resolve(host: &str, port: u16) -> Result<IpAddr, String> {
+    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    if let Ok(ip) = bare.parse() {
+        return Ok(ip);
+    }
+    let mut addrs = tokio::net::lookup_host((bare, port))
+        .await
+        .map_err(|e| format!("resolve {host}: {e}"))?;
+    addrs
+        .next()
+        .map(|a| a.ip())
+        .ok_or_else(|| format!("resolve {host}: no address"))
+}
+
+/// Pairs with the Host at `address` using `pin` (which the person types on the Host), saves the Host
+/// certificate and returns the Host to save in the list. Waits for as long as the person takes; dropping the
+/// future cancels the pairing on the Host.
+pub async fn pair_host(
+    store: &ConfigStore,
+    config: &AppConfig,
+    address: &str,
+    pin: &str,
+) -> Result<SavedHost, String> {
+    let (host, port) = discover::parse_address(address).map_err(|e| e.to_string())?;
+    let identity = store.identity().map_err(|e| e.to_string())?;
+    let client = HostClient::new(&host, port, client_id(config)).map_err(|e| e.to_string())?;
+    let paired = lumen_proto::pair(&client, &identity, pin, DEVICE_NAME)
+        .await
+        .map_err(|e| {
+            if e.is_wrong_pin() {
+                "the PIN typed on the Host did not match".to_string()
+            } else {
+                e.to_string()
+            }
+        })?;
+    let unique_id = paired.server_info.unique_id.clone();
+    store
+        .save_host_cert(&unique_id, &paired.host_cert_der)
+        .map_err(|e| e.to_string())?;
+    Ok(SavedHost {
+        name: paired.server_info.hostname.clone(),
+        unique_id,
+        addresses: vec![join_address(&host, port)],
+        paired: true,
+    })
+}
+
+/// A Host reached over pinned HTTPS.
+#[derive(Clone)]
+pub struct Connected {
+    pub client: HostClient,
+    pub info: ServerInfo,
+    /// The address the Stream goes to.
+    pub ip: IpAddr,
+}
+
+/// Reaches a paired Host on the first of its addresses that answers, over HTTPS pinned to its saved certificate.
+pub async fn connect(
+    store: &ConfigStore,
+    config: &AppConfig,
+    host: &SavedHost,
+) -> Result<Connected, String> {
+    if !host.paired || host.unique_id.is_empty() {
+        return Err(format!("{} is not paired yet", host.name));
+    }
+    let identity = store.identity().map_err(|e| e.to_string())?;
+    let cert = store
+        .load_host_cert(&host.unique_id)
+        .map_err(|e| format!("{e}: pair with the Host again"))?;
+    let mut last_error = format!("{} has no address", host.name);
+    for address in &host.addresses {
+        let attempt = async {
+            let (name, port) = discover::parse_address(address).map_err(|e| e.to_string())?;
+            let plain =
+                HostClient::new(&name, port, client_id(config)).map_err(|e| e.to_string())?;
+            let http_info = plain.server_info_http().await.map_err(|e| e.to_string())?;
+            let client = plain
+                .pinned(&identity, &cert, http_info.https_port)
+                .map_err(|e| e.to_string())?;
+            let info = client.server_info().await.map_err(|e| e.to_string())?;
+            if !info.paired {
+                return Err("the Host no longer knows this Client: pair again".to_string());
+            }
+            let ip = resolve(&name, port).await?;
+            Ok::<_, String>(Connected { client, info, ip })
+        };
+        match attempt.await {
+            Ok(c) => return Ok(c),
+            Err(e) => last_error = format!("{address}: {e}"),
+        }
+    }
+    Err(last_error)
+}
+
+/// The app to stream: "Desktop" when the Host lists it, else the first app.
+pub async fn desktop_app(client: &HostClient) -> Result<App, String> {
+    let apps = client.app_list().await.map_err(|e| e.to_string())?;
+    pick_desktop(&apps)
+        .cloned()
+        .ok_or_else(|| "the Host lists no app".to_string())
+}
+
+/// "Desktop" from an app list, else the first app.
+pub fn pick_desktop(apps: &[App]) -> Option<&App> {
+    apps.iter()
+        .find(|a| a.title.eq_ignore_ascii_case("Desktop"))
+        .or_else(|| apps.first())
+}

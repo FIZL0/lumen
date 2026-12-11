@@ -1,0 +1,955 @@
+//! The desktop window (Linux, Windows, macOS): winit for the window and input, wgpu for drawing, egui for the
+//! screens and overlays. Screens: the Host list, pairing (the PIN shown big), connecting, and the Stream.
+//!
+//! The Stream follows option A of docs/ux.md (the pick is still open; F19 builds the chosen option): nothing is
+//! drawn over the desktop except the one-line stats overlay when turned on and the Key combo cheat sheet while
+//! the prefix is held.
+
+mod gpu;
+mod keys;
+mod overlay {
+    pub mod combo_sheet;
+    pub mod stats;
+}
+mod ui {
+    pub mod hosts;
+    pub mod pair;
+}
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use lumen_decode::CpuFrame;
+use lumen_input::{Action, ComboEngine, InputConfig, Output};
+use lumen_proto::discover::DiscoveredHost;
+use lumen_proto::http::App;
+use lumen_proto::input::{self as proto_input, MouseButton as HostButton};
+use winit::application::ApplicationHandler;
+use winit::dpi::PhysicalSize;
+use winit::event::{
+    DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent,
+};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
+use winit::keyboard::{ModifiersState, PhysicalKey};
+use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
+
+use crate::config::{AppConfig, ConfigStore, SavedHost};
+use crate::hosts::{self, Connected, HostRow};
+use crate::keymap::HostKeyboard;
+use crate::resolution::{Limits, ResizeTracker, auto_bitrate_kbps};
+use crate::session::{Session, SessionEvent, SessionSink, StreamRequest};
+use crate::stats::StreamStats;
+
+use gpu::Gpu;
+use keys::MappedKey;
+use ui::hosts::{HostsAction, HostsScreen};
+
+/// What the background work tells the window. The big variants come once per pairing or connection; the
+/// frequent one (`Frame`) is small.
+#[allow(clippy::large_enum_variant)]
+enum UserEvent {
+    /// A new decoded frame is in the frame slot.
+    Frame,
+    /// An event of the Stream with this generation.
+    Session(u64, Box<SessionEvent>),
+    Discovered(Vec<DiscoveredHost>),
+    Paired(Result<SavedHost, String>),
+    Connected(Result<(Connected, App), String>),
+}
+
+/// The newest decoded frame, waiting for the next redraw.
+#[derive(Default)]
+struct FrameSlot {
+    frame: Mutex<Option<CpuFrame>>,
+    /// A [`UserEvent::Frame`] is on its way; no need for another.
+    signalled: AtomicBool,
+}
+
+struct Sink {
+    generation: u64,
+    proxy: EventLoopProxy<UserEvent>,
+    slot: Arc<FrameSlot>,
+}
+
+impl SessionSink for Sink {
+    fn event(&self, event: SessionEvent) {
+        let _ = self
+            .proxy
+            .send_event(UserEvent::Session(self.generation, Box::new(event)));
+    }
+
+    fn frame(&self, frame: CpuFrame) {
+        *self.slot.frame.lock().unwrap() = Some(frame);
+        if !self.slot.signalled.swap(true, Ordering::AcqRel) {
+            let _ = self.proxy.send_event(UserEvent::Frame);
+        }
+    }
+}
+
+struct Streaming {
+    host_name: String,
+    connected: Connected,
+    app: App,
+    session: Option<Session>,
+    generation: u64,
+    size: (u32, u32),
+    started: bool,
+    /// Set the Stream up again at this size once the running one has ended (after a window resize).
+    restart_at: Option<(u32, u32)>,
+    stats: Option<StreamStats>,
+    show_stats: bool,
+    engine: ComboEngine,
+    keyboard: HostKeyboard,
+    /// Since when the prefix (and nothing else) is held, for the cheat sheet.
+    prefix_since: Option<Instant>,
+    /// The cheat sheet was drawn in the last redraw.
+    sheet_visible: bool,
+    status: String,
+}
+
+enum Screen {
+    Hosts,
+    Pairing {
+        host: String,
+        pin: String,
+        task: tokio::task::JoinHandle<()>,
+    },
+    Connecting {
+        host: String,
+    },
+    Stream(Box<Streaming>),
+}
+
+struct Window_ {
+    window: Arc<Window>,
+    gpu: Gpu,
+    egui: egui_winit::State,
+}
+
+struct LumenApp {
+    runtime: tokio::runtime::Runtime,
+    proxy: EventLoopProxy<UserEvent>,
+    store: ConfigStore,
+    config: AppConfig,
+    input: InputConfig,
+    discovered: Vec<DiscoveredHost>,
+    rows: Vec<HostRow>,
+    hosts_screen: HostsScreen,
+    screen: Screen,
+    win: Option<Window_>,
+    egui_ctx: egui::Context,
+    slot: Arc<FrameSlot>,
+    resize: ResizeTracker,
+    generation: u64,
+    modifiers: ModifiersState,
+    grabbed: bool,
+    /// A saved Host to connect to as soon as the window is open (`lumen connect <host>`).
+    connect_on_start: Option<String>,
+}
+
+/// The saved, paired Host that `target` names: its name, its `uniqueid` or one of its addresses.
+fn find_saved(config: &AppConfig, target: &str) -> Option<String> {
+    let joined = lumen_proto::discover::parse_address(target)
+        .ok()
+        .map(|(h, p)| hosts::join_address(&h, p));
+    config
+        .hosts
+        .iter()
+        .find(|h| {
+            h.paired
+                && (h.name.eq_ignore_ascii_case(target)
+                    || h.unique_id == target
+                    || joined.as_ref().is_some_and(|j| h.addresses.contains(j)))
+        })
+        .map(|h| h.unique_id.clone())
+}
+
+/// Opens the window and runs until it closes. With `connect`, streams that saved Host straight away.
+pub fn run(connect: Option<String>) -> Result<(), String> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .thread_name("lumen-net")
+        .build()
+        .map_err(|e| format!("tokio runtime: {e}"))?;
+    let store = ConfigStore::platform().map_err(|e| e.to_string())?;
+    let config = store.load().map_err(|e| e.to_string())?;
+    // Keep the client id from the first start.
+    store.save(&config).map_err(|e| e.to_string())?;
+    let input = store.input_config().map_err(|e| e.to_string())?;
+    let event_loop = EventLoop::<UserEvent>::with_user_event()
+        .build()
+        .map_err(|e| format!("event loop: {e}"))?;
+    let proxy = event_loop.create_proxy();
+    let resize = ResizeTracker::new(config.settings.resolution, Limits::default());
+    let mut app = LumenApp {
+        runtime,
+        proxy,
+        store,
+        rows: hosts::merge_hosts(&config, &[]),
+        config,
+        input,
+        discovered: Vec::new(),
+        hosts_screen: HostsScreen::default(),
+        screen: Screen::Hosts,
+        win: None,
+        egui_ctx: egui::Context::default(),
+        slot: Arc::new(FrameSlot::default()),
+        resize,
+        generation: 0,
+        modifiers: ModifiersState::empty(),
+        grabbed: false,
+        connect_on_start: connect,
+    };
+    app.refresh();
+    event_loop
+        .run_app(&mut app)
+        .map_err(|e| format!("event loop: {e}"))
+}
+
+impl LumenApp {
+    fn refresh(&mut self) {
+        self.hosts_screen.searching = true;
+        let config = self.config.clone();
+        let proxy = self.proxy.clone();
+        self.runtime.spawn(async move {
+            let found = hosts::discover_hosts(&config).await;
+            let _ = proxy.send_event(UserEvent::Discovered(found));
+        });
+    }
+
+    fn save_config(&mut self) {
+        if let Err(e) = self.store.save(&self.config) {
+            self.hosts_screen.message = Some(format!("Could not save settings: {e}"));
+        }
+        self.rows = hosts::merge_hosts(&self.config, &self.discovered);
+    }
+
+    fn redraw(&self) {
+        if let Some(w) = &self.win {
+            w.window.request_redraw();
+        }
+    }
+
+    fn start_pairing(&mut self, address: String) {
+        let pin = hosts::generate_pin();
+        let (store, config, proxy, p) = (
+            self.store.clone(),
+            self.config.clone(),
+            self.proxy.clone(),
+            pin.clone(),
+        );
+        let addr = address.clone();
+        let task = self.runtime.spawn(async move {
+            let result = hosts::pair_host(&store, &config, &addr, &p).await;
+            let _ = proxy.send_event(UserEvent::Paired(result));
+        });
+        let host = self
+            .rows
+            .iter()
+            .find(|r| r.addresses.contains(&address))
+            .map(|r| r.name.clone())
+            .unwrap_or(address);
+        self.screen = Screen::Pairing { host, pin, task };
+    }
+
+    fn saved_host(&self, key: &str) -> Option<SavedHost> {
+        self.config.host(key).cloned().or_else(|| {
+            let row = self.rows.iter().find(|r| {
+                r.unique_id == key || r.addresses.first().map(String::as_str) == Some(key)
+            })?;
+            Some(SavedHost {
+                name: row.name.clone(),
+                unique_id: row.unique_id.clone(),
+                addresses: row.addresses.clone(),
+                paired: row.paired,
+            })
+        })
+    }
+
+    fn start_connect(&mut self, key: String) {
+        let Some(mut host) = self.saved_host(&key) else {
+            return;
+        };
+        // Discovery may know more addresses (a LAN address and a Tailscale one): try them all.
+        if let Some(row) = self.rows.iter().find(|r| r.unique_id == host.unique_id) {
+            for a in &row.addresses {
+                if !host.addresses.contains(a) {
+                    host.addresses.push(a.clone());
+                }
+            }
+        }
+        let (store, config, proxy) = (self.store.clone(), self.config.clone(), self.proxy.clone());
+        self.screen = Screen::Connecting {
+            host: host.name.clone(),
+        };
+        self.runtime.spawn(async move {
+            let result = async {
+                let connected = hosts::connect(&store, &config, &host).await?;
+                let app = hosts::desktop_app(&connected.client).await?;
+                Ok((connected, app))
+            }
+            .await;
+            let _ = proxy.send_event(UserEvent::Connected(result));
+        });
+    }
+
+    fn window_size(&self) -> (u32, u32) {
+        self.win
+            .as_ref()
+            .map(|w| w.gpu.size())
+            .unwrap_or((1280, 720))
+    }
+
+    /// Starts (or starts again) the Stream of `s` at `size`.
+    fn launch_stream(&mut self, s: &mut Streaming, size: (u32, u32)) {
+        self.generation += 1;
+        let settings = &self.config.settings;
+        let request = StreamRequest {
+            connected: s.connected.clone(),
+            app: s.app.clone(),
+            width: size.0,
+            height: size.1,
+            fps: settings.fps,
+            bitrate_kbps: if settings.bitrate_kbps > 0 {
+                settings.bitrate_kbps
+            } else {
+                auto_bitrate_kbps(size.0, size.1, settings.fps)
+            },
+            codec: settings.codec,
+            virtual_display: settings.virtual_display,
+            audio: settings.audio,
+        };
+        let sink = Arc::new(Sink {
+            generation: self.generation,
+            proxy: self.proxy.clone(),
+            slot: self.slot.clone(),
+        });
+        s.session = Some(Session::start(self.runtime.handle(), request, sink));
+        s.generation = self.generation;
+        s.size = size;
+        s.started = false;
+        s.status = format!("Setting up {}x{}…", size.0, size.1);
+        tracing::info!(width = size.0, height = size.1, "setting up the Stream");
+        self.resize.stream_started(size);
+    }
+
+    fn begin_stream(&mut self, connected: Connected, app: App) {
+        let host_name = connected.info.hostname.clone();
+        let mut s = Box::new(Streaming {
+            host_name,
+            connected,
+            app,
+            session: None,
+            generation: 0,
+            size: (0, 0),
+            started: false,
+            restart_at: None,
+            stats: None,
+            show_stats: false,
+            engine: ComboEngine::new(self.input.combos.clone()),
+            keyboard: HostKeyboard::default(),
+            prefix_since: None,
+            sheet_visible: false,
+            status: String::new(),
+        });
+        self.resize = ResizeTracker::new(self.config.settings.resolution, Limits::default());
+        let size = self.resize.initial(self.window_size());
+        self.launch_stream(&mut s, size);
+        self.screen = Screen::Stream(s);
+    }
+
+    fn end_stream(&mut self, message: Option<String>) {
+        self.set_grab(false);
+        if let Some(w) = &self.win {
+            w.window.set_fullscreen(None);
+        }
+        self.screen = Screen::Hosts;
+        self.hosts_screen.message = message;
+        self.refresh();
+    }
+
+    fn set_grab(&mut self, on: bool) {
+        self.grabbed = on;
+        if let Some(w) = &self.win {
+            if on {
+                let grabbed = w
+                    .window
+                    .set_cursor_grab(CursorGrabMode::Locked)
+                    .or_else(|_| w.window.set_cursor_grab(CursorGrabMode::Confined));
+                if let Err(e) = grabbed {
+                    tracing::warn!("cursor grab: {e}");
+                }
+                w.window.set_cursor_visible(false);
+            } else {
+                let _ = w.window.set_cursor_grab(CursorGrabMode::None);
+                w.window.set_cursor_visible(true);
+            }
+        }
+    }
+
+    fn on_session_event(&mut self, generation: u64, event: SessionEvent) {
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        if generation != s.generation {
+            return;
+        }
+        match event {
+            SessionEvent::Started {
+                width,
+                height,
+                codec,
+                decoder,
+            } => {
+                s.started = true;
+                s.status = format!("{width}x{height} {codec} ({decoder})");
+            }
+            SessionEvent::Stats(stats) => s.stats = Some(stats),
+            SessionEvent::Ended(result) => {
+                s.session = None;
+                if let Some(size) = s.restart_at.take() {
+                    let Screen::Stream(mut s) = std::mem::replace(&mut self.screen, Screen::Hosts)
+                    else {
+                        unreachable!()
+                    };
+                    self.launch_stream(&mut s, size);
+                    self.screen = Screen::Stream(s);
+                    return;
+                }
+                let name = s.host_name.clone();
+                self.end_stream(
+                    result
+                        .err()
+                        .map(|e| format!("Stream with {name} ended: {e}")),
+                );
+            }
+        }
+        self.redraw();
+    }
+
+    /// Runs a local action from a Key combo.
+    fn run_action(&mut self, action: Action) {
+        match action {
+            Action::ToggleGrab => {
+                let on = matches!(&self.screen, Screen::Stream(s) if s.engine.is_grabbed());
+                self.set_grab(on);
+            }
+            Action::ToggleFullscreen => {
+                if let Some(w) = &self.win {
+                    let full = w.window.fullscreen().is_some();
+                    w.window.set_fullscreen(if full {
+                        None
+                    } else {
+                        Some(Fullscreen::Borderless(None))
+                    });
+                }
+            }
+            Action::Quit => {
+                if let Screen::Stream(s) = &mut self.screen
+                    && let Some(session) = &s.session
+                {
+                    s.restart_at = None;
+                    session.stop(true);
+                    s.status = "Ending the Stream…".into();
+                }
+            }
+            Action::ToggleStats => {
+                if let Screen::Stream(s) = &mut self.screen {
+                    s.show_stats = !s.show_stats;
+                }
+            }
+            Action::PasteAsTyping => {
+                let text = self.win.as_mut().and_then(|w| w.egui.clipboard_text());
+                if let (Some(text), Screen::Stream(s)) = (text, &self.screen)
+                    && let Some(session) = &s.session
+                {
+                    for packet in proto_input::text_packets(&text) {
+                        session.send_input(packet);
+                    }
+                }
+            }
+            // Not built yet: switching Host displays needs Apollo's display list, portrait a launch option.
+            Action::NextDisplay | Action::TogglePortrait | Action::SendCtrlAltDel => {
+                tracing::info!("{action} is not available yet");
+            }
+        }
+        self.redraw();
+    }
+
+    fn engine_outputs(&mut self, outputs: Vec<Output>) {
+        for output in outputs {
+            match output {
+                Output::Host(event) => {
+                    if let Screen::Stream(s) = &mut self.screen
+                        && let Some(packet) = s.keyboard.engine_event(event)
+                        && let Some(session) = &s.session
+                    {
+                        session.send_input(packet);
+                    }
+                }
+                Output::Action(action) => self.run_action(action),
+            }
+        }
+    }
+
+    fn stream_key(&mut self, code: winit::keyboard::KeyCode, pressed: bool) {
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        match keys::map(code) {
+            Some(MappedKey::Engine(key)) => {
+                let event = if pressed {
+                    lumen_input::KeyEvent::down(key)
+                } else {
+                    lumen_input::KeyEvent::up(key)
+                };
+                let outputs = s.engine.key(event);
+                self.engine_outputs(outputs);
+            }
+            // A release is only sent for a key the Host holds (focus loss may have released it already).
+            Some(MappedKey::Direct(key)) if pressed || s.keyboard.is_down(key) => {
+                let packet = s.keyboard.packet(key, pressed);
+                if let Some(session) = &s.session {
+                    session.send_input(packet);
+                }
+            }
+            Some(MappedKey::Direct(_)) => {}
+            None => {}
+        }
+    }
+
+    fn update_prefix(&mut self) {
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        let held: Vec<lumen_input::Modifier> = [
+            (ModifiersState::CONTROL, lumen_input::Modifier::Ctrl),
+            (ModifiersState::ALT, lumen_input::Modifier::Alt),
+            (ModifiersState::SHIFT, lumen_input::Modifier::Shift),
+            (ModifiersState::SUPER, lumen_input::Modifier::Super),
+        ]
+        .into_iter()
+        .filter(|(state, _)| self.modifiers.contains(*state))
+        .map(|(_, m)| m)
+        .collect();
+        let prefix: Vec<lumen_input::Modifier> =
+            s.engine.bindings().prefix().iter().copied().collect();
+        let exact = held.len() == prefix.len() && prefix.iter().all(|m| held.contains(m));
+        s.prefix_since = match (exact, s.prefix_since) {
+            (true, Some(t)) => Some(t),
+            (true, None) => Some(Instant::now()),
+            (false, _) => None,
+        };
+    }
+
+    fn send(&self, packets: impl IntoIterator<Item = proto_input::InputPacket>) {
+        if let Screen::Stream(s) = &self.screen
+            && let Some(session) = &s.session
+        {
+            for p in packets {
+                session.send_input(p);
+            }
+        }
+    }
+
+    /// Handles a window event while streaming; true when it was input for the Host.
+    fn stream_input(&mut self, event: &WindowEvent) -> bool {
+        match event {
+            WindowEvent::KeyboardInput { event, .. } => {
+                if let PhysicalKey::Code(code) = event.physical_key {
+                    self.stream_key(code, event.state == ElementState::Pressed);
+                }
+                true
+            }
+            WindowEvent::ModifiersChanged(m) => {
+                self.modifiers = m.state();
+                self.update_prefix();
+                self.redraw();
+                true
+            }
+            WindowEvent::Focused(false) => {
+                if let Screen::Stream(s) = &mut self.screen {
+                    let mut packets = Vec::new();
+                    for output in s.engine.focus_lost() {
+                        if let Output::Host(e) = output
+                            && let Some(p) = s.keyboard.engine_event(e)
+                        {
+                            packets.push(p);
+                        }
+                    }
+                    packets.extend(s.keyboard.release_all());
+                    s.prefix_since = None;
+                    s.sheet_visible = false;
+                    self.send(packets);
+                }
+                self.set_grab(false);
+                true
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                if self.grabbed {
+                    return true;
+                }
+                let Screen::Stream(s) = &self.screen else {
+                    return false;
+                };
+                if !s.started {
+                    return true;
+                }
+                let Some(gpu) = self.win.as_ref().map(|w| &w.gpu) else {
+                    return true;
+                };
+                if let Some(p) = gpu.presenter.placement(gpu.size()) {
+                    let x = (position.x - f64::from(p.x)).clamp(0.0, f64::from(p.width.max(1) - 1));
+                    let y =
+                        (position.y - f64::from(p.y)).clamp(0.0, f64::from(p.height.max(1) - 1));
+                    let clamp16 = |v: f64| v.min(f64::from(i16::MAX)) as i16;
+                    self.send([proto_input::mouse_position_packet(
+                        clamp16(x),
+                        clamp16(y),
+                        clamp16(f64::from(p.width)),
+                        clamp16(f64::from(p.height)),
+                    )]);
+                }
+                true
+            }
+            WindowEvent::MouseInput { state, button, .. } => {
+                let button = match button {
+                    MouseButton::Left => HostButton::Left,
+                    MouseButton::Right => HostButton::Right,
+                    MouseButton::Middle => HostButton::Middle,
+                    MouseButton::Back => HostButton::X1,
+                    MouseButton::Forward => HostButton::X2,
+                    MouseButton::Other(_) => return true,
+                };
+                self.send([proto_input::mouse_button_packet(
+                    button,
+                    *state == ElementState::Pressed,
+                )]);
+                true
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let (dx, dy) = match delta {
+                    MouseScrollDelta::LineDelta(x, y) => (
+                        x * f32::from(proto_input::WHEEL_DELTA),
+                        y * f32::from(proto_input::WHEEL_DELTA),
+                    ),
+                    // About 40 pixels per notch, as browsers scroll.
+                    MouseScrollDelta::PixelDelta(p) => (p.x as f32 * 3.0, p.y as f32 * 3.0),
+                };
+                let to16 =
+                    |v: f32| v.round().clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16;
+                let mut packets = Vec::new();
+                if to16(dy) != 0 {
+                    packets.push(proto_input::scroll_packet(to16(dy)));
+                }
+                if to16(dx) != 0 {
+                    packets.push(proto_input::horizontal_scroll_packet(to16(dx)));
+                }
+                self.send(packets);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn draw(&mut self) {
+        // The newest decoded frame, if one came since the last redraw.
+        self.slot.signalled.store(false, Ordering::Release);
+        let frame = self.slot.frame.lock().unwrap().take();
+        let Some(win) = self.win.as_mut() else { return };
+        if let Some(frame) = frame
+            && let Err(e) = win.gpu.upload(&frame)
+        {
+            tracing::warn!("present frame: {e}");
+        }
+
+        let raw = win.egui.take_egui_input(&win.window);
+        let mut action = None;
+        let mut cancel_pairing = false;
+        let streaming = matches!(self.screen, Screen::Stream(_));
+        if let Screen::Stream(s) = &mut self.screen {
+            s.sheet_visible = s
+                .prefix_since
+                .is_some_and(|t| t.elapsed() >= overlay::combo_sheet::HOLD);
+        }
+        let ctx = self.egui_ctx.clone();
+        let output = ctx.run_ui(raw, |ui| match &self.screen {
+            Screen::Hosts => {
+                action = self
+                    .hosts_screen
+                    .show(ui, &self.rows, &mut self.config.settings);
+            }
+            Screen::Pairing { host, pin, .. } => {
+                cancel_pairing = ui::pair::show(ui, host, pin);
+            }
+            Screen::Connecting { host } => {
+                ui.vertical_centered(|ui| {
+                    ui.add_space(ui.available_height() * 0.4);
+                    ui.spinner();
+                    ui.label(format!("Connecting to {host}…"));
+                });
+            }
+            Screen::Stream(s) => {
+                let ctx = ui.ctx().clone();
+                if s.show_stats || !s.started {
+                    overlay::stats::show(&ctx, s.stats.as_ref(), &s.status);
+                }
+                if s.sheet_visible {
+                    overlay::combo_sheet::show(&ctx, s.engine.bindings());
+                }
+            }
+        });
+        win.egui
+            .handle_platform_output(&win.window, output.platform_output.clone());
+        let ppp = output.pixels_per_point;
+        let repaint = output
+            .viewport_output
+            .values()
+            .any(|v| v.repaint_delay.is_zero());
+        win.gpu.render(streaming, &ctx, output, ppp);
+        if repaint {
+            win.window.request_redraw();
+        }
+
+        if cancel_pairing && let Screen::Pairing { task, .. } = &self.screen {
+            // Dropping the pairing future sends the pairing cancel request to the Host.
+            task.abort();
+            self.screen = Screen::Hosts;
+            self.redraw();
+        }
+        if let Some(action) = action {
+            self.hosts_action(action);
+        }
+    }
+
+    fn hosts_action(&mut self, action: HostsAction) {
+        self.hosts_screen.message = None;
+        match action {
+            HostsAction::Refresh => self.refresh(),
+            HostsAction::Pair(address) => self.start_pairing(address),
+            HostsAction::Add(address) => match lumen_proto::discover::parse_address(&address) {
+                Ok((host, port)) => {
+                    let joined = hosts::join_address(&host, port);
+                    self.config.upsert_host(SavedHost {
+                        name: String::new(),
+                        unique_id: String::new(),
+                        addresses: vec![joined],
+                        paired: false,
+                    });
+                    self.hosts_screen.address.clear();
+                    self.save_config();
+                    self.refresh();
+                }
+                Err(e) => self.hosts_screen.message = Some(e.to_string()),
+            },
+            HostsAction::Connect(key) => self.start_connect(key),
+            HostsAction::Forget(key) => {
+                if self.config.remove_host(&key) {
+                    let _ = self.store.remove_host_cert(&key);
+                } else {
+                    self.config
+                        .hosts
+                        .retain(|h| h.addresses.first() != Some(&key));
+                }
+                self.save_config();
+            }
+            HostsAction::SettingsChanged => self.save_config(),
+        }
+        self.redraw();
+    }
+}
+
+impl ApplicationHandler<UserEvent> for LumenApp {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.win.is_some() {
+            return;
+        }
+        let attrs = Window::default_attributes()
+            .with_title("lumen")
+            .with_inner_size(PhysicalSize::new(1280, 800));
+        let window = match event_loop.create_window(attrs) {
+            Ok(w) => Arc::new(w),
+            Err(e) => {
+                eprintln!("lumen: could not open a window: {e}");
+                event_loop.exit();
+                return;
+            }
+        };
+        let gpu = match Gpu::new(window.clone()) {
+            Ok(g) => g,
+            Err(e) => {
+                eprintln!("lumen: {e}");
+                event_loop.exit();
+                return;
+            }
+        };
+        let egui = egui_winit::State::new(
+            self.egui_ctx.clone(),
+            egui::ViewportId::ROOT,
+            &window,
+            Some(window.scale_factor() as f32),
+            window.theme(),
+            None,
+        );
+        self.win = Some(Window_ { window, gpu, egui });
+        if let Some(target) = self.connect_on_start.take() {
+            match find_saved(&self.config, &target) {
+                Some(key) => self.start_connect(key),
+                None => {
+                    self.hosts_screen.message =
+                        Some(format!("No paired Host called {target}: pair it first"))
+                }
+            }
+        }
+        self.redraw();
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        match &event {
+            WindowEvent::CloseRequested => {
+                if let Screen::Stream(s) = &self.screen
+                    && let Some(session) = &s.session
+                {
+                    // Leave the Host's app running, as closing a window should; the session's Drop also
+                    // stops it, but the runtime must get the chance to tear down before the process exits.
+                    session.stop(false);
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                }
+                event_loop.exit();
+                return;
+            }
+            WindowEvent::Resized(size) => {
+                if let Some(w) = &mut self.win {
+                    w.gpu.resize(size.width, size.height);
+                }
+                if matches!(self.screen, Screen::Stream(_)) {
+                    self.resize
+                        .window_resized((size.width, size.height), Instant::now());
+                }
+            }
+            WindowEvent::RedrawRequested => {
+                self.draw();
+                return;
+            }
+            _ => {}
+        }
+        if matches!(self.screen, Screen::Stream(_)) {
+            self.stream_input(&event);
+        } else if let Some(w) = &mut self.win {
+            let response = w.egui.on_window_event(&w.window, &event);
+            if response.repaint {
+                w.window.request_redraw();
+            }
+        }
+    }
+
+    fn device_event(&mut self, _event_loop: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
+        if let DeviceEvent::MouseMotion { delta } = event
+            && self.grabbed
+        {
+            self.send(proto_input::mouse_motion_packets(
+                delta.0.round() as i32,
+                delta.1.round() as i32,
+            ));
+        }
+    }
+
+    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
+        match event {
+            UserEvent::Frame => self.redraw(),
+            UserEvent::Session(generation, e) => self.on_session_event(generation, *e),
+            UserEvent::Discovered(found) => {
+                self.hosts_screen.searching = false;
+                // Saved Hosts learn their uniqueid and name when they answer.
+                for d in &found {
+                    let addresses: Vec<String> = d
+                        .addresses
+                        .iter()
+                        .map(|a| hosts::join_address(&a.address, a.port))
+                        .collect();
+                    if self.config.hosts.iter().any(|h| {
+                        h.unique_id == d.unique_id
+                            || h.addresses.iter().any(|a| addresses.contains(a))
+                    }) {
+                        self.config.upsert_host(SavedHost {
+                            name: d.info.hostname.clone(),
+                            unique_id: d.unique_id.clone(),
+                            addresses: Vec::new(),
+                            paired: false,
+                        });
+                    }
+                }
+                self.discovered = found;
+                self.save_config();
+                self.redraw();
+            }
+            UserEvent::Paired(result) => {
+                if !matches!(self.screen, Screen::Pairing { .. }) {
+                    return;
+                }
+                self.screen = Screen::Hosts;
+                match result {
+                    Ok(host) => {
+                        self.hosts_screen.message = Some(format!("Paired with {}", host.name));
+                        self.config.upsert_host(host);
+                        self.save_config();
+                    }
+                    Err(e) => self.hosts_screen.message = Some(format!("Pairing failed: {e}")),
+                }
+                self.redraw();
+            }
+            UserEvent::Connected(result) => {
+                if !matches!(self.screen, Screen::Connecting { .. }) {
+                    return;
+                }
+                match result {
+                    Ok((connected, app)) => self.begin_stream(connected, app),
+                    Err(e) => {
+                        self.screen = Screen::Hosts;
+                        self.hosts_screen.message = Some(format!("Could not connect: {e}"));
+                    }
+                }
+                self.redraw();
+            }
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        let now = Instant::now();
+        // A window that kept its new size long enough: set the Stream up again at that size.
+        if let Some(size) = self.resize.poll(now)
+            && let Screen::Stream(s) = &mut self.screen
+        {
+            s.restart_at = Some(size);
+            s.status = format!("Resizing to {}x{}…", size.0, size.1);
+            match &s.session {
+                Some(session) => session.stop(false),
+                None => {
+                    let Screen::Stream(mut s) = std::mem::replace(&mut self.screen, Screen::Hosts)
+                    else {
+                        unreachable!()
+                    };
+                    s.restart_at = None;
+                    self.launch_stream(&mut s, size);
+                    self.screen = Screen::Stream(s);
+                }
+            }
+        }
+        let mut deadline = self.resize.deadline();
+        if let Screen::Stream(s) = &self.screen
+            && let Some(t) = s.prefix_since
+        {
+            let show_at = t + overlay::combo_sheet::HOLD;
+            if show_at > now {
+                deadline = Some(deadline.map_or(show_at, |d| d.min(show_at)));
+            } else if !s.sheet_visible {
+                self.redraw();
+            }
+        }
+        event_loop.set_control_flow(match deadline {
+            Some(d) => ControlFlow::WaitUntil(d),
+            None => ControlFlow::Wait,
+        });
+    }
+}
