@@ -9,21 +9,40 @@
 //!
 //! Both are compiled only for their own platform; desktop builds have neither.
 
-/// Log lines on stderr (Xcode's console on iOS), at the level `LUMEN_LOG` asks for or warn. The desktop
-/// binary sets up its own in `main.rs`.
+/// The log level `LUMEN_LOG` asks for, or warn.
 #[cfg(any(target_os = "android", target_os = "ios"))]
-fn init_logging() {
-    let level = match std::env::var("LUMEN_LOG").as_deref() {
+fn log_level() -> tracing::Level {
+    match std::env::var("LUMEN_LOG").as_deref() {
         Ok("error") => tracing::Level::ERROR,
         Ok("info") => tracing::Level::INFO,
         Ok("debug") => tracing::Level::DEBUG,
         Ok("trace") => tracing::Level::TRACE,
         _ => tracing::Level::WARN,
-    };
+    }
+}
+
+/// Log lines to logcat (tag `lumen`): Android drops an app's stderr. The desktop binary sets up its own
+/// logging in `main.rs`.
+#[cfg(target_os = "android")]
+fn init_logging() {
+    use tracing_subscriber::layer::SubscriberExt;
+    use tracing_subscriber::util::SubscriberInitExt;
+
     // Err only means a subscriber is already set, e.g. when Android starts the activity a second time in the
     // same process.
+    let _ = tracing_subscriber::registry()
+        .with(paranoid_android::layer("lumen"))
+        .with(tracing_subscriber::filter::LevelFilter::from_level(
+            log_level(),
+        ))
+        .try_init();
+}
+
+/// Log lines on stderr, which Xcode's console and `simctl launch --console-pty` show.
+#[cfg(target_os = "ios")]
+fn init_logging() {
     let _ = tracing_subscriber::fmt()
-        .with_max_level(level)
+        .with_max_level(log_level())
         .with_writer(std::io::stderr)
         .try_init();
 }
@@ -56,6 +75,5 @@ pub extern "C" fn lumen_main() {
     crate::install_tls_provider();
     if let Err(e) = super::run(None) {
         tracing::error!("lumen: {e}");
-        eprintln!("lumen: {e}");
     }
 }
