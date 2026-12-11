@@ -1,4 +1,4 @@
-last read: 2026-12-11T17:00Z (Needs-you answer on T12 logged)
+last read: 2026-12-11T20:45Z (control messages of 19:37Z-19:52Z logged)
 
 # Person ledger: lumen
 
@@ -37,6 +37,23 @@ last read: 2026-12-11T17:00Z (Needs-you answer on T12 logged)
 - Asked of the runner: one ledger in the repo; record improvements 18-20.
 - Runner did: R16 had already moved the ledger here and carried over every entry and improvement 1-17 from the old file; T12 logged this answer and added 18-20. The old copy in the runner folder is no longer updated; this file is the one to read.
 
+### 2026-12-11T19:37Z (14:37 local) — control session
+- Said: "where is lumen at? can i use it yet"
+- Asked of the runner: a status answer.
+- Runner did: the control session answered from the plan; nothing queued.
+- Needs-you answers: none.
+
+### 2026-12-11T19:50Z (14:50 local) — control session
+- Said: "stop testing the windows app it takes up too much of my pc"
+- Asked of the runner: no more live checks against the Windows VM.
+- Runner did: D4 (15:04 local) added the no-windows-vm rule to AGENTS.md and marked the docs person-run only. T26 had already finished its VM run at 14:59 local, so one run overlapped the message.
+
+### 2026-12-11T19:52Z (14:52 local) — control session
+- Said: with a screenshot of the F19 concept card (a long task title, a repeated grey summary, three options with truncated one-line descriptions): "should the runner change how decisions are listed? this choice is kind of overwhelming. look at the wall of text"
+- Asked of the runner: a view on, and probably a fix for, how a Choose card lists a decision.
+- Runner did: answered in the control session (see its reply); no task queued by this watcher.
+- Needs-you answers: none.
+
 ## Needs you, still open (no answer yet)
 - None. (R1 and R2 were parked on 2026-12-10 for touching docs/*.md; since C1 their work is merged.)
 
@@ -61,3 +78,6 @@ last read: 2026-12-11T17:00Z (Needs-you answer on T12 logged)
 18. (new, person asked) A task blocked by how a control session set something up (here the watcher W1 writing to a path outside the repo) should go back to that control session to fix, not to the person.
 19. (new, person asked) A skipped check should not spawn follow-up after follow-up retrying the same impossible step: R12 -> T9 -> T12 each retried the fenced ledger edit. When a follow-up would retry a step that failed for the same reason, the runner should stop and route it once (see 18) instead.
 20. (new, person asked) An agent with an obvious recommended fix should apply it instead of asking: T12 asked a DECIDE whose answer was the fix it had itself suggested (move the ledger into the repo).
+21. (new, person asked) A Choose card's title should be one short line ("Pick the in-stream controls for lumen"), not the whole task text; the same text then repeats in grey below it. Show it once, and cap it at about two lines.
+22. (new, person asked) Option rows are cut to one line ("Nothing is drawn over the desktop. On a desktop, hold the prefix for half ..."), so the choice cannot be made from the card. Give each option a plain one-sentence summary written to fit, and put the long text behind "Press for details".
+23. (new, person asked) A person's "stop doing X" (the Windows VM) reached the runner only as a rule after a task had already used the VM. The control session should write the rule to AGENTS.md at once, and the runner should refuse a queued task whose check names a stopped resource.
