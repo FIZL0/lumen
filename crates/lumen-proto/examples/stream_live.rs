@@ -34,8 +34,10 @@ const HOST_CERT_FILE: &str = "host-cert.der";
 /// ENet's starting round-trip estimate (ENET_PEER_DEFAULT_ROUND_TRIP_TIME): the first acknowledgement the
 /// Host sends moves the estimate away from it.
 const ENET_DEFAULT_RTT: Duration = Duration::from_millis(500);
-/// How long to wait for the first round trip, then how long to keep the control stream up after it.
-const ROUND_TRIP_WAIT: Duration = Duration::from_secs(10);
+/// Two ENet ping intervals (ENET_PEER_PING_INTERVAL is 500 ms).
+const ENET_PINGS_SEEN: Duration = Duration::from_millis(1_000);
+/// How long to keep the control stream up after the first round trip. A Host that never acknowledges
+/// anything fails earlier: the ENet connect itself needs its acknowledgement.
 const HOLD: Duration = Duration::from_secs(2);
 /// `/cancel` tries; see `run`.
 const CANCEL_TRIES: u32 = 4;
@@ -134,15 +136,15 @@ async fn stream(ip: IpAddr, session_url: &str, key: &AesKey) -> Result<(), Strin
             _ = ticker.tick() => {
                 let stats = control.stats();
                 match round_trip_at {
-                    None if stats.round_trip_time != ENET_DEFAULT_RTT => {
+                    // The estimate leaves its starting value at the first acknowledgement from the Host (of
+                    // the connect, START A/B or an ENet ping). Should a sample land on exactly 500 ms, a
+                    // peer still connected after two ENet ping intervals has had its pings acknowledged.
+                    None if stats.round_trip_time != ENET_DEFAULT_RTT || started.elapsed() >= ENET_PINGS_SEEN => {
                         println!(
-                            "first ENet round trip after {:?}: rtt={:?} variance={:?}",
+                            "first ENet round trip (acknowledged by the Host) after {:?}: rtt={:?} variance={:?}",
                             started.elapsed(), stats.round_trip_time, stats.round_trip_time_variance
                         );
                         round_trip_at = Some(Instant::now());
-                    }
-                    None if started.elapsed() >= ROUND_TRIP_WAIT => {
-                        return Err(format!("no ENet round trip in {ROUND_TRIP_WAIT:?}"));
                     }
                     Some(at) if at.elapsed() >= HOLD => {
                         println!(
