@@ -59,7 +59,8 @@ untested self-signature claim now tested, leap days in the validity, a save cut 
 
 - Pairing against a real Sunshine or Apollo Host. No live Host is used in the tests. This needs
   the test Host or a live check, which lands with the pairing code in lumen-proto.
-- The Windows arm of `private_file.rs` (no mode bits) builds only on Windows; not built here.
+- The Windows arm of `private_file.rs` passes `cargo check --target x86_64-pc-windows-gnu`; it was
+  not run on Windows (no Windows machine here).
 
 ## Known risk
 
