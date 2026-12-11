@@ -173,3 +173,23 @@ Cleanup, to leave the shared VM as found:
   `pnputil /delete-driver <oemN.inf> /uninstall`).
 - Delete `C:\Program Files\Apollo` and the installer.
 - Close the ssh tunnel, delete the `<dir>` identity and the cookie jar, and stop the VM: `docker stop windows-vm`.
+
+## Stream setup check (Live check, `stream_live`)
+
+`crates/lumen-proto/examples/stream_live.rs` sets up a Stream with the Test host: `/launch`, the RTSP handshake and
+the ENet control stream up to the first round trip, then `/cancel`. It is a Live check run by a person or an
+agent by hand, not part of the test gate. Run it against the Test host only, never a person's own Host.
+
+1. Start the Test host: `scripts/test-host/up.sh`.
+2. First run, with no Pairing saved yet. Give a PIN, and enter it on the Host while the client waits:
+   `cargo run -p lumen-proto --example stream_live -- 127.0.0.1 57989 <pairing-dir> <PIN> &` then
+   `scripts/test-host/pin.sh <PIN> lumen-live-check`. The client pairs, saves the Host certificate as
+   `host-cert.der` next to its identity in `<pairing-dir>` (keep this folder outside the repo), then streams.
+3. Later runs reuse the saved Pairing and need no PIN:
+   `cargo run -p lumen-proto --example stream_live -- 127.0.0.1 57989 <pairing-dir>`.
+   If the Host was reset, delete `host-cert.der` (the check says so when PairStatus is not 1) and pair again.
+4. It prints the agreed ports, encryption and the control stream's round-trip time, and exits 0 once the control
+   stream has had an ENet round trip and `/cancel` was sent. It prints no PIN, key or certificate.
+
+Expect `/cancel` to be slow: Sunshine answers it only after its Initial Ping Timeout of about 10 s, because the
+check sends no video or audio UDP pings. The wait is normal, not a hang.
