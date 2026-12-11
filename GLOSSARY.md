@@ -114,3 +114,10 @@ _Said_: audio slowly getting out of sync, crackles after a while
 _On screen_: none
 _In code_: lumen-audio DriftControl, AudioStream::playback_rate
 _Avoid_: skew, desync
+
+**Touch gesture**:
+A multi-finger tap or swipe on a phone or tablet that clicks or runs the same action a key combo runs
+_Said_: two-finger tap, three-finger swipe
+_On screen_: Gestures
+_In code_: lumen-input gestures (Gesture, GestureMap, TouchCommand)
+_Avoid_: swipe action, touch shortcut

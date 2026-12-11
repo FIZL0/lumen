@@ -65,7 +65,7 @@ impl FromStr for Action {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         Action::ALL
             .into_iter()
-            .find(|a| a.name() == s.trim())
+            .find(|a| a.name().eq_ignore_ascii_case(s.trim()))
             .ok_or_else(|| UnknownAction(s.to_string()))
     }
 }

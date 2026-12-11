@@ -310,3 +310,56 @@ fn key_names_round_trip() {
         assert_eq!(a.name().parse::<Action>().unwrap(), a);
     }
 }
+
+// --- Key repeat after keys were released on the Host (F6a). ---
+
+#[test]
+fn repeat_after_grab_drop_does_not_press_the_key_again() {
+    let mut e = ComboEngine::new(Bindings::default());
+    e.set_grabbed(true);
+    feed(&mut e, &[down(Key::LeftAlt), down(Key::W)]);
+    e.set_grabbed(false);
+    // Still held: the platform keeps sending repeats, which must not reach the Host.
+    assert_eq!(feed(&mut e, &[down(Key::W), down(Key::W), down(Key::LeftAlt)]), vec![]);
+    assert_eq!(e.host_keys_down().count(), 0);
+    assert_eq!(feed(&mut e, &[up(Key::W), up(Key::LeftAlt)]), vec![]);
+    // A fresh press after the release goes to the Host again.
+    assert_eq!(e.key(down(Key::W)), vec![host_down(Key::W)]);
+}
+
+#[test]
+fn prefix_repeat_after_a_combo_does_not_press_modifiers_again() {
+    let mut e = ComboEngine::new(Bindings::default());
+    hold_prefix(&mut e);
+    let out = e.key(down(Key::S));
+    assert_eq!(actions(&out), vec![Action::ToggleStats]);
+    // Windows repeats held modifiers; the Host already got their key-ups.
+    assert_eq!(feed(&mut e, &[down(Key::LeftShift), down(Key::LeftShift)]), vec![]);
+    assert_eq!(e.host_keys_down().count(), 0);
+    // The prefix is still held, so another combo still runs.
+    assert_eq!(actions(&e.key(down(Key::X))), vec![Action::ToggleFullscreen]);
+}
+
+#[test]
+fn names_in_the_file_ignore_case() {
+    let cfg = InputConfig::from_toml_str(
+        "[combos]\nStats = \"o\"\nprefix = [\"ctrl\", \"ALT\"]\n[gestures]\nTwo_Finger_Tap = \"Middle_Click\"\nthree_finger_tap = \"QUIT\"\n",
+    )
+    .unwrap();
+    assert_eq!(cfg.combos.key_for(Action::ToggleStats), Some(Key::O));
+    assert_eq!(cfg.gestures.resolve(Gesture::TwoFingerTap), Some(TouchCommand::Click(MouseButton::Middle)));
+    assert_eq!(cfg.gestures.resolve(Gesture::ThreeFingerTap), Some(TouchCommand::Action(Action::Quit)));
+}
+
+#[test]
+fn one_action_given_twice_is_an_error() {
+    let err = InputConfig::from_toml_str("[combos]\nstats = \"O\"\nSTATS = \"P\"\n").unwrap_err();
+    assert!(matches!(err, ConfigError::DuplicateAction(Action::ToggleStats)), "{err}");
+    let err = Bindings::new(
+        [Modifier::Ctrl],
+        [(Action::ToggleGrab, Some(Key::Z)), (Action::Quit, Some(Key::Q)), (Action::Quit, Some(Key::W))],
+    )
+    .unwrap_err();
+    assert!(matches!(err, ConfigError::DuplicateAction(Action::Quit)), "{err}");
+    assert!(err.to_string().contains("quit is given more than once"), "{err}");
+}
