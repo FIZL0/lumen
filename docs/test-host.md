@@ -145,7 +145,7 @@ Logs: `docker logs lumen-test-host`.
 ## Optional: Apollo in the `windows-vm` container (verified for pairing and clipboard only)
 
 T17 and T21 paired with Apollo in this container. T24 set up a Stream (control stream only, no video or audio) and
-used Apollo's clipboard. Nothing else has been checked here. Use it only for Apollo-only features, such as the virtual display and clipboard sync.
+used Apollo's clipboard. T26 ran the same clipboard check with the Stream's video and audio received and decoded. Nothing else has been checked here. Use it only for Apollo-only features, such as the virtual display and clipboard sync.
 
 The VM is the Docker container `windows-vm`: dockurr/windows, Windows Server 2025 evaluation, 4 GB RAM. Access
 details are in `~/.claude/ACCESS.md`:
@@ -220,13 +220,36 @@ run by a person or an agent by hand, not part of the test gate.
 
 1. Pair, if there is no Pairing yet. Post the PIN with `/api/login` and `/api/pin` on `https://<container-address>:47990`,
    as in step 6 above.
-2. Run `cargo run -p lumen-proto --example clipboard_live -- <container-address> 47989 <pairing-dir> [<PIN>]`.
+2. Give the VM a sound device. The VM has no sound device, so Apollo logs "Unable to initialize audio capture" and sends
+   no audio, and the check fails at the audio wait. In the VM, download VB-CABLE
+   (https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip) and unzip it. Add the signer certificate of
+   `vbaudio_cable64_2003.cat` to the `TrustedPublisher` store: get it with `Get-AuthenticodeSignature`, save it with
+   `Export-Certificate`, then `certutil -addstore TrustedPublisher <cer>`. Run `VBCABLE_Setup_x64.exe -i -h`, then
+   restart `ApolloService`. Windows Audio was already running.
+3. Run `cargo run -p lumen-proto --example clipboard_live -- <container-address> 47989 <pairing-dir> [<PIN>]`.
    A fresh Apollo gives its first paired Client all permissions. Later Clients lack clipboard permission, and the
    check stops with "no clipboard permission".
-3. It checks four steps: clipboard get with no Stream is refused (403); then `/launch`, RTSP and the control stream;
-   then set a fresh text and get it back; then `/cancel` and get is refused (403) again.
-4. It prints the text it set, with its nonce, so you can compare it with the Host's clipboard (for example
+4. It checks six steps:
+   - clipboard get with no Stream is refused (403);
+   - `/launch`, RTSP and the control stream;
+   - video and audio are received and decoded until 10 pictures (one from an IDR frame) and 100 Opus packets are decoded (30 s limit);
+   - set a fresh text and get it back;
+   - video and audio must still decode in the 2 s after (more pictures and more Opus packets);
+   - `/cancel`, then get is refused (403) again.
+
+   It prints a line of video and audio counts (pictures, IDR frames, errors, Opus packets, how many were not silent, lost).
+   It needs FFmpeg's libraries, as the rest of the workspace build does.
+5. It prints the text it set, with its nonce, so you can compare it with the Host's clipboard (for example
    `Get-Clipboard` in the VM's console session).
+
+Cleanup, to leave the shared VM as found:
+
+- Uninstall VB-CABLE: `VBCABLE_Setup_x64.exe -u -h`. Delete its `TrustedPublisher` certificate with
+  `certutil -delstore TrustedPublisher <thumbprint>`.
+- Remove the leftover "VB-Audio" audio endpoints with `pnputil /remove-device <id>` (find them with
+  `Get-PnpDevice | Where-Object FriendlyName -match 'VB-Audio'`).
+- Delete `C:\Program Files\VB`.
+- Plus the Apollo cleanup above.
 
 ## Stream setup check (Live check, `stream_live`)
 
