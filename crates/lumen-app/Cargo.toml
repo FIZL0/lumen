@@ -37,6 +37,8 @@ egui-wgpu = "0.38"
 # iOS: no `clipboard` feature, as its arboard takes iOS for a Wayland/X11 system and fails to build there.
 egui-winit = { version = "0.38", default-features = false, features = ["links"] }
 pollster = "1"
+# The live check saves one decoded frame as a PNG picture (`snapshot`).
+png = "0.18"
 
 # Everywhere but iOS, egui-winit with its default features (clipboard, X11, Wayland).
 [target.'cfg(not(target_os = "ios"))'.dependencies.egui-winit]

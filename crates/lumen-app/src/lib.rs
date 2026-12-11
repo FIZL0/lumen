@@ -7,6 +7,7 @@
 //! * [`session`]: one Stream: launch, RTSP, control, video, audio and input.
 //! * [`keymap`], [`stats`]: key packets with modifiers, and the Stream's statistics.
 //! * [`live_check`]: the headless check behind `scripts/live-check.sh`.
+//! * [`snapshot`]: one decoded frame as RGB, a blank-picture test, and a PNG file (for the live check).
 //! * [`soft_keyboard`]: what a phone's soft keyboard types, and showing or hiding it.
 //! * [`shell`]: the winit + wgpu window with its egui screens, shared by desktop and phones, and the phone
 //!   entry points (`android_main` for Android, `lumen_main` for iOS).
@@ -19,6 +20,7 @@ pub mod portrait;
 pub mod resolution;
 pub mod session;
 pub mod shell;
+pub mod snapshot;
 pub mod soft_keyboard;
 pub mod stats;
 

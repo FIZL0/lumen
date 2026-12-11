@@ -189,3 +189,10 @@ The window, its screens and its event loop: the one part of lumen that each plat
 _Said_: the app
 _In code_: shell, shell::run, android_main, lumen_main
 _Avoid_: desktop window (for the shared code), frontend
+
+**Input round trip**:
+How long the host takes to acknowledge a packet on the control stream while input is being sent, as the live check reports it.
+_Said_: input latency
+_On screen_: input round trip
+_In code_: lumen-app live_check Summary::input_round_trip
+_Avoid_: input lag, ping
