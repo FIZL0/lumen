@@ -189,3 +189,10 @@ The window, its screens and its event loop: the one part of lumen that each plat
 _Said_: the app
 _In code_: shell, shell::run, android_main, lumen_main
 _Avoid_: desktop window (for the shared code), frontend
+
+**Extra-keys row**:
+The row of buttons above a phone's soft keyboard in the Stream screen for keys soft keyboards lack; Ctrl, Alt and Super stick until the next key
+_Said_: extra-keys row
+_On screen_: Esc Tab Ctrl Alt Super ← ↑ ↓ →
+_In code_: ExtraKey, MobileKeys
+_Avoid_: accessory bar, key bar

@@ -1,0 +1,478 @@
+//! The phone Stream screen's keyboard controls: the soft keyboard toggle and the extra-keys row.
+//!
+//! Soft keyboards on Android and iOS send text, not keys, and many give no usable key event for Esc, Tab,
+//! the arrows or the modifiers (docs/mobile.md, "Android input and keyboard"). The Stream screen on a phone
+//! therefore has a toolbar button that shows and hides the soft keyboard, and a row of extra keys above it:
+//! Esc, Tab, Ctrl, Alt, Super and the four arrows ([`ExtraKey::ROW`]).
+//!
+//! Ctrl, Alt and Super in the row are sticky: a tap latches the modifier, and it applies to the next key
+//! (another extra key, a key from the soft keyboard, or Backspace), sent to the Host as a whole chord
+//! (modifiers down, key down, key up, modifiers up). A second tap on a latched modifier unlatches it. No key
+//! is ever left held on the Host between taps, so nothing can get stuck down when the phone loses focus.
+//!
+//! Text the soft keyboard commits with no modifier latched goes to the Host as UTF-8 text packets, so any
+//! language and emoji work. With a modifier latched, the first character is sent as its US-layout key instead
+//! (Ctrl + `c` is the C key with Ctrl), since the Host needs a key to make a shortcut; the rest of the commit
+//! is plain text again. A newline is always the Enter key and a tab the Tab key.
+//!
+//! This module is plain logic with no platform or UI code: the phone shells draw [`ExtraKey::ROW`] as buttons
+//! (highlighting [`MobileKeys::is_latched`]) and call [`MobileKeys`] from their button and IME handlers.
+
+use std::collections::BTreeSet;
+
+use lumen_input::Key;
+use lumen_proto::input::{InputPacket, text_packets};
+
+use crate::keymap::{HostKeyboard, host_key};
+
+/// One button of the extra-keys row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ExtraKey {
+    Esc,
+    Tab,
+    Ctrl,
+    Alt,
+    Super,
+    Left,
+    Up,
+    Down,
+    Right,
+}
+
+impl ExtraKey {
+    /// The row, left to right.
+    pub const ROW: [ExtraKey; 9] = [
+        ExtraKey::Esc,
+        ExtraKey::Tab,
+        ExtraKey::Ctrl,
+        ExtraKey::Alt,
+        ExtraKey::Super,
+        ExtraKey::Left,
+        ExtraKey::Up,
+        ExtraKey::Down,
+        ExtraKey::Right,
+    ];
+
+    /// The button's label.
+    pub fn label(self) -> &'static str {
+        match self {
+            ExtraKey::Esc => "Esc",
+            ExtraKey::Tab => "Tab",
+            ExtraKey::Ctrl => "Ctrl",
+            ExtraKey::Alt => "Alt",
+            ExtraKey::Super => "Super",
+            ExtraKey::Left => "←",
+            ExtraKey::Up => "↑",
+            ExtraKey::Down => "↓",
+            ExtraKey::Right => "→",
+        }
+    }
+
+    /// The key it sends.
+    pub fn key(self) -> Key {
+        match self {
+            ExtraKey::Esc => Key::Escape,
+            ExtraKey::Tab => Key::Tab,
+            ExtraKey::Ctrl => Key::LeftCtrl,
+            ExtraKey::Alt => Key::LeftAlt,
+            ExtraKey::Super => Key::LeftSuper,
+            ExtraKey::Left => Key::Left,
+            ExtraKey::Up => Key::Up,
+            ExtraKey::Down => Key::Down,
+            ExtraKey::Right => Key::Right,
+        }
+    }
+
+    /// True for the sticky modifiers (Ctrl, Alt, Super).
+    pub fn is_modifier(self) -> bool {
+        matches!(self, ExtraKey::Ctrl | ExtraKey::Alt | ExtraKey::Super)
+    }
+}
+
+/// The US-layout key for a character, and whether it needs Shift. None for characters no key types.
+pub fn char_key(c: char) -> Option<(Key, bool)> {
+    #[rustfmt::skip]
+    const LETTERS: [Key; 26] = [
+        Key::A, Key::B, Key::C, Key::D, Key::E, Key::F, Key::G, Key::H, Key::I, Key::J, Key::K, Key::L,
+        Key::M, Key::N, Key::O, Key::P, Key::Q, Key::R, Key::S, Key::T, Key::U, Key::V, Key::W, Key::X,
+        Key::Y, Key::Z,
+    ];
+    #[rustfmt::skip]
+    const DIGITS: [Key; 10] = [
+        Key::Digit0, Key::Digit1, Key::Digit2, Key::Digit3, Key::Digit4, Key::Digit5, Key::Digit6,
+        Key::Digit7, Key::Digit8, Key::Digit9,
+    ];
+    let plain = |k| Some((k, false));
+    let shifted = |k| Some((k, true));
+    match c {
+        'a'..='z' => plain(LETTERS[(c as u8 - b'a') as usize]),
+        'A'..='Z' => shifted(LETTERS[(c as u8 - b'A') as usize]),
+        '0'..='9' => plain(DIGITS[(c as u8 - b'0') as usize]),
+        ' ' => plain(Key::Space),
+        '\n' | '\r' => plain(Key::Enter),
+        '\t' => plain(Key::Tab),
+        '-' => plain(Key::Minus),
+        '_' => shifted(Key::Minus),
+        '=' => plain(Key::Equal),
+        '+' => shifted(Key::Equal),
+        '[' => plain(Key::LeftBracket),
+        '{' => shifted(Key::LeftBracket),
+        ']' => plain(Key::RightBracket),
+        '}' => shifted(Key::RightBracket),
+        '\\' => plain(Key::Backslash),
+        '|' => shifted(Key::Backslash),
+        ';' => plain(Key::Semicolon),
+        ':' => shifted(Key::Semicolon),
+        '\'' => plain(Key::Quote),
+        '"' => shifted(Key::Quote),
+        '`' => plain(Key::Backquote),
+        '~' => shifted(Key::Backquote),
+        ',' => plain(Key::Comma),
+        '<' => shifted(Key::Comma),
+        '.' => plain(Key::Period),
+        '>' => shifted(Key::Period),
+        '/' => plain(Key::Slash),
+        '?' => shifted(Key::Slash),
+        '!' => shifted(Key::Digit1),
+        '@' => shifted(Key::Digit2),
+        '#' => shifted(Key::Digit3),
+        '$' => shifted(Key::Digit4),
+        '%' => shifted(Key::Digit5),
+        '^' => shifted(Key::Digit6),
+        '&' => shifted(Key::Digit7),
+        '*' => shifted(Key::Digit8),
+        '(' => shifted(Key::Digit9),
+        ')' => shifted(Key::Digit0),
+        _ => None,
+    }
+}
+
+/// The phone Stream screen's keyboard state: whether the soft keyboard is shown, and the latched modifiers.
+#[derive(Debug, Default, Clone)]
+pub struct MobileKeys {
+    soft_keyboard: bool,
+    latched: BTreeSet<ExtraKey>,
+}
+
+impl MobileKeys {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Whether the soft keyboard (and the extra-keys row) should be shown.
+    pub fn soft_keyboard_shown(&self) -> bool {
+        self.soft_keyboard
+    }
+
+    /// The toolbar button: shows or hides the soft keyboard, and returns the new state for the shell to
+    /// apply (`set_ime_allowed` on Android, first responder on iOS). Hiding it drops latched modifiers.
+    pub fn toggle_soft_keyboard(&mut self) -> bool {
+        self.set_soft_keyboard(!self.soft_keyboard);
+        self.soft_keyboard
+    }
+
+    /// Shows or hides the soft keyboard (the system hid it, or a hardware keyboard was attached).
+    pub fn set_soft_keyboard(&mut self, shown: bool) {
+        self.soft_keyboard = shown;
+        if !shown {
+            self.latched.clear();
+        }
+    }
+
+    /// Whether a sticky modifier button is latched (draw it highlighted).
+    pub fn is_latched(&self, key: ExtraKey) -> bool {
+        self.latched.contains(&key)
+    }
+
+    /// Drops the latched modifiers without sending anything (the Stream screen lost focus).
+    pub fn clear_latched(&mut self) {
+        self.latched.clear();
+    }
+
+    /// A tap on an extra-keys button. A modifier latches or unlatches and sends nothing; any other key is
+    /// sent as a tap with the latched modifiers, which are then released.
+    pub fn press(&mut self, key: ExtraKey, kb: &mut HostKeyboard) -> Vec<InputPacket> {
+        if key.is_modifier() {
+            if !self.latched.remove(&key) {
+                self.latched.insert(key);
+            }
+            return Vec::new();
+        }
+        self.tap(key.key(), false, kb)
+    }
+
+    /// A key the soft keyboard sends as a key rather than text (Backspace, Enter), with the latched
+    /// modifiers.
+    pub fn key(&mut self, key: Key, kb: &mut HostKeyboard) -> Vec<InputPacket> {
+        self.tap(key, false, kb)
+    }
+
+    /// Text the soft keyboard committed. It goes as UTF-8 text, except newlines (`\n`, `\r` or `\r\n`) as
+    /// Enter and tabs as Tab. With a modifier latched, the first character is sent as its US-layout key with
+    /// the modifiers (when it has one), the latch is released, and the rest goes as above: a latch covers
+    /// one key, even when the keyboard commits a whole word at once.
+    pub fn commit_text(&mut self, text: &str, kb: &mut HostKeyboard) -> Vec<InputPacket> {
+        let mut packets = Vec::new();
+        let mut run = String::new();
+        let mut chars = text.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c == '\r' && chars.peek() == Some(&'\n') {
+                continue;
+            }
+            let latched = !self.latched.is_empty();
+            let key = char_key(c).filter(|&(k, _)| latched || k == Key::Enter || k == Key::Tab);
+            match key {
+                Some((k, shift)) => {
+                    packets.extend(text_packets(&run));
+                    run.clear();
+                    packets.extend(self.tap(k, shift, kb));
+                }
+                None => {
+                    // A character with no key takes no modifier, and uses the latch up all the same.
+                    self.latched.clear();
+                    run.push(c);
+                }
+            }
+        }
+        packets.extend(text_packets(&run));
+        self.latched.clear();
+        packets
+    }
+
+    /// One key tap with the latched modifiers (and Shift when asked), releasing the latch.
+    fn tap(&mut self, key: Key, shift: bool, kb: &mut HostKeyboard) -> Vec<InputPacket> {
+        let packets = self.chord(key, shift, kb);
+        self.latched.clear();
+        packets
+    }
+
+    /// Modifiers down, key down, key up, modifiers up (in reverse order).
+    fn chord(&self, key: Key, shift: bool, kb: &mut HostKeyboard) -> Vec<InputPacket> {
+        let mut mods: Vec<Key> = self.latched.iter().map(|m| m.key()).collect();
+        if shift {
+            mods.push(Key::LeftShift);
+        }
+        let mut packets = Vec::new();
+        let mut send = |k: Key, down: bool| {
+            if let Some(hk) = host_key(k) {
+                packets.push(kb.packet(hk, down));
+            }
+        };
+        for &m in &mods {
+            send(m, true);
+        }
+        send(key, true);
+        send(key, false);
+        for &m in mods.iter().rev() {
+            send(m, false);
+        }
+        packets
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumen_proto::input::{Key as HostKey, Modifiers, key_packet};
+
+    fn down(k: HostKey, m: Modifiers) -> InputPacket {
+        key_packet(k, true, m)
+    }
+    fn up(k: HostKey, m: Modifiers) -> InputPacket {
+        key_packet(k, false, m)
+    }
+
+    #[test]
+    fn row_is_esc_tab_modifiers_arrows() {
+        let labels: Vec<_> = ExtraKey::ROW.iter().map(|k| k.label()).collect();
+        assert_eq!(
+            labels,
+            ["Esc", "Tab", "Ctrl", "Alt", "Super", "←", "↑", "↓", "→"]
+        );
+        let mods: Vec<_> = ExtraKey::ROW.iter().filter(|k| k.is_modifier()).collect();
+        assert_eq!(mods, [&ExtraKey::Ctrl, &ExtraKey::Alt, &ExtraKey::Super]);
+    }
+
+    #[test]
+    fn toggle_shows_and_hides_and_hiding_drops_latches() {
+        let mut mk = MobileKeys::new();
+        let mut kb = HostKeyboard::default();
+        assert!(!mk.soft_keyboard_shown());
+        assert!(mk.toggle_soft_keyboard());
+        assert!(mk.press(ExtraKey::Ctrl, &mut kb).is_empty());
+        assert!(mk.is_latched(ExtraKey::Ctrl));
+        assert!(!mk.toggle_soft_keyboard());
+        assert!(!mk.is_latched(ExtraKey::Ctrl));
+    }
+
+    #[test]
+    fn plain_extra_keys_send_a_tap() {
+        let mut mk = MobileKeys::new();
+        let mut kb = HostKeyboard::default();
+        for (extra, hk) in [
+            (ExtraKey::Esc, HostKey::Escape),
+            (ExtraKey::Tab, HostKey::Tab),
+            (ExtraKey::Left, HostKey::Left),
+            (ExtraKey::Up, HostKey::Up),
+            (ExtraKey::Down, HostKey::Down),
+            (ExtraKey::Right, HostKey::Right),
+        ] {
+            let got = mk.press(extra, &mut kb);
+            assert_eq!(
+                got,
+                [down(hk, Modifiers::NONE), up(hk, Modifiers::NONE)],
+                "{extra:?}"
+            );
+        }
+        assert_eq!(kb.modifiers(), Modifiers::NONE);
+    }
+
+    #[test]
+    fn latched_modifiers_wrap_the_next_key_then_release() {
+        let mut mk = MobileKeys::new();
+        let mut kb = HostKeyboard::default();
+        assert!(mk.press(ExtraKey::Ctrl, &mut kb).is_empty());
+        assert!(mk.press(ExtraKey::Alt, &mut kb).is_empty());
+        let ca = Modifiers::CTRL | Modifiers::ALT;
+        let got = mk.press(ExtraKey::Left, &mut kb);
+        assert_eq!(
+            got,
+            [
+                down(HostKey::LeftCtrl, Modifiers::CTRL),
+                down(HostKey::LeftAlt, ca),
+                down(HostKey::Left, ca),
+                up(HostKey::Left, ca),
+                up(HostKey::LeftAlt, Modifiers::CTRL),
+                up(HostKey::LeftCtrl, Modifiers::NONE),
+            ]
+        );
+        assert!(!mk.is_latched(ExtraKey::Ctrl) && !mk.is_latched(ExtraKey::Alt));
+        // The next key is plain again.
+        assert_eq!(
+            mk.press(ExtraKey::Esc, &mut kb),
+            [
+                down(HostKey::Escape, Modifiers::NONE),
+                up(HostKey::Escape, Modifiers::NONE)
+            ]
+        );
+    }
+
+    #[test]
+    fn second_tap_unlatches() {
+        let mut mk = MobileKeys::new();
+        let mut kb = HostKeyboard::default();
+        mk.press(ExtraKey::Super, &mut kb);
+        assert!(mk.is_latched(ExtraKey::Super));
+        assert!(mk.press(ExtraKey::Super, &mut kb).is_empty());
+        assert!(!mk.is_latched(ExtraKey::Super));
+        assert_eq!(mk.press(ExtraKey::Tab, &mut kb).len(), 2);
+    }
+
+    #[test]
+    fn plain_text_goes_as_utf8_with_newline_as_enter() {
+        let mut mk = MobileKeys::new();
+        let mut kb = HostKeyboard::default();
+        let mut want = text_packets("héllo 👋");
+        want.push(down(HostKey::Enter, Modifiers::NONE));
+        want.push(up(HostKey::Enter, Modifiers::NONE));
+        want.extend(text_packets("ok"));
+        assert_eq!(mk.commit_text("héllo 👋\nok", &mut kb), want);
+        assert!(mk.commit_text("", &mut kb).is_empty());
+    }
+
+    #[test]
+    fn text_with_a_latched_modifier_is_sent_as_keys() {
+        let mut mk = MobileKeys::new();
+        let mut kb = HostKeyboard::default();
+        mk.press(ExtraKey::Ctrl, &mut kb);
+        let cs = Modifiers::CTRL | Modifiers::SHIFT;
+        assert_eq!(
+            mk.commit_text("T", &mut kb),
+            [
+                down(HostKey::LeftCtrl, Modifiers::CTRL),
+                down(HostKey::LeftShift, cs),
+                down(HostKey::T, cs),
+                up(HostKey::T, cs),
+                up(HostKey::LeftShift, Modifiers::CTRL),
+                up(HostKey::LeftCtrl, Modifiers::NONE),
+            ]
+        );
+        // The latch is used up: the next text is plain UTF-8.
+        assert_eq!(mk.commit_text("c", &mut kb), text_packets("c"));
+    }
+
+    #[test]
+    fn latched_text_without_a_key_falls_back_to_utf8() {
+        let mut mk = MobileKeys::new();
+        let mut kb = HostKeyboard::default();
+        mk.press(ExtraKey::Ctrl, &mut kb);
+        let got = mk.commit_text("é", &mut kb);
+        assert_eq!(got, text_packets("é"));
+        assert_eq!(kb.modifiers(), Modifiers::NONE);
+    }
+
+    #[test]
+    fn latch_covers_only_the_first_character_of_a_commit() {
+        let mut mk = MobileKeys::new();
+        let mut kb = HostKeyboard::default();
+        mk.press(ExtraKey::Ctrl, &mut kb);
+        let mut want = vec![
+            down(HostKey::LeftCtrl, Modifiers::CTRL),
+            down(HostKey::A, Modifiers::CTRL),
+            up(HostKey::A, Modifiers::CTRL),
+            up(HostKey::LeftCtrl, Modifiers::NONE),
+        ];
+        want.extend(text_packets("b"));
+        assert_eq!(mk.commit_text("ab", &mut kb), want);
+        assert!(!mk.is_latched(ExtraKey::Ctrl));
+    }
+
+    #[test]
+    fn crlf_is_one_enter_and_tab_is_the_tab_key() {
+        let mut mk = MobileKeys::new();
+        let mut kb = HostKeyboard::default();
+        let enter = [
+            down(HostKey::Enter, Modifiers::NONE),
+            up(HostKey::Enter, Modifiers::NONE),
+        ];
+        let tab = [
+            down(HostKey::Tab, Modifiers::NONE),
+            up(HostKey::Tab, Modifiers::NONE),
+        ];
+        let mut want = text_packets("a");
+        want.extend(enter.clone());
+        want.extend(tab.clone());
+        want.extend(enter.clone());
+        assert_eq!(mk.commit_text("a\r\n\t\r", &mut kb), want);
+    }
+
+    #[test]
+    fn backspace_takes_the_latched_modifier() {
+        let mut mk = MobileKeys::new();
+        let mut kb = HostKeyboard::default();
+        mk.press(ExtraKey::Ctrl, &mut kb);
+        assert_eq!(
+            mk.key(Key::Backspace, &mut kb),
+            [
+                down(HostKey::LeftCtrl, Modifiers::CTRL),
+                down(HostKey::Backspace, Modifiers::CTRL),
+                up(HostKey::Backspace, Modifiers::CTRL),
+                up(HostKey::LeftCtrl, Modifiers::NONE),
+            ]
+        );
+        assert_eq!(
+            mk.key(Key::Backspace, &mut kb),
+            [
+                down(HostKey::Backspace, Modifiers::NONE),
+                up(HostKey::Backspace, Modifiers::NONE)
+            ]
+        );
+    }
+
+    #[test]
+    fn every_printable_ascii_has_a_key() {
+        for c in (0x20u8..0x7f).map(char::from) {
+            assert!(char_key(c).is_some(), "{c:?} has no key");
+        }
+    }
+}

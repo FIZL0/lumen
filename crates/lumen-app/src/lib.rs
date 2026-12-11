@@ -5,6 +5,7 @@
 //! * [`hosts`]: the Host list, discovery, pairing and the pinned HTTPS client.
 //! * [`session`]: one Stream: launch, RTSP, control, video, audio and input.
 //! * [`keymap`], [`stats`]: key packets with modifiers, and the Stream's statistics.
+//! * [`mobile_keys`]: the phone Stream screen's soft keyboard toggle and extra-keys row.
 //! * [`live_check`]: the headless check behind `scripts/live-check.sh`.
 //! * [`soft_keyboard`]: what a phone's soft keyboard types, and showing or hiding it.
 //! * [`shell`]: the winit + wgpu window with its egui screens, shared by desktop and phones, and the phone
@@ -14,6 +15,7 @@ pub mod config;
 pub mod hosts;
 pub mod keymap;
 pub mod live_check;
+pub mod mobile_keys;
 pub mod resolution;
 pub mod session;
 pub mod shell;
