@@ -21,4 +21,8 @@ Each attempt files another follow-up that hits the same fence (R12, then T9, the
 
 Nothing is lost meanwhile. The stamp only keeps entries from being logged twice, and no new person input exists between 08:10Z and 12:15Z.
 
-**Not verified:** the ledger edit itself. The fence refuses it from any slot session.
+**Not verified:** none. The ledger now lives in the repo, so the edit was made and is in this commit.
+
+## Reopened with the person's answer
+
+The person answered: move the ledger into the repo at docs/person-ledger.md. R16 had already done the move and carried over all entries and improvements from the old file (checked: every entry heading and improvement 1-17 of the old ledger in the runner folder is in docs/person-ledger.md). So this pass logged the answer as a ledger entry, bumped the "last read" stamp, and added runner improvements 18-20 (route set-up blocks to the control session; no retry chains of follow-ups; apply obvious fixes instead of asking). No code changed.

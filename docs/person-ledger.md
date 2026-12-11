@@ -1,4 +1,4 @@
-last read: 2026-12-11T16:40Z (user text to 00:28:03Z, Needs-you answer 16:37Z; run.log to 11:11 local)
+last read: 2026-12-11T17:00Z (Needs-you answer on T12 logged)
 
 # Person ledger: lumen
 
@@ -32,6 +32,11 @@ last read: 2026-12-11T16:40Z (user text to 00:28:03Z, Needs-you answer 16:37Z; r
 - Runner did: C1 added `findings = ["docs/*.md", ...]` to runner.toml (done). This ledger now lives in the repo at docs/person-ledger.md, as R16 asks; earlier passes kept it outside the repo.
 - Note: this is the third time the person had to say it (R1/R2 parked, "should be auto-queued", then this question): see improvement 16.
 
+### 2026-12-11 — Needs-you answer on T12 (ledger stamp retry)
+- Answered the DECIDE "Agents can't update lumen's person ledger outside the repo; how should that be fixed?": move the ledger into the repo at docs/person-ledger.md (the repo is private), bring over what the R4-R15 journals and the old ledger in the runner folder hold, and add three runner improvements.
+- Asked of the runner: one ledger in the repo; record improvements 18-20.
+- Runner did: R16 had already moved the ledger here and carried over every entry and improvement 1-17 from the old file; T12 logged this answer and added 18-20. The old copy in the runner folder is no longer updated; this file is the one to read.
+
 ## Needs you, still open (no answer yet)
 - None. (R1 and R2 were parked on 2026-12-10 for touching docs/*.md; since C1 their work is merged.)
 
@@ -53,3 +58,6 @@ last read: 2026-12-11T16:40Z (user text to 00:28:03Z, Needs-you answer 16:37Z; r
 15. (new, this pass) The ledger path was writable again for R9 although R8 found it fenced (item 4/11): the fence differs per session. Make it consistent.
 16. (new) When a research task's diff is parked only because it touches a path its own task text names (docs/protocol.md), the runner should settle it from `[run] findings` or ask once per project and remember. The person was asked the same kind of question after R1/R2 had already been parked, queued C1, then R1/R2 merged. Ask at the first parked diff, not after several.
 17. (new) Ledger home: the runner's research fence made the ledger drift between the runner folder and the journal for six passes. Now that docs/*.md is a finding path it is in the repo; `guide` should name one canonical place for a watcher's file.
+18. (new, person asked) A task blocked by how a control session set something up (here the watcher W1 writing to a path outside the repo) should go back to that control session to fix, not to the person.
+19. (new, person asked) A skipped check should not spawn follow-up after follow-up retrying the same impossible step: R12 -> T9 -> T12 each retried the fenced ledger edit. When a follow-up would retry a step that failed for the same reason, the runner should stop and route it once (see 18) instead.
+20. (new, person asked) An agent with an obvious recommended fix should apply it instead of asking: T12 asked a DECIDE whose answer was the fix it had itself suggested (move the ledger into the repo).
