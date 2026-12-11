@@ -110,6 +110,13 @@ pub fn stream_size(choice: ResolutionChoice, window: (u32, u32), limits: Limits)
     (even(w, limits.max_width), even(h, limits.max_height))
 }
 
+/// Whether a Stream set up again at a new size must end the Host's app first (`/cancel`, then `/launch`) rather
+/// than `/resume` it. Apollo makes its virtual display when the app starts and keeps that size on `/resume`;
+/// Sunshine (and Apollo without a virtual display) takes the new `mode` on `/resume`.
+pub fn restart_needs_relaunch(host: lumen_proto::http::HostKind, virtual_display: bool) -> bool {
+    host == lumen_proto::http::HostKind::Apollo && virtual_display
+}
+
 /// A bitrate for a Stream of this size and rate when the person left it on Auto: 20 Mbps for 1080p at 60 fps,
 /// in proportion to pixels per second, between 2 and 150 Mbps.
 pub fn auto_bitrate_kbps(width: u32, height: u32, fps: u32) -> u32 {

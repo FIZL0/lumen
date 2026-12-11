@@ -6,7 +6,8 @@ use std::time::{Duration, Instant};
 use lumen_app::config::{AppConfig, CodecChoice, ConfigStore, SavedHost, Settings};
 use lumen_app::hosts::{HostRow, join_address, merge_hosts};
 use lumen_app::resolution::{
-    Limits, MIN_SIDE, ResizeTracker, ResolutionChoice, SETTLE, auto_bitrate_kbps, stream_size,
+    Limits, MIN_SIDE, ResizeTracker, ResolutionChoice, SETTLE, auto_bitrate_kbps,
+    restart_needs_relaunch, stream_size,
 };
 use lumen_app::session::{SCM_HEVC, choose_codec};
 use lumen_proto::rtsp::VideoCodec;
@@ -318,6 +319,16 @@ fn fullscreen_and_minimise() {
     // Fullscreen on a 4K display: ask for 4K.
     tracker.window_resized((3840, 2160), t0);
     assert_eq!(tracker.poll(t0), Some((3840, 2160)));
+}
+
+#[test]
+fn resize_relaunches_only_for_apollo_virtual_displays() {
+    use lumen_proto::http::HostKind;
+    // Apollo sizes its virtual display at app start: a new size needs a new launch.
+    assert!(restart_needs_relaunch(HostKind::Apollo, true));
+    // Sunshine, and Apollo on its physical display, take the new mode on /resume.
+    assert!(!restart_needs_relaunch(HostKind::Apollo, false));
+    assert!(!restart_needs_relaunch(HostKind::Sunshine, true));
 }
 
 #[test]

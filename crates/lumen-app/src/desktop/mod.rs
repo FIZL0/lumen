@@ -37,7 +37,7 @@ use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 use crate::config::{AppConfig, ConfigStore, SavedHost};
 use crate::hosts::{self, Connected, HostRow};
 use crate::keymap::HostKeyboard;
-use crate::resolution::{Limits, ResizeTracker, auto_bitrate_kbps};
+use crate::resolution::{Limits, ResizeTracker, auto_bitrate_kbps, restart_needs_relaunch};
 use crate::session::{Session, SessionEvent, SessionSink, StreamRequest};
 use crate::stats::StreamStats;
 
@@ -923,8 +923,15 @@ impl ApplicationHandler<UserEvent> for LumenApp {
         {
             s.restart_at = Some(size);
             s.status = format!("Resizing to {}x{}…", size.0, size.1);
+            // Apollo makes its virtual display when the app starts and keeps its size on `/resume`: end the
+            // app so the next `/launch` makes a display of the new size. Other Hosts take the new size on
+            // `/resume` (Sunshine sets its display mode when no Stream is active).
+            let relaunch = restart_needs_relaunch(
+                s.connected.info.kind(),
+                self.config.settings.virtual_display,
+            );
             match &s.session {
-                Some(session) => session.stop(false),
+                Some(session) => session.stop(relaunch),
                 None => {
                     let Screen::Stream(mut s) = std::mem::replace(&mut self.screen, Screen::Hosts)
                     else {

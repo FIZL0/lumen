@@ -141,3 +141,31 @@ One keyboard, text, mouse, scroll, touch or pen event as the host receives it ov
 _Said_: input event
 _In code_: lumen_proto::input::InputPacket, key_packet, text_packets
 _Avoid_: input message, event packet
+
+**Host list**:
+The first screen: every saved and discovered Host, with Pair, Connect and Forget, and the address field.
+_Said_: host list
+_On screen_: lumen (the first screen)
+_In code_: HostRow, merge_hosts, HostsScreen
+_Avoid_: server list, machine list
+
+**Cheat sheet**:
+The list of Key combos shown in the Stream while the prefix alone is held for half a second.
+_Said_: cheat sheet
+_On screen_: Ctrl+Alt+Shift + (the sheet's heading)
+_In code_: overlay::combo_sheet
+_Avoid_: help overlay, shortcut list
+
+**Stats overlay**:
+The one line of Stream numbers in the top-left corner, turned on and off with a Key combo.
+_Said_: stats overlay
+_On screen_: fps · ping · dropped · decode · latency line
+_In code_: overlay::stats, StreamStats, StatsCounter
+_Avoid_: HUD, OSD
+
+**Follow window**:
+The resolution setting where the Stream is the window's size in pixels; a resize asks the Host for the new size once the window settles.
+_Said_: resolution follows window
+_On screen_: Follow window
+_In code_: ResolutionChoice::FollowWindow, ResizeTracker
+_Avoid_: auto resolution, native resolution
