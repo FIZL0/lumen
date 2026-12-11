@@ -5,14 +5,17 @@
 //! or 7.1), and [`AudioOutput`] (feature `playback`) plays them on the default output device,
 //! downmixing when the device has fewer channels.
 
+pub mod adaptive;
 mod config;
 mod decoder;
 pub mod jitter;
 pub mod mix;
 #[cfg(feature = "playback")]
 mod output;
+mod resample;
 mod stream;
 
+pub use adaptive::AdaptiveConfig;
 pub use config::{CHANNEL_ORDER, OpusConfig, SAMPLE_RATE};
 pub use decoder::OpusDecoder;
 pub use jitter::{JitterBuffer, JitterConfig, JitterStats, Playout, PushOutcome};
