@@ -20,7 +20,8 @@ landed) and from what this machine and `mba` have. Nothing here was built: comma
   returns false there.
 - `lumen-input` has the touch gesture map (`gestures.rs`) and the key type (`keys.rs`). `lumen-input::touch`
   now has the Trackpad mode recogniser (`Trackpad`), but it is not yet wired into lumen-app: no winit Touch
-  events are fed to it. Soft-keyboard handling is still not written.
+  events are fed to it. `lumen-app::mobile_keys` now holds the soft keyboard toggle state, the extra-keys row
+  with sticky Ctrl/Alt/Super, and turns soft keyboard text into UTF-8 text packets (`lumen_proto::input::text_packets`) or key chords; drawing the row as egui buttons and the IME wiring wait for the phone shells.
 - Rust targets installed on this Linux machine: `aarch64-linux-android`, `x86_64-linux-android`,
   `aarch64-apple-ios`. Android SDK at `~/Android/Sdk` (platform 36, build-tools 35 and 36, NDK 28.2.13676358,
   emulator, system images); Java 27 is on PATH; no Gradle, `cargo-apk`, `xbuild` or `xcodegen` installed.
@@ -97,8 +98,7 @@ decode thread without attaching to the JVM. In `mediacodec.rs`:
   `WindowEvent::Ime(Commit | Preedit)` gives text. A toolbar button in the Stream screen toggles it. Key events
   from soft keyboards are unreliable for non-printing keys (Esc, arrows, Ctrl): offer an extra-keys row (Esc,
   Tab, Ctrl, Alt, Super, arrows) as egui buttons that send `lumen-input::Key` events directly. Committed text
-  that has no key code goes to the Host as UTF-8 text packets (the Host protocol has a UTF-8 text input packet, see `ref/moonlight-common-c/src/InputStream.c`; it is
-  not in `docs/protocol.md` yet and lumen-proto does not send it yet, so F33 needs a small lumen-proto task first).
+  goes to the Host as UTF-8 text packets (`lumen_proto::input::text_packets`, the Host's UTF-8 text input packet, see `ref/moonlight-common-c/src/InputStream.c` and `docs/protocol.md`). `lumen-app::mobile_keys` holds the row's sticky Ctrl/Alt/Super latches and the key chords that a latched modifier turns text into; drawing the row as egui buttons and the IME wiring wait for the phone shells.
 - Hardware keyboards: winit reports `PhysicalKey::Code`, so the existing `desktop/keys.rs` mapping applies
   unchanged. Move it out of `desktop/` into a shared module. Hide the soft keyboard when a hardware one is
   attached (`Configuration.keyboard`, check through `AndroidApp::config()`).

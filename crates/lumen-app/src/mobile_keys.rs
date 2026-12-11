@@ -11,9 +11,9 @@
 //! is ever left held on the Host between taps, so nothing can get stuck down when the phone loses focus.
 //!
 //! Text the soft keyboard commits with no modifier latched goes to the Host as UTF-8 text packets, so any
-//! language and emoji work. With a modifier latched, each character is sent as its US-layout key instead
-//! (Ctrl + `c` is the C key with Ctrl), since the Host needs a key to make a shortcut. A newline is always the
-//! Enter key.
+//! language and emoji work. With a modifier latched, the first character is sent as its US-layout key instead
+//! (Ctrl + `c` is the C key with Ctrl), since the Host needs a key to make a shortcut; the rest of the commit
+//! is plain text again. A newline is always the Enter key and a tab the Tab key.
 //!
 //! This module is plain logic with no platform or UI code: the phone shells draw [`ExtraKey::ROW`] as buttons
 //! (highlighting [`MobileKeys::is_latched`]) and call [`MobileKeys`] from their button and IME handlers.
@@ -207,22 +207,31 @@ impl MobileKeys {
         self.tap(key, false, kb)
     }
 
-    /// Text the soft keyboard committed. With no modifier latched it goes as UTF-8 text (newlines as
-    /// Enter); with one latched, each character that has a US-layout key is sent as that key with the
-    /// modifiers, and the latch is released.
+    /// Text the soft keyboard committed. It goes as UTF-8 text, except newlines (`\n`, `\r` or `\r\n`) as
+    /// Enter and tabs as Tab. With a modifier latched, the first character is sent as its US-layout key with
+    /// the modifiers (when it has one), the latch is released, and the rest goes as above: a latch covers
+    /// one key, even when the keyboard commits a whole word at once.
     pub fn commit_text(&mut self, text: &str, kb: &mut HostKeyboard) -> Vec<InputPacket> {
         let mut packets = Vec::new();
-        let chorded = !self.latched.is_empty();
         let mut run = String::new();
-        for c in text.chars() {
-            let key = char_key(c).filter(|&(k, _)| chorded || k == Key::Enter);
+        let mut chars = text.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c == '\r' && chars.peek() == Some(&'\n') {
+                continue;
+            }
+            let latched = !self.latched.is_empty();
+            let key = char_key(c).filter(|&(k, _)| latched || k == Key::Enter || k == Key::Tab);
             match key {
                 Some((k, shift)) => {
                     packets.extend(text_packets(&run));
                     run.clear();
-                    packets.extend(self.chord(k, shift, kb));
+                    packets.extend(self.tap(k, shift, kb));
                 }
-                None => run.push(c),
+                None => {
+                    // A character with no key takes no modifier, and uses the latch up all the same.
+                    self.latched.clear();
+                    run.push(c);
+                }
             }
         }
         packets.extend(text_packets(&run));
@@ -403,13 +412,54 @@ mod tests {
     }
 
     #[test]
+    fn latch_covers_only_the_first_character_of_a_commit() {
+        let mut mk = MobileKeys::new();
+        let mut kb = HostKeyboard::default();
+        mk.press(ExtraKey::Ctrl, &mut kb);
+        let mut want = vec![
+            down(HostKey::LeftCtrl, Modifiers::CTRL),
+            down(HostKey::A, Modifiers::CTRL),
+            up(HostKey::A, Modifiers::CTRL),
+            up(HostKey::LeftCtrl, Modifiers::NONE),
+        ];
+        want.extend(text_packets("b"));
+        assert_eq!(mk.commit_text("ab", &mut kb), want);
+        assert!(!mk.is_latched(ExtraKey::Ctrl));
+    }
+
+    #[test]
+    fn crlf_is_one_enter_and_tab_is_the_tab_key() {
+        let mut mk = MobileKeys::new();
+        let mut kb = HostKeyboard::default();
+        let enter = [
+            down(HostKey::Enter, Modifiers::NONE),
+            up(HostKey::Enter, Modifiers::NONE),
+        ];
+        let tab = [
+            down(HostKey::Tab, Modifiers::NONE),
+            up(HostKey::Tab, Modifiers::NONE),
+        ];
+        let mut want = text_packets("a");
+        want.extend(enter.clone());
+        want.extend(tab.clone());
+        want.extend(enter.clone());
+        assert_eq!(mk.commit_text("a\r\n\t\r", &mut kb), want);
+    }
+
+    #[test]
     fn backspace_takes_the_latched_modifier() {
         let mut mk = MobileKeys::new();
         let mut kb = HostKeyboard::default();
         mk.press(ExtraKey::Ctrl, &mut kb);
-        let got = mk.key(Key::Backspace, &mut kb);
-        assert_eq!(got[1], down(HostKey::Backspace, Modifiers::CTRL));
-        assert_eq!(got.len(), 4);
+        assert_eq!(
+            mk.key(Key::Backspace, &mut kb),
+            [
+                down(HostKey::LeftCtrl, Modifiers::CTRL),
+                down(HostKey::Backspace, Modifiers::CTRL),
+                up(HostKey::Backspace, Modifiers::CTRL),
+                up(HostKey::LeftCtrl, Modifiers::NONE),
+            ]
+        );
         assert_eq!(
             mk.key(Key::Backspace, &mut kb),
             [
