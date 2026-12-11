@@ -1,0 +1,267 @@
+<title>lumen stream controls</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{
+  --bg:#faf9f5; --surface:#ffffff; --bubble:#f0eee6; --fg:#141413; --muted:#73726c; --faint:#a3a199;
+  --line:#e8e6dc; --line2:#dcd9cd; --accent:#c96442; --accent2:#b5573a; --onaccent:#ffffff; --ok:#4f7a43; --warn:#a8711a; --bad:#b0412e;
+  --sans:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif; --serif:"Source Serif 4",Georgia,"Times New Roman",serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  /* the mock-ups: lumen's own look on a host's desktop, the same in both themes */
+  --m-desk:#2b3a4a; --m-desk2:#1c2733; --m-win:#eceae4; --m-wintext:#5d5b55; --m-term:#151514; --m-termtext:#9fc59a;
+  --m-ov:rgba(24,23,22,.9); --m-ovfg:#f3f1ea; --m-ovmuted:#a3a199; --m-ovline:#45443f; --m-key:#3a3936; --m-acc:#d97757; --m-ok:#8fb07c; --m-warn:#d9a54a;
+  --m-kbd:#2e2e2c; --m-kbdkey:#4a4945;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#262624; --surface:#30302e; --bubble:#3a3936; --fg:#f3f1ea; --muted:#a3a199; --faint:#7d7b74;
+  --line:#3b3a37; --line2:#4a4945; --accent:#d97757; --accent2:#e08868; --onaccent:#ffffff; --ok:#8fb07c; --warn:#d9a54a; --bad:#e07a66; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#262624; --surface:#30302e; --bubble:#3a3936; --fg:#f3f1ea; --muted:#a3a199; --faint:#7d7b74;
+  --line:#3b3a37; --line2:#4a4945; --accent:#d97757; --accent2:#e08868; --onaccent:#ffffff; --ok:#8fb07c; --warn:#d9a54a; --bad:#e07a66; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 var(--sans);margin:0}
+.wrap{max-width:860px;margin:0 auto;padding-block:24px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--serif);font-weight:600;line-height:1.25}
+h1{font-size:1.6rem;margin:0 0 8px} h2{font-size:1.25rem;margin:0 0 4px} h3{font-size:1rem;margin:16px 0 4px}
+p{margin:6px 0} .muted{color:var(--muted)} .small{font-size:.85rem}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;margin:16px 0}
+.card.rec{border-left:4px solid var(--warn)}
+.tag{display:inline-block;font-size:.75rem;padding:1px 8px;border-radius:99px;border:1px solid var(--line2);color:var(--muted);margin-left:6px;vertical-align:middle}
+.tag.star{color:var(--warn);border-color:var(--warn)}
+ul{margin:6px 0;padding-left:20px} li{margin:2px 0}
+code{font:0.85em var(--mono);background:var(--bubble);padding:1px 4px;border-radius:4px;overflow-wrap:anywhere}
+.mocks{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;margin:12px 0}
+.mocks>figure{margin:0;min-width:0} .mocks>figure:has(.desk){flex:1 1 300px;max-width:520px}
+figcaption{font-size:.8rem;color:var(--muted);margin-top:4px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px} @media (max-width:600px){.grid2{grid-template-columns:1fr}}
+.grid2>div{min-width:0}
+.btnrow{margin-top:14px}
+a.pick{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;border-radius:8px;border:1px solid var(--line2);background:var(--surface);color:var(--fg);font-weight:600;font-size:.9rem;text-decoration:none}
+a.pick.pri{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}
+a.pick:hover{border-color:var(--accent)} a.pick.pri:hover{background:var(--accent2)}
+.link{display:block;font:.7rem var(--mono);color:var(--muted);margin-top:4px;overflow-wrap:anywhere;user-select:all}
+table{border-collapse:collapse;font-size:.85rem;width:100%} .tbl{overflow-x:auto}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top} th{color:var(--muted);font-weight:500}
+
+/* ---- mock: desktop stream ---- */
+.desk{position:relative;width:min(520px,100%);aspect-ratio:16/10;border-radius:8px;overflow:hidden;background:linear-gradient(160deg,var(--m-desk),var(--m-desk2));font-family:var(--sans)}
+.desk .win{position:absolute;left:6%;top:12%;width:58%;height:64%;background:var(--m-win);border-radius:5px;padding:7% 4% 0}
+.desk .win i{display:block;height:5px;border-radius:3px;background:var(--m-wintext);opacity:.35;margin:0 0 7px}
+.desk .term{position:absolute;right:5%;top:30%;width:40%;height:56%;background:var(--m-term);border-radius:5px;padding:6px;font:8px/1.5 var(--mono);color:var(--m-termtext);overflow:hidden}
+.ov{position:absolute;background:var(--m-ov);color:var(--m-ovfg);border:1px solid var(--m-ovline);border-radius:10px;font-size:10px;line-height:1.35}
+.ov .mut{color:var(--m-ovmuted)}
+kbd{display:inline-block;min-width:16px;padding:0 4px;border-radius:4px;background:var(--m-key);border-bottom:1px solid #000;color:var(--m-ovfg);font:600 9px/15px var(--sans);text-align:center}
+.sheet{left:50%;top:50%;transform:translate(-50%,-50%);width:72%;padding:9px 11px}
+.sheet .hd{font-weight:600;margin-bottom:5px;font-size:10px}
+.sheet .cols{display:grid;grid-template-columns:1fr 1fr;gap:3px 12px}
+.sheet .cols div{display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden}
+.stat{right:6px;top:6px;padding:3px 7px;font:9px/1.3 var(--mono);border-radius:6px}
+.dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--m-ok);margin-right:4px;vertical-align:middle}
+.bar{left:50%;top:0;transform:translateX(-50%);border-radius:0 0 10px 10px;border-top:0;padding:4px 8px;display:flex;gap:6px;max-width:96%;align-items:center;white-space:nowrap}
+.bar b{font-weight:600}
+.bar .ic{padding:1px 6px;border-radius:5px;background:var(--m-key)} .bar .ic.on{background:var(--m-acc);color:#fff}
+.pal{left:50%;top:8%;transform:translateX(-50%);width:66%;padding:6px}
+.pal .q{background:var(--m-key);border-radius:6px;padding:4px 7px;margin-bottom:4px;color:var(--m-ovfg)}
+.pal .q span{color:var(--m-ovmuted)}
+.pal .r{display:flex;justify-content:space-between;align-items:center;padding:3px 6px;border-radius:5px;gap:6px;white-space:nowrap}
+.pal .r.on{background:rgba(217,119,87,.28)}
+.hint{left:50%;bottom:7px;transform:translateX(-50%);padding:3px 9px;border-radius:99px;white-space:nowrap;font-size:9px}
+
+/* ---- mock: phone ---- */
+.phone{position:relative;width:180px;height:370px;border-radius:24px;border:6px solid #111;background:linear-gradient(170deg,var(--m-desk),var(--m-desk2));overflow:hidden;font-family:var(--sans)}
+.phone .win{position:absolute;left:8%;top:9%;width:84%;height:38%;background:var(--m-win);border-radius:4px;padding:10% 6% 0}
+.phone .win i{display:block;height:4px;border-radius:2px;background:var(--m-wintext);opacity:.35;margin:0 0 6px}
+.phone .ptr{position:absolute;left:52%;top:30%;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:12px solid #fff;transform:rotate(-25deg);filter:drop-shadow(0 0 1px #000)}
+.kb{position:absolute;left:0;right:0;bottom:0;height:118px;background:var(--m-kbd);padding:5px 4px;display:grid;grid-template-rows:repeat(4,1fr);gap:4px}
+.kb div{display:grid;grid-template-columns:repeat(10,1fr);gap:3px} .kb span{background:var(--m-kbdkey);border-radius:3px}
+.tb{position:absolute;left:0;right:0;bottom:118px;background:var(--m-ov);border-top:1px solid var(--m-ovline);display:flex;gap:3px;padding:4px 4px;overflow:hidden}
+.tb kbd{font-size:8px;min-width:0;padding:0 3px;flex:none} .tb kbd.on{background:var(--m-acc);color:#fff}
+.handle{position:absolute;right:6px;top:52%;width:30px;height:30px;border-radius:50%;background:var(--m-ov);border:1px solid var(--m-ovline);color:var(--m-ovfg);display:grid;place-items:center;font-size:12px}
+.pbar{position:absolute;left:0;right:0;top:0;background:var(--m-ov);color:var(--m-ovfg);font-size:8px;padding:5px 6px;display:flex;gap:4px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--m-ovline)}
+.pbar .ic{padding:1px 4px;border-radius:4px;background:var(--m-key)} .pbar .ic.on{background:var(--m-acc);color:#fff}
+.psheet{position:absolute;left:6px;right:6px;bottom:6px;background:var(--m-ov);color:var(--m-ovfg);border:1px solid var(--m-ovline);border-radius:12px;padding:7px;font-size:8.5px}
+.psheet .r{padding:4px 4px;border-bottom:1px solid var(--m-ovline);display:flex;justify-content:space-between} .psheet .r:last-child{border:0}
+.psheet .q{background:var(--m-key);border-radius:6px;padding:4px 6px;margin-bottom:4px;color:var(--m-ovmuted)}
+.edge{position:absolute;left:0;top:35%;width:4px;height:60px;border-radius:0 3px 3px 0;background:var(--m-acc);opacity:.8}
+.gest{position:absolute;left:10px;right:10px;top:54%;color:var(--m-ovfg);font-size:8px;text-align:center;opacity:.9}
+
+/* ---- mock: app screens (lumen's own look) ---- */
+.app{width:min(300px,100%);background:#1f1e1d;color:#f3f1ea;border-radius:16px;padding:12px;font-size:12px;border:1px solid #3b3a37}
+.app h4{font-family:var(--serif);margin:0 0 8px;font-size:15px;display:flex;justify-content:space-between;align-items:center}
+.app h4 span{font:500 11px var(--sans);color:#d97757}
+.app .sec{font-size:10px;color:#a3a199;margin:10px 0 4px;text-transform:uppercase;letter-spacing:.04em}
+.host{display:flex;gap:8px;align-items:center;background:#30302e;border-radius:10px;padding:8px;margin-bottom:6px}
+.host .ico{width:30px;height:22px;border-radius:3px;background:linear-gradient(160deg,var(--m-desk),var(--m-desk2));flex:none}
+.host .nm{flex:1;min-width:0} .host .nm b{display:block;font-size:12px} .host .nm small{color:#a3a199;font-size:10px}
+.host .go{background:#d97757;color:#fff;border-radius:7px;padding:3px 9px;font-weight:600;font-size:11px}
+.host .go.q{background:#3a3936;color:#f3f1ea}
+.pin{text-align:center;padding:10px 0 4px}
+.pin .d{font:700 34px/1 var(--mono);letter-spacing:.18em;color:#f3f1ea}
+.pin small{display:block;color:#a3a199;font-size:10px;margin-top:6px}
+.srow{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #3b3a37;font-size:11px}
+.srow span:last-child{color:#d97757;text-align:right}
+</style>
+
+<div class="wrap">
+<h1>lumen: the screens and the controls while streaming</h1>
+<p class="muted">K1 concept. Nothing of this exists yet: the app only prints its version. So these are hand mock-ups, not before-and-after pictures. They are drawn in a dark warm-grey look with a rust accent. The <b>first section is the same in every option</b>. The options differ in <b>how you reach lumen's controls while a stream is running</b>, on a desktop and on a phone.</p>
+
+<div class="card">
+<h2>The same in every option</h2>
+<div class="mocks">
+ <figure><div class="app">
+  <h4>Hosts <span>+ Add host</span></h4>
+  <div class="sec">Found</div>
+  <div class="host"><div class="ico"></div><div class="nm"><b>office-pc</b><small>Apollo · Tailscale · 18 ms</small></div><div class="go">Stream</div></div>
+  <div class="host"><div class="ico"></div><div class="nm"><b>studio</b><small>Sunshine · LAN (mDNS) · not paired</small></div><div class="go q">Pair</div></div>
+  <div class="host"><div class="ico" style="opacity:.4"></div><div class="nm"><b>nas-box</b><small>Offline · seen 2 h ago</small></div><div class="go q">Wake</div></div>
+ </div><figcaption>Host list: one row per host, found by mDNS, Tailscale peers or typed in</figcaption></figure>
+ <figure><div class="app">
+  <h4>Pair with studio <span>Cancel</span></h4>
+  <div class="pin"><div class="d">4 8 1 7</div><small>Type this PIN in Sunshine's web page on studio<br>(Apollo: or paste the one-time code instead)</small></div>
+  <div class="sec">Stream settings</div>
+  <div class="srow"><span>Resolution</span><span>Follow window</span></div>
+  <div class="srow"><span>Portrait</span><span>Follow device</span></div>
+  <div class="srow"><span>Codec · chroma</span><span>Auto · 4:4:4</span></div>
+  <div class="srow"><span>Bitrate</span><span>Auto (40 Mb/s)</span></div>
+ </div><figcaption>Pairing: the PIN fills the card. Settings: only these four up front</figcaption></figure>
+</div>
+<ul class="small">
+ <li><b>Host list.</b> mDNS, Tailscale peers (<code>tailscale status</code>, F14) and typed addresses go into one list, one row per host matched by its uniqueid. No mDNS is needed for a Tailscale host. A row shows how lumen reaches the host and its ping. An offline host gets Wake. That works on a LAN only, and the row says so.</li>
+ <li><b>Pairing.</b> The PIN is shown big. lumen picks it, so you never type it on the phone. With Apollo, a one-time code (OTP) also works when nobody sits at the host. Cancel sends the unpair request.</li>
+ <li><b>Settings, four rows up front:</b> Resolution (<i>Follow window</i>, the default, or fixed sizes), Portrait (<i>Follow device</i>, Off, Always), Codec · chroma (<i>Auto</i> picks AV1 then HEVC then H.264, with 4:4:4 when the host can), Bitrate (<i>Auto</i> from size and fps, or a slider). The rest sits under More: fps, Scaling mode, Virtual display per host, Grab input (Off / Fullscreen / Always), touch mode, audio, key-combo prefix.</li>
+ <li><b>Stats overlay</b> has three steps: off, one line (fps · ping · loss · decode ms), full (adds codec, bitrate, host ms and drops). A key combo or a gesture moves between them.</li>
+ <li><b>Toolkit:</b> egui on the existing wgpu presenter (F8), for both the app screens and the overlays. One UI codebase for all five platforms.</li>
+</ul>
+</div>
+
+<!-- ============ A ============ -->
+<div class="card rec">
+<h2>A · Quiet stream <span class="tag star">★ recommended</span></h2>
+<p>Nothing is drawn over the desktop. On a desktop, hold the prefix (Ctrl+Alt+Shift) for half a second and a cheat sheet appears. Let go and it goes away. On a phone, a small handle and a keyboard toolbar give you the same actions.</p>
+<div class="mocks">
+ <figure><div class="desk">
+  <div class="win"><i style="width:60%"></i><i></i><i style="width:80%"></i><i style="width:45%"></i><i style="width:70%"></i></div>
+  <div class="term">$ cargo build<br>&nbsp;Compiling lumen…<br>$ _</div>
+  <div class="ov stat"><span class="dot"></span>60 fps · 12 ms · 0.0% · 2.1 ms</div>
+  <div class="ov sheet"><div class="hd">Ctrl+Alt+Shift + …</div><div class="cols">
+   <div><kbd>Z</kbd>Grab input</div><div><kbd>X</kbd>Fullscreen</div>
+   <div><kbd>S</kbd>Stats</div><div><kbd>P</kbd>Portrait</div>
+   <div><kbd>V</kbd>Type clipboard</div><div><kbd>D</kbd>Next display</div>
+   <div><kbd>Del</kbd>Ctrl+Alt+Del</div><div><kbd>Q</kbd>Disconnect</div>
+  </div></div>
+ </div><figcaption>Desktop: prefix held for 0.5 s. One-line stats at top right</figcaption></figure>
+ <figure><div class="phone">
+  <div class="win"><i style="width:70%"></i><i></i><i style="width:50%"></i></div><div class="ptr"></div>
+  <div class="handle">⌨</div>
+  <div class="tb"><kbd>Esc</kbd><kbd>Tab</kbd><kbd class="on">Ctrl</kbd><kbd>Alt</kbd><kbd>Super</kbd><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd><kbd>⋯</kbd></div>
+  <div class="kb"><div><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><div><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><div><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><div><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div></div>
+ </div><figcaption>Phone: Trackpad mode, keyboard up, Ctrl held until the next key</figcaption></figure>
+</div>
+<div class="grid2 small">
+ <div><b>Phone</b><ul>
+  <li>Trackpad mode by default: tap to click, two-finger tap for right click, two fingers to scroll, pinch to zoom the picture.</li>
+  <li>A draggable ⌨ handle opens the keyboard. A three-finger tap does the same.</li>
+  <li>Toolbar keys Esc, Tab, Ctrl, Alt, Super and the arrows stay held until the next key. ⋯ opens your own combo buttons and F-keys.</li>
+  <li>A swipe in from the left edge opens a list with the cheat sheet's actions.</li>
+ </ul></div>
+ <div><b>Files</b> <span class="muted">(build)</span><ul>
+  <li><code>lumen-app/src/ui/{hosts,pair,settings}.rs</code></li>
+  <li><code>lumen-app/src/overlay/{combo_sheet,stats}.rs</code></li>
+  <li><code>lumen-app/src/touch/{toolbar,handle,edge_menu}.rs</code></li>
+  <li>Actions and gestures from <code>lumen-input</code> (F6)</li>
+ </ul></div>
+</div>
+<p class="small"><b>Trade-off:</b> the least to build, and the host's desktop is never covered, so text stays pixel for pixel. Someone new must learn the prefix first. A one-time hint at the start of the first stream tells them.</p>
+<div class="btnrow"><a class="pick pri" href="https://omarchy-desktop.beetal-ling.ts.net:8771/p/lumen/pick?id=K1&amp;k=KiPBMcdafvDroNvlU3m4UVVd&amp;o=A" target="_blank">Pick A</a>
+<span class="link">https://omarchy-desktop.beetal-ling.ts.net:8771/p/lumen/pick?id=K1&amp;k=KiPBMcdafvDroNvlU3m4UVVd&amp;o=A</span></div>
+</div>
+
+<!-- ============ B ============ -->
+<div class="card">
+<h2>B · Connection bar</h2>
+<p>A slim bar slides down from the top centre when the pointer rests at the top edge, as in Remote Desktop and Parsec. On a phone you pull it down with a swipe from the top. The prefix and the cheat sheet still work as in A.</p>
+<div class="mocks">
+ <figure><div class="desk">
+  <div class="win"><i style="width:60%"></i><i></i><i style="width:80%"></i><i style="width:45%"></i><i style="width:70%"></i></div>
+  <div class="term">$ cargo build<br>&nbsp;Compiling lumen…<br>$ _</div>
+  <div class="ov bar"><span class="dot"></span><b>office-pc</b><span class="ic on">Grab</span><span class="ic">⛶</span><span class="ic">Stats</span><span class="ic">⟲</span><span class="ic">Keys ▾</span><span class="ic">✕</span></div>
+ </div><figcaption>Desktop: pointer at the top edge for 0.4 s</figcaption></figure>
+ <figure><div class="phone">
+  <div class="win"><i style="width:70%"></i><i></i><i style="width:50%"></i></div><div class="ptr"></div>
+  <div class="pbar"><span class="dot"></span><b>office-pc</b><span class="ic">⌨</span><span class="ic on">Trackpad</span><span class="ic">Stats</span><span class="ic">Keys ▾</span><span class="ic">✕</span></div>
+  <div class="tb"><kbd>Esc</kbd><kbd>Tab</kbd><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Super</kbd><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd><kbd>⋯</kbd></div>
+  <div class="kb"><div><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><div><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><div><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><div><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div></div>
+ </div><figcaption>Phone: bar pulled down, keyboard toolbar below</figcaption></figure>
+</div>
+<div class="grid2 small">
+ <div><b>Phone</b><ul>
+  <li>The same toolbar and gestures as A. The bar takes the place of the handle and the edge menu.</li>
+  <li>Keys ▾ lists host combos (Alt+F4, Win+D, Ctrl+Shift+Esc).</li>
+ </ul></div>
+ <div><b>Files</b><ul>
+  <li>A's files, plus <code>lumen-app/src/overlay/bar.rs</code> and the edge-hover logic</li>
+  <li>The bar must hide while Input grab is on, so a pointer move to the top edge reaches the host</li>
+ </ul></div>
+</div>
+<p class="small"><b>Trade-off:</b> people already know this pattern, and every action is visible. But the top edge is where the host keeps its own top panel, title bars and the macOS menu bar, so the bar gets in the way of real work there. It is one more thing to build and to keep out of the picture.</p>
+<div class="btnrow"><a class="pick" href="https://omarchy-desktop.beetal-ling.ts.net:8771/p/lumen/pick?id=K1&amp;k=KiPBMcdafvDroNvlU3m4UVVd&amp;o=B" target="_blank">Pick B</a>
+<span class="link">https://omarchy-desktop.beetal-ling.ts.net:8771/p/lumen/pick?id=K1&amp;k=KiPBMcdafvDroNvlU3m4UVVd&amp;o=B</span></div>
+</div>
+
+<!-- ============ C ============ -->
+<div class="card">
+<h2>C · Command palette</h2>
+<p>Prefix + Space opens a search box with every lumen action, host combo, display and setting. Holding the prefix alone shows the palette with the most-used actions and their keys, so the palette is also the cheat sheet. On a phone, a two-finger swipe down opens it as a sheet.</p>
+<div class="mocks">
+ <figure><div class="desk">
+  <div class="win"><i style="width:60%"></i><i></i><i style="width:80%"></i><i style="width:45%"></i><i style="width:70%"></i></div>
+  <div class="term">$ cargo build<br>&nbsp;Compiling lumen…<br>$ _</div>
+  <div class="ov pal"><div class="q">por<span>▏</span></div>
+   <div class="r on"><span>Portrait: turn on</span><kbd>P</kbd></div>
+   <div class="r"><span>Send Ctrl+Alt+Del</span><kbd>Del</kbd></div>
+   <div class="r"><span>Display: DP-2 (portrait)</span><span class="mut">host</span></div>
+   <div class="r"><span>Bitrate: 60 Mb/s</span><span class="mut">setting</span></div>
+  </div>
+ </div><figcaption>Desktop: prefix + Space, "por" typed</figcaption></figure>
+ <figure><div class="phone">
+  <div class="win"><i style="width:70%"></i><i></i><i style="width:50%"></i></div><div class="ptr"></div>
+  <div class="psheet"><div class="q">Search actions…</div>
+   <div class="r"><span>⌨ Keyboard</span><span class="mut">3-finger tap</span></div>
+   <div class="r"><span>Stats</span><span class="mut">off</span></div>
+   <div class="r"><span>Portrait</span><span class="mut">follow device</span></div>
+   <div class="r"><span>Send Win+D</span><span class="mut">combo</span></div>
+   <div class="r"><span>Disconnect</span><span></span></div>
+  </div>
+ </div><figcaption>Phone: two-finger swipe down</figcaption></figure>
+</div>
+<div class="grid2 small">
+ <div><b>Phone</b><ul>
+  <li>The same toolbar and Trackpad mode as A. The palette takes the place of the edge menu.</li>
+  <li>Typing to search on a phone is slow, so the sheet lists the main actions first.</li>
+ </ul></div>
+ <div><b>Files</b><ul>
+  <li>A's files, minus the separate cheat sheet, plus <code>lumen-app/src/overlay/palette.rs</code></li>
+  <li><code>lumen-input</code>: every action needs a name and a description to search (an addition to F6)</li>
+ </ul></div>
+</div>
+<p class="small"><b>Trade-off:</b> it grows with no layout work (server commands, host combos, displays), and one list serves desktop and phone. But it is the most to build (a search field with focus and IME inside the stream), and the most common actions take an extra step.</p>
+<div class="btnrow"><a class="pick" href="https://omarchy-desktop.beetal-ling.ts.net:8771/p/lumen/pick?id=K1&amp;k=KiPBMcdafvDroNvlU3m4UVVd&amp;o=C" target="_blank">Pick C</a>
+<span class="link">https://omarchy-desktop.beetal-ling.ts.net:8771/p/lumen/pick?id=K1&amp;k=KiPBMcdafvDroNvlU3m4UVVd&amp;o=C</span></div>
+</div>
+
+<div class="card">
+<h2>Side by side</h2>
+<div class="tbl"><table>
+<tr><th></th><th>A Quiet</th><th>B Bar</th><th>C Palette</th></tr>
+<tr><td>Covers the desktop</td><td>Only while the prefix is held</td><td>When the pointer is at the top edge</td><td>Only while open</td></tr>
+<tr><td>Easy to find</td><td>One-time hint, edge swipe</td><td>Best</td><td>Hint, then search</td></tr>
+<tr><td>Grows with more actions</td><td>The sheet gets crowded after about 16</td><td>The bar fills up</td><td>Best</td></tr>
+<tr><td>Work to build</td><td>Least</td><td>A + bar</td><td>Most</td></tr>
+</table></div>
+</div>
+
+<div class="card rec">
+<h2>Recommendation: A, Quiet stream</h2>
+<p>lumen is for working on a remote desktop, so the picture should stay untouched and pixel for pixel. The README already makes the prefix the centre of control, and F6 builds exactly that. A needs only the cheat sheet, the stats line and the phone toolbar on top of F6, which keeps F10 small. A palette (C) can be added later, behind prefix + Space, once the action list grows past what one sheet holds. Nothing in A would need to be thrown away for that.</p>
+</div>
+</div>
