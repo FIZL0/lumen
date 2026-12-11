@@ -14,8 +14,9 @@ landed) and from what this machine and `mba` have. Nothing here was built: comma
   FFmpeg fallback, by design.
 - `lumen-app` leaves `rustls`' ring provider out on iOS (ring needs the Apple SDK); `install_tls_provider`
   returns false there.
-- `lumen-input` has the touch gesture map (`gestures.rs`) and the key type (`keys.rs`); recognising gestures
-  and soft-keyboard handling are not written.
+- `lumen-input` has the touch gesture map (`gestures.rs`) and the key type (`keys.rs`). `lumen-input::touch`
+  now has the Trackpad mode recogniser (`Trackpad`), but it is not yet wired into lumen-app: no winit Touch
+  events are fed to it. Soft-keyboard handling is still not written.
 - Rust targets installed on this Linux machine: `aarch64-linux-android`, `x86_64-linux-android`,
   `aarch64-apple-ios`. Android SDK at `~/Android/Sdk` (platform 36, build-tools 35 and 36, NDK 28.2.13676358,
   emulator, system images); Java 27 is on PATH; no Gradle, `cargo-apk`, `xbuild` or `xcodegen` installed.
