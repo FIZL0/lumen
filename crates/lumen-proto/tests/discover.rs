@@ -257,6 +257,24 @@ async fn probe_of_a_silent_host_times_out() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn discover_drops_a_host_that_times_out() {
+    install_provider();
+    // Nothing here answers, so a short timeout cannot make a loaded machine miss a Host.
+    let silent = silent_responder().await;
+    let config = DiscoverConfig {
+        mdns: None,
+        tailscale: TailscaleSource::Off,
+        manual: vec![format!("127.0.0.1:{silent}")],
+        probe_timeout: Duration::from_millis(300),
+        ..DiscoverConfig::default()
+    };
+    let started = Instant::now();
+    let hosts = discover(&config).await;
+    assert!(hosts.is_empty(), "{hosts:?}");
+    assert!(started.elapsed() >= config.probe_timeout, "took {:?}", started.elapsed());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn nothing_to_probe_finds_nothing() {
     install_provider();
     let config = DiscoverConfig {

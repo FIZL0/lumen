@@ -30,6 +30,10 @@ Only `crates/lumen-proto/tests/discover.rs` changed.
 - 200 busy loops pinned: 20/20 pass. Runs took 3.4-4.2 s, so the old < 3 s bound would also have failed.
 - Alone, the binary finishes in 0.30 s.
 
+## After the review
+
+The spec review noted that the merge test's silent Host now hangs up instead of timing out, so `discover`'s own timeout path had no test. I added `discover_drops_a_host_that_times_out`: one silent Host, a 300 ms timeout, no Host that answers, so there is nothing to race. Under 200 pinned busy loops it passed 20 of 20.
+
 ## Brief's check
 
 Passed 20 of 20. The cold `cargo build --locked --workspace` (in a scratch target dir) was still running through all 20 runs, and it exited 0.
