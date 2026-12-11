@@ -72,8 +72,13 @@ useful on desktop).
 ## 3. Clipboard sync
 
 - **Where.** Artemis: `NvHTTP.java:922-937` (`actions/clipboard?type=text`, GET and POST), `Game.java:271,2248-2405`
-  (echo guard `ArtemisStreaming`, sync on focus change), `GameMenu.java:295-299`. Control packet `0x3001` is
-  registered but unused. VoidLink: `Network/ClipboardHelper.swift` (`FoundationClipboardSession`),
+  (echo guard `ArtemisStreaming`, sync on focus change), `GameMenu.java:295-299`. Control packet `0x3001`
+  (Set Clipboard, Apollo extension) is defined but carries no clipboard: in Artemis's moonlight-common-c fork
+  (commit `c999436`) it sits only in the Gen7 encrypted table (`src/ControlStream.c:235`, index 13 at `:142`)
+  and in `needsAsyncCallback` (`:1027`), but the client never sends it, and a received one has no handler and
+  falls to `LC_ASSERT(false)` (`:1090-1094`). Apollo (`adc5c5a`) maps it (`src/stream.cpp:1036-1043`) only to
+  log it and check the `clipboard_set` permission; it sets nothing. Clipboard sync therefore goes over HTTPS
+  only. VoidLink: `Network/ClipboardHelper.swift` (`FoundationClipboardSession`),
   `FoundationClipboardProtocol.swift`, `FoundationClipboardHTTP.swift`, endpoints `/api/v1/clipboard/blob`.
   moonlight-qt: no sync; only Ctrl+Alt+Shift+V pastes local text as keystrokes (`streaming/input/keyboard.cpp:107-140`).
 - **How it works.** Apollo: plain text over HTTPS, `GET`/`POST actions/clipboard?type=text` (needs the clipboard
