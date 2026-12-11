@@ -1,0 +1,74 @@
+# lumen UX: screens and in-stream controls
+
+Status: concept K1. Options A, B and C are published as a page (https://claude.ai/artifact/HJ8YsFfqySDGGccP5x48Kf,
+source in `journal/2026-12-11-K1-ux-concept/concept.html`). The pick is pending. The UI build (F10) follows the
+option the person picks, and this file is updated with the choice.
+
+Nothing of this exists in code yet. The mock-ups are hand drawn.
+
+## Shared by every option
+
+- **Host list.** One row per Host. Discovery merges mDNS, Tailscale peers (F14) and typed addresses, and dedupes
+  them by uniqueid. A row shows the route lumen uses and the ping. An offline Host gets Wake, which works on a
+  LAN only, and the row says so.
+- **Pairing.** The PIN is shown big and lumen chooses it, so nobody types it on the phone. Apollo also accepts a
+  one-time code (OTP) when nobody sits at the Host. Cancel sends the unpair request.
+- **Settings, four rows up front.**
+  - Resolution: Follow window (the default) or fixed sizes.
+  - Portrait mode: Follow device, Off or Always.
+  - Codec · chroma: Auto picks AV1, then HEVC, then H.264, with 4:4:4 when the Host can.
+  - Bitrate: Auto, from size and fps, or a slider.
+  - Under More: fps, Scaling mode, Virtual display per Host, Input grab (Off, Fullscreen or Always), touch mode,
+    audio, and the Key combo prefix.
+- **Stats overlay.** Three steps: off, one line (fps · ping · loss · decode ms), and full (adds codec, bitrate,
+  Host ms and drops).
+- **Toolkit.** egui on the existing wgpu presenter (F8), for the app screens and the overlays alike.
+
+## Options
+
+### A. Quiet stream (recommended)
+
+Nothing is drawn over the desktop. Holding the prefix (Ctrl+Alt+Shift) for 0.5 s shows a cheat sheet of Key
+combos. Letting go hides it.
+
+- Phone: Trackpad mode by default. A draggable keyboard handle. A three-finger tap also opens the keyboard.
+  A toolbar with Esc, Tab, Ctrl, Alt, Super and the arrows, where modifiers stick until the next key. ⋯ opens
+  your own combo buttons and F-keys. A swipe in from the left edge opens the action list.
+- Files (build):
+  - `lumen-app/src/ui/{hosts,pair,settings}.rs`
+  - `lumen-app/src/overlay/{combo_sheet,stats}.rs`
+  - `lumen-app/src/touch/{toolbar,handle,edge_menu}.rs`
+  - Actions and gestures from `lumen-input` (F6)
+- Trade-off: the least to build, and the desktop is never covered. A new user has to learn the prefix first. A
+  one-time hint at the first Stream tells them.
+
+### B. Connection bar
+
+A slim bar slides down from the top centre when the pointer rests at the top edge, or on a phone when you swipe
+down from the top. The prefix and cheat sheet still work as in A. The bar hides while Input grab is on, so the
+pointer reaches the Host's top edge.
+
+- Phone: the same toolbar and gestures as A. The bar takes the place of the handle and the edge menu.
+- Files: A's files, plus `lumen-app/src/overlay/bar.rs` and the edge-hover logic.
+- Trade-off: every action is visible and the pattern is familiar. But the top edge is where the Host keeps its
+  panels, title bars and menu bar, so the bar gets in the way there. It is one more thing to build.
+
+### C. Command palette
+
+Prefix + Space opens a search over every lumen action, Key combo, Virtual display, display and setting. Holding
+the prefix alone shows the most-used actions and their keys, so the palette is also the cheat sheet. On a phone,
+a two-finger swipe down opens it as a sheet.
+
+- Phone: the same toolbar and Trackpad mode as A. The palette takes the place of the edge menu. The sheet lists
+  the main actions first, because typing on a phone is slow.
+- Files: A's files, minus the separate cheat sheet, plus `lumen-app/src/overlay/palette.rs`.
+  `lumen-input` needs a name and a description for every action so they can be searched (an addition to F6).
+- Trade-off: one list serves desktop and phone, and it grows without layout work. But it is the most to build
+  (a search field with focus and IME inside the Stream), and the common actions take an extra step.
+
+## Recommendation: A
+
+A keeps the desktop pixel for pixel. The README already makes the prefix the centre of control, and F6 builds
+exactly that. A needs only the cheat sheet, the stats line and the phone toolbar on top of F6, which keeps F10
+small. C can be added later behind prefix + Space once the action list grows past what one sheet holds, and
+nothing in A would be thrown away for it.
