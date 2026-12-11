@@ -38,6 +38,16 @@ fn random_hex(n: usize) -> String {
     hex(&buf)
 }
 
+/// Percent-encode everything but unreserved URL characters.
+fn url_encode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
 /// One plain-HTTP GET; returns the body.
 fn get(addr: &str, path_and_query: &str) -> Result<String, String> {
     let mut stream = TcpStream::connect(addr).map_err(|e| format!("connect {addr}: {e}"))?;
@@ -77,6 +87,7 @@ fn run(addr: &str, pin: &str, devicename: &str, dir: &Path) -> Result<(), String
     let identity = ClientIdentity::load_or_generate(dir).map_err(|e| e.to_string())?;
     let mut pairing = ClientPairing::new(&identity, pin).map_err(|e| e.to_string())?;
     let uniqueid = &random_hex(8);
+    let devicename = &url_encode(devicename);
     let common = |rest: &str| {
         format!(
             "/pair?uniqueid={uniqueid}&uuid={}&devicename={devicename}&updateState=1&{rest}",
@@ -94,7 +105,8 @@ fn run(addr: &str, pin: &str, devicename: &str, dir: &Path) -> Result<(), String
         )),
     )?;
     check_paired("step 1", &body)?;
-    let plaincert = unhex(xml_field(&body, "plaincert").unwrap_or_default())?;
+    // An empty plaincert means another pairing is already running; set_host_cert reports that.
+    let plaincert = unhex(xml_field(&body, "plaincert").ok_or("step 1: no plaincert in the reply")?)?;
     pairing.set_host_cert(&plaincert).map_err(|e| format!("step 1: {e}"))?;
 
     println!("step 2: clientchallenge");
