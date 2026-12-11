@@ -152,6 +152,8 @@ pub enum RawSurface {
         texture: *mut std::ffi::c_void,
         array_index: usize,
     },
+    /// A `CVPixelBufferRef` (VideoToolbox, macOS and iOS), not retained for the caller.
+    CvPixelBuffer(*mut std::ffi::c_void),
 }
 
 /// A decoded picture that stays in a hardware surface.
