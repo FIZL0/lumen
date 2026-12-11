@@ -194,9 +194,11 @@ fn read_back(gpu: &Gpu, presenter: &mut Presenter, (w, h): (u32, u32)) -> Vec<[u
     pixels
 }
 
-/// Checks every pixel at least 2 pixels away from a block edge (chroma blends across an edge).
+/// Checks every pixel except the 3 on each side of the edge between blocks (chroma blends across
+/// it) and the 2 at each picture border.
 fn check_blocks(pixels: &[[u8; 4]], what: &str) {
-    let near_edge = |v: u32, mid: u32, end: u32| v < 2 || v + 2 >= end || v.abs_diff(mid) <= 2;
+    let near_edge =
+        |v: u32, mid: u32, end: u32| v < 2 || v + 2 >= end || (v + 3 >= mid && v < mid + 3);
     let mut checked = 0;
     for y in 0..H {
         for x in 0..W {
@@ -217,8 +219,8 @@ fn check_blocks(pixels: &[[u8; 4]], what: &str) {
     assert!(checked > 0);
 }
 
-/// Asserts the decoder's planes have the shape FFmpeg software decode gives and reports whether
-/// any row is padded (stride longer than the row), which the presenter must skip over.
+/// Asserts the decoder's planes have the shape FFmpeg software decode gives, with padded rows
+/// (stride longer than the row) that the presenter must skip over.
 fn check_planes(frame: &CpuFrame, layout: CpuLayout, bytes_per_sample: usize) {
     assert_eq!(frame.layout, layout);
     assert_eq!((frame.format.width, frame.format.height), (W, H));
@@ -229,13 +231,13 @@ fn check_planes(frame: &CpuFrame, layout: CpuLayout, bytes_per_sample: usize) {
         assert_eq!((p.width, p.height), (w, h));
         assert!(p.stride >= w as usize * bytes_per_sample);
     }
-    let padded = frame
-        .planes
-        .iter()
-        .any(|p| p.stride > p.width as usize * bytes_per_sample);
-    eprintln!(
-        "{layout:?} strides {:?} (padded rows: {padded})",
-        frame.planes.iter().map(|p| p.stride).collect::<Vec<_>>()
+    let strides: Vec<usize> = frame.planes.iter().map(|p| p.stride).collect();
+    assert!(
+        frame
+            .planes
+            .iter()
+            .all(|p| p.stride > p.width as usize * bytes_per_sample),
+        "{layout:?} strides {strides:?} are not padded, so stride handling is not tested"
     );
 }
 

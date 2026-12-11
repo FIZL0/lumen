@@ -13,7 +13,9 @@ F15 added planar 4:2:0 I420 and I420P10 to lumen-render.
   - Uploads the decoder's planes and strides to `Presenter` as they are, with no repacking.
   - Maps the decoder's colour space and range flags to the presenter's matrix and range, as the app will.
   - Renders 1:1 into an RGBA8 target.
-  - Checks every pixel more than 2 px from a block edge is within 3 levels of the source colour.
+  - Checks every pixel is within 3 levels of the source colour, except the 3 px on each side of a block edge and the 2 px at each picture border.
+  - Asserts every plane's stride is padded, so the test fails rather than silently stops testing strides if FFmpeg ever stops padding.
+- Spec review found the padding was only printed and the edge-margin comment did not match the code; both fixed.
 - `crates/lumen-render/Cargo.toml`: lumen-decode added as a dev-dependency, desktop targets only (same cfg lumen-decode uses for FFmpeg).
 - `Cargo.lock`: gains that one line.
 - `crates/lumen-render/tests/fixtures/` (new), kept inside lumen-render rather than the shared `tests/fixtures/video/`:
