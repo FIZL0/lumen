@@ -109,33 +109,27 @@ fn feeder_decodes_pushed_packets_into_the_ring_in_order() {
         )
         .unwrap(),
     );
+    // Every packet is in the jitter buffer before the feeder starts, so it cannot run dry and
+    // conceal mid-tone however the threads are scheduled: a gap below is a real loss or reorder
+    // between the feeder and the ring, not a race between pusher and drain.
+    for (i, p) in packets.iter().enumerate() {
+        stream.push(i as u16, p);
+    }
     let feeder = Feeder::start(stream.clone());
-    let pusher = {
-        let stream = stream.clone();
-        std::thread::spawn(move || {
-            for (i, p) in packets.iter().enumerate() {
-                stream.push(i as u16, p);
-                std::thread::sleep(Duration::from_micros(300));
-            }
-        })
-    };
-    // Drain like a device callback would, until all the tone has come out.
+    // Drain on this thread like a device callback would, while the feeder thread decodes, until
+    // all the tone has come out.
     let mut tone: Vec<f32> = Vec::new();
     let mut buf = vec![0.0f32; 480 * 2];
     let deadline = Instant::now() + Duration::from_secs(20);
     while tone.len() < PACKETS * FRAME as usize * 2 {
         assert!(Instant::now() < deadline, "got {} samples", tone.len());
-        let have = feeder.ring().len().min(480);
-        if have == 0 {
-            std::thread::sleep(Duration::from_millis(1));
+        let n = feeder.ring().pop(&mut buf);
+        if n == 0 {
+            std::thread::yield_now();
             continue;
         }
-        let n = feeder.ring().pop(&mut buf[..have]);
         tone.extend_from_slice(&buf[..n]);
-        // Faster than real time, but slower than the pusher, so the jitter buffer never runs dry.
-        std::thread::sleep(Duration::from_millis(1));
     }
-    pusher.join().unwrap();
     // Leading silence while buffering is fine; after the tone starts there is no gap: the left
     // channel crosses zero upward about 440 times a second, evenly.
     let left: Vec<f32> = tone.iter().step_by(2).copied().collect();
