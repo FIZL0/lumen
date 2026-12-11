@@ -368,8 +368,9 @@ fn one_action_given_twice_is_an_error() {
 //
 // The shapes below are what each platform's keyboard layer hands the engine while keys are held; the real
 // per-OS wiring is lumen-app's (F10, F13). Key-repeat always arrives as more presses with no release between
-// them: on Windows every held key repeats, modifiers included (WM_KEYDOWN repeats, only the last pressed key);
-// on macOS modifiers never repeat (flagsChanged); on Linux xkb marks modifiers as non-repeating.
+// them. On Windows the last key pressed repeats (WM_KEYDOWN), modifiers included, until another key goes down;
+// on macOS modifiers never repeat (flagsChanged, which the platform layer turns into presses and releases);
+// on Linux (Wayland, and X11 with detectable auto-repeat) xkb marks modifiers as non-repeating.
 
 /// Repeats `n` extra presses of `k` (key-repeat while held).
 fn repeats(k: Key, n: usize) -> Vec<KeyEvent> {
@@ -480,4 +481,26 @@ fn focus_lost_mid_repeat_releases_and_swallows_nothing_later() {
     // Focus back with the key no longer held: a fresh press goes through.
     assert_eq!(e.key(down(Key::A)), vec![host_down(Key::A)]);
     assert_eq!(e.key(up(Key::A)), vec![host_up(Key::A)]);
+}
+
+#[test]
+fn linux_repeat_without_modifier_repeat_runs_a_combo_once() {
+    // Wayland, or X11 with detectable auto-repeat: the combo key repeats, the prefix does not.
+    let mut e = ComboEngine::new(Bindings::default());
+    let mut ev = vec![down(Key::RightCtrl), down(Key::RightAlt), down(Key::RightShift), down(Key::N)];
+    ev.extend(repeats(Key::N, 8));
+    ev.extend([up(Key::N), up(Key::RightShift), up(Key::RightAlt), up(Key::RightCtrl)]);
+    let out = feed(&mut e, &ev);
+    assert_eq!(actions(&out), vec![Action::NextDisplay]);
+    assert_host_balanced(&e, &out);
+}
+
+#[test]
+fn x11_release_press_repeat_pairs_would_run_a_combo_again() {
+    // Why the X11 platform layer must turn on detectable auto-repeat (see the combos module docs): without
+    // it a held key repeats as release+press pairs, which the engine cannot tell from fresh presses.
+    let mut e = ComboEngine::new(Bindings::default());
+    hold_prefix(&mut e);
+    let ev = [down(Key::X), up(Key::X), down(Key::X), up(Key::X), down(Key::X)];
+    assert_eq!(actions(&feed(&mut e, &ev)).len(), 3);
 }
