@@ -13,7 +13,7 @@ target was lumen's test host (`scripts/test-host/up.sh`, the Docker Sunshine 202
   Usage, while the test host is up:
 
   ```text
-  cargo run -p lumen-crypto --example pair_live -- 127.0.0.1:57989 <identity-dir> <PIN>
+  cargo run -p lumen-crypto --example pair_live -- 127.0.0.1:57989 <identity-dir> <PIN> &   # step 1 waits for the PIN
   scripts/test-host/pin.sh <PIN> lumen-live-check
   ```
 
