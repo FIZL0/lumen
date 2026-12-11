@@ -12,7 +12,7 @@ Date: 2026-12-11. This runs the check that T15 left open: pair lumen-crypto (the
 ## What changed
 
 - Nothing in the repo's code. This is a Live check run by hand, with the existing `crates/lumen-crypto/examples/pair_live.rs` from T15.
-- `docs/test-host.md`: a section "Apollo in the Windows VM" for the next Live check against Apollo.
+- A how-to for `docs/test-host.md` ("Apollo in the Windows VM") was written, but the spec review flagged it as outside the task, so it was taken out and filed as a follow-up. The steps above and below are enough to repeat the check. Use `ssh ... -p 2222 runner@127.0.0.1` as the tunnel target, and give curl the identity dir's `<dir>/client-cert.pem` and `<dir>/client-key.pem`.
 
 ## Verification
 

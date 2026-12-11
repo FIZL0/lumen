@@ -130,28 +130,3 @@ An `ssh -L` tunnel can carry the TCP ports (serverinfo, pairing, web UI), but no
 needs the container recreated with Apollo's ports published on 127.0.0.1. Pick a base that is distinct from the
 Linux test host and from 47984-48010, for example 52989. Do not recreate the VM without the person's OK, because
 it is shared.
-
-## Apollo in the Windows VM
-
-For a Live check against Apollo, which is a Host and not the Test host. Verified in T17
-(`journal/2026-12-11-T17-apollo-pairing/README.md`). Apollo is Windows only, so it runs in `windows-vm`.
-Placeholders: `<user>`, `<pass>`, `<pin>`, `<name>`. Never write real values into the repo or a log.
-
-1. Start the VM with `docker start windows-vm`. Its ssh is 127.0.0.1:2222, with the key in `~/.local/share/windows-vm/`.
-2. Copy the Apollo installer (`Apollo-<version>.exe`, from github.com/ClassicOldSong/Apollo) into a new empty
-   folder in the VM and run `Apollo-<version>.exe /S`. It installs to `C:\Program Files\Apollo` and runs as ApolloService.
-3. Set the web UI login. Make `<user>` and `<pass>` locally, and keep them in a scratch file you delete afterwards.
-   Run `sunshine.exe config\sunshine.conf --creds <user> <pass>` in `C:\Program Files\Apollo`, then restart ApolloService.
-4. Open a tunnel with `ssh -N -L 58984:127.0.0.1:47984 -L 58989:127.0.0.1:47989 -L 58990:127.0.0.1:47990 -p 2222`
-   to the VM. The local ports are 58984 (HTTPS), 58989 (HTTP) and 58990 (web UI).
-5. Pair. `scripts/test-host/pin.sh` does not work for Apollo, because Apollo has no basic auth. Start the client with
-   `cargo run -p lumen-crypto --example pair_live -- 127.0.0.1:58989 <pin> <name> <dir>`, with a random 4-digit PIN.
-   Then enter the PIN through the web API, with `curl -k`:
-   - `POST https://127.0.0.1:58990/api/login` with JSON `{"username":"<user>","password":"<pass>"}`. Keep the `auth` cookie.
-   - `POST https://127.0.0.1:58990/api/pin` with JSON `{"pin":"<pin>","name":"<name>"}` and that cookie. Retry every second
-     until it returns `{"status":true}`. A first try after 3 s returned false, because the request had not arrived yet.
-6. Check with `curl -k --cert client-cert.pem --key client-key.pem https://127.0.0.1:58984/serverinfo`. Expect PairStatus 1.
-7. Clean up. Close the tunnel. In the VM, run `"C:\Program Files\Apollo\Uninstall.exe" /S`, then remove the
-   SudoMaker Virtual Display Adapter device and its driver package with `pnputil`. Delete `C:\Program Files\Apollo`
-   and the installer. Delete the PIN, credentials and identity dir. Then run `docker stop windows-vm` if the VM was
-   stopped before the check.
