@@ -36,9 +36,17 @@ Task F27 was a touch-as-trackpad recogniser in `lumen-input`.
 - `cargo fmt -p lumen-input` reformatted other files in the crate. Those were restored, so only `touch.rs` and
   `lib.rs` change.
 
+## Spec review
+
+The review found two bugs, both now fixed and covered by tests:
+
+- If a finger was held still past the long press and its first move went past the slop with no `tick` in
+  between, it became a pointer move instead of a drag. The long press is now checked before the slop.
+- Cancelling an extra finger during a drag released the button. Now only the dragging finger ends the drag.
+
 ## Checks
 
-- `cargo test -p lumen-input`: 16 new unit tests with synthetic touch sequences, all pass.
+- `cargo test -p lumen-input`: 18 new unit tests with synthetic touch sequences, all pass.
 - `cargo clippy -p lumen-input --all-targets`: clean.
 
 ## Not verified

@@ -222,10 +222,13 @@ impl Trackpad {
         let origin = self.origins.get(&ev.id).copied().unwrap_or((ev.x, ev.y));
         let past_slop = dist((ev.x, ev.y), origin) > self.config.slop_px;
 
+        // A finger held still past the long press starts a drag even when no tick came in between and
+        // this first move already goes past the slop.
+        self.check_long_press(ev.time_ms, out);
+
         match self.mode {
             Mode::Pending => {
                 if !past_slop {
-                    self.check_long_press(ev.time_ms, out);
                     return;
                 }
                 self.moved = true;
@@ -254,7 +257,6 @@ impl Trackpad {
             }
             Mode::Drag => {
                 if Some(ev.id) == self.primary {
-                    self.moved |= past_slop;
                     self.pointer_move(dx, dy, out);
                 }
             }
@@ -314,6 +316,10 @@ impl Trackpad {
             return;
         }
         if self.mode == Mode::Drag {
+            // An extra finger is ignored during a drag, so cancelling it does not end the drag.
+            if Some(ev.id) != self.primary {
+                return;
+            }
             out.push(TrackpadOutput::ButtonUp(MouseButton::Left));
         }
         self.mode = if self.fingers.is_empty() {
@@ -638,7 +644,11 @@ mod tests {
             &mut p,
             &[ev(1, Started, 0.0, 0.0, 0), ev(1, Moved, 1.0, 0.0, 550)],
         );
-        assert_eq!(out, [ButtonDown(MouseButton::Left)]);
+        // The button goes down first, then the small move is part of the drag.
+        assert_eq!(
+            out,
+            [ButtonDown(MouseButton::Left), MouseMove { dx: 1, dy: 0 }]
+        );
     }
 
     #[test]
@@ -725,6 +735,44 @@ mod tests {
             out.is_empty(),
             "a cancelled quick touch is not a tap: {out:?}"
         );
+    }
+
+    #[test]
+    fn long_press_then_first_move_past_slop_drags_without_tick() {
+        let mut p = pad();
+        let out = feed(
+            &mut p,
+            &[
+                ev(1, Started, 0.0, 0.0, 0),
+                ev(1, Moved, 30.0, 0.0, 600),
+                ev(1, Ended, 30.0, 0.0, 700),
+            ],
+        );
+        assert_eq!(
+            out,
+            [
+                ButtonDown(MouseButton::Left),
+                MouseMove { dx: 30, dy: 0 },
+                ButtonUp(MouseButton::Left)
+            ]
+        );
+    }
+
+    #[test]
+    fn cancelling_an_extra_finger_keeps_the_drag() {
+        let mut p = pad();
+        let mut out = feed(&mut p, &[ev(1, Started, 0.0, 0.0, 0)]);
+        out.extend(p.tick(600));
+        out.extend(feed(
+            &mut p,
+            &[
+                ev(2, Started, 50.0, 50.0, 650),
+                ev(2, Cancelled, 50.0, 50.0, 700),
+            ],
+        ));
+        assert!(p.dragging());
+        out.extend(p.touch(ev(1, Ended, 0.0, 0.0, 800)));
+        assert_eq!(out, LEFT_CLICK);
     }
 
     #[test]
