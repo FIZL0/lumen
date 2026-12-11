@@ -20,4 +20,5 @@ Goal: lumen, a ground-up, fast Rust remote-desktop client for Sunshine/Apollo ho
 ### Follow-ups
 
 - [~] **T11** (follow-up, low) Run the check T7 (Run the check F8 (lumen-render: a wgpu presenter that converts YUV frames to RGB in a shader with the right colour matrix (BT.709 and BT.601, limited and full range), presents 1:1 with no scaling…) skipped: GPU tests on macOS (Metal): the MacBook Air was offline on Tailscale (ssh mba timed out twice). Check: GPU tests on macOS (Metal): the MacBook Air was offline on Tailscale (ssh mba timed out twice) | after: T7 BLOCKED: BLOCKED: Wake the MacBook Air and keep it on Tailscale; the Metal GPU tests need it (ssh mba timed out) (asked 2026-12-11 07:25)
+- [ ] **T17** (follow-up, low) Run the check T15 (Run the check F1 (lumen-crypto: the client identity and pairing crypto in pure Rust (rustls-compatible crates such as rsa, rcgen, aes, sha2; no OpenSSL)) skipped) skipped: Pair with an Apollo host (none on this machine; the test host is Sunshine only). Check: Pair with an Apollo host (none on this machine; the test host is Sunshine only) | after: T15
 ### Parked
