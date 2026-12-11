@@ -3,10 +3,15 @@
 //! * [`http`]: the Host's HTTP API (`serverinfo`, `applist`, `launch`, `resume`, `cancel`) and its XML replies.
 //! * [`pair`]: pairing with a Host, then HTTPS pinned to the Host's certificate.
 //! * [`discover`]: finding Hosts over mDNS, Tailscale peers and added addresses.
+//! * [`video`], [`audio`]: the Stream's RTP video and audio, put back together into encoded frames.
+//! * [`fec`]: the Host's Reed-Solomon FEC that both streams use.
 
+pub mod audio;
 pub mod discover;
+pub mod fec;
 pub mod http;
 pub mod pair;
+pub mod video;
 
 pub use http::{HostClient, HostError, ServerInfo, UniqueId};
 pub use pair::{PairError, Paired, cancel_pairing, pair};
