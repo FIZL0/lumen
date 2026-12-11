@@ -176,3 +176,10 @@ _Said_: resolution follows window
 _On screen_: Follow window
 _In code_: ResolutionChoice::FollowWindow, ResizeTracker
 _Avoid_: auto resolution, native resolution
+
+**Extra-keys row**:
+The row of buttons above a phone's soft keyboard in the Stream screen for keys soft keyboards lack; Ctrl, Alt and Super stick until the next key
+_Said_: extra-keys row
+_On screen_: Esc Tab Ctrl Alt Super ← ↑ ↓ →
+_In code_: ExtraKey, MobileKeys
+_Avoid_: accessory bar, key bar
