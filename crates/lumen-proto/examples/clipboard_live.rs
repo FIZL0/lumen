@@ -65,6 +65,8 @@ const MIN_AUDIO_PACKETS: u64 = 100;
 const MEDIA_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long video and audio must keep decoding after the clipboard steps.
 const AFTER_WAIT: Duration = Duration::from_secs(2);
+/// Sends of one frame to a full video decoder before giving up.
+const FULL_RETRIES: u32 = 16;
 
 async fn resolve(host: &str, port: u16) -> Result<IpAddr, String> {
     let bare = host.trim_start_matches('[').trim_end_matches(']');
@@ -123,6 +125,8 @@ struct MediaCounts {
     audio_packets: AtomicU64,
     /// Audio packets lost for good (concealed).
     audio_lost: AtomicU64,
+    /// Opus packets the decoder refused.
+    audio_errors: AtomicU64,
     /// Decoded Opus packets with a sample above -60 dBFS: tells real sound from silence.
     audio_loud: AtomicU64,
     /// Width and height of the last picture, packed as `width << 32 | height`.
@@ -133,7 +137,7 @@ impl MediaCounts {
     fn line(&self) -> String {
         let size = self.picture_size.load(Ordering::Relaxed);
         format!(
-            "video: {} pictures ({}x{}), {} IDR frames, {} errors; audio: {} Opus packets decoded ({} not silent), {} lost",
+            "video: {} pictures ({}x{}), {} IDR frames, {} errors; audio: {} Opus packets decoded ({} not silent), {} lost, {} errors",
             self.pictures.load(Ordering::Relaxed),
             size >> 32,
             size & 0xffff_ffff,
@@ -142,6 +146,7 @@ impl MediaCounts {
             self.audio_packets.load(Ordering::Relaxed),
             self.audio_loud.load(Ordering::Relaxed),
             self.audio_lost.load(Ordering::Relaxed),
+            self.audio_errors.load(Ordering::Relaxed),
         )
     }
 }
@@ -240,7 +245,10 @@ impl Media {
                                 audio_counts.audio_loud.fetch_add(1, Ordering::Relaxed);
                             }
                         }
-                        Err(e) => eprintln!("audio packet {}: {e}", frame.sequence),
+                        Err(e) => {
+                            eprintln!("audio packet {}: {e}", frame.sequence);
+                            audio_counts.audio_errors.fetch_add(1, Ordering::Relaxed);
+                        }
                     },
                     AudioEvent::Lost { .. } => {
                         audio_counts.audio_lost.fetch_add(1, Ordering::Relaxed);
@@ -271,14 +279,16 @@ impl Media {
 /// Decode one access unit and count the pictures that come out.
 fn decode(decoder: &mut dyn VideoDecoder, data: &[u8], pts: i64, counts: &MediaCounts) -> Result<(), DecodeError> {
     let frame = EncodedFrame { data, pts };
-    loop {
+    // Full means: take the decoded pictures, then send again. A decoder that stays full without giving any is
+    // stuck; fail rather than spin.
+    for _ in 0..FULL_RETRIES {
         match decoder.send(&frame) {
-            Ok(()) => break,
+            Ok(()) => return receive_all(decoder, counts),
             Err(DecodeError::Full) => receive_all(decoder, counts)?,
             Err(e) => return Err(e),
         }
     }
-    receive_all(decoder, counts)
+    Err(DecodeError::Backend(format!("still full after {FULL_RETRIES} tries")))
 }
 
 fn receive_all(decoder: &mut dyn VideoDecoder, counts: &MediaCounts) -> Result<(), DecodeError> {
@@ -311,7 +321,13 @@ async fn stream_and_clipboard(
     };
     let mut control = ControlStream::connect(control).await.map_err(|e| format!("control stream: {e}"))?;
     println!("control stream connected");
-    let mut media = Media::start(ip, &setup, key, key_id).await?;
+    let mut media = match Media::start(ip, &setup, key, key_id).await {
+        Ok(media) => media,
+        Err(e) => {
+            control.disconnect();
+            return Err(e);
+        }
+    };
     let result = clipboard_beside_media(client, &mut control, &mut media).await;
     println!("{}", media.counts.line());
     media.stop().await;

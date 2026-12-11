@@ -142,10 +142,11 @@ Logs: `docker logs lumen-test-host`.
 - Audio is a null sink. Nothing is heard.
 - Software encoding only.
 
-## Optional: Apollo in the `windows-vm` container (verified for pairing and clipboard only)
+## Optional: Apollo in the `windows-vm` container (verified for pairing, clipboard and a decoded Stream only)
 
 T17 and T21 paired with Apollo in this container. T24 set up a Stream (control stream only, no video or audio) and
-used Apollo's clipboard. T26 ran the same clipboard check with the Stream's video and audio received and decoded. Nothing else has been checked here. Use it only for Apollo-only features, such as the virtual display and clipboard sync.
+used Apollo's clipboard. T26 ran the same clipboard check with the Stream's video and audio received and decoded
+(software H.264 and Opus; audio needs the VB-CABLE step below). Nothing else has been checked here. Use it only for Apollo-only features, such as the virtual display and clipboard sync.
 
 The VM is the Docker container `windows-vm`: dockurr/windows, Windows Server 2025 evaluation, 4 GB RAM. Access
 details are in `~/.claude/ACCESS.md`:

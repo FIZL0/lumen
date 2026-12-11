@@ -41,7 +41,7 @@ Runs 2 and 3, both with the saved Pairing, both exited 0:
   same 40 bytes (CRLF). In the 2 s after, 18 more pictures and 402 more Opus packets. Totals: 35 pictures, 0 video
   errors, 664 Opus packets, 0 lost. rtt 1 ms. `/cancel` was answered on the first try. Get after cancel was refused (403).
 - Run 3: 12 pictures and 186 Opus packets before. 19 more pictures and 398 more Opus packets after. Totals: 692 Opus
-  packets, 0 lost, 0 errors.
+  packets, 0 lost, 0 video errors. No Opus decode error was printed in either run.
 - Only about 10 pictures a second. The desktop is still, so the Host sends few frames.
 
 ## Cleanup
@@ -62,3 +62,7 @@ Runs 2 and 3, both with the saved Pairing, both exited 0:
 4. Host-side clipboard content. It was not re-read with `Get-Clipboard` this time (T24 did).
 5. Real Hosts and Tailscale. The rules forbid them.
 6. Encrypted video. The Host did not turn on video encryption (0x5).
+7. The spec review's fixes, made after the live runs, were built and linted but not run live: an Opus error count
+   in the printed line, a limit of 16 sends to a full video decoder (it looped without a limit before), and
+   disconnecting the control stream when video or audio setup fails. Running again would have meant reinstalling
+   Apollo and VB-CABLE in the VM for changes that do not touch the passing path.
