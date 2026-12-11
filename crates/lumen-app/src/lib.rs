@@ -2,6 +2,7 @@
 //!
 //! * [`config`]: settings, saved Hosts and the paired identity in the platform config dir.
 //! * [`resolution`]: which Stream size to ask for, and when a window resize asks for a new one.
+//! * [`portrait`]: Portrait mode: the turned Stream size, or a turned picture on Hosts that cannot.
 //! * [`hosts`]: the Host list, discovery, pairing and the pinned HTTPS client.
 //! * [`session`]: one Stream: launch, RTSP, control, video, audio and input.
 //! * [`keymap`], [`stats`]: key packets with modifiers, and the Stream's statistics.
@@ -14,6 +15,7 @@ pub mod config;
 pub mod hosts;
 pub mod keymap;
 pub mod live_check;
+pub mod portrait;
 pub mod resolution;
 pub mod session;
 pub mod shell;

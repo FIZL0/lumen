@@ -1,0 +1,257 @@
+//! Portrait mode: the Stream sizes asked for in landscape, in portrait and after the device turns, and the
+//! choice between a turned Host display and a picture turned here (Sunshine).
+
+use lumen_app::portrait::{self, Orientation, OrientationWatch, Strategy, StreamPlan, unrotate};
+use lumen_app::resolution::{Limits, ResolutionChoice, stream_size};
+use lumen_proto::http::{HostKind, ServerInfo};
+use lumen_render::Rotation;
+
+const FULL_HD: ResolutionChoice = ResolutionChoice::Fixed {
+    width: 1920,
+    height: 1080,
+};
+
+fn picks(
+    choice: ResolutionChoice,
+    window: (u32, u32),
+    portrait: bool,
+    follows_device: bool,
+    strategy: Strategy,
+) -> StreamPlan {
+    let base = stream_size(choice, window, Limits::DEFAULT);
+    portrait::plan(
+        base,
+        Orientation::wanted(portrait, follows_device, window),
+        strategy,
+    )
+}
+
+#[test]
+fn landscape_keeps_the_chosen_size() {
+    for strategy in [Strategy::HostDisplay, Strategy::RotateLocally] {
+        assert_eq!(
+            picks(FULL_HD, (2560, 1440), false, false, strategy),
+            StreamPlan {
+                size: (1920, 1080),
+                rotation: Rotation::None
+            }
+        );
+        assert_eq!(
+            picks(
+                ResolutionChoice::FollowWindow,
+                (1600, 900),
+                false,
+                false,
+                strategy
+            ),
+            StreamPlan {
+                size: (1600, 900),
+                rotation: Rotation::None
+            }
+        );
+    }
+}
+
+#[test]
+fn portrait_on_apollo_asks_for_the_turned_size() {
+    assert_eq!(
+        picks(FULL_HD, (2560, 1440), true, false, Strategy::HostDisplay),
+        StreamPlan {
+            size: (1080, 1920),
+            rotation: Rotation::None
+        }
+    );
+    // Following the window: the window's size, turned.
+    assert_eq!(
+        picks(
+            ResolutionChoice::FollowWindow,
+            (1600, 900),
+            true,
+            false,
+            Strategy::HostDisplay
+        ),
+        StreamPlan {
+            size: (900, 1600),
+            rotation: Rotation::None
+        }
+    );
+    // A size that is already tall stays as it is.
+    assert_eq!(
+        picks(
+            ResolutionChoice::Fixed {
+                width: 1080,
+                height: 1920
+            },
+            (1920, 1080),
+            true,
+            false,
+            Strategy::HostDisplay
+        )
+        .size,
+        (1080, 1920)
+    );
+}
+
+#[test]
+fn portrait_on_sunshine_turns_the_picture_here() {
+    // The Host keeps a wide picture; the presenter shows it a quarter turn clockwise.
+    assert_eq!(
+        picks(FULL_HD, (2560, 1440), true, false, Strategy::RotateLocally),
+        StreamPlan {
+            size: (1920, 1080),
+            rotation: Rotation::Cw90
+        }
+    );
+    // A tall window followed in portrait: the Host gets the wide size with the same pixels.
+    assert_eq!(
+        picks(
+            ResolutionChoice::FollowWindow,
+            (1080, 1920),
+            true,
+            false,
+            Strategy::RotateLocally
+        ),
+        StreamPlan {
+            size: (1920, 1080),
+            rotation: Rotation::Cw90
+        }
+    );
+    // A square picture needs no turn.
+    assert_eq!(
+        portrait::plan(
+            (1024, 1024),
+            Some(Orientation::Portrait),
+            Strategy::RotateLocally
+        ),
+        StreamPlan {
+            size: (1024, 1024),
+            rotation: Rotation::None
+        }
+    );
+}
+
+#[test]
+fn phones_follow_the_device_rotation() {
+    let mut watch = OrientationWatch::default();
+    // The first size only sets the start.
+    assert_eq!(watch.window_resized((1080, 2400)), None);
+    // Same shape, other size (the keyboard showed): no turn.
+    assert_eq!(watch.window_resized((1080, 1600)), None);
+    // Hidden window: ignored.
+    assert_eq!(watch.window_resized((0, 0)), None);
+    assert_eq!(
+        watch.window_resized((2400, 1080)),
+        Some(Orientation::Landscape)
+    );
+    assert_eq!(watch.window_resized((2400, 1000)), None);
+    assert_eq!(
+        watch.window_resized((1080, 2400)),
+        Some(Orientation::Portrait)
+    );
+
+    // On a phone the window's shape wins over the Portrait setting.
+    let held_up = picks(FULL_HD, (1080, 2400), false, true, Strategy::HostDisplay);
+    assert_eq!(held_up.size, (1080, 1920));
+    let turned = picks(FULL_HD, (2400, 1080), true, true, Strategy::HostDisplay);
+    assert_eq!(turned.size, (1920, 1080));
+    // The same on Sunshine: a wide Stream, turned here while the phone is held up.
+    let held_up = picks(FULL_HD, (1080, 2400), false, true, Strategy::RotateLocally);
+    assert_eq!(
+        (held_up.size, held_up.rotation),
+        ((1920, 1080), Rotation::Cw90)
+    );
+    let turned = picks(FULL_HD, (2400, 1080), false, true, Strategy::RotateLocally);
+    assert_eq!(
+        (turned.size, turned.rotation),
+        ((1920, 1080), Rotation::None)
+    );
+}
+
+#[test]
+fn sunshine_falls_back_to_turning_the_picture() {
+    use Strategy::*;
+    // Sunshine has no virtual display, whatever the setting says.
+    assert_eq!(
+        Strategy::choose(HostKind::Sunshine, true, None, None),
+        RotateLocally
+    );
+    assert_eq!(
+        Strategy::choose(HostKind::Sunshine, false, None, None),
+        RotateLocally
+    );
+    // Apollo with its virtual display makes a display of the turned shape.
+    assert_eq!(
+        Strategy::choose(HostKind::Apollo, true, Some(true), Some(true)),
+        HostDisplay
+    );
+    assert_eq!(
+        Strategy::choose(HostKind::Apollo, true, None, None),
+        HostDisplay
+    );
+    // Apollo without one (setting off, or the Host says it cannot) streams its physical screen.
+    assert_eq!(
+        Strategy::choose(HostKind::Apollo, false, Some(true), Some(true)),
+        RotateLocally
+    );
+    assert_eq!(
+        Strategy::choose(HostKind::Apollo, true, Some(false), None),
+        RotateLocally
+    );
+    assert_eq!(
+        Strategy::choose(HostKind::Apollo, true, Some(true), Some(false)),
+        RotateLocally
+    );
+}
+
+#[test]
+fn strategy_from_serverinfo() {
+    let xml = |extra: &str| {
+        format!(
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><root status_code=\"200\"><hostname>h</hostname>\
+             <appversion>7.1.431.-1</appversion><uniqueid>u</uniqueid>{extra}</root>"
+        )
+    };
+    let sunshine = ServerInfo::parse(&xml("")).unwrap();
+    assert_eq!(sunshine.kind(), HostKind::Sunshine);
+    assert_eq!(Strategy::for_host(&sunshine, true), Strategy::RotateLocally);
+    let apollo = ServerInfo::parse(&xml(
+        "<VirtualDisplayCapable>true</VirtualDisplayCapable><VirtualDisplayDriverReady>true</VirtualDisplayDriverReady>",
+    ))
+    .unwrap();
+    assert_eq!(apollo.kind(), HostKind::Apollo);
+    assert_eq!(Strategy::for_host(&apollo, true), Strategy::HostDisplay);
+    assert_eq!(Strategy::for_host(&apollo, false), Strategy::RotateLocally);
+}
+
+#[test]
+fn mouse_on_a_turned_picture_lands_in_the_stream_axes() {
+    // A 1920x1080 Stream shown a quarter turn clockwise in a 540x960 rectangle.
+    let shown = (540.0, 960.0);
+    // The picture's top-left corner is at the screen's top-right.
+    assert_eq!(
+        unrotate((540.0, 0.0), shown, Rotation::Cw90),
+        ((0.0, 0.0), (960.0, 540.0))
+    );
+    // The screen's top-left is the picture's bottom-left.
+    assert_eq!(
+        unrotate((0.0, 0.0), shown, Rotation::Cw90),
+        ((0.0, 540.0), (960.0, 540.0))
+    );
+    // The screen's bottom-left is the picture's bottom-right.
+    assert_eq!(
+        unrotate((0.0, 960.0), shown, Rotation::Cw90).0,
+        (960.0, 540.0)
+    );
+    assert_eq!(
+        unrotate((10.0, 20.0), shown, Rotation::None),
+        ((10.0, 20.0), shown)
+    );
+    assert_eq!(
+        unrotate((0.0, 0.0), (960.0, 540.0), Rotation::Half).0,
+        (960.0, 540.0)
+    );
+    assert_eq!(
+        unrotate((0.0, 0.0), shown, Rotation::Ccw90),
+        ((960.0, 0.0), (960.0, 540.0))
+    );
+}

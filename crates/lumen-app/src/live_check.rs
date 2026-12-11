@@ -12,6 +12,7 @@ use lumen_decode::CpuFrame;
 
 use crate::config::{ConfigStore, SavedHost};
 use crate::hosts;
+use crate::portrait::{self, Orientation, Strategy};
 use crate::resolution::auto_bitrate_kbps;
 use crate::session::{Session, SessionEvent, SessionSink, StreamRequest};
 use crate::stats::StreamStats;
@@ -25,9 +26,12 @@ pub struct LiveCheckArgs {
     pub height: u32,
     pub fps: u32,
     pub config_dir: Option<std::path::PathBuf>,
+    /// Portrait mode: ask for the turned size (or, on a Host that cannot turn its display, say the picture
+    /// would be turned here).
+    pub portrait: bool,
 }
 
-pub const USAGE: &str = "usage: lumen live-check <host[:port]> [--seconds N] [--size WIDTHxHEIGHT] [--fps N] [--config DIR]";
+pub const USAGE: &str = "usage: lumen live-check <host[:port]> [--seconds N] [--size WIDTHxHEIGHT] [--fps N] [--config DIR] [--portrait]";
 
 impl LiveCheckArgs {
     /// Parses the arguments after `live-check`.
@@ -39,6 +43,7 @@ impl LiveCheckArgs {
             height: 720,
             fps: 60,
             config_dir: None,
+            portrait: false,
         };
         let mut it = args.iter();
         while let Some(arg) = it.next() {
@@ -59,6 +64,7 @@ impl LiveCheckArgs {
                     out.height = h.parse().map_err(|_| "bad --size height")?;
                 }
                 "--config" => out.config_dir = Some(value("--config")?.into()),
+                "--portrait" => out.portrait = true,
                 a if a.starts_with("--") => return Err(format!("unknown option {a}\n{USAGE}")),
                 a if out.address.is_empty() => out.address = a.to_string(),
                 a => return Err(format!("unexpected argument {a}\n{USAGE}")),
@@ -176,16 +182,33 @@ pub async fn run(args: LiveCheckArgs) -> Result<String, String> {
     let connected = hosts::connect(&store, &config, &host).await?;
     let app = hosts::desktop_app(&connected.client).await?;
     println!("launching {:?}", app.title);
+    let strategy = Strategy::for_host(&connected.info, config.settings.virtual_display);
+    let plan = portrait::plan(
+        (args.width, args.height),
+        Orientation::wanted(args.portrait, false, (args.width, args.height)),
+        strategy,
+    );
+    let (width, height) = plan.size;
+    if args.portrait {
+        println!(
+            "portrait: asking for {width}x{height} ({}), picture turned {:?}",
+            match strategy {
+                Strategy::HostDisplay => "the Host turns its display",
+                Strategy::RotateLocally => "the Host cannot turn its display",
+            },
+            plan.rotation
+        );
+    }
     let request = StreamRequest {
         connected,
         app,
-        width: args.width,
-        height: args.height,
+        width,
+        height,
         fps: args.fps,
         bitrate_kbps: if config.settings.bitrate_kbps > 0 {
             config.settings.bitrate_kbps
         } else {
-            auto_bitrate_kbps(args.width, args.height, args.fps)
+            auto_bitrate_kbps(width, height, args.fps)
         },
         codec: config.settings.codec,
         virtual_display: config.settings.virtual_display,
@@ -268,6 +291,12 @@ mod tests {
         assert_eq!(
             (a.address.as_str(), a.seconds, a.width, a.height, a.fps),
             ("10.0.0.2:47989", 5, 1920, 1080, 30)
+        );
+        assert!(!a.portrait);
+        assert!(
+            LiveCheckArgs::parse(&args("h --portrait"))
+                .unwrap()
+                .portrait
         );
         assert!(LiveCheckArgs::parse(&args("--seconds 5")).is_err());
         assert!(LiveCheckArgs::parse(&args("h --bogus")).is_err());

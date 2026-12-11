@@ -209,6 +209,10 @@ fn settings_ui(ui: &mut egui::Ui, s: &mut Settings) -> bool {
             );
             ui.end_row();
 
+            ui.label("Portrait");
+            ui.checkbox(&mut s.portrait, "Ask for a tall Stream");
+            ui.end_row();
+
             ui.label("Audio");
             ui.checkbox(&mut s.audio, "Play the Host's sound here");
             ui.end_row();
