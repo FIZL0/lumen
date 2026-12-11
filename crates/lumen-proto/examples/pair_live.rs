@@ -5,9 +5,14 @@
 //! ```text
 //! scripts/test-host/up.sh
 //! cargo run -p lumen-proto --example pair_live -- 127.0.0.1 57989 <identity-dir> <PIN> [<wrong-PIN>] &
-//! scripts/test-host/pin.sh <wrong-PIN> lumen-live-check   # only when a wrong PIN is given: tried first
+//! scripts/test-host/pin.sh <PIN> lumen-live-check   # only when a wrong PIN is given: answers the wrong-PIN try
 //! scripts/test-host/pin.sh <PIN> lumen-live-check
 //! ```
+//!
+//! The Host always gets the right `<PIN>`, never `<wrong-PIN>`: the example sends `<wrong-PIN>` on its first
+//! try, and the try only fails when the Host's PIN differs from it. Entering `<wrong-PIN>` on the Host makes
+//! the two match, the wrong-PIN pairing succeeds and the example exits 1. The first `pin.sh` then prints
+//! `{"status":false}` and exits 1: that is the expected rejection.
 //!
 //! With a wrong PIN, the first pairing must fail with a wrong-PIN error and send the pairing cancel request;
 //! the second, with the same `uniqueid`, must then succeed (no 409 from a stale session). The identity is kept
