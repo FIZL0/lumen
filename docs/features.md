@@ -4,6 +4,8 @@ Written for task R2. Source: a read of `ref/voidlink` (iOS, Integration branch),
 `ref/moonlight-qt` (upstream desktop client). Run `scripts/fetch-refs.sh` to get them. Nothing here was run
 against a live host: it is read from code. Paths are relative to the ref repo; Artemis paths are under
 `app/src/main/java/com/limelight/`, VoidLink paths under `VoidLink/`, moonlight-qt paths under `app/`.
+Line numbers were re-checked one by one on 2026-12-11 (task T14) against voidlink e916dac, artemis c5cf27f and
+moonlight-qt c8b3e89, and will drift as those repos move.
 
 Verdicts: **adopt** (build as the ref does), **adapt** (build, but differently), **drop** (gaming-only or not
 useful on desktop).
@@ -69,11 +71,11 @@ useful on desktop).
 
 ## 3. Clipboard sync
 
-- **Where.** Artemis: `NvHTTP.java:922-937` (`actions/clipboard?type=text`, GET and POST), `Game.java:271,2248-2354`
+- **Where.** Artemis: `NvHTTP.java:922-937` (`actions/clipboard?type=text`, GET and POST), `Game.java:271,2248-2405`
   (echo guard `ArtemisStreaming`, sync on focus change), `GameMenu.java:295-299`. Control packet `0x3001` is
   registered but unused. VoidLink: `Network/ClipboardHelper.swift` (`FoundationClipboardSession`),
   `FoundationClipboardProtocol.swift`, `FoundationClipboardHTTP.swift`, endpoints `/api/v1/clipboard/blob`.
-  moonlight-qt: no sync; only Ctrl+Alt+Shift+V pastes local text as keystrokes (`streaming/input/keyboard.cpp:88-120`).
+  moonlight-qt: no sync; only Ctrl+Alt+Shift+V pastes local text as keystrokes (`streaming/input/keyboard.cpp:107-140`).
 - **How it works.** Apollo: plain text over HTTPS, `GET`/`POST actions/clipboard?type=text` (needs the clipboard
   permissions, see 12). Artemis syncs smartly: send the client clipboard when the stream window gains focus,
   fetch the host clipboard when it loses focus, and tag its own writes to avoid loops. VoidLink's Foundation
@@ -86,7 +88,7 @@ useful on desktop).
 
 ## 4. Touch modes
 
-- **Where.** Artemis: `Game.java:4115-4168` (`selectMouseMode`, `applyMouseMode`), `binding/input/touch/`
+- **Where.** Artemis: `Game.java:4106-4168` (`selectMouseMode`, `applyMouseMode`), `binding/input/touch/`
   (`AbsoluteTouchContext`, `RelativeTouchContext`, `TrackpadContext`). VoidLink: `Input/RelativeTouchHandler.m`,
   `AbsoluteTouchHandler.m`, `NativeTouchHandler.m`, `TrackpadTouchHandler.swift`, `DataManager.swift:72`
   (`TouchMode`). moonlight-qt: `streaming/input/reltouch.cpp`, `abstouch.cpp`.
@@ -105,8 +107,8 @@ useful on desktop).
 
 ## 5. Multitouch gestures
 
-- **Where.** Artemis: `Game.java:3240-3340` (`enableMultiTouchGestures`), `utils/PanZoomHandler.java`. VoidLink:
-  `Input/RelativeTouchGestureHandler.swift`, `TrackpadGestureMode` in `DataManager.swift:79`;
+- **Where.** Artemis: `Game.java:3101-3115,3303-3350` (`enableMultiTouchGestures`, `handleMultiTouchGesture`), `utils/PanZoomHandler.java`. VoidLink:
+  `Input/RelativeTouchGestureHandler.swift`, `TrackpadGestureMode` in `DataManager.swift:80`;
   `StreamView.m:175,297` with `CustomTapGestureRecognizer`.
 - **How it works.** Artemis: 3-finger tap opens the soft keyboard, 4-finger tap the full keyboard, 5-finger tap
   the menu (300 ms window). Two-finger scroll in trackpad and direct modes. Pinch zooms the local view (see 18).
@@ -195,7 +197,7 @@ useful on desktop).
   but no Tailscale code.
 - **moonlight-qt.** `backend/computermanager.cpp:380-392` uses the bundled qmdnsengine for
   `_nvstream._tcp.local.` and can turn mDNS off. `addNewHostManually` (`:738`) takes host, host:port or an IPv6
-  literal. One polling thread per host (`:370`), the app list refreshed every 10 polls. Hosts persist in
+  literal. One polling thread per host (`:405-421`), the app list refreshed every 10 polls. Hosts persist in
   `QSettings` (`SER_HOSTS`, with a backup key). `gui/PcView.qml:197` has a connection-test dialog.
 - **Verdict: adapt.** Do all of: mDNS (for LAN), manual add by name or IP and port (with IPv6), Tailscale peer
   listing (query the local Tailscale status, probe each peer on 47989, no multicast), and a persisted
@@ -214,7 +216,7 @@ useful on desktop).
 
 ## 12. Apollo permissions, server commands and OTP pairing
 
-- **Where.** Artemis: `computers/ComputerDetails.java:173-215` (permission bits), `GameMenu.java:274-313`
+- **Where.** Artemis: `nvstream/http/ComputerDetails.java:173-222` (permission bits), `GameMenu.java:274-313`
   (server commands, `LiSendExecServerCmd`, control packet `0x3000`), `nvstream/http/PairingManager.java:212-223`
   (`otpauth`), `PcView.java:138,259-266,584`.
 - **How it works.** `serverinfo` carries a permission bitmask: input (controller, touch, pen, mouse, keyboard),
@@ -249,7 +251,7 @@ useful on desktop).
 
 - **Where.** Artemis: `Game.java:600-733`, `preferences/PreferenceConfiguration.java`. VoidLink:
   `MainFrameViewController.m:1259-1312`, `Stream/VideoDecoderRenderer.m:423-434`. moonlight-qt:
-  `session.cpp:272-406`, prefs `videoCodecConfig`, `enableYUV444`, `enableHdr`.
+  `session.cpp:738-940`, prefs `videoCodecConfig`, `enableYUV444`, `enableHdr`.
 - **How it works.** H.264, HEVC and AV1 are negotiated at launch. 4:4:4 (HEVC REXT, AV1 High) is in VoidLink and
   moonlight-qt but not requested by Artemis. Above 4096 px needs HEVC or AV1.
 - **Verdict.** Adopt codec choice with auto and 4:4:4: it makes text crisp, which matters for desktop. Drop HDR
