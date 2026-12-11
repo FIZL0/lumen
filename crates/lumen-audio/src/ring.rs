@@ -106,6 +106,7 @@ impl Feeder {
         let thread = std::thread::Builder::new()
             .name("lumen-audio-feeder".into())
             .spawn(move || feed(&stream, &worker))
+            .map_err(|e| tracing::error!("audio feeder thread did not start: {e}"))
             .ok();
         Feeder {
             shared,

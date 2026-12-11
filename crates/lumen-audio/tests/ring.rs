@@ -52,6 +52,16 @@ fn full_ring_refuses_extra_samples() {
     assert_eq!(&out[..4], &[1.0, 2.0, 3.0, 4.0]);
 }
 
+#[test]
+fn feeder_read_gives_silence_when_nothing_is_ready() {
+    let config = OpusConfig::stereo(240).unwrap();
+    let stream = Arc::new(AudioStream::new(config, JitterConfig::default()).unwrap());
+    let feeder = Feeder::start(stream);
+    let mut out = vec![1.0f32; 480 * 2];
+    feeder.read(&mut out);
+    assert!(out.iter().all(|v| *v == 0.0));
+}
+
 const FRAME: u32 = 240;
 
 fn encode(config: &OpusConfig, packets: usize) -> Vec<Vec<u8>> {
