@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root status_code="200"><hostname>lumen-test-host</hostname><appversion>7.1.431.-1</appversion><GfeVersion>3.23.0.74</GfeVersion><uniqueid>261896F5-4088-AF01-DF87-73523C257CB6</uniqueid><HttpsPort>57984</HttpsPort><ExternalPort>57989</ExternalPort><MaxLumaPixelsHEVC>0</MaxLumaPixelsHEVC><mac>16:00:18:77:44:06</mac><LocalIP>172.17.0.3</LocalIP><ServerCodecModeSupport>262145</ServerCodecModeSupport><PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state></root>

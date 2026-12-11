@@ -121,3 +121,10 @@ _Said_: two-finger tap, three-finger swipe
 _On screen_: Gestures
 _In code_: lumen-input gestures (Gesture, GestureMap, TouchCommand)
 _Avoid_: swipe action, touch shortcut
+
+**Pairing cancel request**:
+The request a Client sends when a Pairing fails or is given up partway, so the Host forgets the half-finished Pairing and a new try is not refused.
+_Said_: cancel the pairing, unpair
+_On screen_: (none)
+_In code_: lumen_proto::pair::cancel_pairing
+_Avoid_: unpair (that removes a finished Pairing)

@@ -5,3 +5,22 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lumen-crypto.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+# HTTPS to the Host: rustls, no root store (the Host's certificate is pinned at pairing) and no crypto
+# backend: the application installs rustls's process-wide provider (see http.rs `tls_provider`).
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-manual-roots-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+roxmltree = "0.21"
+rand_core = { version = "0.6", features = ["getrandom"] }
+tokio = { version = "1", features = ["rt", "time"] }
+
+[dev-dependencies]
+# Tests and examples install ring as the provider.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
