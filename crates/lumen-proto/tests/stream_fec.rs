@@ -480,6 +480,42 @@ fn audio_loss_beyond_the_fec_limit_is_marked_lost_in_order() {
             }
         })
         .collect();
-    // The gaps are settled once packets from 3 blocks later arrive; the frames after them follow.
+    // The gaps are settled once packets from 2 blocks later arrive; the frames after them follow.
+    assert_eq!(out, expected);
+}
+
+#[test]
+fn video_frame_cut_off_when_the_host_goes_quiet_expires_as_lost() {
+    let mut rng = Rng(8);
+    let mut host = HostVideo::new(512);
+    let mut client = VideoDepacketizer::new(host.config());
+    let idr = rng.bytes(3000);
+    assert_eq!(
+        feed(&mut client, &host.packetize(0, 2, &idr)),
+        vec![frame(0, FrameKind::Idr, &idr)]
+    );
+    let mut packets = host.packetize(1, 1, &rng.bytes(3000));
+    packets.truncate(2);
+    assert_eq!(feed(&mut client, &packets), vec![]);
+    assert!(client.has_pending());
+    let mut out = Vec::new();
+    client.expire(&mut out);
+    assert_eq!(out, vec![VideoEvent::RequestIdr { lost_frame: 1 }]);
+    assert!(!client.has_pending());
+}
+
+#[test]
+fn audio_joined_mid_block_reports_nothing_lost_before_the_first_packet() {
+    let mut rng = Rng(4242);
+    let (mut host, key) = audio_host(&mut rng);
+    let (frames, blocks) = audio_stream(&mut rng, &mut host, 6);
+    let mut client = AudioDepacketizer::new(Some(key));
+    let mut out = Vec::new();
+    // The Client starts listening after the Host sent 3 packets of the first block: its parity cannot
+    // rebuild them, and they are not reported lost either.
+    for p in blocks.into_iter().flatten().skip(3) {
+        client.push(&p, &mut out);
+    }
+    let expected: Vec<AudioEvent> = frames.into_iter().skip(3).map(AudioEvent::Frame).collect();
     assert_eq!(out, expected);
 }

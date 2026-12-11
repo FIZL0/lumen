@@ -28,7 +28,7 @@ pub const PAYLOAD_TYPE_FEC: u8 = 127;
 pub const AUDIO_FEC_HEADER_LEN: usize = 12;
 /// Blocks held while waiting for missing packets; once packets of a block this far ahead arrive, the
 /// oldest block's gaps are given up as lost.
-const MAX_PENDING_BLOCKS: usize = 3;
+const MAX_PENDING_BLOCKS: usize = 2;
 /// A jump of more blocks than this restarts the queue instead of reporting every packet in between lost.
 const RESYNC_BLOCKS: usize = 64;
 
@@ -98,6 +98,8 @@ pub struct AudioDepacketizer {
     next: Option<u16>,
     /// Blocks from the one holding `next`, in order.
     blocks: VecDeque<Block>,
+    /// The first audio packet received (or received after a restart).
+    first: Option<u16>,
 }
 
 fn block_base(sequence: u16) -> u16 {
@@ -112,6 +114,7 @@ impl AudioDepacketizer {
             rs: ReedSolomon::audio(),
             next: None,
             blocks: VecDeque::new(),
+            first: None,
         }
     }
 
@@ -125,6 +128,9 @@ impl AudioDepacketizer {
         let (base, slot, payload) = match payload_type {
             PAYLOAD_TYPE_AUDIO => {
                 // Start at the first packet's block, whose earlier packets may still come out of order.
+                if self.next.is_none() {
+                    self.first = Some(sequence);
+                }
                 let next = *self.next.get_or_insert(block_base(sequence));
                 if (sequence.wrapping_sub(next) as i16) < 0 {
                     return; // Already emitted or given up.
@@ -172,6 +178,7 @@ impl AudioDepacketizer {
                 // A jump this far is a restarted stream, not loss: start again from here.
                 self.blocks.clear();
                 self.next = (payload_type == PAYLOAD_TYPE_AUDIO).then_some(sequence);
+                self.first = self.next;
                 continue;
             }
             if index < MAX_PENDING_BLOCKS {
@@ -222,6 +229,10 @@ impl AudioDepacketizer {
         while next.wrapping_sub(block.base) < AUDIO_DATA_SHARDS as u16 {
             match block.data[next.wrapping_sub(block.base) as usize].take() {
                 Some(data) => self.emit(next, data, out),
+                // Packets before the first one received were never part of this Stream for us.
+                None if self
+                    .first
+                    .is_some_and(|f| (next.wrapping_sub(f) as i16) < 0) => {}
                 None => out.push(AudioEvent::Lost { sequence: next }),
             }
             next = next.wrapping_add(1);

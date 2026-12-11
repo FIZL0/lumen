@@ -269,6 +269,52 @@ mod tests {
         }
     }
 
+    /// Data shard `i`, byte `b` of the golden inputs below.
+    fn golden_data(ds: usize, bs: usize) -> Vec<Vec<u8>> {
+        (0..ds)
+            .map(|i| (0..bs).map(|b| (i * 37 + b * 11 + 5) as u8).collect())
+            .collect()
+    }
+
+    fn parity_of(rs: &ReedSolomon, bs: usize) -> Vec<Vec<u8>> {
+        let mut shards = golden_data(rs.data, bs);
+        shards.resize(rs.data + rs.parity, vec![0; bs]);
+        rs.encode(&mut shards).unwrap();
+        shards.split_off(rs.data)
+    }
+
+    /// Parity bytes printed by the Host's own nanors library (`reed_solomon_encode`, built from
+    /// `ref/moonlight-common-c/nanors` with `RS8_USE_GAMESTREAM`, and with Sunshine's audio matrix copied in)
+    /// for the same inputs as `golden_data`.
+    #[test]
+    fn parity_matches_the_hosts_nanors_output() {
+        assert_eq!(
+            parity_of(&ReedSolomon::new(5, 3).unwrap(), 8),
+            [
+                [19, 159, 2, 242, 53, 31, 99, 252],
+                [122, 7, 92, 128, 138, 197, 45, 139],
+                [212, 217, 104, 70, 176, 56, 176, 129],
+            ]
+        );
+        assert_eq!(
+            parity_of(&ReedSolomon::new(21, 5).unwrap(), 4),
+            [
+                [9, 72, 19, 152],
+                [39, 177, 54, 29],
+                [84, 111, 90, 209],
+                [170, 44, 118, 68],
+                [216, 133, 231, 28]
+            ]
+        );
+        assert_eq!(
+            parity_of(&ReedSolomon::audio(), 8),
+            [
+                [149, 142, 250, 137, 127, 115, 82, 252],
+                [171, 0, 4, 59, 123, 62, 9, 219]
+            ]
+        );
+    }
+
     #[test]
     fn video_matrix_is_hosts_cauchy_matrix() {
         let rs = ReedSolomon::new(3, 2).unwrap();

@@ -258,6 +258,7 @@ pub struct VideoDepacketizer {
     idr_requested: bool,
     /// Whole frames dropped since the last IDR request.
     dropped_while_waiting: u32,
+    warned_oversize: bool,
 }
 
 /// While waiting for an IDR frame, ask again after this many dropped frames (2 s at 60 fps).
@@ -273,6 +274,7 @@ impl VideoDepacketizer {
             waiting_for_idr: true,
             idr_requested: false,
             dropped_while_waiting: 0,
+            warned_oversize: false,
         }
     }
 
@@ -281,7 +283,20 @@ impl VideoDepacketizer {
         let Some((h, _)) = VideoPacketHeader::parse(packet) else {
             return;
         };
-        if packet.len() > self.config.shard_len() || h.data_shards() == 0 {
+        if packet.len() > self.config.shard_len() {
+            // Longer than any plain video packet: most likely video encryption, which is not supported.
+            if !self.warned_oversize {
+                self.warned_oversize = true;
+                tracing::warn!(
+                    len = packet.len(),
+                    max = self.config.shard_len(),
+                    "video packets longer than the packet size are dropped (is video encryption on?)"
+                );
+            }
+            return;
+        }
+        // The Host always sends the 4-byte RTP extension; payload offsets below rely on it.
+        if h.rtp_flags & RTP_FLAG_EXTENSION == 0 || h.data_shards() == 0 {
             return;
         }
         let index = h.frame_index;
@@ -368,9 +383,10 @@ impl VideoDepacketizer {
         if frame.blocks[..=frame.last_block]
             .iter()
             .all(|b| b.as_ref().is_some_and(|b| b.payloads.is_some()))
-            && let Some(f) = self.frame.take() {
-                self.finish_frame(f, out);
-            }
+            && let Some(f) = self.frame.take()
+        {
+            self.finish_frame(f, out);
+        }
     }
 
     /// All blocks of `frame` are in: strip the frame header, trim the padding and emit it.
@@ -387,11 +403,8 @@ impl VideoDepacketizer {
         let Some(first) = payloads.first() else {
             return;
         };
-        let header_len = match first.first() {
-            Some(0x81) => 44,
-            _ => FRAME_HEADER_LEN,
-        };
-        if first.len() < header_len.max(FRAME_HEADER_LEN) {
+        let header_len = FRAME_HEADER_LEN;
+        if first.len() < header_len {
             return self.lose(frame, out);
         }
         let kind = FrameKind::from_byte(first[3]);
@@ -448,12 +461,27 @@ impl VideoDepacketizer {
         }
     }
 
+    /// A frame is partly received.
+    pub fn has_pending(&self) -> bool {
+        self.frame.is_some()
+    }
+
+    /// No packet came for [`FRAME_TIMEOUT`]: the partly received frame will not complete, so it is lost.
+    pub fn expire(&mut self, out: &mut Vec<VideoEvent>) {
+        if let Some(f) = self.frame.take() {
+            self.lose(f.index, out);
+        }
+    }
+
     fn request_idr(&mut self, lost_frame: u32, out: &mut Vec<VideoEvent>) {
         self.idr_requested = true;
         self.dropped_while_waiting = 0;
         out.push(VideoEvent::RequestIdr { lost_frame });
     }
 }
+
+/// A partly received frame with no new packet for this long is lost (the Host went quiet mid-frame).
+pub const FRAME_TIMEOUT: Duration = Duration::from_millis(100);
 
 /// How often the client pings the Host's video and audio ports, which keeps the Host sending.
 pub const PING_INTERVAL: Duration = Duration::from_millis(500);
@@ -485,19 +513,24 @@ pub async fn receive_video(
     let mut out = Vec::new();
     let mut ping = tokio::time::interval(PING_INTERVAL);
     let mut count = 0u32;
+    let mut last_packet = tokio::time::Instant::now();
     loop {
         tokio::select! {
             _ = ping.tick() => {
                 count = count.wrapping_add(1);
                 socket.send(&ping_packet(ping_payload.as_ref(), count)).await?;
             }
+            _ = tokio::time::sleep_until(last_packet + FRAME_TIMEOUT), if depacketizer.has_pending() => {
+                depacketizer.expire(&mut out);
+            }
             n = socket.recv(&mut buf) => {
+                last_packet = tokio::time::Instant::now();
                 depacketizer.push(&buf[..n?], &mut out);
-                for event in out.drain(..) {
-                    if events.send(event).await.is_err() {
-                        return Ok(());
-                    }
-                }
+            }
+        }
+        for event in out.drain(..) {
+            if events.send(event).await.is_err() {
+                return Ok(());
             }
         }
     }
