@@ -1,0 +1,210 @@
+# Shipping lumen on iOS and Android
+
+Research for R3. One recommended path per platform, written from the repo as it is (F10 desktop milestone
+landed) and from what this machine and `mba` have. Nothing here was built: commands are the planned ones, and
+"Not verified" in `journal/2026-12-11-R3-mobile-build-path/` says which.
+
+## What exists today
+
+- `lumen-app` builds as a library plus the `lumen` binary. Its window code (`desktop/`, winit 0.30 + wgpu 30 +
+  egui 0.38) is behind `cfg(not(any(ios, android)))`; the Host list, pairing, `session` (RTSP, control, video,
+  audio, input) and `config` have no cfg and are shared with the phones.
+- `lumen-decode::open` already picks `videotoolbox::VideoToolboxDecoder` on Apple and
+  `mediacodec::MediaCodecDecoder` on Android; both are stubs that return `Unsupported`. On iOS there is no
+  FFmpeg fallback, by design.
+- `lumen-app` leaves `rustls`' ring provider out on iOS (ring needs the Apple SDK); `install_tls_provider`
+  returns false there.
+- `lumen-input` has the touch gesture map (`gestures.rs`) and the key type (`keys.rs`); recognising gestures
+  and soft-keyboard handling are not written.
+- Rust targets installed on this Linux machine: `aarch64-linux-android`, `x86_64-linux-android`,
+  `aarch64-apple-ios`. Android SDK at `~/Android/Sdk` (platform 36, build-tools 35 and 36, NDK 28.2.13676358,
+  emulator, system images); Java 27 is on PATH; no Gradle, `cargo-apk`, `xbuild` or `xcodegen` installed.
+- `mba` (macOS 15.8.3): Rust (`rustup`, only `aarch64-apple-darwin`), but **no Xcode**: `/Applications` has no
+  `Xcode*.app` and `xcode-select` points at the Command Line Tools, so `xcodebuild` fails. The brief says
+  Xcode 26; that was not found. Someone has to install it (App Store / developer portal sign-in) before any
+  iOS build.
+
+## Android: Gradle wrapper project around a Rust `cdylib` (recommended)
+
+Why not `cargo-apk` or `xbuild`: `cargo-apk` is unmaintained and builds a `NativeActivity`, which has no
+usable soft keyboard (the IME needs a `GameActivity`/Java view). `xbuild` is young and one-person. winit 0.30
+supports both `android-native-activity` and `android-game-activity`; `GameActivity` is the one that delivers
+text input from the soft keyboard (through `GameTextInput`), and it needs the Android Gradle plugin to pull the
+`androidx.games:games-activity` AAR. So: a small Gradle project in `android/` that packages the Rust library
+built by `cargo-ndk`.
+
+Layout:
+
+- `crates/lumen-app` gets `crate-type = ["lib", "cdylib"]` and, for Android only, a feature
+  `android` that enables `winit/android-game-activity` and exports `#[no_mangle] fn android_main(app:
+  winit::platform::android::activity::AndroidApp)`, which builds the event loop with
+  `EventLoopBuilder::with_android_app` and calls the shared window code. The desktop `desktop/` module is
+  re-used (its `cfg(not(any(ios, android)))` gate changes to cover winit-based targets) rather than copied.
+- `android/` holds `settings.gradle.kts`, `app/build.gradle.kts` (applicationId `app.lumen`, minSdk 29 for
+  `AMediaCodec` + `AHardwareBuffer` import, targetSdk 36), `AndroidManifest.xml` with a `GameActivity`
+  subclass (`MainActivity.kt`) whose `android.app.lib_name` is `lumen_app`, plus the Gradle wrapper
+  (`gradle wrapper --gradle-version 9.0` once, then commit `gradlew`).
+
+Build commands (Linux, this machine):
+
+```sh
+cargo install --locked cargo-ndk
+export ANDROID_HOME=$HOME/Android/Sdk
+export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358
+cargo ndk -t arm64-v8a -t x86_64 -o android/app/src/main/jniLibs build -p lumen-app --lib --release --features android --no-default-features
+cd android && ./gradlew assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+The emulator (`x86_64` system image already here) runs the debug APK for UI and touch checks; decoder checks
+need a real phone, as the emulator's MediaCodec is a software codec.
+
+### MediaCodec into `lumen-decode`
+
+Use the NDK C API through the `ndk` crate (`ndk::media::media_codec`), not JNI: it is callable from the Rust
+decode thread without attaching to the JVM. In `mediacodec.rs`:
+
+- `open`: `MediaCodec::from_decoder_type("video/avc" | "video/hevc" | "video/av01")`, a `MediaFormat` with
+  width/height from the config and `KEY_LOW_LATENCY=1` (API 30; ignore failure below) and `KEY_PRIORITY=0`.
+  Configure with an `ANativeWindow` output when rendering through a Surface, or with none for byte-buffer
+  output (see below).
+- `send`: `dequeue_input_buffer` with a short timeout, copy the Annex B access unit (it already carries start
+  codes and parameter sets, which is what MediaCodec expects), `queue_input_buffer` with `pts` in microseconds.
+  A timeout maps to `DecodeError::Full`.
+- `receive`: `dequeue_output_buffer`; handle `OutputFormatChanged` (rebuild `FrameFormat`, NV12 or P010) and
+  `release_output_buffer`.
+- Zero copy, in order of effort: **(1)** byte-buffer output → `CpuFrame` NV12/P010 → the existing wgpu
+  uploader (works everywhere, ships first); **(2)** `ImageReader` with `USAGE_GPU_SAMPLED_IMAGE` →
+  `AHardwareBuffer` → Vulkan `VK_ANDROID_external_memory_android_hardware_buffer` import in `lumen-render`.
+  (2) needs a new `RawSurface::AHardwareBuffer(*mut c_void)` variant and `SurfaceKind::MediaCodec` is already
+  there. wgpu 30 has no safe API for that import; it goes through `wgpu-hal` Vulkan, so (2) is its own task.
+- Catch per-vendor quirks as Artemis does: read `ref/artemis/decoder-errata.txt` and `ref/artemis/app/src/main/
+  java/**/MediaCodecHelper.java` for the list (low-latency vendor keys, `max-concurrent-instances`, which
+  decoders need a reduced buffer count). Learn from it; write fresh.
+
+### Android input and keyboard
+
+- Touch: winit delivers `WindowEvent::Touch` (id, phase, position). A new `lumen-input::touch` module (pure
+  Rust, testable offline with synthetic touch sequences) turns it into trackpad-style mouse moves, tap = left
+  click, two-finger tap = right click, two-finger drag = scroll, long press = drag, and the `Gesture` values
+  already in `gestures.rs`.
+- Soft keyboard: winit 0.30's `Window::set_ime_allowed(true/false)` shows/hides it on GameActivity, and
+  `WindowEvent::Ime(Commit | Preedit)` gives text. A toolbar button in the Stream screen toggles it. Key events
+  from soft keyboards are unreliable for non-printing keys (Esc, arrows, Ctrl): offer an extra-keys row (Esc,
+  Tab, Ctrl, Alt, Super, arrows) as egui buttons that send `lumen-input::Key` events directly. Committed text
+  that has no key code goes to the Host as UTF-8 text packets (the protocol has a text-input packet; see
+  `docs/protocol.md`).
+- Hardware keyboards: winit reports `PhysicalKey::Code`, so the existing `desktop/keys.rs` mapping applies
+  unchanged. Move it out of `desktop/` into a shared module. Hide the soft keyboard when a hardware one is
+  attached (`Configuration.keyboard`, check through `AndroidApp::config()`).
+- Window insets: on resize for the IME, read `AndroidApp::content_rect()` and keep the video above the
+  keyboard.
+
+## iOS: a thin Swift host built with xcodegen, Rust as a static library (recommended)
+
+Why not `cargo-xcode`/`cargo-mobile2`: they generate a project that treats Rust as the app and fights
+Info.plist, launch screen, signing, entitlements, TestFlight. winit on iOS does not need Swift at all
+(`UIApplicationMain` is called by winit), but a minimal Swift host keeps Xcode, signing and later App-Store
+settings ordinary, and gives the future spot for `UIKeyInput` work (below). `xcodegen` generates the
+`.xcodeproj` from a `project.yml`, so the project is a reviewable text file, not a binary blob.
+
+Layout:
+
+- `crates/lumen-app` gets `crate-type = ["lib", "staticlib"]` and a C entry point
+  `#[no_mangle] pub extern "C" fn lumen_main()` that builds the winit event loop and runs the shared window
+  code (the same refactor as Android).
+- `ios/project.yml` (xcodegen): one app target `Lumen`, bundle id `app.lumen`, iOS 17 deployment, a prebuild
+  script that runs `cargo build`, links `liblumen_app.a` plus `Metal`, `QuartzCore`, `UIKit`, `VideoToolbox`,
+  `CoreMedia`, `CoreVideo`, `AudioToolbox`.
+- `ios/Sources/main.swift`: `lumen_main()` through a bridging header. (winit calls `UIApplicationMain` itself.)
+- TLS: iOS needs a crypto provider that builds without ring's C. Use `rustls` with `aws-lc-rs` (builds with
+  Xcode's clang) or `rustls-rustcrypto`; decide in the build task and do it in `install_tls_provider`.
+
+Build commands (on `mba`, once Xcode is installed there; Rust builds for `aarch64-apple-ios*` can also run on
+this Linux box only as `cargo check`, as linking needs the SDK):
+
+```sh
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+brew install xcodegen          # or: mint install yonaskolb/xcodegen
+cd ios && xcodegen generate
+cargo build -p lumen-app --lib --release --no-default-features --target aarch64-apple-ios-sim
+xcodebuild -project Lumen.xcodeproj -scheme Lumen -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' build
+xcodebuild -project Lumen.xcodeproj -scheme Lumen -sdk iphoneos -destination 'generic/platform=iOS' -allowProvisioningUpdates build
+```
+
+`mba` has no `brew`; download the xcodegen release zip (`github.com/yonaskolb/XcodeGen/releases`) instead.
+Device runs need a signing team (a person's Apple ID in Xcode) and the phone attached; the Simulator needs
+none.
+
+### VideoToolbox into `lumen-decode`
+
+Use `objc2-video-toolbox`, `objc2-core-media` and `objc2-core-video` (maintained, no hand-written `extern`
+blocks), not FFmpeg's `videotoolbox` hwaccel, because iOS has no FFmpeg at all. In `videotoolbox.rs`:
+
+- `open`: no session yet. The session needs the parameter sets, so create it on the first key frame:
+  split the Annex B access unit into NAL units, pick SPS/PPS (H.264) or VPS/SPS/PPS (HEVC) and call
+  `CMVideoFormatDescriptionCreateFromH264ParameterSets` / `...HEVCParameterSets`, then
+  `VTDecompressionSessionCreate` with `kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange` (NV12, or
+  `...420YpCbCr10BiPlanarVideoRange` for P010) and `kCVPixelBufferMetalCompatibilityKey`.
+  A new `lumen-decode` helper `annexb::split_nals` (pure, unit-tested offline) serves both this and MediaCodec.
+- `send`: rewrite start codes to 4-byte AVCC lengths, wrap in a `CMBlockBuffer` and `CMSampleBuffer`,
+  `VTDecompressionSessionDecodeFrame` with `kVTDecodeFrame_EnableAsynchronousDecompression`; the output
+  callback pushes `CVPixelBuffer`s onto a bounded queue that `receive` drains (full queue → `Full`).
+- `receive`: `DecodedFrame::Gpu` with a `HardwareFrame` of kind `VideoToolbox` that owns the `CVPixelBuffer`.
+  Add `RawSurface::CvPixelBuffer(*mut c_void)`. `lumen-render` imports it with
+  `CVMetalTextureCacheCreateTextureFromImage` for the Y (`R8Unorm`) and CbCr (`Rg8Unorm`) planes through
+  wgpu-hal's Metal backend; the same import works on macOS, so macOS gets the zero-copy path from the same
+  task, and `HardwareFrame::download` (lock base address, copy planes) is the first, slower step.
+- AV1 hardware decode exists only on A17 Pro / M3 and later: `VTIsHardwareDecodeSupported` decides, and
+  failure returns `Unsupported` so the Host negotiation falls back to HEVC.
+
+### iOS input and keyboard
+
+- Touch: winit's `WindowEvent::Touch` as on Android, into the same `lumen-input::touch` module (one
+  implementation, two platforms). Apple Pencil arrives as touch with `Force`; treat it as a finger.
+- Soft keyboard: winit 0.30 on iOS has **no** working `set_ime_allowed` for a game-style view (it is a no-op
+  for a plain `UIView`). Plan: a hidden `UITextField` subview, added in Swift (or `objc2-ui-kit`), made first
+  responder to show the keyboard and resigned to hide it, whose delegate forwards `insertText:` /
+  `deleteBackward` to Rust as callbacks (`extern "C" fn lumen_key_text(ptr, len)`, `lumen_key_backspace()`).
+  Same extra-keys row as Android (a bar above the keyboard through `inputAccessoryView`).
+- Hardware keyboards: `UIPress`/`pressesBegan` carries `UIKey.keyCode` (HID usage). winit forwards these as
+  `KeyboardInput` with `PhysicalKey` on 0.30, so the shared mapping works; check Caps Lock, Cmd and Globe
+  (Globe is eaten by iOS). Return a non-handled result for system shortcuts only.
+- Mouse/trackpad on iPad: `UIHoverGestureRecognizer`, `UIPointerInteraction`; winit gives `CursorMoved`. Pointer
+  lock (`UIPointerLockState`) needs `prefersPointerLocked` on the view controller: this goes in the Swift host.
+
+## What the agent can do without the Mac
+
+Linux (this machine), done by an unattended task:
+
+- Everything shared: `lumen-input::touch` gesture recogniser, Annex B NAL splitter, the key mapping move, the
+  refactor of `desktop/` so a winit shell compiles for Android and iOS, `cargo check` for both mobile targets
+  (`cargo check -p lumen-app --lib --target aarch64-linux-android --no-default-features`; iOS the same with
+  `aarch64-apple-ios`; both already used as cross-checks).
+- Android end to end except a real phone: Gradle project, `cargo ndk`, APK build, install and run on the
+  emulator through `adb`, `adb logcat`, screenshots with `adb exec-out screencap`.
+- Writing (not linking) the VideoToolbox code: it compiles for `aarch64-apple-ios` with `cargo check` if the
+  crates build without the SDK (the `objc2-*` crates do).
+
+Needs the Mac (`mba`, `ssh mba`):
+
+- Linking, `xcodegen`, `xcodebuild`, the Simulator, VideoToolbox runtime tests. Install Xcode first (a person's
+  Apple ID); until then `mba` can run only `cargo check`/tests for `aarch64-apple-darwin`.
+
+Needs a person: a signing identity/provisioning profile; plugging in an iPhone or an Android phone for
+decoder and latency checks; judging how touch feels.
+
+## Follow-up build tasks (queued)
+
+In order; each names its own files so they can run in parallel where they do not share a file.
+
+1. Shared shell refactor: move the winit app out of `desktop/` into a platform-agnostic `shell`, mobile
+   `cfg` arms, `android_main` and `lumen_main` entry points, `cdylib`/`staticlib` crate types.
+2. `lumen-input::touch`: touch-as-trackpad recogniser with synthetic-sequence tests.
+3. `lumen-decode`: Annex B NAL splitter plus parameter-set extraction (shared by both backends).
+4. MediaCodec backend, byte-buffer path first (Android).
+5. VideoToolbox backend, `CVPixelBuffer` path with download (iOS and macOS).
+6. Android Gradle project and `cargo ndk` script; emulator run.
+7. iOS xcodegen project, Swift host, soft keyboard bridge; TLS provider for iOS. Waits on Xcode on `mba`.
+8. Soft keyboard and extra-keys row (egui) for both platforms.
+9. Zero-copy imports in `lumen-render`: `AHardwareBuffer` and `CVPixelBuffer`.
