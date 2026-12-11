@@ -150,6 +150,24 @@ fn far_jump_restarts_the_buffer() {
     assert_eq!(j.stats().resyncs, 1);
 }
 
+#[test]
+fn stray_old_packet_is_late_but_a_run_restarts() {
+    let mut j = buffer(1, 8);
+    j.push(30000, pkt(30000));
+    assert_eq!(seq_of(&j.pop()), Some(30000));
+    // One stray packet from long ago is dropped, playback goes on.
+    assert_eq!(j.push(100, pkt(100)), PushOutcome::Late);
+    assert_eq!(j.push(30001, pkt(30001)), PushOutcome::Accepted);
+    assert_eq!(seq_of(&j.pop()), Some(30001));
+    assert_eq!(j.stats().resyncs, 0);
+    // Three in sequence far behind: the host restarted lower down.
+    assert_eq!(j.push(5, pkt(5)), PushOutcome::Late);
+    assert_eq!(j.push(6, pkt(6)), PushOutcome::Late);
+    assert_eq!(j.push(7, pkt(7)), PushOutcome::Resync);
+    assert_eq!(seq_of(&j.pop()), Some(7));
+    assert_eq!(j.stats().resyncs, 1);
+}
+
 // --- Through the Opus decoder ----------------------------------------------------------------
 
 const FRAME: usize = 240; // 5 ms

@@ -81,6 +81,10 @@ pub struct JitterStats {
 /// A jump further than this from the expected sequence restarts the buffer.
 const RESYNC_DISTANCE: i64 = 1000;
 
+/// Packets in sequence, all far behind the expected one, that it takes to restart the buffer;
+/// fewer are stray old packets and are dropped as late.
+const RESYNC_CONFIRM: u32 = 3;
+
 /// Where 64-bit sequence numbers start, so early packets can sit before the first one.
 const BASE: u64 = 1 << 32;
 
@@ -93,6 +97,8 @@ pub struct JitterBuffer {
     highest: Option<u64>,
     playing: bool,
     stats: JitterStats,
+    /// The last far-behind sequence and how many came in a row, to tell a restart from strays.
+    far_behind: Option<(u16, u32)>,
 }
 
 impl JitterBuffer {
@@ -104,6 +110,7 @@ impl JitterBuffer {
             highest: None,
             playing: false,
             stats: JitterStats::default(),
+            far_behind: None,
         }
     }
 
@@ -144,6 +151,7 @@ impl JitterBuffer {
         self.next = None;
         self.highest = None;
         self.playing = false;
+        self.far_behind = None;
     }
 
     fn start(&self) -> Option<u64> {
@@ -162,9 +170,22 @@ impl JitterBuffer {
         let mut outcome = PushOutcome::Accepted;
         let mut ext = self.extend(seq);
         let reference = self.next.or(self.highest);
-        if let Some(r) = reference
-            && (ext as i64 - r as i64).abs() > RESYNC_DISTANCE
-        {
+        let distance = reference.map_or(0, |r| ext as i64 - r as i64);
+        if distance < -RESYNC_DISTANCE {
+            // Far behind: a stray old packet, unless a run of them in sequence says the host
+            // restarted the stream lower down.
+            let run = match self.far_behind {
+                Some((last, n)) if seq == last.wrapping_add(1) => n + 1,
+                _ => 1,
+            };
+            if run < RESYNC_CONFIRM {
+                self.far_behind = Some((seq, run));
+                self.stats.late += 1;
+                return PushOutcome::Late;
+            }
+        }
+        self.far_behind = None;
+        if distance.abs() > RESYNC_DISTANCE {
             self.clear();
             self.stats.resyncs += 1;
             ext = BASE + u64::from(seq);
