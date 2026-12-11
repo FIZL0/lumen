@@ -384,7 +384,12 @@ pub fn announce_attributes(
     put("x-nv-general.enableRecoveryMode", "0".into());
 
     put("x-nv-video[0].videoEncoderSlicesPerFrame", "1".into());
-    put("x-nv-clientSupportHevc", if config.codec == VideoCodec::Hevc { "1" } else { "0" }.into());
+    // Legacy flag; left out for AV1, as moonlight-common-c does.
+    match config.codec {
+        VideoCodec::Hevc => put("x-nv-clientSupportHevc", "1".into()),
+        VideoCodec::H264 => put("x-nv-clientSupportHevc", "0".into()),
+        VideoCodec::Av1 => {}
+    }
     put("x-nv-vqos[0].bitStreamFormat", config.codec.bit_stream_format().to_string());
     // SDR only: lumen has no HDR modes.
     put("x-nv-video[0].dynamicRangeMode", "0".into());

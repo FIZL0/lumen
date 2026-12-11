@@ -128,3 +128,10 @@ _Said_: cancel the pairing, unpair
 _On screen_: (none)
 _In code_: lumen_proto::pair::cancel_pairing
 _Avoid_: unpair (that removes a finished Pairing)
+
+**Control stream**:
+The Stream's always-on message link to the Host that carries input, keep-alive pings, frame requests and the Host's end-of-Stream notice.
+_Said_: the connection
+_On screen_: none
+_In code_: lumen-proto control.rs ControlStream
+_Avoid_: control channel, ENet connection
