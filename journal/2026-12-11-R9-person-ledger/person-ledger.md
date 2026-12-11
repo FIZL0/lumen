@@ -1,0 +1,47 @@
+last read: 2026-12-11T04:15Z (transcript to 2026-12-11T00:28:38Z, last real user message 00:28:03Z; run.log to 23:09 local; settled: 1 file; responses: 1 (F18 pick, already logged); asks: empty; no new person input since the R8 pass)
+
+# Person ledger: lumen
+
+## Entries
+
+### 2026-12-10T18:06:48Z — control session
+- Said: wants a watcher that notes what they say here and compares it with how agent-runner works. Wants a goal to build the app in Rust, quick, for computer and mobile connections, with a virtual environment to connect to; the iPhone 15 from other repos may be used remotely. Track everything they say to the runner and every Needs-you answer.
+- Asked of the runner: watcher, build goal, test host, iPhone use, tracking.
+- Runner did: filed watcher W1 (every 2 h: R4, R5), queued ~20 tasks (settled record: T2, T3, T4). Since then T1, T2, T5, F9, F15, R4 merged.
+- Needs-you answers: none. No new messages since the previous pass.
+
+### 2026-12-10T20:47:07Z — control session
+- Said: runner feedback with 3 screenshots. (1) Research tasks that "ship changes" (parked for a person) are far too verbose and should be simpler. (2) Those should be queued automatically when the runner is not in review mode. (3) A "check by hand" item gives no hint of what it is before clicking. (4) Both "fix it" prompts are incomprehensible. (5) Asks why the runner asks these things at all: implemented work should attempt fixes itself, and any ask must be understandable. Wants a recommendation on how to stop these coming up and what the remaining ones should say, shown as a concept before anything is queued.
+- Asked of the runner: concept showing fewer asks and plainer wording (no queuing until approved).
+- Runner did: filed and ran K2 concept (3 options, recommends B: runner settles first) at 17:10-17:13 local, about 25 minutes after the message; no tasks queued, build F18 waits for a pick. Run page copy failed once (one-shot publish hit max turns 6). (Improvements 5-8 still stand.)
+- Needs-you answers: none.
+
+### 2026-12-11T00:03Z (19:10 local) — Needs-you answer on K2 concept (F18)
+- Answered: "B. The runner handles it first, then asks in plain words" (recommended option).
+- Asked of the runner: build option B.
+- Runner did: F18 started 19:28 local (18 min after the answer) and closed in 0 minutes: it could not file the build itself and recorded it as four agent-runner tasks.
+
+### 2026-12-11T00:27:52Z — F18 chat session (opened from the F18 Needs-you card)
+- Said: "you can ssh rycs and queue them" (after the F18 session asked for OK to open 4 GitHub issues on agent-runner's public repo).
+- Asked of the runner: queue the four fewer-asks tasks directly on the machine rycs, not through GitHub issues.
+- Runner did: queued F744-F747 in agent-runner's plan on rycs (research-diff auto-queue, self-handled checks not asked, plain skipped-check cards, group by-hand checks by device). Nothing built in lumen.
+
+## Needs you, still open (no answer yet)
+- R1 and R2 (research): parked as wip/R1, wip/R2 at 13:27 and 13:37 because their diff touched docs/protocol.md and docs/features.md. Waiting on the person to say "Queue them as their own task" or "Ship them".
+
+## Runner improvements
+1. One message with five asks has no per-ask receipt: write "your words -> task id / not filed: why" to the run page. The iPhone ask has no visible task.
+2. No command to name a device or login owned by a sibling repo (e.g. `--device iphone15`).
+3. Tracking the person's words needed a hand-made watcher: a built-in `agent-runner ledger` would do it.
+4. A watcher can write outside the repo only in some sessions (R4 was fenced from this path; R5 was not): make the watcher output path consistent.
+5. (new) Research tasks R1 and R2 were created to write docs/protocol.md and docs/features.md, yet the research fence only allows plan/, journal/, docs/research/, research/. Both did the natural thing and were parked for a person. The task brief or `plan add R` should tell the session the allowed paths up front, or the fence should list docs/ when the task text names a docs file; otherwise every research task is a person-wait.
+6. (new) Two parked research tasks wait for a person with no Needs-you line sent as a notification; the run is idle meanwhile (14:09 to 15:08). A reminder or auto-queue-as-task default after some hours would avoid a stalled queue.
+7. (new, person asked) Parked research tasks (wip diff outside the fence) should default to auto-queue-as-task unless in review mode; the person has now asked for this directly. Same as 5/6.
+9. (new) A lumen task that must change agent-runner itself had no path: F18 asked to open public GitHub issues, and the person had to say "you can ssh rycs and queue them". Teach `guide` and the brief that agent-runner tasks are queued with `plan add` over ssh on the runner host, so the session does it without asking.
+10. (new) After the person picked B at 19:10 the build task F18 waited ~18 min and produced no code, only follow-up filing; the card should say up front where an approved build lands (another repo), so it does not look like a lumen build.
+11. (new, this run) A watcher cannot update /home/ryha/runs/lumen/person-ledger.md: the git fence refuses edits outside the worktree (same as item 4). This pass's ledger is at journal/2026-12-10-R8-person-ledger/person-ledger.md; make the ledger path part of the watcher's allowed paths.
+12. (new, person asked) Needs-you lines for CONFIRM and fix-it are unreadable out of context: show a one-line what/why title before opening, and write fix-it asks in plain outcome words. Runner should try its own fix first.
+13. (new) K2's run page copy failed: 'one-shot publish failed: Reached max turns (6)'. Publish should retry or raise the turn limit, so a concept always reaches the person.
+14. (new) The concept K2 waits for a pick with no stated Needs-you line seen in run.log; the person must find it. Log a notification when a concept is published.
+
+15. (new, this pass) The ledger path was writable again for R9 although R8 found it fenced (item 4/11): the fence differs per session. Make it consistent.
