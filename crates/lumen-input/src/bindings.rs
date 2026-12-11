@@ -43,6 +43,8 @@ pub enum ConfigError {
     ModifierAsComboKey { action: Action, key: Key },
     #[error("key {key} is bound to both {first} and {second}; give one of them another key")]
     Conflict { key: Key, first: Action, second: Action },
+    #[error("{0} is given more than once; give each action one key")]
+    DuplicateAction(Action),
     #[error("toggle_grab must stay bound: it is the only way out of input grab")]
     GrabUnbound,
     #[error("unknown gesture \"{0}\" in [gestures] (known: {list})", list = gesture_list())]
@@ -100,7 +102,11 @@ impl Bindings {
         }
         let mut by_key: BTreeMap<Key, Action> = BTreeMap::new();
         let mut bound = BTreeSet::new();
+        let mut seen = BTreeSet::new();
         for (action, key) in keys {
+            if !seen.insert(action) {
+                return Err(ConfigError::DuplicateAction(action));
+            }
             let Some(key) = key else { continue };
             if key.modifier().is_some() {
                 return Err(ConfigError::ModifierAsComboKey { action, key });
@@ -191,6 +197,7 @@ fn parse_combos(table: &toml::Table) -> Result<Bindings, ConfigError> {
     let defaults = Bindings::default();
     let mut prefix: Vec<Modifier> = defaults.prefix.iter().copied().collect();
     let mut keys: BTreeMap<Action, Option<Key>> = DEFAULT_KEYS.iter().map(|&(a, k)| (a, Some(k))).collect();
+    let mut in_file = BTreeSet::new();
     for (name, value) in table {
         if name == "prefix" {
             let list = value.as_array().ok_or(ConfigError::WrongType {
@@ -207,6 +214,10 @@ fn parse_combos(table: &toml::Table) -> Result<Bindings, ConfigError> {
             continue;
         }
         let action: Action = name.parse().map_err(|_| ConfigError::UnknownAction(name.clone()))?;
+        // Names match case-insensitively, so "Stats" and "stats" are the same action.
+        if !in_file.insert(action) {
+            return Err(ConfigError::DuplicateAction(action));
+        }
         let s = as_str(value, name)?;
         let key = if is_none(s) {
             None

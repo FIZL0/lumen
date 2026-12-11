@@ -11,7 +11,8 @@
 //!   Host, as moonlight-qt does.
 //! * When grab drops (by combo, by [`ComboEngine::set_grabbed`], or on [`ComboEngine::focus_lost`]), every
 //!   key the Host holds down gets a key-up. A key-up is only ever sent for a key the Host was told is down,
-//!   so the later physical release of those keys sends nothing.
+//!   so the later physical release of those keys sends nothing, and key-repeat presses of a key still held
+//!   are swallowed until it is physically released (they would press it on the Host again).
 //!
 //! The engine is pure logic: no platform code, no clock, no I/O.
 
@@ -44,6 +45,9 @@ pub struct ComboEngine {
     host_down: Vec<Key>,
     /// Keys whose press ran an action; their repeats and release are swallowed.
     combo_keys: BTreeSet<Key>,
+    /// Keys still physically held whose key-up the Host already got (on a combo or when grab dropped);
+    /// their key-repeat presses are swallowed until the physical release.
+    swallowed: BTreeSet<Key>,
 }
 
 impl ComboEngine {
@@ -55,6 +59,7 @@ impl ComboEngine {
             physical: BTreeSet::new(),
             host_down: Vec::new(),
             combo_keys: BTreeSet::new(),
+            swallowed: BTreeSet::new(),
         }
     }
 
@@ -77,6 +82,7 @@ impl ComboEngine {
         if !event.pressed {
             self.physical.remove(&key);
             self.combo_keys.remove(&key);
+            self.swallowed.remove(&key);
             return if let Some(i) = self.host_down.iter().position(|&k| k == key) {
                 self.host_down.remove(i);
                 vec![Output::Host(KeyEvent::up(key))]
@@ -86,7 +92,7 @@ impl ComboEngine {
         }
 
         let repeat = !self.physical.insert(key);
-        if self.combo_keys.contains(&key) {
+        if self.combo_keys.contains(&key) || (repeat && self.swallowed.contains(&key)) {
             return Vec::new();
         }
         if !repeat
@@ -147,16 +153,20 @@ impl ComboEngine {
     pub fn focus_lost(&mut self) -> Vec<Output> {
         self.physical.clear();
         self.combo_keys.clear();
+        self.swallowed.clear();
         self.release_host_keys()
     }
 
-    /// A key-up for every key the Host holds down, last pressed first.
+    /// A key-up for every key the Host holds down, last pressed first. Keys still physically held stay
+    /// released on the Host: their key-repeat presses are swallowed until they are physically released.
     pub fn release_host_keys(&mut self) -> Vec<Output> {
-        std::mem::take(&mut self.host_down)
-            .into_iter()
-            .rev()
-            .map(|k| Output::Host(KeyEvent::up(k)))
-            .collect()
+        let released = std::mem::take(&mut self.host_down);
+        for &k in &released {
+            if self.physical.contains(&k) {
+                self.swallowed.insert(k);
+            }
+        }
+        released.into_iter().rev().map(|k| Output::Host(KeyEvent::up(k))).collect()
     }
 
     /// Every prefix modifier is held, and no modifier outside the prefix.

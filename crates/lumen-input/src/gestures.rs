@@ -43,7 +43,7 @@ impl Gesture {
     }
 
     pub(crate) fn from_name(s: &str) -> Option<Gesture> {
-        Gesture::ALL.into_iter().find(|g| g.name() == s)
+        Gesture::ALL.into_iter().find(|g| g.name().eq_ignore_ascii_case(s.trim()))
     }
 }
 
@@ -71,7 +71,7 @@ pub enum TouchCommand {
 impl FromStr for TouchCommand {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s.trim() {
+        match s.trim().to_ascii_lowercase().as_str() {
             "left_click" => Ok(TouchCommand::Click(MouseButton::Left)),
             "middle_click" => Ok(TouchCommand::Click(MouseButton::Middle)),
             "right_click" => Ok(TouchCommand::Click(MouseButton::Right)),
