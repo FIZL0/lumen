@@ -363,3 +363,121 @@ fn one_action_given_twice_is_an_error() {
     assert!(matches!(err, ConfigError::DuplicateAction(Action::Quit)), "{err}");
     assert!(err.to_string().contains("quit is given more than once"), "{err}");
 }
+
+// --- Key repeat as each OS delivers it (T18). ---
+//
+// The shapes below are what each platform's keyboard layer hands the engine while keys are held; the real
+// per-OS wiring is lumen-app's (F10, F13). Key-repeat always arrives as more presses with no release between
+// them: on Windows every held key repeats, modifiers included (WM_KEYDOWN repeats, only the last pressed key);
+// on macOS modifiers never repeat (flagsChanged); on Linux xkb marks modifiers as non-repeating.
+
+/// Repeats `n` extra presses of `k` (key-repeat while held).
+fn repeats(k: Key, n: usize) -> Vec<KeyEvent> {
+    vec![down(k); n]
+}
+
+/// For every key the Host was told about, the last thing it heard is a key-up.
+fn assert_host_balanced(e: &ComboEngine, out: &[Output]) {
+    assert_eq!(e.host_keys_down().count(), 0, "engine still holds keys on the Host");
+    let mut last = std::collections::BTreeMap::new();
+    for o in out {
+        if let Output::Host(ev) = o {
+            last.insert(ev.key, ev.pressed);
+        }
+    }
+    for (k, pressed) in last {
+        assert!(!pressed, "{k:?} left down on the Host");
+    }
+}
+
+/// Prefix held while its modifiers repeat as on Windows, then the combo key held and repeating.
+fn windows_combo(key: Key) -> Vec<KeyEvent> {
+    let mut ev = vec![down(Key::LeftCtrl)];
+    ev.extend(repeats(Key::LeftCtrl, 3));
+    ev.push(down(Key::LeftAlt));
+    ev.extend(repeats(Key::LeftAlt, 2));
+    ev.push(down(Key::LeftShift));
+    ev.extend(repeats(Key::LeftShift, 2));
+    ev.push(down(key));
+    ev.extend(repeats(key, 4));
+    ev.extend([up(key), up(Key::LeftShift), up(Key::LeftAlt), up(Key::LeftCtrl)]);
+    ev
+}
+
+#[test]
+fn windows_repeat_runs_a_combo_once_and_leaves_nothing_down() {
+    let mut e = ComboEngine::new(Bindings::default());
+    let out = feed(&mut e, &windows_combo(Key::X));
+    assert_eq!(actions(&out), vec![Action::ToggleFullscreen]);
+    // Modifier repeats before the combo key reach the Host as presses (as typing repeat does)...
+    let first_action = out.iter().position(|o| matches!(o, Output::Action(_))).unwrap();
+    assert!(out[..first_action].iter().all(|o| matches!(o, Output::Host(_))));
+    // ...the Host then gets the prefix's key-ups, last pressed first, and nothing after the action.
+    assert_eq!(
+        out[first_action - 3..first_action],
+        [host_up(Key::LeftShift), host_up(Key::LeftAlt), host_up(Key::LeftCtrl)]
+    );
+    assert_eq!(out.len(), first_action + 1);
+    assert!(!out.contains(&host_down(Key::X)));
+    assert_host_balanced(&e, &out);
+}
+
+#[test]
+fn windows_repeat_of_toggle_grab_toggles_once() {
+    let mut e = ComboEngine::new(Bindings::default());
+    let out = feed(&mut e, &windows_combo(Key::Z));
+    assert_eq!(actions(&out), vec![Action::ToggleGrab]);
+    assert!(e.is_grabbed());
+    assert_host_balanced(&e, &out);
+}
+
+#[test]
+fn macos_repeat_without_modifier_repeat_runs_a_combo_once() {
+    let mut e = ComboEngine::new(Bindings::default());
+    let mut ev = vec![down(Key::LeftCtrl), down(Key::LeftAlt), down(Key::LeftShift), down(Key::S)];
+    ev.extend(repeats(Key::S, 6));
+    ev.extend([up(Key::S), up(Key::LeftCtrl), up(Key::LeftAlt), up(Key::LeftShift)]);
+    let out = feed(&mut e, &ev);
+    assert_eq!(actions(&out), vec![Action::ToggleStats]);
+    assert_host_balanced(&e, &out);
+}
+
+#[test]
+fn typing_repeat_reaches_the_host_and_ends_with_one_key_up() {
+    let mut e = ComboEngine::new(Bindings::default());
+    let mut ev = vec![down(Key::A)];
+    ev.extend(repeats(Key::A, 5));
+    ev.push(up(Key::A));
+    let out = feed(&mut e, &ev);
+    let mut want = vec![host_down(Key::A); 6];
+    want.push(host_up(Key::A));
+    assert_eq!(out, want);
+}
+
+#[test]
+fn windows_alt_tab_with_repeats_while_grabbed_goes_to_the_host_balanced() {
+    let mut e = ComboEngine::new(Bindings::default());
+    e.set_grabbed(true);
+    let mut ev = vec![down(Key::LeftAlt)];
+    ev.extend(repeats(Key::LeftAlt, 3));
+    ev.push(down(Key::Tab));
+    ev.extend(repeats(Key::Tab, 2));
+    ev.extend([up(Key::Tab), down(Key::Tab), up(Key::Tab), up(Key::LeftAlt)]);
+    let out = feed(&mut e, &ev);
+    assert!(actions(&out).is_empty());
+    assert_eq!(out.iter().filter(|o| **o == host_down(Key::Tab)).count(), 4);
+    assert_host_balanced(&e, &out);
+}
+
+#[test]
+fn focus_lost_mid_repeat_releases_and_swallows_nothing_later() {
+    let mut e = ComboEngine::new(Bindings::default());
+    let mut ev = vec![down(Key::LeftShift), down(Key::A)];
+    ev.extend(repeats(Key::A, 3));
+    feed(&mut e, &ev);
+    let out = e.focus_lost();
+    assert_eq!(out, vec![host_up(Key::A), host_up(Key::LeftShift)]);
+    // Focus back with the key no longer held: a fresh press goes through.
+    assert_eq!(e.key(down(Key::A)), vec![host_down(Key::A)]);
+    assert_eq!(e.key(up(Key::A)), vec![host_up(Key::A)]);
+}
