@@ -29,9 +29,15 @@ impl Gpu {
             apply_limit_buckets: false,
         }))
         .map_err(|e| format!("no GPU adapter: {e}"))?;
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
-                .map_err(|e| format!("GPU device: {e}"))?;
+        // wgpu's default limits, lowered to what the adapter has: some GPUs (the iOS Simulator's Metal, older
+        // phones) fall short of a default (e.g. 15 inter-stage shader variables, not 16), and the presenter
+        // and egui need far less.
+        let descriptor = wgpu::DeviceDescriptor {
+            required_limits: wgpu::Limits::default().or_worse_values_from(&adapter.limits()),
+            ..Default::default()
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&descriptor))
+            .map_err(|e| format!("GPU device: {e}"))?;
         let caps = surface.get_capabilities(&adapter);
         // The presenter writes encoded (sRGB) values and egui expects the same: a non-sRGB target.
         let format = caps

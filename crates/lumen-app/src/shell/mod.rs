@@ -779,9 +779,13 @@ impl ApplicationHandler<UserEvent> for LumenApp {
         if self.win.is_some() {
             return;
         }
-        let attrs = Window::default_attributes()
-            .with_title("lumen")
-            .with_inner_size(PhysicalSize::new(1280, 800));
+        let attrs = Window::default_attributes().with_title("lumen");
+        // A phone's window is the whole screen; only a desktop window gets a starting size.
+        let attrs = if cfg!(any(target_os = "ios", target_os = "android")) {
+            attrs
+        } else {
+            attrs.with_inner_size(PhysicalSize::new(1280, 800))
+        };
         let window = match event_loop.create_window(attrs) {
             Ok(w) => Arc::new(w),
             Err(e) => {
