@@ -142,9 +142,9 @@ Logs: `docker logs lumen-test-host`.
 - Audio is a null sink. Nothing is heard.
 - Software encoding only.
 
-## Optional: Apollo in the `windows-vm` container (not verified)
+## Optional: Apollo in the `windows-vm` container
 
-This section is not verified. Use it only for Apollo-only features, such as the virtual display and clipboard sync.
+T24 streamed to Apollo in this container and used its clipboard this way. Use it only for Apollo-only features, such as the virtual display and clipboard sync.
 
 The VM is the Docker container `windows-vm`: dockurr/windows, Windows Server 2025 evaluation, 4 GB RAM. Access
 details are in `~/.claude/ACCESS.md`:
@@ -156,11 +156,11 @@ details are in `~/.claude/ACCESS.md`:
 
 Install Apollo inside the VM from its GitHub releases (github.com/ClassicOldSong/Apollo).
 
-The container currently publishes only ports 22 and 8006, so Apollo's ports are not reachable from this machine.
-An `ssh -L` tunnel can carry the TCP ports (serverinfo, pairing, web UI), but not the UDP stream ports. Streaming
-needs the container recreated with Apollo's ports published on 127.0.0.1. Pick a base that is distinct from the
-Linux test host and from 47984-48010, for example 52989. Do not recreate the VM without the person's OK, because
-it is shared.
+The Host is reachable directly at the container's Docker bridge address, with no tunnel and no port publishing.
+Get the address with `docker inspect windows-vm --format '{{.NetworkSettings.Networks.bridge.IPAddress}}'`.
+dockurr/windows runs in NAT mode and forwards the container's ports, TCP and UDP, to the guest. So Apollo's stock
+ports 47984, 47989, 47990 and 48010 work, the Stream's UDP ports work, and they do not clash with the person's own
+Sunshine on 127.0.0.1.
 
 ## Apollo in the Windows VM (Live check, Windows only)
 
@@ -171,7 +171,10 @@ is not part of the test gate. Facts are in `journal/2026-12-11-T17-apollo-pairin
 1. Start the VM: `docker start windows-vm`. Wait until ssh answers on 127.0.0.1:2222.
 2. Install Apollo silently inside the VM, from `Apollo-0.4.6.exe` (github.com/ClassicOldSong/Apollo):
    `Apollo-0.4.6.exe /S`. It runs as `ApolloService`, with software H.264 when the VM has no GPU, and listens on
-   47984, 47989 and 47990.
+   47984, 47989, 47990 and 48010.
+   Gotcha: if a previous cleanup left the registry key `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Apollo`,
+   the silent installer hangs with nothing installed. Delete that key first. Run the installer in the foreground over
+   ssh: `start /b` ends it when ssh closes. Use `ping -n N 127.0.0.1 >nul` to wait, because `timeout /t` fails over ssh.
 3. Set the web UI login. In `C:\Program Files\Apollo` run
    `sunshine.exe config\sunshine.conf --creds <user> <pass>`, then restart the service. Generate the
    credentials locally and never commit or log them.
@@ -203,7 +206,25 @@ Cleanup, to leave the shared VM as found:
   (`pnputil /enum-devices`, `pnputil /remove-device <id>`, `pnputil /enum-drivers`,
   `pnputil /delete-driver <oemN.inf> /uninstall`).
 - Delete `C:\Program Files\Apollo` and the installer.
+- Check that the registry key `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Apollo` is gone:
+  `reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Apollo"`. If it is still there, delete it with `reg delete ... /f`.
 - Close the ssh tunnel, delete the `<dir>` identity and the cookie jar, and stop the VM: `docker stop windows-vm`.
+
+## Checking Apollo's clipboard (Live check, `clipboard_live`)
+
+`crates/lumen-proto/examples/clipboard_live.rs` checks Apollo's clipboard during a Stream. Run it after the Apollo
+steps above, against the container address from `docker inspect`, never a person's own Host. It is a Live check
+run by a person or an agent by hand, not part of the test gate.
+
+1. Pair, if there is no Pairing yet. Post the PIN with `/api/login` and `/api/pin` on `https://<container-address>:47990`,
+   as in step 6 above.
+2. Run `cargo run -p lumen-proto --example clipboard_live -- <container-address> 47989 <pairing-dir> [<PIN>]`.
+   A fresh Apollo gives its first paired Client all permissions. Later Clients lack clipboard permission, and the
+   check stops with "no clipboard permission".
+3. It checks four steps: clipboard get with no Stream is refused (403); then `/launch`, RTSP and the control stream;
+   then set a fresh text and get it back; then `/cancel` and get is refused (403) again.
+4. It prints the text it set, with its nonce, so you can compare it with the Host's clipboard (for example
+   `Get-Clipboard` in the VM's console session).
 
 ## Stream setup check (Live check, `stream_live`)
 
