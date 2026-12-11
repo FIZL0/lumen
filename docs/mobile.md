@@ -10,11 +10,12 @@ landed) and from what this machine and `mba` have. Nothing here was built: comma
   egui 0.38) is behind `cfg(not(any(ios, android)))`; the Host list, pairing, `session` (RTSP, control, video,
   audio, input) and `config` have no cfg and are shared with the phones.
 - `lumen-decode::open` already picks `videotoolbox::VideoToolboxDecoder` on Apple and
-  `mediacodec::MediaCodecDecoder` on Android; both are stubs that return `Unsupported`. On iOS there is no
-  FFmpeg fallback, by design.
+  `mediacodec::MediaCodecDecoder` on Android. The VideoToolbox one decodes H.264 and HEVC into
+  `CVPixelBuffer`s and downloads them to the CPU; AV1 through it is not done yet. MediaCodec is still a stub
+  that returns `Unsupported`. On iOS there is no FFmpeg fallback, by design.
 - `lumen-decode::annexb` now has the Annex B NAL splitter (`split_nals`) and parameter-set extraction
-  (`parameter_sets`, giving VPS/SPS/PPS), but neither the MediaCodec nor the VideoToolbox backend calls it yet.
-  The AVCC length-prefix rewrite VideoToolbox's `send` needs is left to that backend's task.
+  (`parameter_sets`, giving VPS/SPS/PPS). The VideoToolbox backend calls it; MediaCodec does not yet. The AVCC
+  length-prefix rewrite is in `lumen-decode::avcc`, and VideoToolbox's `send` uses it.
 - `lumen-app` leaves `rustls`' ring provider out on iOS (ring needs the Apple SDK); `install_tls_provider`
   returns false there.
 - `lumen-input` has the touch gesture map (`gestures.rs`) and the key type (`keys.rs`). `lumen-input::touch`
@@ -152,10 +153,13 @@ blocks), not FFmpeg's `videotoolbox` hwaccel, because iOS has no FFmpeg at all. 
   `...420YpCbCr10BiPlanarVideoRange` for P010) and `kCVPixelBufferMetalCompatibilityKey`.
   A new `lumen-decode` helper `annexb::split_nals` (pure, unit-tested offline) serves both this and MediaCodec.
 - `send`: rewrite start codes to 4-byte AVCC lengths, wrap in a `CMBlockBuffer` and `CMSampleBuffer`,
-  `VTDecompressionSessionDecodeFrame` with `kVTDecodeFrame_EnableAsynchronousDecompression`; the output
-  callback pushes `CVPixelBuffer`s onto a bounded queue that `receive` drains (full queue → `Full`).
+  `VTDecompressionSessionDecodeFrame` without `kVTDecodeFrame_EnableAsynchronousDecompression`: decoding is
+  synchronous, because `lumen-app` calls `receive` right after `send` and expects the picture then; async
+  would add a frame of latency. The output callback pushes `CVPixelBuffer`s onto a bounded queue that
+  `receive` drains (full queue → `Full`).
 - `receive`: `DecodedFrame::Gpu` with a `HardwareFrame` of kind `VideoToolbox` that owns the `CVPixelBuffer`.
-  Add `RawSurface::CvPixelBuffer(*mut c_void)`. `lumen-render` imports it with
+  `RawSurface::CvPixelBuffer(*mut c_void)` now exists; the `lumen-render` zero-copy import is still to do.
+  Planned: `lumen-render` imports it with
   `CVMetalTextureCacheCreateTextureFromImage` for the Y (`R8Unorm`) and CbCr (`Rg8Unorm`) planes through
   wgpu-hal's Metal backend; the same import works on macOS, so macOS gets the zero-copy path from the same
   task, and `HardwareFrame::download` (lock base address, copy planes) is the first, slower step.

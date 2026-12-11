@@ -29,7 +29,9 @@ use objc2_core_video::{
     CVPixelBufferGetBytesPerRowOfPlane, CVPixelBufferGetHeight, CVPixelBufferGetHeightOfPlane,
     CVPixelBufferGetPixelFormatType, CVPixelBufferGetPlaneCount, CVPixelBufferGetWidth,
     CVPixelBufferGetWidthOfPlane, CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags,
-    CVPixelBufferUnlockBaseAddress, kCVPixelBufferMetalCompatibilityKey,
+    CVPixelBufferUnlockBaseAddress, kCVImageBufferYCbCrMatrix_ITU_R_601_4,
+    kCVImageBufferYCbCrMatrix_ITU_R_709_2, kCVImageBufferYCbCrMatrix_ITU_R_2020,
+    kCVImageBufferYCbCrMatrixKey, kCVPixelBufferMetalCompatibilityKey,
     kCVPixelBufferPixelFormatTypeKey, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
     kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, kCVReturnSuccess,
 };
@@ -46,7 +48,9 @@ use crate::{
     SurfaceKind, VideoDecoder,
 };
 
-/// Decoded pictures waiting for `receive`; `send` answers `Full` at this many.
+/// Decoded pictures waiting for `receive`; `send` answers `Full` at this many. The bound is
+/// kept by `send`, not the output callback (which must not block or drop a picture), so the queue
+/// can briefly hold more when a replaced session drains into it.
 const QUEUE_LIMIT: usize = 4;
 
 /// Timescale of the `CMTime` that carries an [`EncodedFrame::pts`] through the decoder. Any
@@ -500,9 +504,35 @@ fn frame_format(buffer: &CVPixelBuffer) -> Result<FrameFormat, DecodeError> {
         height: CVPixelBufferGetHeight(buffer) as u32,
         chroma: ChromaFormat::Yuv420,
         bit_depth,
-        color_space: ColorSpace::Unspecified,
+        color_space: color_space(buffer),
+        // Video range is what the session asks for.
         full_range: false,
     })
+}
+
+/// The colour matrix VideoToolbox attached to the picture (from the stream's VUI), or
+/// `Unspecified` when it attached none or one not listed here.
+fn color_space(buffer: &CVPixelBuffer) -> ColorSpace {
+    // SAFETY: valid buffer and CoreVideo's constant key; a null mode pointer is allowed.
+    let matrix = unsafe { buffer.attachment(kCVImageBufferYCbCrMatrixKey, ptr::null_mut()) };
+    let Some(matrix) = matrix else {
+        return ColorSpace::Unspecified;
+    };
+    let Some(matrix) = matrix.downcast_ref::<CFString>() else {
+        return ColorSpace::Unspecified;
+    };
+    // SAFETY: CoreVideo's constant strings.
+    let known = unsafe {
+        [
+            (kCVImageBufferYCbCrMatrix_ITU_R_709_2, ColorSpace::Bt709),
+            (kCVImageBufferYCbCrMatrix_ITU_R_601_4, ColorSpace::Bt601),
+            (kCVImageBufferYCbCrMatrix_ITU_R_2020, ColorSpace::Bt2020),
+        ]
+    };
+    known
+        .into_iter()
+        .find(|(key, _)| *key == matrix)
+        .map_or(ColorSpace::Unspecified, |(_, space)| space)
 }
 
 /// A picture VideoToolbox decoded, still in its `CVPixelBuffer`.
