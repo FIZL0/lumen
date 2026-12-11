@@ -17,6 +17,7 @@ pub mod mix;
 #[cfg(feature = "playback")]
 mod output;
 mod resample;
+pub mod ring;
 mod stream;
 
 pub use adaptive::AdaptiveConfig;

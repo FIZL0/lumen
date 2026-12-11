@@ -9,6 +9,7 @@ use cpal::{
 };
 
 use crate::mix::remix;
+use crate::ring::Feeder;
 use crate::{AudioError, AudioStream, SAMPLE_RATE};
 
 /// A running output stream; audio plays until it is dropped.
@@ -108,15 +109,17 @@ where
 {
     let src_ch = stream.channels();
     let dst_ch = usize::from(config.channels);
-    let mut decoded: Vec<f32> = Vec::new();
-    let mut mixed: Vec<f32> = Vec::new();
+    // Room for the largest callback, so the callback never allocates.
+    let mut decoded: Vec<f32> = Vec::with_capacity(8192 * src_ch);
+    let mut mixed: Vec<f32> = Vec::with_capacity(8192 * dst_ch);
+    let feeder = Feeder::start(stream);
     device
         .build_output_stream::<T, _, _>(
             config,
             move |out: &mut [T], _| {
                 let frames = out.len() / dst_ch;
                 decoded.resize(frames * src_ch, 0.0);
-                stream.fill(&mut decoded);
+                feeder.read(&mut decoded);
                 mixed.resize(out.len(), 0.0);
                 remix(&decoded, src_ch, &mut mixed, dst_ch);
                 for (o, &v) in out.iter_mut().zip(&mixed) {
