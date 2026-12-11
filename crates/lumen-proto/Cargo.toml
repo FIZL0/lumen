@@ -14,7 +14,12 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
 roxmltree = "0.21"
 rand_core = { version = "0.6", features = ["getrandom"] }
-tokio = { version = "1", features = ["rt", "time"] }
+tokio = { version = "1", features = ["rt", "time", "process", "net", "io-util", "macros"] }
+# Discovery (discover.rs): mDNS browsing and `tailscale status --json`. Cargo.lock holds socket2 at 0.6.5:
+# 0.6.6 with its "all" feature (mdns-sd asks for it) does not build for Windows.
+mdns-sd = "0.19"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 [dev-dependencies]
 # Tests and examples install ring as the provider.

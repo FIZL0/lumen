@@ -1,0 +1,54 @@
+{
+  "Version": "1.104.7",
+  "TUN": true,
+  "BackendState": "Running",
+  "TailscaleIPs": ["100.64.0.1", "fd7a:115c:a1e0::1"],
+  "Self": {
+    "ID": "nSelf000000CNTRL",
+    "PublicKey": "nodekey:0000000000000000000000000000000000000000000000000000000000000001",
+    "HostName": "this-client",
+    "DNSName": "this-client.example-tailnet.ts.net.",
+    "OS": "linux",
+    "TailscaleIPs": ["100.64.0.1", "fd7a:115c:a1e0::1"],
+    "Online": true
+  },
+  "MagicDNSSuffix": "example-tailnet.ts.net",
+  "Peer": {
+    "nodekey:00000000000000000000000000000000000000000000000000000000000000a0": {
+      "ID": "nHostA00000CNTRL",
+      "PublicKey": "nodekey:00000000000000000000000000000000000000000000000000000000000000a0",
+      "HostName": "desk-host",
+      "DNSName": "desk-host.example-tailnet.ts.net.",
+      "OS": "windows",
+      "TailscaleIPs": ["fd7a:115c:a1e0::a", "100.64.0.10"],
+      "Online": true,
+      "Active": true
+    },
+    "nodekey:00000000000000000000000000000000000000000000000000000000000000b0": {
+      "ID": "nHostB00000CNTRL",
+      "PublicKey": "nodekey:00000000000000000000000000000000000000000000000000000000000000b0",
+      "HostName": "",
+      "DNSName": "media-box.example-tailnet.ts.net.",
+      "OS": "linux",
+      "TailscaleIPs": ["100.64.0.11", "fd7a:115c:a1e0::b"],
+      "Online": true
+    },
+    "nodekey:00000000000000000000000000000000000000000000000000000000000000c0": {
+      "ID": "nPhoneC0000CNTRL",
+      "PublicKey": "nodekey:00000000000000000000000000000000000000000000000000000000000000c0",
+      "HostName": "pocket-phone",
+      "DNSName": "pocket-phone.example-tailnet.ts.net.",
+      "OS": "android",
+      "TailscaleIPs": ["100.64.0.12", "fd7a:115c:a1e0::c"],
+      "Online": false
+    },
+    "nodekey:00000000000000000000000000000000000000000000000000000000000000d0": {
+      "ID": "nHostD00000CNTRL",
+      "PublicKey": "nodekey:00000000000000000000000000000000000000000000000000000000000000d0",
+      "HostName": "v6-only-host",
+      "DNSName": "v6-only-host.example-tailnet.ts.net.",
+      "OS": "macOS",
+      "TailscaleIPs": ["fd7a:115c:a1e0::d"]
+    }
+  }
+}
