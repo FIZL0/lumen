@@ -26,3 +26,38 @@ no hint before it is opened; the "Fix it" cards can't be understood; the runner 
   but things wait a day and a real problem can be skimmed past.
 
 The build belongs in the agent-runner repo, not in lumen.
+
+## Build (F18, option B approved 2026-12-10)
+
+Option B was approved on the concept page. Its code lives in the agent-runner repo (github.com/FIZL0/agent-runner),
+which has its own run and plan. A lumen task slot cannot build it: `agent-runner plan add`, run from a clone of
+agent-runner, refuses with "the current directory is in ar ..., but this slot works on lumen".
+
+The build is split into these four agent-runner tasks. File each in agent-runner's plan, with its files and what
+"done" means:
+
+- **B1. Research outside findings queues itself.** With `[run] approve = false`, research whose diff reaches
+  outside `[run] findings` no longer parks on the "Ship these changes?" card. The merge keeps the findings files,
+  queues the rest (kept on `wip/<ID>`) as its own task, and writes one run-log line saying so. The card stays only
+  with `approve = true`. Files: `agent_runner/merge.py` (the research park before `block_research`),
+  `agent_runner/plan_concepts.py` (`SHIP`, `QUEUE`), `tests/test_merge.py`. Done: a test with approve off lands only
+  the findings and files a follow-up naming the other files; with approve on it still blocks with the card.
+  Note: the research brief in `agent_runner/brief.py` already names the findings globs, so B1 needs no change there.
+- **B2. Runner-checkable skipped checks are not asked.** A `--skipped-check --by runner` is first handled by the
+  runner. A check that is CI on GitHub is left to `[run] ci_watch` after the merge. A check that needs later work is
+  moved onto the follow-up task the same `done` files (`--filed`/`--next`). Only what is left becomes a card.
+  Files: `agent_runner/outcome.py`, `agent_runner/done.py`, `tests/test_outcome.py`. Done: tests show a CI check and
+  a check with a filed follow-up make no card.
+- **B3. No "Fix it" on skipped-check cards; plain titles.** The skipped-check card's title says what to look at
+  (not the task's `did` line). Its buttons say what happens: "It's fine" / "Queue a task to check it". "Fix it"
+  (F712) stays only on cards where something failed. Files: `agent_runner/outcome.py` (`buttons`, `question`,
+  `FIX`), `tests/test_outcome_actions.py`. Done: a skipped-check-only outcome has no "Fix it" button and its title
+  names the check.
+- **B4. By-hand list: run what can run here, group the rest by device.** Before a `--by person|device` check goes
+  on the "Try these by hand" list, the runner says in `done` when a configured `[run.tools]` entry can run it (so
+  the agent runs it instead). The list's summary groups the remaining checks by device, with a one-line hint shown
+  before the card is opened. Files: `agent_runner/outcome.py` (`keep_by_hand`, `HAND_TITLE`, `_hand_summary`),
+  `agent_runner/done_refusals.py`, `tests/test_outcome_triage.py`. Done: the card's summary lists checks under
+  device headings, and the closed card shows a hint line.
+
+Expected effect from the 7 cards of 2026-12-10: 7 → 1.
