@@ -130,3 +130,46 @@ An `ssh -L` tunnel can carry the TCP ports (serverinfo, pairing, web UI), but no
 needs the container recreated with Apollo's ports published on 127.0.0.1. Pick a base that is distinct from the
 Linux test host and from 47984-48010, for example 52989. Do not recreate the VM without the person's OK, because
 it is shared.
+
+## Apollo in the Windows VM (Live check, Windows only)
+
+How T17 paired lumen-crypto with Apollo 0.4.6. Apollo is a Host that runs only on Windows, so it goes in the
+`windows-vm` container above, not in the Test host. This is a Live check run by a person or an agent by hand. It
+is not part of the test gate. Facts are in `journal/2026-12-11-T17-apollo-pairing/README.md`.
+
+1. Start the VM: `docker start windows-vm`. Wait until ssh answers on 127.0.0.1:2222.
+2. Install Apollo silently inside the VM, from `Apollo-0.4.6.exe` (github.com/ClassicOldSong/Apollo):
+   `Apollo-0.4.6.exe /S`. It runs as `ApolloService`, with software H.264 when the VM has no GPU, and listens on
+   47984, 47989 and 47990.
+3. Set the web UI login. In `C:\Program Files\Apollo` run
+   `sunshine.exe config\sunshine.conf --creds <user> <pass>`, then restart the service. Generate the
+   credentials locally and never commit or log them.
+4. Open the tunnel from this machine (TCP only, no stream ports):
+   `ssh -N -L 58984:127.0.0.1:47984 -L 58989:127.0.0.1:47989 -L 58990:127.0.0.1:47990 -p 2222 runner@127.0.0.1`
+   (with the key in `~/.local/share/windows-vm/`).
+5. Run the client with a random 4-digit PIN:
+   `cargo run -p lumen-crypto --example pair_live -- 127.0.0.1:58989 <pin> lumen-t17 <dir>`.
+6. Enter the PIN on the Host. `scripts/test-host/pin.sh` does not work here: it uses basic auth, which Apollo
+   does not have. Use the web API instead:
+   - `POST https://127.0.0.1:58990/api/login` with JSON `{"username":…,"password":…}` sets an `auth` cookie
+     (use `curl -k -c jar`).
+   - `POST https://127.0.0.1:58990/api/pin` with JSON `{"pin":"<pin>","name":"lumen-t17"}` and that cookie
+     (`-b jar`).
+   - Retry the `/api/pin` call every second until the answer is `{"status":true}`. Posted too early, it answers
+     `{"status":false}`, because the client's request has not reached Apollo yet. A single try after 3 s failed,
+     and the client then waited at step 1 until its 60 s timeout.
+7. Expect all four Pairing steps to pass and "paired" to print. A wrong PIN stops the client at step 3
+   ("the Host's answer does not match: the PIN was probably wrong").
+8. Check over HTTPS with the saved identity:
+   `curl -k --cert <dir>/client-cert.pem --key <dir>/client-key.pem https://127.0.0.1:58984/serverinfo` returns
+   200 with PairStatus 1. `/applist` lists Desktop, Steam Big Picture and Virtual Display. Without the client
+   certificate the TLS handshake is refused.
+
+Cleanup, to leave the shared VM as found:
+
+- Uninstall Apollo: `Uninstall.exe /S` in `C:\Program Files\Apollo`.
+- Remove the leftover SudoMaker Virtual Display Adapter device and its driver package with `pnputil`
+  (`pnputil /enum-devices`, `pnputil /remove-device <id>`, `pnputil /enum-drivers`,
+  `pnputil /delete-driver <oemN.inf> /uninstall`).
+- Delete `C:\Program Files\Apollo` and the installer.
+- Close the ssh tunnel, delete the `<dir>` identity and the cookie jar, and stop the VM: `docker stop windows-vm`.
