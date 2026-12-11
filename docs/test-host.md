@@ -95,6 +95,35 @@ same client with 409 "A pairing session with this uniqueid already exists". Rest
 
 The client half of pairing is lumen's own pairing code: the test host only scripts the person's half (the PIN).
 
+## Checking input packets
+
+This is a Live check, run by a person or an agent by hand. It is not part of the test gate. Run it against the Test
+host only.
+
+1. Start the Test host with debug logging: `TEST_HOST_LOG_LEVEL=debug scripts/test-host/up.sh`.
+   This sets Sunshine's `min_log_level` to debug for that run. It is passed on Sunshine's command line, so the saved
+   config is not changed. Debug logs every input packet Sunshine decodes.
+2. Run the check: `scripts/test-host/input-live.sh <pairing-dir>`.
+   It builds and runs the example `crates/lumen-proto/examples/input_live.rs`. The example sets up a Stream (launch,
+   RTSP, ENet control stream) and sends 16 input packets, 150 ms apart so Sunshine does not batch two of a kind:
+   - key down and up for A with Shift,
+   - Right Ctrl (an extended key),
+   - UTF-8 text "lumen héllo ✓",
+   - absolute mouse,
+   - relative mouse,
+   - left button down and up,
+   - vertical scroll 120 and -30,
+   - horizontal scroll -120,
+   - touch down and up,
+   - pen down and up.
+3. The script then reads `docker logs` since the start. It folds each `--begin <kind> packet--` block onto one line
+   and compares the list with the expected one in the script. It fails on any difference, on "Failed to verify tag",
+   on "malformed input packet", or on an "Ignoring touch/pen input" line. Exit 0 prints
+   `input-live: OK, the Host decoded all 16 input packets as sent`.
+
+An empty pairing dir makes the check pair first. The script enters the PIN itself with `pin.sh`. Keep the pairing dir
+outside the repo, as in the Stream setup check.
+
 ## Looking at the virtual screen
 
 ```
@@ -107,7 +136,9 @@ Logs: `docker logs lumen-test-host`.
 ## Limits
 
 - No `/dev/uinput` is passed into the container, on purpose. Uinput devices would appear on this machine's real
-  desktop. Input sent from a stream reaches Sunshine but does not move anything on the virtual display.
+  desktop. Input sent from a stream reaches Sunshine. Sunshine's log shows its
+  libvirtualhid backend taking the mouse motion, buttons and scroll (`[libvirtualhid] mouse 2 relative motion x=10 y=-5`),
+  but nobody has checked whether the pointer moves on the Xvfb screen.
 - Audio is a null sink. Nothing is heard.
 - Software encoding only.
 
