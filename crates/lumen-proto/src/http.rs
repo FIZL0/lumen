@@ -526,7 +526,9 @@ impl fmt::Debug for HostClient {
 }
 
 fn builder() -> reqwest::ClientBuilder {
-    reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none())
+    // No idle connection pool: Apollo (checked on 0.4.6) closes each connection after its answer without a
+    // `Connection: close` header, so a pooled connection is dead and the next request on it fails at once.
+    reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).pool_max_idle_per_host(0)
 }
 
 impl HostClient {
