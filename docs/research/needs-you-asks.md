@@ -61,3 +61,6 @@ The build is split into these four agent-runner tasks. File each in agent-runner
   device headings, and the closed card shows a hint line.
 
 Expected effect from the 7 cards of 2026-12-10: 7 → 1.
+
+Filed 2026-12-10: the person had the control session queue these straight into agent-runner's plan, as F744 (B1),
+F745 (B2), F746 (B3) and F747 (B4). No GitHub issues were opened. Nothing more is built in lumen; F18 is closed.

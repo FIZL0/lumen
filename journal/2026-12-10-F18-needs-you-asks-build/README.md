@@ -18,3 +18,11 @@
 Blocked. The four agent-runner tasks need a person's yes to open the issues, or they must be filed by hand.
 
 **Not verified**: none of the agent-runner behaviour, because nothing was built there.
+
+## Reopened 2026-12-10
+
+The person answered: no issues needed. The control session queued the four tasks straight into agent-runner's
+plan as F744 (B1), F745 (B2), F746 (B3) and F747 (B4). Recorded that in `docs/research/needs-you-asks.md` and
+closed F18 with nothing more built in lumen.
+
+**Not verified**: the agent-runner behaviour itself; it is built and checked by F744-F747 in agent-runner's own run.
