@@ -1,4 +1,4 @@
-//! lumen application shell: the Host list, pairing, Streams, and the desktop window.
+//! lumen application: the Host list, pairing, Streams, and the app window on every platform.
 //!
 //! * [`config`]: settings, saved Hosts and the paired identity in the platform config dir.
 //! * [`resolution`]: which Stream size to ask for, and when a window resize asks for a new one.
@@ -6,7 +6,8 @@
 //! * [`session`]: one Stream: launch, RTSP, control, video, audio and input.
 //! * [`keymap`], [`stats`]: key packets with modifiers, and the Stream's statistics.
 //! * [`live_check`]: the headless check behind `scripts/live-check.sh`.
-//! * `desktop` (Linux, Windows, macOS): the winit + wgpu window with its egui screens.
+//! * [`shell`]: the winit + wgpu window with its egui screens, shared by desktop and phones, and the phone
+//!   entry points (`android_main` for Android, `lumen_main` for iOS).
 
 pub mod config;
 pub mod hosts;
@@ -14,10 +15,8 @@ pub mod keymap;
 pub mod live_check;
 pub mod resolution;
 pub mod session;
+pub mod shell;
 pub mod stats;
-
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
-pub mod desktop;
 
 /// Install rustls's process-wide crypto provider (ring). Call once at start-up, before any
 /// `lumen_proto::HostClient` is built: lumen-proto picks no crypto backend itself.

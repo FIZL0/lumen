@@ -1,5 +1,8 @@
-//! The desktop window (Linux, Windows, macOS): winit for the window and input, wgpu for drawing, egui for the
+//! The app shell, one for every platform: winit for the window and input, wgpu for drawing, egui for the
 //! screens and overlays. Screens: the Host list, pairing (the PIN shown big), connecting, and the Stream.
+//!
+//! The desktop `lumen` binary calls [`run`]; phones start in [`mobile`] (`android_main` on Android,
+//! `lumen_main` on iOS), which build the same event loop with the platform's own pieces.
 //!
 //! The Stream follows option A of docs/ux.md (the pick is still open; F19 builds the chosen option): nothing is
 //! drawn over the desktop except the one-line stats overlay when turned on and the Key combo cheat sheet while
@@ -7,6 +10,7 @@
 
 mod gpu;
 mod keys;
+pub mod mobile;
 mod overlay {
     pub mod combo_sheet;
     pub mod stats;
@@ -30,7 +34,9 @@ use winit::dpi::PhysicalSize;
 use winit::event::{
     DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent,
 };
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
+use winit::event_loop::{
+    ActiveEventLoop, ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy,
+};
 use winit::keyboard::{ModifiersState, PhysicalKey};
 use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 
@@ -167,19 +173,27 @@ fn find_saved(config: &AppConfig, target: &str) -> Option<String> {
 
 /// Opens the window and runs until it closes. With `connect`, streams that saved Host straight away.
 pub fn run(connect: Option<String>) -> Result<(), String> {
+    let store = ConfigStore::platform().map_err(|e| e.to_string())?;
+    run_in(EventLoop::<UserEvent>::with_user_event(), store, connect)
+}
+
+/// [`run`] with an event loop builder a phone entry point has prepared (Android hands it the activity) and the
+/// config store it chose (Android keeps it in the app's own data dir).
+fn run_in(
+    mut builder: EventLoopBuilder<UserEvent>,
+    store: ConfigStore,
+    connect: Option<String>,
+) -> Result<(), String> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .thread_name("lumen-net")
         .build()
         .map_err(|e| format!("tokio runtime: {e}"))?;
-    let store = ConfigStore::platform().map_err(|e| e.to_string())?;
     let config = store.load().map_err(|e| e.to_string())?;
     // Keep the client id from the first start.
     store.save(&config).map_err(|e| e.to_string())?;
     let input = store.input_config().map_err(|e| e.to_string())?;
-    let event_loop = EventLoop::<UserEvent>::with_user_event()
-        .build()
-        .map_err(|e| format!("event loop: {e}"))?;
+    let event_loop = builder.build().map_err(|e| format!("event loop: {e}"))?;
     let proxy = event_loop.create_proxy();
     let resize = ResizeTracker::new(config.settings.resolution, Limits::default());
     let mut app = LumenApp {
@@ -841,6 +855,14 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             if response.repaint {
                 w.window.request_redraw();
             }
+        }
+    }
+
+    /// Android takes the native window away when the app goes to the background; drop the surface with it, and
+    /// `resumed` opens a new one when the app comes back. Other platforms keep their window.
+    fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
+        if cfg!(target_os = "android") {
+            self.win = None;
         }
     }
 
