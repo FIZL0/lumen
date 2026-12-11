@@ -12,7 +12,8 @@ use crate::Codec;
 ///
 /// Bytes before the first start code are skipped, as are empty NAL units. Zero bytes that end a
 /// NAL unit belong to the next start code (`trailing_zero_8bits`) and are dropped, so each item
-/// starts with its NAL header and ends with its last non-zero byte.
+/// starts with its NAL header and ends with its last non-zero byte. A well-formed NAL unit never
+/// ends in a zero byte (its payload ends with `rbsp_trailing_bits`), so nothing of it is lost.
 pub fn split_nals(data: &[u8]) -> NalUnits<'_> {
     NalUnits { rest: after_start_code(data, 0).map_or(&[][..], |at| &data[at..]) }
 }
@@ -115,6 +116,10 @@ impl<'a> ParameterSets<'a> {
 }
 
 /// Picks the parameter sets out of an Annex B access unit. AV1 has none, so it gives an empty set.
+///
+/// Only the sets a format description takes are picked: H.264 SPS (7) and PPS (8), HEVC VPS, SPS
+/// and PPS. H.264 SPS extensions (13) and subset SPS (15, SVC/MVC) are ignored; hosts do not send
+/// them.
 pub fn parameter_sets(codec: Codec, access_unit: &[u8]) -> ParameterSets<'_> {
     let mut sets = ParameterSets::default();
     if codec == Codec::Av1 {

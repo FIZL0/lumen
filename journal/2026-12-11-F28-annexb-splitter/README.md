@@ -13,10 +13,12 @@ VideoToolbox backends (docs/mobile.md, step 3):
 Tests: `crates/lumen-decode/tests/annexb.rs`, 12 tests on synthetic H.264 and HEVC access units.
 
 Choices: the AVCC length-prefix rewrite for VideoToolbox's `send` was left to that backend's task, since this
-task only asked for splitting and parameter sets.
+task only asked for splitting and parameter sets. The splitter also drops trailing zero bytes of each
+unit, which is correct for well-formed streams (units end in rbsp_trailing_bits); the `split_nals` doc comment
+says which bytes are dropped.
 
 Tried and failed: the first synthetic HEVC SPS ended in a 0x00 byte, which the splitter trimmed as a trailing
 zero. Real NAL units end in rbsp_trailing_bits, so they never end in 0x00. I fixed the fixture, not the code.
 
-**Not verified**: none. The code is pure and the gate covers it. It is not yet called on Android or iOS,
-because those backends are later tasks.
+**Not verified**: whether the output is accepted by real MediaCodec (Android) and VideoToolbox (iOS/macOS).
+Neither backend is written yet, so nothing calls it, and it can only be checked once those backends land.

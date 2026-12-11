@@ -12,6 +12,9 @@ landed) and from what this machine and `mba` have. Nothing here was built: comma
 - `lumen-decode::open` already picks `videotoolbox::VideoToolboxDecoder` on Apple and
   `mediacodec::MediaCodecDecoder` on Android; both are stubs that return `Unsupported`. On iOS there is no
   FFmpeg fallback, by design.
+- `lumen-decode::annexb` now has the Annex B NAL splitter (`split_nals`) and parameter-set extraction
+  (`parameter_sets`, giving VPS/SPS/PPS), but neither the MediaCodec nor the VideoToolbox backend calls it yet.
+  The AVCC length-prefix rewrite VideoToolbox's `send` needs is left to that backend's task.
 - `lumen-app` leaves `rustls`' ring provider out on iOS (ring needs the Apple SDK); `install_tls_provider`
   returns false there.
 - `lumen-input` has the touch gesture map (`gestures.rs`) and the key type (`keys.rs`). `lumen-input::touch`
