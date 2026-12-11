@@ -125,7 +125,7 @@ fn feeder_decodes_pushed_packets_into_the_ring_in_order() {
         assert!(Instant::now() < deadline, "got {} samples", tone.len());
         let n = feeder.ring().pop(&mut buf);
         if n == 0 {
-            std::thread::yield_now();
+            std::thread::sleep(Duration::from_millis(1));
             continue;
         }
         tone.extend_from_slice(&buf[..n]);

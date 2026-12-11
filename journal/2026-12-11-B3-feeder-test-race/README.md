@@ -15,7 +15,7 @@ On the main branch's code, I ran 48 copies of the test binary at once on the 16-
 Test only, no product change:
 
 - Push every packet into the AudioStream before starting the Feeder. `max_depth` is 1000, which is more than the 400 packets, so the jitter buffer cannot run dry mid-tone whatever the scheduling.
-- Drain the ring on the test thread with yield instead of wall-clock sleeps.
+- Drain the ring on the test thread without pacing; it sleeps 1 ms only when the ring is empty (a spin-yield there kept a core busy during the gate, as the spec review noted).
 
 The feeder still decodes on its own thread while the test drains concurrently. The order and continuity check (zero-crossing period) is unchanged, so a real loss or reorder between feeder and ring still fails the test.
 
