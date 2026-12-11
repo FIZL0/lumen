@@ -210,6 +210,14 @@ fn certificate_signature_is_the_outer_signature_value() {
     assert_eq!(sig.len(), 128, "RSA 1024 signature");
     // The outer signature is an RSA-SHA256 signature over the TBS part, checkable with the cert's own key.
     assert_eq!(pairing::cert_public_key(id.cert_der()).unwrap(), id.public_key());
+    use x509_cert::der::{Decode, Encode};
+    let cert = x509_cert::Certificate::from_der(id.cert_der()).unwrap();
+    let tbs = cert.tbs_certificate.to_der().unwrap();
+    assert!(verify_sha256(&id.public_key(), &tbs, &sig), "self-signed with its own key");
+    assert_eq!(cert.tbs_certificate.issuer, cert.tbs_certificate.subject);
+    // A plain v3 certificate with no extensions (not a CA), as Moonlight makes.
+    assert_eq!(cert.tbs_certificate.version, x509_cert::Version::V3);
+    assert!(cert.tbs_certificate.extensions.is_none());
     // It is the last bytes of the DER (BIT STRING contents close the certificate).
     assert!(id.cert_der().ends_with(&sig));
 }
@@ -230,6 +238,22 @@ fn real_identity_is_rsa_2048_and_survives_save_and_load() {
     // The certificate names the Moonlight client CN.
     let der = id.cert_der();
     assert!(der.windows(24).any(|w| w == b"NVIDIA GameStream Client"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(dir.path().join("client-key.pem")).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600, "the key file is private to its owner");
+    }
+}
+
+#[test]
+fn a_key_without_certificate_is_replaced_but_a_broken_certificate_is_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("client-key.pem"), "left over from a cut-off save").unwrap();
+    let id = ClientIdentity::load_or_generate(dir.path()).unwrap();
+    assert_eq!(ClientIdentity::load(dir.path()).unwrap().cert_der(), id.cert_der());
+    std::fs::write(dir.path().join("client-cert.pem"), "garbage").unwrap();
+    assert!(ClientIdentity::load_or_generate(dir.path()).is_err(), "never silently replaced");
 }
 
 #[test]

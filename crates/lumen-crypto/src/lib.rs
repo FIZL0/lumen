@@ -9,6 +9,7 @@
 
 pub mod identity;
 pub mod pairing;
+pub mod private_file;
 
 pub use identity::ClientIdentity;
 pub use pairing::{AesKey, ClientPairing, PairingError};

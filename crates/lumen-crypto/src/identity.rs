@@ -15,6 +15,7 @@ use rsa::pkcs8::{DecodePrivateKey, EncodePrivateKey, LineEnding};
 use rsa::{RsaPrivateKey, RsaPublicKey};
 use sha2::Sha256;
 use x509_cert::builder::{Builder, CertificateBuilder, Profile};
+use x509_cert::der::asn1::BitString;
 use x509_cert::der::{Decode, DecodePem, Encode, EncodePem};
 use x509_cert::name::Name;
 use x509_cert::serial_number::SerialNumber;
@@ -29,8 +30,8 @@ use crate::CryptoError;
 pub const CLIENT_KEY_BITS: usize = 2048;
 /// Subject common name Moonlight clients put in their certificate.
 pub const CLIENT_CERT_CN: &str = "NVIDIA GameStream Client";
-/// Certificate validity: 20 years.
-const VALIDITY: Duration = Duration::from_secs(20 * 365 * 24 * 60 * 60);
+/// Certificate validity: 20 years (7305 days, leap days included).
+const VALIDITY: Duration = Duration::from_secs(7305 * 24 * 60 * 60);
 
 /// File names used by [`ClientIdentity::save`] and [`ClientIdentity::load`].
 pub const CERT_FILE: &str = "client-cert.pem";
@@ -135,12 +136,18 @@ impl ClientIdentity {
 
     /// Write the certificate and key as PEM files into `dir` (created if missing).
     ///
-    /// The directory is the caller's choice (the platform's private app-data folder); the key file holds a
-    /// secret, so the caller keeps that folder private to the user.
+    /// The directory is the caller's choice (the platform's private app-data folder). The key file is
+    /// readable by the user only where the platform has such permissions (see [`crate::private_file`]).
+    /// Each file is written to a temporary name and renamed, the key first and the certificate last, so a
+    /// stored certificate always has its key beside it.
     pub fn save(&self, dir: &Path) -> Result<(), CryptoError> {
         std::fs::create_dir_all(dir)?;
-        std::fs::write(dir.join(CERT_FILE), self.cert_pem())?;
-        std::fs::write(dir.join(KEY_FILE), self.key_pem()?.as_bytes())?;
+        let key_tmp = dir.join(format!("{KEY_FILE}.tmp"));
+        crate::private_file::write_private(&key_tmp, self.key_pem()?.as_bytes())?;
+        std::fs::rename(&key_tmp, dir.join(KEY_FILE))?;
+        let cert_tmp = dir.join(format!("{CERT_FILE}.tmp"));
+        std::fs::write(&cert_tmp, self.cert_pem())?;
+        std::fs::rename(&cert_tmp, dir.join(CERT_FILE))?;
         Ok(())
     }
 
@@ -154,9 +161,10 @@ impl ClientIdentity {
     /// Load the identity from `dir`, or generate and save a new one when none is stored there yet.
     ///
     /// A stored identity that fails to parse is an error, not a reason to replace it: replacing it would
-    /// silently unpair every Host.
+    /// silently unpair every Host. A key with no certificate (a save cut off half way) was never sent to a
+    /// Host, so it is replaced.
     pub fn load_or_generate(dir: &Path) -> Result<Self, CryptoError> {
-        if dir.join(CERT_FILE).exists() || dir.join(KEY_FILE).exists() {
+        if dir.join(CERT_FILE).exists() {
             return Self::load(dir);
         }
         let identity = Self::generate()?;
@@ -181,10 +189,19 @@ fn self_signed_cert(
     serial[0] |= 0x01;
     let serial = SerialNumber::new(&serial).map_err(|e| cert_err(&e))?;
     let validity = Validity::from_now(VALIDITY).map_err(|e| cert_err(&e))?;
-    let builder = CertificateBuilder::new(Profile::Root, serial, validity, subject, spki, &signer)
+    // No extensions, as Moonlight's own certificate (moonlight-qt identitymanager.cpp): a plain v3
+    // self-signed certificate, not a CA.
+    let profile = Profile::Manual { issuer: None };
+    let builder = CertificateBuilder::new(profile, serial, validity, subject, spki, &signer)
         .map_err(|e| cert_err(&e))?;
-    let cert = builder
+    let mut cert = builder
         .build::<rsa::pkcs1v15::Signature>()
         .map_err(|e| cert_err(&e))?;
+    // The builder writes v1 when there are no extensions; Moonlight's certificate says v3, so set it and
+    // sign the changed TBS part again.
+    cert.tbs_certificate.version = x509_cert::Version::V3;
+    let tbs = cert.tbs_certificate.to_der().map_err(|e| cert_err(&e))?;
+    let signature = crate::pairing::sign_sha256(key, &tbs);
+    cert.signature = BitString::from_bytes(&signature).map_err(|e| cert_err(&e))?;
     cert.to_der().map_err(|e| cert_err(&e))
 }
