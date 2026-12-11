@@ -1,0 +1,6 @@
+# xcodegen output and Xcode user state
+Lumen.xcodeproj/
+build/
+DerivedData/
+# Written by xcodegen from project.yml
+Sources/Info.plist

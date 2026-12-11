@@ -9,6 +9,9 @@ default = ["ffmpeg"]
 # Video decoding through lumen-decode's FFmpeg backend. Cross-checks for Windows and macOS from Linux turn it
 # off (`--no-default-features`): FFmpeg's bindings need that platform's FFmpeg headers to build.
 ffmpeg = ["lumen-decode/ffmpeg"]
+# iOS: link rustls's ring provider. The Xcode build (`ios/build-rust.sh`) turns it on; the iOS cross-check on
+# Linux leaves it off, as ring's C needs the Apple SDK. Other platforms always have ring.
+ios-tls = ["rustls/ring"]
 
 [dependencies]
 lumen-proto.workspace = true
@@ -41,9 +44,12 @@ version = "0.38"
 
 # The process-wide rustls crypto provider (lumen-proto picks none, see its http.rs `tls_provider`).
 # ring compiles C that needs the Apple SDK for iOS, which the iOS cross-check on Linux lacks, so it is left
-# out of iOS builds; an iOS build chooses its provider when that target gets its app shell.
+# out of iOS builds unless the `ios-tls` feature asks for it.
 [target.'cfg(not(target_os = "ios"))'.dependencies]
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
 
 # Android: winit runs inside a GameActivity, the activity that delivers soft-keyboard text (docs/mobile.md).
 # Always on for Android, so a plain `cargo check --target aarch64-linux-android` builds the shell. Its C++

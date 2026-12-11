@@ -6,6 +6,7 @@
 //! * [`session`]: one Stream: launch, RTSP, control, video, audio and input.
 //! * [`keymap`], [`stats`]: key packets with modifiers, and the Stream's statistics.
 //! * [`live_check`]: the headless check behind `scripts/live-check.sh`.
+//! * [`soft_keyboard`]: what a phone's soft keyboard types, and showing or hiding it.
 //! * [`shell`]: the winit + wgpu window with its egui screens, shared by desktop and phones, and the phone
 //!   entry points (`android_main` for Android, `lumen_main` for iOS).
 
@@ -16,15 +17,17 @@ pub mod live_check;
 pub mod resolution;
 pub mod session;
 pub mod shell;
+pub mod soft_keyboard;
 pub mod stats;
 
 /// Install rustls's process-wide crypto provider (ring). Call once at start-up, before any
 /// `lumen_proto::HostClient` is built: lumen-proto picks no crypto backend itself.
 ///
-/// Returns true when a provider is installed afterwards (by this call or an earlier one). On iOS no
-/// backend is linked yet (ring needs the Apple SDK to build), so it returns false there.
+/// Returns true when a provider is installed afterwards (by this call or an earlier one). On iOS ring is
+/// linked only with the `ios-tls` feature, which the Xcode build turns on (`ios/build-rust.sh`): ring's C
+/// needs the Apple SDK, which the iOS cross-check on Linux lacks. Without it this returns false there.
 pub fn install_tls_provider() -> bool {
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(any(not(target_os = "ios"), feature = "ios-tls"))]
     {
         // Err only means a provider is already installed, which is just as good. rustls marks ring's
         // provider deprecated (no post-quantum key exchange); aws-lc-rs has that but needs cmake and more C.
@@ -32,7 +35,7 @@ pub fn install_tls_provider() -> bool {
         let _ = rustls::crypto::ring::default_provider().install_default();
         true
     }
-    #[cfg(target_os = "ios")]
+    #[cfg(all(target_os = "ios", not(feature = "ios-tls")))]
     {
         false
     }

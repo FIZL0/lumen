@@ -1,0 +1,19 @@
+// The C functions liblumen_app.a exports to the Swift host (crates/lumen-app: shell/mobile.rs and
+// soft_keyboard.rs).
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+// Runs the app: winit calls UIApplicationMain and this never returns.
+void lumen_main(void);
+
+// Text the person typed on the soft keyboard: `len` bytes of UTF-8. The return key is "\n".
+void lumen_soft_key_text(const uint8_t *text, size_t len);
+
+// The soft keyboard's delete key.
+void lumen_soft_key_backspace(void);
+
+// The function the app calls to show (true) or hide (false) the soft keyboard. NULL removes it.
+void lumen_set_soft_keyboard_hook(void (*hook)(bool show));
