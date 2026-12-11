@@ -1,9 +1,8 @@
 name: CI
 
+# Manual only: Linux tests and the iOS/Android checks run locally (runner.toml test/build,
+# scripts/check-targets.sh). This covers only the OSes this machine can't: run it before a release.
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -19,20 +18,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      # lumen-decode's default `ffmpeg` feature links FFmpeg (bindgen reads its headers, so libclang
-      # too); lumen-audio's default `playback` feature uses cpal, which needs ALSA on Linux.
-      - name: Install FFmpeg and ALSA (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends pkg-config libclang-dev \
-            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
-            libavfilter-dev libavdevice-dev libasound2-dev
       - name: Install FFmpeg (macOS)
         if: runner.os == 'macOS'
         run: brew install pkg-config ffmpeg
@@ -50,35 +40,3 @@ jobs:
           "$dir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
       - run: cargo test --locked --workspace
 
-  check-ios:
-    name: check (aarch64-apple-ios)
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-ios
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo check --locked --workspace --target aarch64-apple-ios
-
-  check-android:
-    name: check (aarch64-linux-android)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
-      - uses: Swatinem/rust-cache@v2
-      - name: Use the NDK from the runner image
-        shell: bash
-        run: |
-          ndk="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
-          test -d "$ndk" || { echo "no NDK on the runner image" >&2; exit 1; }
-          bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          {
-            echo "CC_aarch64_linux_android=$bin/aarch64-linux-android24-clang"
-            echo "AR_aarch64_linux_android=$bin/llvm-ar"
-            echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$bin/aarch64-linux-android24-clang"
-          } >> "$GITHUB_ENV"
-      - run: cargo check --locked --workspace --target aarch64-linux-android

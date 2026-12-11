@@ -2,7 +2,7 @@
 
 [run]
 test = "cargo test --locked --workspace"
-build = "cargo check --locked --workspace"
+build = "scripts/check-targets.sh"
 rules = "AGENTS.md"
 slots = 2
 notes = ".runner"   # the runner's own files here: git-ignored
