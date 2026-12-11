@@ -9,6 +9,9 @@ default = ["ffmpeg"]
 # Video decoding through lumen-decode's FFmpeg backend. Cross-checks for Windows and macOS from Linux turn it
 # off (`--no-default-features`): FFmpeg's bindings need that platform's FFmpeg headers to build.
 ffmpeg = ["lumen-decode/ffmpeg"]
+# iOS: link rustls's ring provider. The Xcode build (`ios/build-rust.sh`) turns it on; the iOS cross-check on
+# Linux leaves it off, as ring's C needs the Apple SDK. Other platforms always have ring.
+ios-tls = ["rustls/ring"]
 
 [dependencies]
 lumen-proto.workspace = true
@@ -25,26 +28,45 @@ serde = { version = "1", features = ["derive"] }
 toml = { version = "0.9", default-features = false, features = ["parse", "display", "serde", "std"] }
 directories = "6"
 rand_core = { version = "0.6", features = ["getrandom"] }
-
-# The process-wide rustls crypto provider (lumen-proto picks none, see its http.rs `tls_provider`).
-# ring compiles C that needs the Apple SDK for iOS, which the iOS cross-check on Linux lacks, so it is left
-# out of iOS builds; an iOS build chooses its provider when that target gets its app shell.
-[target.'cfg(not(target_os = "ios"))'.dependencies]
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-
-# The desktop window (Linux, Windows, macOS). Phones get their own shells; winit on Android needs an activity
-# feature chosen by that shell.
-[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+# The app shell (`shell/`): one winit + wgpu + egui window on every platform.
 lumen-render.workspace = true
 winit = "0.30"
 wgpu = "30"
 egui = { version = "0.38", features = ["default_fonts"] }
 egui-wgpu = "0.38"
-egui-winit = "0.38"
+# iOS: no `clipboard` feature, as its arboard takes iOS for a Wayland/X11 system and fails to build there.
+egui-winit = { version = "0.38", default-features = false, features = ["links"] }
 pollster = "1"
+
+# Everywhere but iOS, egui-winit with its default features (clipboard, X11, Wayland).
+[target.'cfg(not(target_os = "ios"))'.dependencies.egui-winit]
+version = "0.38"
+
+# The process-wide rustls crypto provider (lumen-proto picks none, see its http.rs `tls_provider`).
+# ring compiles C that needs the Apple SDK for iOS, which the iOS cross-check on Linux lacks, so it is left
+# out of iOS builds unless the `ios-tls` feature asks for it.
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+
+# Android: winit runs inside a GameActivity, the activity that delivers soft-keyboard text (docs/mobile.md).
+# Always on for Android, so a plain `cargo check --target aarch64-linux-android` builds the shell. Its C++
+# sources need the NDK's clang (CC_aarch64_linux_android, or cargo-ndk which sets it).
+[target.'cfg(target_os = "android")'.dependencies]
+winit = { version = "0.30", features = ["android-game-activity"] }
+# Log lines to logcat: Android drops an app's stderr.
+paranoid-android = "0.2"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std", "registry"] }
 
 [dev-dependencies]
 tempfile = "3"
+
+# `lib` for the `lumen` binary and the tests; `cdylib` is the liblumen_app.so the Android app loads;
+# `staticlib` is the liblumen_app.a the iOS app links.
+[lib]
+crate-type = ["lib", "cdylib", "staticlib"]
 
 [[bin]]
 name = "lumen"

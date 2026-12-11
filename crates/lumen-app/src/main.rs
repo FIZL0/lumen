@@ -82,7 +82,7 @@ fn live_check(args: &[String]) -> ExitCode {
 
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 fn window(connect: Option<String>) -> ExitCode {
-    match lumen_app::desktop::run(connect) {
+    match lumen_app::shell::run(connect) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("lumen: {e}");
@@ -93,7 +93,7 @@ fn window(connect: Option<String>) -> ExitCode {
 
 #[cfg(any(target_os = "ios", target_os = "android"))]
 fn window(_connect: Option<String>) -> ExitCode {
-    // Phones get their own app shells; this binary only offers the live check there.
+    // Phones start the shell from their app (shell::mobile); this binary only offers the live check there.
     eprintln!("lumen: no desktop window on this platform");
     ExitCode::FAILURE
 }
