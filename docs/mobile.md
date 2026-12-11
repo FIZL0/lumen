@@ -92,8 +92,8 @@ decode thread without attaching to the JVM. In `mediacodec.rs`:
   `WindowEvent::Ime(Commit | Preedit)` gives text. A toolbar button in the Stream screen toggles it. Key events
   from soft keyboards are unreliable for non-printing keys (Esc, arrows, Ctrl): offer an extra-keys row (Esc,
   Tab, Ctrl, Alt, Super, arrows) as egui buttons that send `lumen-input::Key` events directly. Committed text
-  that has no key code goes to the Host as UTF-8 text packets (the protocol has a text-input packet; see
-  `docs/protocol.md`).
+  that has no key code goes to the Host as UTF-8 text packets (the Host protocol has a UTF-8 text input packet, see `ref/moonlight-common-c/src/InputStream.c`; it is
+  not in `docs/protocol.md` yet and lumen-proto does not send it yet, so F33 needs a small lumen-proto task first).
 - Hardware keyboards: winit reports `PhysicalKey::Code`, so the existing `desktop/keys.rs` mapping applies
   unchanged. Move it out of `desktop/` into a shared module. Hide the soft keyboard when a hardware one is
   attached (`Configuration.keyboard`, check through `AndroidApp::config()`).
@@ -125,14 +125,14 @@ this Linux box only as `cargo check`, as linking needs the SDK):
 
 ```sh
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-brew install xcodegen          # or: mint install yonaskolb/xcodegen
+curl -L -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip && unzip /tmp/xcodegen.zip -d ~/xcodegen   # mba has no brew; binary at ~/xcodegen/xcodegen/bin/xcodegen
 cd ios && xcodegen generate
 cargo build -p lumen-app --lib --release --no-default-features --target aarch64-apple-ios-sim
+cargo build -p lumen-app --lib --release --no-default-features --target aarch64-apple-ios   # for the device build
 xcodebuild -project Lumen.xcodeproj -scheme Lumen -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' build
 xcodebuild -project Lumen.xcodeproj -scheme Lumen -sdk iphoneos -destination 'generic/platform=iOS' -allowProvisioningUpdates build
 ```
 
-`mba` has no `brew`; download the xcodegen release zip (`github.com/yonaskolb/XcodeGen/releases`) instead.
 Device runs need a signing team (a person's Apple ID in Xcode) and the phone attached; the Simulator needs
 none.
 
@@ -195,6 +195,9 @@ Needs a person: a signing identity/provisioning profile; plugging in an iPhone o
 decoder and latency checks; judging how touch feels.
 
 ## Follow-up build tasks (queued)
+
+Queued as F26 (1), F27 (2), F28 (3), F29 (4), F30 (5), F31 (6), F32 (7), F33 (8), F34 (9). F26 also adds the
+`android` feature the Android commands use. Installing Xcode on `mba` is a person's job (Apple ID).
 
 In order; each names its own files so they can run in parallel where they do not share a file.
 
