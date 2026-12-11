@@ -114,3 +114,10 @@ _Said_: audio slowly getting out of sync, crackles after a while
 _On screen_: none
 _In code_: lumen-audio DriftControl, AudioStream::playback_rate
 _Avoid_: skew, desync
+
+**Pairing cancel request**:
+The request a Client sends when a Pairing fails or is given up partway, so the Host forgets the half-finished Pairing and a new try is not refused.
+_Said_: cancel the pairing, unpair
+_On screen_: (none)
+_In code_: lumen_proto::pair::cancel_pairing
+_Avoid_: unpair (that removes a finished Pairing)
