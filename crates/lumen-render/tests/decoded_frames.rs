@@ -219,9 +219,11 @@ fn check_blocks(pixels: &[[u8; 4]], what: &str) {
     assert!(checked > 0);
 }
 
-/// Asserts the decoder's planes have the shape FFmpeg software decode gives, with padded rows
-/// (stride longer than the row) that the presenter must skip over.
-fn check_planes(frame: &CpuFrame, layout: CpuLayout, bytes_per_sample: usize) {
+/// Asserts the decoder's planes have the shape FFmpeg software decode gives. Whether FFmpeg pads
+/// the rows (stride longer than the row) depends on its alignment for the CPU: on x86 the fixtures'
+/// rows are padded, on arm64 a 160-byte I420P10 row already fits. Returns whether every plane is
+/// padded.
+fn check_planes(frame: &CpuFrame, layout: CpuLayout, bytes_per_sample: usize) -> bool {
     assert_eq!(frame.layout, layout);
     assert_eq!((frame.format.width, frame.format.height), (W, H));
     assert!(!frame.format.full_range, "fixture is limited range");
@@ -231,29 +233,61 @@ fn check_planes(frame: &CpuFrame, layout: CpuLayout, bytes_per_sample: usize) {
         assert_eq!((p.width, p.height), (w, h));
         assert!(p.stride >= w as usize * bytes_per_sample);
     }
-    let strides: Vec<usize> = frame.planes.iter().map(|p| p.stride).collect();
-    assert!(
-        frame
-            .planes
-            .iter()
-            .all(|p| p.stride > p.width as usize * bytes_per_sample),
-        "{layout:?} strides {strides:?} are not padded, so stride handling is not tested"
-    );
+    frame
+        .planes
+        .iter()
+        .all(|p| p.stride > p.width as usize * bytes_per_sample)
+}
+
+/// A copy of `frame` whose rows are each followed by 32 bytes of junk, so the presenter must skip
+/// over padding even where FFmpeg gave none.
+fn with_padded_rows(frame: &CpuFrame, bytes_per_sample: usize) -> CpuFrame {
+    let mut padded = frame.clone();
+    for p in &mut padded.planes {
+        let row = p.width as usize * bytes_per_sample;
+        let stride = row + 32;
+        let mut data = vec![0xA5; stride * p.height as usize];
+        for y in 0..p.height as usize {
+            data[y * stride..y * stride + row]
+                .copy_from_slice(&p.data[y * p.stride..y * p.stride + row]);
+        }
+        p.data = data;
+        p.stride = stride;
+    }
+    padded
+}
+
+/// Presents `frame` as FFmpeg gave it and checks the colours; when FFmpeg did not pad its rows,
+/// also presents a copy with padded rows, so stride handling is tested on every CPU.
+fn present_and_check(
+    gpu: &Gpu,
+    frame: &CpuFrame,
+    padded: bool,
+    bytes_per_sample: usize,
+    what: &str,
+) {
+    check_blocks(&present(gpu, frame), what);
+    if !padded {
+        let strides: Vec<usize> = frame.planes.iter().map(|p| p.stride).collect();
+        eprintln!("{what}: FFmpeg strides {strides:?} are not padded; also presenting padded rows");
+        let copy = with_padded_rows(frame, bytes_per_sample);
+        check_blocks(&present(gpu, &copy), &format!("{what} (padded rows)"));
+    }
 }
 
 #[test]
 fn h264_software_decode_presents_as_i420() {
     let Some(gpu) = gpu() else { return };
     let frame = decode(Codec::H264, "blocks-420.h264");
-    check_planes(&frame, CpuLayout::I420, 1);
-    check_blocks(&present(&gpu, &frame), "H.264 yuv420p");
+    let padded = check_planes(&frame, CpuLayout::I420, 1);
+    present_and_check(&gpu, &frame, padded, 1, "H.264 yuv420p");
 }
 
 #[test]
 fn hevc_main10_software_decode_presents_as_i420p10() {
     let Some(gpu) = gpu() else { return };
     let frame = decode(Codec::Hevc, "blocks-420p10.hevc");
-    check_planes(&frame, CpuLayout::I420P10, 2);
+    let padded = check_planes(&frame, CpuLayout::I420P10, 2);
     assert_eq!(frame.format.bit_depth, 10);
-    check_blocks(&present(&gpu, &frame), "HEVC yuv420p10le");
+    present_and_check(&gpu, &frame, padded, 2, "HEVC yuv420p10le");
 }
