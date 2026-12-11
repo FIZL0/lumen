@@ -5,12 +5,15 @@
 //! * [`discover`]: finding Hosts over mDNS, Tailscale peers and added addresses.
 //! * [`video`], [`audio`]: the Stream's RTP video and audio, put back together into encoded frames.
 //! * [`fec`]: the Host's Reed-Solomon FEC that both streams use.
+//! * [`rtsp`], [`control`]: setting up a Stream over RTSP, then its ENet control stream.
 
 pub mod audio;
+pub mod control;
 pub mod discover;
 pub mod fec;
 pub mod http;
 pub mod pair;
+pub mod rtsp;
 pub mod video;
 
 pub use http::{HostClient, HostError, ServerInfo, UniqueId};
