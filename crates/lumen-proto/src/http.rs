@@ -53,7 +53,8 @@ pub enum HostError {
 /// Why Apollo turned down a clipboard request (`APO nvhttp.cpp getClipboard/setClipboard`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ClipboardRefusal {
-    /// HTTP 401: this Client lacks `view` plus `clipboard_read` (get) or `clipboard_set` (set).
+    /// HTTP 401: this Client lacks `view` plus `clipboard_read` (get) or `clipboard_set` (set). Apollo also
+    /// answers 401 when it does not know the Client's certificate, so this can mean "not paired" too.
     NoPermission,
     /// HTTP 403: this Client has no connected Stream; the clipboard only works during one.
     NoStream,
@@ -62,7 +63,7 @@ pub enum ClipboardRefusal {
 impl fmt::Display for ClipboardRefusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            ClipboardRefusal::NoPermission => "this Client has no clipboard permission",
+            ClipboardRefusal::NoPermission => "this Client has no clipboard permission (or is not paired)",
             ClipboardRefusal::NoStream => "this Client has no connected Stream",
         })
     }

@@ -697,8 +697,10 @@ index in that list is the id (`APO nvhttp.cpp` ~919-924, parse `ART NvHTTP.java`
 ### 9.5 Clipboard
 
 * HTTPS `GET /actions/clipboard?type=text` returns the Host clipboard text as the body; `POST /actions/clipboard?type=text` with the text as body
-  sets it (`APO nvhttp.cpp getClipboard/setClipboard`). Needs `view` plus `clipboard_read` / `clipboard_set`, and the caller's certificate must belong to a
-  connected Stream (else 403). Only `type=text`.
+  sets it (`APO nvhttp.cpp getClipboard/setClipboard`). Needs `view` plus `clipboard_read` / `clipboard_set` (else **401**, empty body); the
+  caller's certificate must belong to a connected Stream (else **403**, empty body). Other `type` gives 400, a failed set 500. The GET reply is the
+  raw text (no XML, no Content-Type). lumen-proto maps 401/403 to `HostError::ClipboardRefused(ClipboardRefusal::NoPermission / NoStream)` via
+  `HostClient::clipboard_text` / `set_clipboard_text`.
 * Control message **`0x3001`** (Set Clipboard) exists in the Host table but the Host handler only logs it (`APO stream.cpp` ~1037); the
   usable path is HTTP. Control message **`0x3002`** is a file-transfer nonce request (`file_upload`), also a stub in `ref/`.
   lumen v1: implement the HTTP clipboard pair only, and keep `0x3000-0x3002` out of the base client.

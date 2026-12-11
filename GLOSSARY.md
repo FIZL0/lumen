@@ -141,3 +141,10 @@ One keyboard, text, mouse, scroll, touch or pen event as the host receives it ov
 _Said_: input event
 _In code_: lumen_proto::input::InputPacket, key_packet, text_packets
 _Avoid_: input message, event packet
+
+**Host clipboard**:
+The copy-and-paste text on the Host computer, which an Apollo Host lets a Client read or set during that Client's Stream
+_Said_: clipboard
+_On screen_: Clipboard
+_In code_: HostClient::clipboard_text, HostClient::set_clipboard_text, ClipboardRefusal
+_Avoid_: remote clipboard, server clipboard
