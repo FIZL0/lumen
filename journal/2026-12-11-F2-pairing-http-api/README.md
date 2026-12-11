@@ -102,6 +102,19 @@ the rustls provider) was already filed. Since then T21 has paired lumen on main 
 Host (B2 fixed the closed-connection problem): a wrong PIN was refused, the right PIN paired, and the
 HTTPS applist worked. The gate was run again on main as it is now.
 
+Spec review (on the F2 code diff, as it is on main): nothing is missing. It raised two points, and
+neither got a change:
+- If step 5 (`pairchallenge`) fails after step 4 succeeded, the Host has already stored the Client
+  certificate, and the Pairing cancel request cannot remove it. No fix is possible from the Client:
+  neither Sunshine nor Apollo has an HTTP unpair route (`unpair_client` is only reached from their web
+  UI). A pending session is not left behind, so a retry is not refused.
+- The drop guard sends no cancel request when the future is dropped with no tokio runtime running.
+  lumen runs only on tokio, and when the runtime has shut down the process is ending anyway.
+
+The review also listed work the brief did not ask for: the live example, the XML fixtures, the
+Gen-7 refusal, the retry on 409 and the drop guard. All of it is already on main and supports the
+brief's checks, so it stays.
+
 ## Not verified
 
 - Apollo parsing of every field is tested only with synthetic replies. Apollo's Pairing cancel
