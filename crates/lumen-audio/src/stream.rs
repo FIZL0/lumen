@@ -207,8 +207,9 @@ impl AudioStream {
                 if want != s.jitter.config() {
                     s.jitter.set_config(want);
                 }
-                // Start (or restart) at the target, not above it: a large callback finds the
-                // buffer up to a callback's worth over, which would otherwise stay as latency.
+                // Start at the target, not above it: a large callback finds the buffer up to a
+                // callback's worth over, which would otherwise stay as latency. (Only before the
+                // first playback; a restart after an underrun keeps every packet.)
                 s.jitter.trim_to(want.target_depth);
                 // The first playback waits for a few callbacks, so a device whose callback sizes
                 // vary does not start on a target sized for its smallest one, and for enough

@@ -107,3 +107,10 @@ _Said_: audio buffer, lag
 _On screen_: Audio buffer
 _In code_: lumen-audio JitterBuffer, JitterConfig
 _Avoid_: audio queue, delay buffer
+
+**Clock drift**:
+The host's and this device's audio clocks running at very slightly different speeds, so the jitter buffer slowly fills or empties; lumen follows it by playing a fraction of a percent faster or slower
+_Said_: audio slowly getting out of sync, crackles after a while
+_On screen_: none
+_In code_: lumen-audio DriftControl, AudioStream::playback_rate
+_Avoid_: skew, desync

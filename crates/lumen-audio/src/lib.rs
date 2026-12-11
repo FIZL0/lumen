@@ -4,6 +4,10 @@
 //! them back in order and conceals losses, an [`OpusDecoder`] turns them into samples (stereo, 5.1
 //! or 7.1), and [`AudioOutput`] (feature `playback`) plays them on the default output device,
 //! downmixing when the device has fewer channels.
+//!
+//! For playback make the stream with [`AudioStream::adaptive`]: it sizes the jitter buffer to the
+//! device's real callback size and the measured arrival jitter, and follows clock drift between
+//! host and device (see [`adaptive`]). [`AudioStream::new`] keeps a fixed size.
 
 pub mod adaptive;
 mod config;

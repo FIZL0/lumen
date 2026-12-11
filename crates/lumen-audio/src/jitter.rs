@@ -72,10 +72,11 @@ pub struct JitterStats {
     pub late: u64,
     /// Gaps handed out as [`Playout::Missing`].
     pub concealed: u64,
-    /// Packet slots skipped during playback to bring the depth back down (an audible jump).
+    /// Packet slots skipped once playback has started, to bring the depth back down (an audible
+    /// jump).
     pub skipped: u64,
-    /// Packet slots dropped before playback (re)started, to start at the target depth; nothing of
-    /// them was heard.
+    /// Packet slots dropped before playback first started, to start at the target depth; nothing
+    /// of the stream had been heard yet.
     pub trimmed: u64,
     pub underruns: u64,
     pub resyncs: u64,
@@ -162,20 +163,19 @@ impl JitterBuffer {
         n
     }
 
-    /// Before playback (re)starts, drops the oldest packet slots so at most `depth` remain, and
-    /// returns how many were dropped. Does nothing while playing. Nothing has been heard of them
-    /// yet, so this only trims start-up latency; it is counted as trimmed, not skipped.
+    /// Before playback first starts (or after [`JitterBuffer::clear`]), drops the oldest packet
+    /// slots so at most `depth` remain, and returns how many were dropped. This only trims
+    /// start-up latency: nothing of the stream has been heard yet, so it is counted as trimmed,
+    /// not skipped. Does nothing once playback has started, even after an underrun: dropping
+    /// then would skip audio in the middle of the stream.
     pub fn trim_to(&mut self, depth: u32) -> u32 {
-        if self.playing || self.depth() <= depth.max(1) {
+        if self.next.is_some() || self.depth() <= depth.max(1) {
             return 0;
         }
         let last = *self.packets.last_key_value().expect("depth > 0").0;
         let new_start = last + 1 - u64::from(depth.max(1));
         let old_start = self.start().expect("not empty");
         self.packets = self.packets.split_off(&new_start);
-        if self.next.is_some() {
-            self.next = Some(new_start);
-        }
         let trimmed = (new_start - old_start) as u32;
         self.stats.trimmed += u64::from(trimmed);
         trimmed
@@ -257,7 +257,9 @@ impl JitterBuffer {
             if self.next.is_some() {
                 self.next = Some(new_start);
             }
-            if self.playing {
+            // Before the first playback nothing is lost to the listener; after it started (also
+            // while rebuffering after an underrun) these are audio skipped.
+            if self.next.is_some() {
                 self.stats.skipped += u64::from(skipped);
             } else {
                 self.stats.trimmed += u64::from(skipped);

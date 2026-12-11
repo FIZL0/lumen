@@ -5,7 +5,9 @@
 
 use std::time::{Duration, Instant};
 
-use lumen_audio::{AdaptiveConfig, AudioStream, JitterConfig, OpusConfig, SAMPLE_RATE};
+use lumen_audio::{
+    AdaptiveConfig, AudioStream, JitterBuffer, JitterConfig, OpusConfig, Playout, SAMPLE_RATE,
+};
 use opus1::multistream::MultistreamEncoder;
 use opus1::{Application, SampleRate};
 
@@ -329,4 +331,30 @@ fn slow_device_clock_is_followed_without_skipping() {
     let o = sim.run(&adaptive_stream(), &data());
     check_smooth("slow device", &o);
     assert!(o.rate > 1.0, "{o:?}");
+}
+
+#[test]
+fn start_trim_never_drops_audio_after_playback_began() {
+    let mut j = JitterBuffer::new(JitterConfig {
+        target_depth: 2,
+        max_depth: 8,
+    });
+    for s in 0..5u16 {
+        j.push(s, vec![s as u8]);
+    }
+    // Before the first playback the oldest go: nothing was heard yet.
+    assert_eq!(j.trim_to(2), 3);
+    assert_eq!(j.pop(), Playout::Packet(vec![3]));
+    assert_eq!(j.pop(), Playout::Packet(vec![4]));
+    assert_eq!(j.pop(), Playout::Underrun);
+    // Rebuffering after an underrun keeps every packet, in sequence.
+    for s in 5..10u16 {
+        j.push(s, vec![s as u8]);
+    }
+    assert_eq!(j.trim_to(2), 0);
+    for s in 5..10u8 {
+        assert_eq!(j.pop(), Playout::Packet(vec![s]));
+    }
+    let st = j.stats();
+    assert_eq!((st.trimmed, st.skipped), (3, 0), "{st:?}");
 }
