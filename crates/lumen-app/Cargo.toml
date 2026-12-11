@@ -4,14 +4,47 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = ["ffmpeg"]
+# Video decoding through lumen-decode's FFmpeg backend. Cross-checks for Windows and macOS from Linux turn it
+# off (`--no-default-features`): FFmpeg's bindings need that platform's FFmpeg headers to build.
+ffmpeg = ["lumen-decode/ffmpeg"]
+
 [dependencies]
 lumen-proto.workspace = true
+lumen-crypto.workspace = true
+lumen-decode = { path = "../lumen-decode", default-features = false }
+lumen-input.workspace = true
+lumen-audio.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+# Log lines on stderr (level from LUMEN_LOG: error, warn, info, debug; warn by default).
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
+serde = { version = "1", features = ["derive"] }
+toml = { version = "0.9", default-features = false, features = ["parse", "display", "serde", "std"] }
+directories = "6"
+rand_core = { version = "0.6", features = ["getrandom"] }
 
 # The process-wide rustls crypto provider (lumen-proto picks none, see its http.rs `tls_provider`).
 # ring compiles C that needs the Apple SDK for iOS, which the iOS cross-check on Linux lacks, so it is left
 # out of iOS builds; an iOS build chooses its provider when that target gets its app shell.
 [target.'cfg(not(target_os = "ios"))'.dependencies]
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+
+# The desktop window (Linux, Windows, macOS). Phones get their own shells; winit on Android needs an activity
+# feature chosen by that shell.
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+lumen-render.workspace = true
+winit = "0.30"
+wgpu = "30"
+egui = { version = "0.38", features = ["default_fonts"] }
+egui-wgpu = "0.38"
+egui-winit = "0.38"
+pollster = "1"
+
+[dev-dependencies]
+tempfile = "3"
 
 [[bin]]
 name = "lumen"

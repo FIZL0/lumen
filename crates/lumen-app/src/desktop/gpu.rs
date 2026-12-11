@@ -1,0 +1,228 @@
+//! The window's GPU side: the wgpu surface, lumen-render's presenter for the Stream and egui's renderer for
+//! the screens and overlays drawn over it.
+
+use std::sync::Arc;
+
+use lumen_decode::{ColorSpace, CpuFrame, CpuLayout};
+use lumen_render::{ColorMatrix, ColorRange, PixelLayout, Plane, Presenter, YuvFrame};
+use winit::window::Window;
+
+pub struct Gpu {
+    surface: wgpu::Surface<'static>,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    config: wgpu::SurfaceConfiguration,
+    pub presenter: Presenter,
+    egui: egui_wgpu::Renderer,
+}
+
+impl Gpu {
+    pub fn new(window: Arc<Window>) -> Result<Gpu, String> {
+        let instance = wgpu::Instance::default();
+        let surface = instance
+            .create_surface(window.clone())
+            .map_err(|e| format!("wgpu surface: {e}"))?;
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            compatible_surface: Some(&surface),
+            force_fallback_adapter: false,
+            apply_limit_buckets: false,
+        }))
+        .map_err(|e| format!("no GPU adapter: {e}"))?;
+        let (device, queue) =
+            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
+                .map_err(|e| format!("GPU device: {e}"))?;
+        let caps = surface.get_capabilities(&adapter);
+        // The presenter writes encoded (sRGB) values and egui expects the same: a non-sRGB target.
+        let format = caps
+            .formats
+            .iter()
+            .copied()
+            .find(|f| !f.is_srgb())
+            .or_else(|| caps.formats.first().copied())
+            .ok_or("the surface has no format")?;
+        // Mailbox shows the newest frame without tearing or a queue of old ones; Fifo is always there.
+        let present_mode = if caps.present_modes.contains(&wgpu::PresentMode::Mailbox) {
+            wgpu::PresentMode::Mailbox
+        } else {
+            wgpu::PresentMode::Fifo
+        };
+        let size = window.inner_size();
+        let config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            format,
+            width: size.width.max(1),
+            height: size.height.max(1),
+            present_mode,
+            desired_maximum_frame_latency: 1,
+            alpha_mode: caps
+                .alpha_modes
+                .first()
+                .copied()
+                .unwrap_or(wgpu::CompositeAlphaMode::Auto),
+            view_formats: vec![],
+            color_space: wgpu::SurfaceColorSpace::Auto,
+        };
+        surface.configure(&device, &config);
+        let presenter = Presenter::new(&device, &queue);
+        let egui = egui_wgpu::Renderer::new(&device, format, egui_wgpu::RendererOptions::default());
+        Ok(Gpu {
+            surface,
+            device,
+            queue,
+            config,
+            presenter,
+            egui,
+        })
+    }
+
+    pub fn resize(&mut self, width: u32, height: u32) {
+        if width == 0 || height == 0 {
+            return;
+        }
+        self.config.width = width;
+        self.config.height = height;
+        self.surface.configure(&self.device, &self.config);
+    }
+
+    pub fn size(&self) -> (u32, u32) {
+        (self.config.width, self.config.height)
+    }
+
+    /// Uploads a decoded frame for the next [`Gpu::render`].
+    pub fn upload(&mut self, frame: &CpuFrame) -> Result<(), String> {
+        let planes: Vec<Plane> = frame
+            .planes
+            .iter()
+            .map(|p| Plane {
+                data: &p.data,
+                stride: p.stride as u32,
+            })
+            .collect();
+        let yuv = YuvFrame {
+            width: frame.format.width,
+            height: frame.format.height,
+            layout: pixel_layout(frame.layout),
+            matrix: match frame.format.color_space {
+                ColorSpace::Bt601 => ColorMatrix::Bt601,
+                _ => ColorMatrix::Bt709,
+            },
+            range: if frame.format.full_range {
+                ColorRange::Full
+            } else {
+                ColorRange::Limited
+            },
+            planes: &planes,
+        };
+        self.presenter.upload(&yuv).map_err(|e| e.to_string())
+    }
+
+    /// Draws the Stream picture (when `stream` is true and a frame was uploaded, else black) and egui's output
+    /// over it, and presents.
+    pub fn render(
+        &mut self,
+        stream: bool,
+        egui_ctx: &egui::Context,
+        mut output: egui::FullOutput,
+        pixels_per_point: f32,
+    ) {
+        // egui's texture changes apply even when no surface texture comes this time (they must never be dropped).
+        let mut textures = std::mem::take(&mut output.textures_delta);
+        for (id, deltas) in textures.set.drain() {
+            for delta in &deltas {
+                self.egui
+                    .update_texture(&self.device, &self.queue, id, delta);
+            }
+        }
+        self.draw(stream, egui_ctx, output.shapes, pixels_per_point);
+        for id in textures.free.drain() {
+            self.egui.free_texture(&id);
+        }
+    }
+
+    fn draw(
+        &mut self,
+        stream: bool,
+        egui_ctx: &egui::Context,
+        shapes: Vec<egui::epaint::ClippedShape>,
+        pixels_per_point: f32,
+    ) {
+        let texture = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(t)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
+            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                self.surface.configure(&self.device, &self.config);
+                return;
+            }
+            other => {
+                tracing::debug!("surface texture: {other:?}");
+                return;
+            }
+        };
+        let view = texture
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("lumen frame"),
+            });
+        let size = self.size();
+        if stream {
+            self.presenter
+                .render(&mut encoder, &view, self.config.format, size);
+        }
+
+        let jobs = egui_ctx.tessellate(shapes, pixels_per_point);
+        let screen = egui_wgpu::ScreenDescriptor {
+            size_in_pixels: [size.0, size.1],
+            pixels_per_point,
+        };
+        let extra =
+            self.egui
+                .update_buffers(&self.device, &self.queue, &mut encoder, &jobs, &screen);
+        {
+            let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("egui"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: if stream {
+                            wgpu::LoadOp::Load
+                        } else {
+                            wgpu::LoadOp::Clear(wgpu::Color {
+                                r: 0.07,
+                                g: 0.07,
+                                b: 0.08,
+                                a: 1.0,
+                            })
+                        },
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            let mut pass = pass.forget_lifetime();
+            self.egui.render(&mut pass, &jobs, &screen);
+        }
+        self.queue
+            .submit(extra.into_iter().chain(std::iter::once(encoder.finish())));
+        self.queue.present(texture);
+    }
+}
+
+fn pixel_layout(layout: CpuLayout) -> PixelLayout {
+    match layout {
+        CpuLayout::I420 => PixelLayout::I420,
+        CpuLayout::I420P10 => PixelLayout::I420P10,
+        CpuLayout::Nv12 => PixelLayout::Nv12,
+        CpuLayout::P010 => PixelLayout::P010,
+        CpuLayout::I444 => PixelLayout::Yuv444,
+        CpuLayout::I444P10 => PixelLayout::Yuv444P10,
+    }
+}

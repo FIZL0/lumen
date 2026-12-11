@@ -1,0 +1,294 @@
+//! The app's settings, its saved Hosts and the paired identity, kept in the platform config dir.
+//!
+//! Layout of the config dir (`ConfigStore::root`):
+//!
+//! * `lumen.toml`: settings and the Host list ([`AppConfig`]).
+//! * `identity/`: the Client identity (certificate and private key, written private by lumen-crypto).
+//! * `hosts/<uniqueid>.der`: each paired Host's certificate, pinned for HTTPS.
+//! * `input.toml`: key combo bindings (lumen-input's file; missing means the defaults).
+
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::resolution::ResolutionChoice;
+
+/// The settings file inside the config dir.
+pub const CONFIG_FILE: &str = "lumen.toml";
+/// The identity dir inside the config dir.
+pub const IDENTITY_DIR: &str = "identity";
+/// The Host certificate dir inside the config dir.
+pub const HOSTS_DIR: &str = "hosts";
+/// lumen-input's bindings file inside the config dir.
+pub const INPUT_FILE: &str = "input.toml";
+
+/// Why the config could not be read or written.
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("no config dir on this platform (no home directory?)")]
+    NoConfigDir,
+    #[error("{path}: {source}")]
+    Io { path: PathBuf, source: io::Error },
+    #[error("{path}: {message}")]
+    Parse { path: PathBuf, message: String },
+    #[error("{0}")]
+    Crypto(String),
+}
+
+/// Which video codec to ask for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum CodecChoice {
+    /// HEVC when the Host offers it, else H.264. (AV1 joins once decoding it is checked on every platform.)
+    #[default]
+    Auto,
+    H264,
+    Hevc,
+    Av1,
+}
+
+/// The settings that shape a Stream.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// `follow-window` (the default) or a fixed `WIDTHxHEIGHT`.
+    pub resolution: ResolutionChoice,
+    pub fps: u32,
+    /// 0 picks the bitrate from resolution and fps.
+    pub bitrate_kbps: u32,
+    pub codec: CodecChoice,
+    /// Ask Apollo for a virtual display sized to the Stream (ignored by Sunshine).
+    pub virtual_display: bool,
+    /// Play the Stream's audio here.
+    pub audio: bool,
+    /// Look for Hosts announced on the LAN (mDNS).
+    pub discover_lan: bool,
+    /// Look for Hosts among the Tailscale peers.
+    pub discover_tailscale: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            resolution: ResolutionChoice::FollowWindow,
+            fps: 60,
+            bitrate_kbps: 0,
+            codec: CodecChoice::Auto,
+            virtual_display: true,
+            audio: true,
+            discover_lan: true,
+            discover_tailscale: true,
+        }
+    }
+}
+
+/// A Host the person added or paired with.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedHost {
+    /// The name to show (the Host's hostname unless the person renamed it).
+    pub name: String,
+    /// The Host's `uniqueid`; empty for an address added by hand that never answered yet.
+    #[serde(default)]
+    pub unique_id: String,
+    /// Addresses to try, most preferred first: `host`, `host:port` or `[v6]:port`.
+    pub addresses: Vec<String>,
+    /// True once pairing finished and the Host certificate is saved.
+    #[serde(default)]
+    pub paired: bool,
+}
+
+/// Everything in `lumen.toml`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct AppConfig {
+    /// The `uniqueid` this Client sends; made once and kept.
+    pub client_id: String,
+    pub settings: Settings,
+    pub hosts: Vec<SavedHost>,
+}
+
+impl AppConfig {
+    /// The saved Host with this `uniqueid`.
+    pub fn host(&self, unique_id: &str) -> Option<&SavedHost> {
+        self.hosts
+            .iter()
+            .find(|h| !h.unique_id.is_empty() && h.unique_id == unique_id)
+    }
+
+    /// Adds `host`, or merges it into the saved Host with the same `uniqueid` (or, for one with no
+    /// `uniqueid` yet, the same first address): new addresses go after the known ones, and the name, pairing
+    /// and `uniqueid` take the new values when given. Returns the index of the entry.
+    pub fn upsert_host(&mut self, host: SavedHost) -> usize {
+        let existing = self.hosts.iter().position(|h| {
+            (!host.unique_id.is_empty() && h.unique_id == host.unique_id)
+                || (host.addresses.iter().any(|a| h.addresses.contains(a))
+                    && (h.unique_id.is_empty() || host.unique_id.is_empty()))
+        });
+        match existing {
+            Some(i) => {
+                let saved = &mut self.hosts[i];
+                if !host.unique_id.is_empty() {
+                    saved.unique_id = host.unique_id;
+                }
+                if !host.name.is_empty() {
+                    saved.name = host.name;
+                }
+                saved.paired |= host.paired;
+                for address in host.addresses {
+                    if !saved.addresses.contains(&address) {
+                        saved.addresses.push(address);
+                    }
+                }
+                i
+            }
+            None => {
+                self.hosts.push(host);
+                self.hosts.len() - 1
+            }
+        }
+    }
+
+    /// Removes the Host with this `uniqueid`; true when one was there.
+    pub fn remove_host(&mut self, unique_id: &str) -> bool {
+        let before = self.hosts.len();
+        self.hosts.retain(|h| h.unique_id != unique_id);
+        before != self.hosts.len()
+    }
+
+    /// Parses `lumen.toml` text.
+    pub fn from_toml(text: &str) -> Result<AppConfig, String> {
+        toml::from_str(text).map_err(|e| e.to_string())
+    }
+
+    /// The `lumen.toml` text.
+    pub fn to_toml(&self) -> String {
+        toml::to_string_pretty(self).expect("AppConfig always serializes")
+    }
+}
+
+/// The config dir and the files in it.
+#[derive(Clone, Debug)]
+pub struct ConfigStore {
+    root: PathBuf,
+}
+
+impl ConfigStore {
+    /// The platform config dir (`~/.config/lumen` on Linux, `%APPDATA%\lumen\config` on Windows,
+    /// `~/Library/Application Support/lumen` on macOS).
+    pub fn platform() -> Result<ConfigStore, ConfigError> {
+        let dirs =
+            directories::ProjectDirs::from("", "", "lumen").ok_or(ConfigError::NoConfigDir)?;
+        Ok(ConfigStore::at(dirs.config_dir()))
+    }
+
+    /// A store rooted at `root` (tests, or a `--config` override).
+    pub fn at(root: impl Into<PathBuf>) -> ConfigStore {
+        ConfigStore { root: root.into() }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn config_path(&self) -> PathBuf {
+        self.root.join(CONFIG_FILE)
+    }
+
+    pub fn identity_dir(&self) -> PathBuf {
+        self.root.join(IDENTITY_DIR)
+    }
+
+    pub fn input_path(&self) -> PathBuf {
+        self.root.join(INPUT_FILE)
+    }
+
+    /// Where the certificate of the Host with this `uniqueid` is kept. The id is reduced to safe characters so
+    /// a Host cannot name a path outside the dir.
+    pub fn host_cert_path(&self, unique_id: &str) -> PathBuf {
+        let safe: String = unique_id
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        self.root.join(HOSTS_DIR).join(format!("{safe}.der"))
+    }
+
+    /// Reads `lumen.toml`; a missing file gives the defaults. A config with no `client_id` gets a new one
+    /// (saved by the next [`ConfigStore::save`]).
+    pub fn load(&self) -> Result<AppConfig, ConfigError> {
+        let path = self.config_path();
+        let mut config = match std::fs::read_to_string(&path) {
+            Ok(text) => AppConfig::from_toml(&text)
+                .map_err(|message| ConfigError::Parse { path, message })?,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => AppConfig::default(),
+            Err(source) => return Err(ConfigError::Io { path, source }),
+        };
+        if lumen_proto::UniqueId::parse(&config.client_id).is_none() {
+            config.client_id = lumen_proto::UniqueId::random().as_str().to_string();
+        }
+        Ok(config)
+    }
+
+    /// Writes `lumen.toml` (through a temporary file, so a crash never leaves half a file).
+    pub fn save(&self, config: &AppConfig) -> Result<(), ConfigError> {
+        let io_err = |path: &Path| {
+            let path = path.to_path_buf();
+            move |source| ConfigError::Io { path, source }
+        };
+        std::fs::create_dir_all(&self.root).map_err(io_err(&self.root))?;
+        let path = self.config_path();
+        let tmp = self.root.join(format!("{CONFIG_FILE}.tmp"));
+        std::fs::write(&tmp, config.to_toml()).map_err(io_err(&tmp))?;
+        std::fs::rename(&tmp, &path).map_err(io_err(&path))
+    }
+
+    /// The saved certificate of a paired Host.
+    pub fn load_host_cert(&self, unique_id: &str) -> Result<Vec<u8>, ConfigError> {
+        let path = self.host_cert_path(unique_id);
+        std::fs::read(&path).map_err(|source| ConfigError::Io { path, source })
+    }
+
+    /// Saves a paired Host's certificate.
+    pub fn save_host_cert(&self, unique_id: &str, der: &[u8]) -> Result<(), ConfigError> {
+        let path = self.host_cert_path(unique_id);
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|source| ConfigError::Io {
+                path: dir.to_path_buf(),
+                source,
+            })?;
+        }
+        lumen_crypto::private_file::write_private(&path, der)
+            .map_err(|source| ConfigError::Io { path, source })
+    }
+
+    /// Forgets a Host's certificate (after unpairing); a missing file is fine.
+    pub fn remove_host_cert(&self, unique_id: &str) -> Result<(), ConfigError> {
+        let path = self.host_cert_path(unique_id);
+        match std::fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(source) => Err(ConfigError::Io { path, source }),
+        }
+    }
+
+    /// The Client identity, made and saved on first use.
+    pub fn identity(&self) -> Result<lumen_crypto::ClientIdentity, ConfigError> {
+        lumen_crypto::ClientIdentity::load_or_generate(&self.identity_dir())
+            .map_err(|e| ConfigError::Crypto(e.to_string()))
+    }
+
+    /// lumen-input's key combo bindings; a missing file gives the defaults.
+    pub fn input_config(&self) -> Result<lumen_input::InputConfig, ConfigError> {
+        let path = self.input_path();
+        lumen_input::InputConfig::load(&path).map_err(|e| ConfigError::Parse {
+            path,
+            message: e.to_string(),
+        })
+    }
+}
