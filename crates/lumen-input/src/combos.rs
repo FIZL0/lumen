@@ -14,6 +14,11 @@
 //!   so the later physical release of those keys sends nothing, and key-repeat presses of a key still held
 //!   are swallowed until it is physically released (they would press it on the Host again).
 //!
+//! Key-repeat must reach [`ComboEngine::key`] as more presses with no release between them, as Windows,
+//! macOS and Wayland deliver it (on macOS the platform layer turns modifier flagsChanged events into presses
+//! and releases). On X11 the platform layer must turn on detectable auto-repeat: X11's
+//! default release+press pairs would look like fresh presses and run a held combo key's action again.
+//!
 //! The engine is pure logic: no platform code, no clock, no I/O.
 
 use std::collections::BTreeSet;
