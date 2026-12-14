@@ -45,6 +45,7 @@ use winit::keyboard::{ModifiersState, PhysicalKey};
 use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 
 use crate::config::{AppConfig, ConfigStore, SavedHost};
+use crate::grab::{self, GrabBackend, SystemKeyGrab};
 use crate::hosts::{self, Connected, HostRow};
 use crate::keymap::HostKeyboard;
 use crate::portrait::{self, Orientation, OrientationWatch, Strategy};
@@ -69,6 +70,8 @@ enum UserEvent {
     Connected(Result<(Connected, App), String>),
     /// The phone's soft keyboard typed something (`about_to_wait` takes it).
     SoftKeys,
+    /// The system-key grab took keys outside winit (Windows hook, macOS tap): collect them.
+    GrabKeys,
 }
 
 /// The newest decoded frame, waiting for the next redraw.
@@ -168,8 +171,22 @@ struct LumenApp {
     generation: u64,
     modifiers: ModifiersState,
     grabbed: bool,
+    /// The system-key grab for the window, made at the first input grab; dropped before the window goes.
+    system_grab: Option<SystemKeyGrab<Box<dyn GrabBackend>>>,
     /// A saved Host to connect to as soon as the window is open (`lumen connect <host>`).
     connect_on_start: Option<String>,
+}
+
+/// The modifier a key sets, for keys the system-key grab took outside winit.
+fn modifier_state(code: winit::keyboard::KeyCode) -> Option<ModifiersState> {
+    use winit::keyboard::KeyCode as K;
+    Some(match code {
+        K::ControlLeft | K::ControlRight => ModifiersState::CONTROL,
+        K::AltLeft | K::AltRight => ModifiersState::ALT,
+        K::ShiftLeft | K::ShiftRight => ModifiersState::SHIFT,
+        K::SuperLeft | K::SuperRight => ModifiersState::SUPER,
+        _ => return None,
+    })
 }
 
 /// The saved, paired Host that `target` names: its name, its `uniqueid` or one of its addresses.
@@ -232,6 +249,7 @@ fn run_in(
         generation: 0,
         modifiers: ModifiersState::empty(),
         grabbed: false,
+        system_grab: None,
         connect_on_start: connect,
     };
     app.refresh();
@@ -490,6 +508,33 @@ impl LumenApp {
                 w.window.set_cursor_visible(true);
             }
         }
+        self.set_system_grab(on);
+    }
+
+    /// Takes or gives back the system keys (Super, Alt+Tab, …); giving them back lifts every key still held.
+    fn set_system_grab(&mut self, on: bool) {
+        if self.system_grab.is_none() && on {
+            let Some(w) = &self.win else {
+                return;
+            };
+            let proxy = self.proxy.clone();
+            let waker: grab::Waker = Arc::new(move || {
+                let _ = proxy.send_event(UserEvent::GrabKeys);
+            });
+            self.system_grab = Some(SystemKeyGrab::new(grab::platform_backend(&w.window, waker)));
+        }
+        let Some(g) = &mut self.system_grab else {
+            return;
+        };
+        let ups = g.set_wanted(on);
+        if let grab::GrabStatus::Failed(e) = g.status()
+            && let Screen::Stream(s) = &mut self.screen
+        {
+            s.status = format!("System keys stay local ({e})");
+        }
+        for code in ups {
+            self.stream_key(code, false);
+        }
     }
 
     fn on_session_event(&mut self, generation: u64, event: SessionEvent) {
@@ -614,6 +659,9 @@ impl LumenApp {
     }
 
     fn stream_key(&mut self, code: winit::keyboard::KeyCode, pressed: bool) {
+        if let Some(g) = &mut self.system_grab {
+            g.key(code, pressed);
+        }
         let Screen::Stream(s) = &mut self.screen else {
             return;
         };
@@ -755,6 +803,8 @@ impl LumenApp {
                     }
                     packets.extend(s.keyboard.release_all());
                     packets.extend(s.trackpad.release());
+                    // The input grab ends with focus (below): the engine must stop sending Super too.
+                    let _ = s.engine.set_grabbed(false);
                     s.prefix_since = None;
                     s.sheet_visible = false;
                     s.soft_keys.focus_lost();
@@ -1121,10 +1171,16 @@ impl ApplicationHandler<UserEvent> for LumenApp {
         }
     }
 
+    /// The system-key grab holds raw handles into the window and the event loop's display: let it go first.
+    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        self.system_grab = None;
+    }
+
     /// Android takes the native window away when the app goes to the background; drop the surface with it, and
     /// `resumed` opens a new one when the app comes back. Other platforms keep their window.
     fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
         if cfg!(target_os = "android") {
+            self.system_grab = None;
             self.win = None;
             // The soft keyboard goes with the window.
             if let Screen::Stream(s) = &mut self.screen {
@@ -1149,6 +1205,23 @@ impl ApplicationHandler<UserEvent> for LumenApp {
         match event {
             UserEvent::Frame => self.redraw(),
             UserEvent::SoftKeys => {}
+            UserEvent::GrabKeys => {
+                let keys = self
+                    .system_grab
+                    .as_mut()
+                    .map(|g| g.take_captured())
+                    .unwrap_or_default();
+                for k in keys {
+                    // The hook or tap swallowed the key, so winit sends no ModifiersChanged for it: keep
+                    // the modifier state (the Key combo cheat sheet's prefix hold) here instead.
+                    if let Some(m) = modifier_state(k.code) {
+                        self.modifiers.set(m, k.pressed);
+                        self.update_prefix();
+                        self.redraw();
+                    }
+                    self.stream_key(k.code, k.pressed);
+                }
+            }
             UserEvent::Session(generation, e) => self.on_session_event(generation, *e),
             UserEvent::Discovered(found) => {
                 self.hosts_screen.searching = false;

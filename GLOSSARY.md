@@ -203,3 +203,10 @@ _Said_: input latency
 _On screen_: input round trip
 _In code_: lumen-app live_check Summary::input_round_trip
 _Avoid_: input lag, ping
+
+**System-key grab**:
+The part of Input grab that takes the keys the local system keeps for itself (Super, Alt+Tab, Ctrl+Esc) so they reach the Host
+_Said_: grab Super and Alt+Tab
+_On screen_: System keys stay local
+_In code_: SystemKeyGrab, GrabBackend
+_Avoid_: keyboard hook, shortcut inhibit
