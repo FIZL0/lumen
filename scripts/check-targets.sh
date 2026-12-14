@@ -9,6 +9,7 @@ ndk="${ANDROID_NDK_HOME:-$(ls -d "$HOME"/Android/Sdk/ndk/* 2>/dev/null | sort -V
 [ -d "$ndk" ] || { echo "no Android NDK: set ANDROID_NDK_HOME" >&2; exit 1; }
 bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
 CC_aarch64_linux_android="$bin/aarch64-linux-android24-clang" \
+CXX_aarch64_linux_android="$bin/aarch64-linux-android24-clang++" \
 AR_aarch64_linux_android="$bin/llvm-ar" \
 CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android24-clang" \
   cargo check --locked --workspace --target aarch64-linux-android
