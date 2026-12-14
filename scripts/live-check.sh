@@ -18,8 +18,9 @@
 #
 # --test-host needs no Host and no person: it starts the Test host (scripts/test-host/up.sh), pairs a fresh lumen
 # identity with it (the script picks the PIN and enters it with scripts/test-host/pin.sh), streams 1280x720 at
-# 60 fps for 10 s with --send-input and --no-audio (the Test host's sound is silence), saves a frame to target/live-check/test-host-frame.png, and fails below 30 fps
-# or on a blank frame. It checks that the Host's log shows the input packets, then removes the container
+# 60 fps for 10 s with --send-input and sound played here, saves a frame to target/live-check/test-host-frame.png, and fails below 30 fps,
+# on a blank frame, or when lumen logs more than 10 lumen_audio warnings (the audio output must reopen itself and
+# keep its errors short). It checks that the Host's log shows the input packets, then removes the container
 # (scripts/test-host/down.sh; the Test host's state is kept). Options after --test-host go to the live check and
 # override these. See docs/test-host.md.
 set -euo pipefail
@@ -70,9 +71,20 @@ pin="$(printf '%04d' $(( $(od -An -N2 -tu2 /dev/urandom) % 10000 )))"
 pin_pid=$!
 
 status=0
+# lumen's log (stderr) goes to the terminal and to a file, so its audio warnings can be counted.
 LUMEN_PAIR_PIN="$pin" target/release/lumen live-check "127.0.0.1:$port" --config "$config" \
-  --seconds 10 --size 1280x720 --fps 60 --send-input --save-frame "$frame" --min-fps 30 --no-audio "$@" \
-  || status=$?
+  --seconds 10 --size 1280x720 --fps 60 --send-input --save-frame "$frame" --min-fps 30 "$@" \
+  2> >(tee "$config/lumen.log" >&2) || status=$?
+# Let tee write the last lines before they are counted.
+wait $! 2>/dev/null || true
+
+audio_warnings="$(grep -c 'WARN.*lumen_audio' "$config/lumen.log" || true)"
+if [ "$audio_warnings" -gt 10 ]; then
+  echo "live-check: lumen logged $audio_warnings lumen_audio warnings (more than 10)" >&2
+  status=1
+else
+  echo "lumen logged $audio_warnings lumen_audio warnings"
+fi
 
 if ! wait "$pin_pid"; then
   echo "live-check: the Test host did not take the pairing PIN (scripts/test-host/pin.sh failed)" >&2

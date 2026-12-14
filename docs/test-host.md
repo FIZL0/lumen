@@ -118,7 +118,7 @@ person. Run it against the Test host only.
 3. Runs a Pairing with a fresh lumen identity, kept in a temporary config dir that is deleted afterwards. The script
    picks a random PIN, gives it to lumen in the environment variable `LUMEN_PAIR_PIN`, and enters it with
    `scripts/test-host/pin.sh <PIN> lumen`. The PIN is never printed.
-4. Runs `lumen live-check 127.0.0.1:57989 --send-input --save-frame target/live-check/test-host-frame.png --min-fps 30 --no-audio`.
+4. Runs `lumen live-check 127.0.0.1:57989 --send-input --save-frame target/live-check/test-host-frame.png --min-fps 30`.
    This streams the Desktop app at 1280x720, 60 fps, for 10 s.
 5. Counts the Input packets in the Test host's log.
 6. Removes the container with `scripts/test-host/down.sh`. The state is kept, so paired clients and credentials stay.
@@ -132,6 +132,7 @@ What it prints:
 - Average decode time and latency.
 - The input round trip.
 - The saved frame's path, size and brightness spread.
+- `lumen logged N lumen_audio warnings`.
 - `the Test host decoded N input packets`.
 - `live-check --test-host: OK`, or `FAILED`.
 
@@ -143,6 +144,7 @@ It exits 1 when:
 - The saved frame is blank: one flat colour, meaning a brightness spread (the standard deviation of luma, 0-255)
   below 2.0.
 - The Host logged no Input packets.
+- lumen logged more than 10 lumen_audio warnings.
 
 About the input round trip: the Test host has no `/dev/uinput` (on purpose), so input changes nothing on its screen,
 and an input-to-picture time cannot be measured there. Instead, lumen moves the pointer 8 px right and back every
@@ -150,8 +152,9 @@ and an input-to-picture time cannot be measured there. Instead, lumen moves the 
 acknowledge a packet on the path every Input packet takes. Delivery is checked separately, by counting the Host's
 debug log lines `--begin <kind> packet--`.
 
-Audio: `--no-audio` receives the Stream's sound but plays none of it. The Test host's sound is silence for this check,
-and lumen's ALSA output can flood the log (task B4). `scripts/test-host/audio-tone-live.sh` plays a tone, see below.
+Audio: the check plays the Test host's sound (silence) through this machine's audio output. It fails on more than 10
+lumen_audio warnings, which would mean the output is flooding the log again (tasks B4, B7). `--no-audio` is still a
+live-check option for other runs. `scripts/test-host/audio-tone-live.sh` plays a tone, see below.
 
 Options after `--test-host` go to the live check and override the defaults, for example `--seconds 20`,
 `--size 1920x1080` or `--portrait`. `TEST_HOST_PORT` and `TEST_HOST_NAME` are honoured.
