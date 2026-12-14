@@ -61,14 +61,28 @@ pub async fn pair(
     pin: &str,
     device_name: &str,
 ) -> Result<Paired, PairError> {
+    pair_with(client, identity, pin, device_name, None).await
+}
+
+/// [`pair`], with Apollo's `otpauth` field on the first request when `otp_passphrase` is set
+/// ([`crate::pair_otp`]).
+pub(crate) async fn pair_with(
+    client: &HostClient,
+    identity: &ClientIdentity,
+    pin: &str,
+    device_name: &str,
+    otp_passphrase: Option<&str>,
+) -> Result<Paired, PairError> {
     let mut crypto = ClientPairing::new(identity, pin)?;
     let server_info = client.server_info_http().await?;
     if server_info.app_version.major() < 7 {
         return Err(PairError::UnsupportedHost(server_info.app_version));
     }
 
+    await_pending_cancels().await;
     let mut guard = CancelOnDrop { client: Some(client.clone()), device_name: device_name.to_string() };
-    let result = steps(client, identity, &mut crypto, device_name, server_info.https_port).await;
+    let otp = otp_passphrase.map(|p| (pin, p));
+    let result = steps(client, identity, &mut crypto, device_name, server_info.https_port, otp).await;
     guard.client = None;
     match result {
         Ok((host_cert_der, pinned)) => Ok(Paired { host_cert_der, server_info, client: pinned }),
@@ -100,8 +114,25 @@ impl Drop for CancelOnDrop {
         let Some(client) = self.client.take() else { return };
         if let Ok(rt) = tokio::runtime::Handle::try_current() {
             let name = std::mem::take(&mut self.device_name);
-            rt.spawn(async move { cancel_pairing(&client, &name).await });
+            let sent = rt.spawn(async move { cancel_pairing(&client, &name).await });
+            pending_cancels().push(sent);
         }
+    }
+}
+
+/// The pairing cancel requests [`CancelOnDrop`] sent in the background. The next pairing waits for them, so a
+/// late one cannot end its session on the Host (Apollo keeps one session per `uniqueid` and reuses it).
+static PENDING_CANCELS: std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>> = std::sync::Mutex::new(Vec::new());
+
+fn pending_cancels() -> std::sync::MutexGuard<'static, Vec<tokio::task::JoinHandle<()>>> {
+    PENDING_CANCELS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Waits for the pairing cancel requests of pairings given up before this one.
+async fn await_pending_cancels() {
+    let sent = std::mem::take(&mut *pending_cancels());
+    for request in sent {
+        let _ = request.await;
     }
 }
 
@@ -138,15 +169,19 @@ async fn steps(
     crypto: &mut ClientPairing<'_>,
     device_name: &str,
     https_port: Option<u16>,
+    otp: Option<(&str, &str)>,
 ) -> Result<(Vec<u8>, HostClient), PairError> {
     // 1: send the salt and our certificate; waits for the PIN. A stale session of ours (409) is cancelled
-    // and the request tried once more.
+    // and the request tried once more. With a one-time PIN, `otpauth` proves it and the Host answers at once.
     let getservercert = || {
-        let q = vec![
+        let salt = hex(&crypto.salt());
+        let otpauth = otp.map(|(pin, passphrase)| crate::pair_otp::otp_auth(pin, &salt, passphrase));
+        let mut q = vec![
             ("phrase", "getservercert".to_string()),
-            ("salt", hex(&crypto.salt())),
+            ("salt", salt),
             ("clientcert", hex(identity.cert_pem().as_bytes())),
         ];
+        q.extend(otpauth.map(|a| ("otpauth", a)));
         step(client, false, device_name, q, None, "getservercert")
     };
     let body = match getservercert().await {

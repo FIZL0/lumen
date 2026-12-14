@@ -190,6 +190,41 @@ pub async fn pair_host(
                 e.to_string()
             }
         })?;
+    save_paired(store, &host, port, paired)
+}
+
+/// Pairs with the Apollo Host at `address` using its one-time `pin` and the `passphrase` set with it, when
+/// nobody sits at the Host; otherwise as [`pair_host`].
+pub async fn pair_host_otp(
+    store: &ConfigStore,
+    config: &AppConfig,
+    address: &str,
+    pin: &str,
+    passphrase: &str,
+) -> Result<SavedHost, String> {
+    let (host, port) = discover::parse_address(address).map_err(|e| e.to_string())?;
+    let identity = store.identity().map_err(|e| e.to_string())?;
+    let client = HostClient::new(&host, port, client_id(config)).map_err(|e| e.to_string())?;
+    let paired = lumen_proto::pair_otp(&client, &identity, pin, passphrase, DEVICE_NAME)
+        .await
+        .map_err(|e| {
+            if e.is_wrong_pin() {
+                "the one-time PIN or its passphrase did not match, or the PIN expired (it lasts 3 minutes)"
+                    .to_string()
+            } else {
+                e.to_string()
+            }
+        })?;
+    save_paired(store, &host, port, paired)
+}
+
+/// Saves a paired Host's certificate and returns the Host to save in the list.
+fn save_paired(
+    store: &ConfigStore,
+    host: &str,
+    port: u16,
+    paired: lumen_proto::Paired,
+) -> Result<SavedHost, String> {
     let unique_id = paired.server_info.unique_id.clone();
     store
         .save_host_cert(&unique_id, &paired.host_cert_der)
@@ -197,7 +232,7 @@ pub async fn pair_host(
     Ok(SavedHost {
         name: paired.server_info.hostname.clone(),
         unique_id,
-        addresses: vec![join_address(&host, port)],
+        addresses: vec![join_address(host, port)],
         paired: true,
     })
 }

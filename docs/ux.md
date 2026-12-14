@@ -106,6 +106,10 @@ Built:
   trackpad until it moves 40 points right, and a tap or a drag or a second finger hands it on, so edge taps still
   reach the Host (`crates/lumen-app/src/shell/overlay/edge_menu.rs`, tests in `crates/lumen-app/tests/edge_menu.rs`).
   Not checked on a phone yet: iOS and Android may take the left-edge back swipe first on some setups.
+- Pairing with Apollo's one-time PIN when nobody sits at the Host (F46): a collapsible section on the pairing
+  screen takes a passphrase and the one-time PIN, and pairs over the same address (`pair_otp.rs` in
+  `crates/lumen-proto`, `shell/ui/pair.rs`). Checked against an Apollo-like mock Host only; not yet against a
+  real Apollo Host.
 
 Still to build, with the follow-up task ids filed for them:
 
@@ -114,5 +118,4 @@ Still to build, with the follow-up task ids filed for them:
 - Hardware decoding of 4:4:4 Streams (F51). Codec · chroma asks for 4:4:4 when the Host can, but only software decodes
   4:4:4 today. F47
 - Wake for an offline Host, from the host list: the magic packet is in lumen-proto (F45), the button is F50
-- Pairing with Apollo's one-time code (OTP) when nobody sits at the Host (shared by every option). F46
 - Touch mode: Direct touch and Touch passthrough, greyed out under More as "Not built yet". F49

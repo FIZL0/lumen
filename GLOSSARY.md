@@ -300,3 +300,10 @@ _Said_: wake
 _On screen_: Wake
 _In code_: wake::wake, magic_packet, MacAddress
 _Avoid_: WoL, power on
+
+**One-time PIN**:
+A 4-digit PIN that Apollo's web page makes, together with a passphrase, so a Client can pair within 3 minutes without anyone typing a PIN at the Host.
+_Said_: OTP, one-time code
+_On screen_: Nobody at the Host? Use Apollo's one-time PIN; One-time PIN; Passphrase
+_In code_: lumen_proto::pair_otp, pair_otp, otp_auth, ui::pair::Action::UseOneTimePin
+_Avoid_: OTP, one-time password
