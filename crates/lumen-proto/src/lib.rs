@@ -1,6 +1,7 @@
 //! GameStream/Moonlight protocol client: pairing, session setup, streams.
 //!
 //! * [`http`]: the Host's HTTP API (`serverinfo`, `applist`, `launch`, `resume`, `cancel`) and its XML replies.
+//! * [`displays`]: the Host's display list, on Hosts that offer one (Foundation-Sunshine `/displays`).
 //! * [`pair`]: pairing with a Host, then HTTPS pinned to the Host's certificate.
 //! * [`discover`]: finding Hosts over mDNS, Tailscale peers and added addresses.
 //! * [`video`], [`audio`]: the Stream's RTP video and audio, put back together into encoded frames.
@@ -11,6 +12,7 @@
 pub mod audio;
 pub mod control;
 pub mod discover;
+pub mod displays;
 pub mod fec;
 pub mod http;
 pub mod input;

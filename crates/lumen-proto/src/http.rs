@@ -321,6 +321,9 @@ pub struct LaunchRequest {
     pub virtual_display: Option<bool>,
     /// Apollo: scale factor in percent (100 = 1.0).
     pub scale_factor: Option<u32>,
+    /// Foundation-Sunshine: stream this physical display (an id from [`crate::displays`]), sent as
+    /// `useVdd=0&display_name=<id>`. Other Hosts ignore it.
+    pub display_name: Option<String>,
 }
 
 impl LaunchRequest {
@@ -339,6 +342,7 @@ impl LaunchRequest {
             surround_audio_info: 0x3_0002,
             virtual_display: None,
             scale_factor: None,
+            display_name: None,
         }
     }
 
@@ -370,6 +374,10 @@ impl LaunchRequest {
         }
         if let Some(s) = self.scale_factor {
             q.push(("scaleFactor", s.to_string()));
+        }
+        if let Some(display) = &self.display_name {
+            q.push(("useVdd", "0".into()));
+            q.push(("display_name", display.clone()));
         }
         q
     }
@@ -846,6 +854,18 @@ mod tests {
         assert_eq!(q["virtualDisplay"], "1");
         assert!(!req.query(false).iter().any(|(k, _)| *k == "appid"));
         assert!(!format!("{req:?}").contains("abab"));
+    }
+
+    #[test]
+    fn launch_query_names_the_display_only_when_asked() {
+        let mut req = LaunchRequest::new(7, 1920, 1080, 60, AesKey::from_bytes([1; 16]), 1);
+        assert!(!req.query(true).iter().any(|(k, _)| *k == "display_name" || *k == "useVdd"));
+        req.display_name = Some(r"\\.\DISPLAY2".into());
+        for launch in [true, false] {
+            let q: std::collections::HashMap<_, _> = req.query(launch).into_iter().collect();
+            assert_eq!(q["useVdd"], "0");
+            assert_eq!(q["display_name"], r"\\.\DISPLAY2");
+        }
     }
 
     #[test]

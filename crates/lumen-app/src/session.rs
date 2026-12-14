@@ -14,6 +14,7 @@ use lumen_crypto::AesKey;
 use lumen_decode::{Acceleration, Codec, CpuFrame, DecoderConfig, EncodedFrame};
 use lumen_proto::audio::{AudioDepacketizer, AudioEvent, AudioKey};
 use lumen_proto::control::{ControlConfig, ControlEvent, ControlStream};
+use lumen_proto::displays::HostDisplay;
 use lumen_proto::http::{App, HostKind, LaunchRequest};
 use lumen_proto::input::InputPacket;
 use lumen_proto::rtsp::{
@@ -49,6 +50,8 @@ pub struct StreamRequest {
     /// Ask Apollo for a virtual display of the Stream's size.
     pub virtual_display: bool,
     pub audio: bool,
+    /// Stream this Host display (an id from the Host's display list); `None` leaves it to the Host.
+    pub display: Option<String>,
 }
 
 /// What a running Stream tells its window.
@@ -154,24 +157,53 @@ async fn udp_to(addr: SocketAddr) -> std::io::Result<UdpSocket> {
     Ok(socket)
 }
 
-/// `/launch` (or `/resume` when the Host runs an app already) and the RTSP handshake.
-async fn launch(request: &StreamRequest) -> Result<(StreamSetup, AesKey, i32, VideoCodec), String> {
-    let Connected { client, info, ip } = &request.connected;
-    let (key, key_id) = random_key();
+/// The Host display the next display Key combo switches to: the one after `current` in the Host's list
+/// (wrapping), or after the primary display when the Stream has not picked one yet (the Host streams its
+/// primary by default). `None` when there is nothing to switch to (fewer than two displays).
+pub fn next_display<'a>(
+    displays: &'a [HostDisplay],
+    current: Option<&str>,
+) -> Option<&'a HostDisplay> {
+    if displays.len() < 2 {
+        return None;
+    }
+    let at = match current {
+        Some(id) => displays.iter().position(|d| d.id == id),
+        None => displays.iter().position(|d| d.primary).or(Some(0)),
+    };
+    match at {
+        Some(i) => displays.get((i + 1) % displays.len()),
+        // The picked display is gone from the list: start again at the top.
+        None => displays.first(),
+    }
+}
+
+/// The `/launch` (or `/resume`) request for `request`, with the Stream key `key` and its id.
+pub fn launch_request(request: &StreamRequest, key: AesKey, key_id: i32) -> LaunchRequest {
+    let info = &request.connected.info;
     let mut launch = LaunchRequest::new(
         request.app.id,
         request.width,
         request.height,
         request.fps,
-        key.clone(),
+        key,
         key_id,
     );
     launch.app_uuid = request.app.uuid.clone();
     if info.kind() == HostKind::Apollo && request.virtual_display {
         launch.virtual_display = Some(true);
     }
+    launch.display_name = request.display.clone();
     // Let the Host set its display to the Stream's mode (Sunshine), so a resize asks for a matching desktop.
     launch.sops = true;
+    launch
+}
+
+/// `/launch` (or `/resume` when the Host runs an app already) and the RTSP handshake.
+async fn launch(request: &StreamRequest) -> Result<(StreamSetup, AesKey, i32, VideoCodec), String> {
+    let Connected { client, info, ip } = &request.connected;
+    let (key, key_id) = random_key();
+    let launch = launch_request(request, key.clone(), key_id);
     // A fresh serverinfo: a Stream set up again after a resize finds the app still running.
     let running = client
         .server_info()
