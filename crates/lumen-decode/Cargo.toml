@@ -22,3 +22,7 @@ objc2-core-foundation = "0.3"
 objc2-core-media = "0.3"
 objc2-core-video = "0.3"
 objc2-video-toolbox = "0.3"
+
+# MediaCodec through the NDK's C API. API level 29 is the app's minSdk (AMediaCodec_getName needs 28).
+[target.'cfg(target_os = "android")'.dependencies]
+ndk = { version = "0.9", default-features = false, features = ["media", "api-level-29"] }

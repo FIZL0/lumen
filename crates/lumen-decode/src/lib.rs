@@ -3,7 +3,7 @@
 //! [`open`] picks a backend for the platform: FFmpeg (software, VA-API on Linux, D3D11VA on Windows)
 //! on desktops, VideoToolbox on Apple platforms and MediaCodec on Android. VideoToolbox decodes
 //! H.264, HEVC and (where the hardware has it) AV1; on macOS FFmpeg stands in when it cannot (no
-//! hardware decoder, software asked for). The MediaCodec backend is a stub for now.
+//! hardware decoder, software asked for). MediaCodec copies its byte-buffer output into CPU frames.
 
 mod types;
 
@@ -13,7 +13,8 @@ pub mod avcc;
 
 #[cfg(all(feature = "ffmpeg", not(any(target_os = "ios", target_os = "android"))))]
 pub mod ffmpeg;
-#[cfg(target_os = "android")]
+// Built for tests on every platform too: its output-format parsing and plane copy are pure.
+#[cfg(any(target_os = "android", test))]
 pub mod mediacodec;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub mod videotoolbox;
