@@ -20,6 +20,7 @@ mod overlay {
     pub mod stats;
 }
 mod paired;
+pub mod redraw;
 mod soft_keys;
 mod ui {
     pub mod hosts;
@@ -83,6 +84,8 @@ enum UserEvent {
     Displays(u64, Result<Option<Vec<HostDisplay>>, String>),
     /// The Host clipboard's reply to a clipboard sync request.
     Clipboard(ClipboardReply),
+    /// A redraw asked for while a frame was drawn ([`redraw::RedrawLater`]).
+    Redraw,
 }
 
 /// What the Host said to a [`HostRequest`].
@@ -202,6 +205,8 @@ struct LumenApp {
     connect_on_start: Option<String>,
     /// iOS: the soft keyboard for lumen's own text fields (the Address field), outside a Stream.
     field_keys: field_keys::FieldKeyboard,
+    /// Redraws asked for while a frame is drawn, asked for again after it (iOS drops them otherwise).
+    redraw_later: redraw::RedrawLater,
 }
 
 /// The modifier a key sets, for keys the system-key grab took outside winit.
@@ -279,6 +284,7 @@ fn run_in(
         system_grab: None,
         connect_on_start: connect,
         field_keys: field_keys::FieldKeyboard::default(),
+        redraw_later: redraw::RedrawLater::default(),
     };
     app.refresh();
     event_loop
@@ -305,8 +311,17 @@ impl LumenApp {
     }
 
     fn redraw(&self) {
-        if let Some(w) = &self.win {
+        if self.redraw_later.ask()
+            && let Some(w) = &self.win
+        {
             w.window.request_redraw();
+        }
+    }
+
+    /// A frame or `about_to_wait` is over: a redraw asked for during it comes back as [`UserEvent::Redraw`].
+    fn redraw_after_frame(&self) {
+        if self.redraw_later.end() {
+            let _ = self.proxy.send_event(UserEvent::Redraw);
         }
     }
 
@@ -1152,7 +1167,7 @@ impl LumenApp {
             .values()
             .any(|v| v.repaint_delay.is_zero());
         win.gpu.render(streaming, &ctx, output, ppp);
-        if repaint {
+        if repaint && self.redraw_later.ask() {
             win.window.request_redraw();
         }
 
@@ -1302,7 +1317,9 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                 }
             }
             WindowEvent::RedrawRequested => {
+                self.redraw_later.begin();
                 self.draw();
+                self.redraw_after_frame();
                 return;
             }
             _ => {}
@@ -1381,7 +1398,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
 
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
-            UserEvent::Frame => self.redraw(),
+            UserEvent::Frame | UserEvent::Redraw => self.redraw(),
             UserEvent::SoftKeys => {}
             UserEvent::GrabKeys => {
                 let keys = self
@@ -1467,6 +1484,8 @@ impl ApplicationHandler<UserEvent> for LumenApp {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        // iOS delivers this in its redraw phase too: a redraw asked for here would be dropped.
+        self.redraw_later.begin();
         if let Screen::Stream(s) = &self.screen
             && s.soft_keys.keys.soft_keyboard_shown()
         {
@@ -1513,5 +1532,6 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             Some(d) => ControlFlow::WaitUntil(d),
             None => ControlFlow::Wait,
         });
+        self.redraw_after_frame();
     }
 }
