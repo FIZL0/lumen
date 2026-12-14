@@ -7,11 +7,13 @@
 //! * `hosts/<uniqueid>.der`: each paired Host's certificate, pinned for HTTPS.
 //! * `input.toml`: key combo bindings (lumen-input's file; missing means the defaults).
 
+use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::more_settings::{GrabChoice, PrefixChoice, ScalingChoice, TouchChoice};
 use crate::portrait::PortraitChoice;
 use crate::resolution::ResolutionChoice;
 
@@ -59,7 +61,8 @@ pub struct Settings {
     /// 0 picks the bitrate from resolution and fps.
     pub bitrate_kbps: u32,
     pub codec: CodecChoice,
-    /// Ask Apollo for a virtual display sized to the Stream (ignored by Sunshine).
+    /// Ask Apollo for a virtual display sized to the Stream (ignored by Sunshine): the default for Hosts with
+    /// no choice of their own in `virtual_display_hosts`.
     pub virtual_display: bool,
     /// Portrait mode: Follow device, Off or Always (a tall Stream).
     pub portrait: PortraitChoice,
@@ -72,6 +75,38 @@ pub struct Settings {
     /// Keep the local clipboard's text and an Apollo Host's clipboard the same during a Stream (as far as the
     /// Host's permissions for this Client allow). Sunshine has no clipboard to sync.
     pub clipboard_sync: bool,
+    /// Scaling mode: how the picture is sized when it does not match the window.
+    pub scaling: ScalingChoice,
+    /// Virtual display per Host: a Host's `uniqueid` to on or off. A Host not here takes `virtual_display`.
+    pub virtual_display_hosts: BTreeMap<String, bool>,
+    /// When Input grab turns on by itself: Off, Fullscreen or Always.
+    pub input_grab: GrabChoice,
+    /// What a touch screen does in a Stream.
+    pub touch: TouchChoice,
+    /// The Key combo prefix; `None` takes `input.toml`'s (Ctrl+Alt+Shift unless changed there).
+    pub combo_prefix: Option<PrefixChoice>,
+}
+
+impl Settings {
+    /// Whether to ask the Host with this `uniqueid` for a Virtual display: its own choice, else the default.
+    pub fn virtual_display_for(&self, unique_id: &str) -> bool {
+        self.virtual_display_hosts
+            .get(unique_id)
+            .copied()
+            .unwrap_or(self.virtual_display)
+    }
+
+    /// Sets the Host's own Virtual display choice; `None` makes it follow the default again.
+    pub fn set_virtual_display_for(&mut self, unique_id: &str, on: Option<bool>) {
+        match on {
+            Some(on) => {
+                self.virtual_display_hosts.insert(unique_id.to_string(), on);
+            }
+            None => {
+                self.virtual_display_hosts.remove(unique_id);
+            }
+        }
+    }
 }
 
 impl Default for Settings {
@@ -87,6 +122,11 @@ impl Default for Settings {
             discover_lan: true,
             discover_tailscale: true,
             clipboard_sync: true,
+            scaling: ScalingChoice::default(),
+            virtual_display_hosts: BTreeMap::new(),
+            input_grab: GrabChoice::default(),
+            touch: TouchChoice::default(),
+            combo_prefix: None,
         }
     }
 }

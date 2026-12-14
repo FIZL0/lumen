@@ -57,6 +57,7 @@ use crate::config::{AppConfig, ConfigStore, SavedHost};
 use crate::grab::{self, GrabBackend, SystemKeyGrab};
 use crate::hosts::{self, Connected, HostRow};
 use crate::keymap::HostKeyboard;
+use crate::more_settings;
 use crate::portrait::{self, Orientation, OrientationWatch, PortraitChoice, Strategy};
 use crate::resolution::{Limits, ResizeTracker, auto_bitrate_kbps, restart_needs_relaunch};
 use crate::session::{
@@ -407,11 +408,13 @@ impl LumenApp {
         self.generation += 1;
         let settings = &self.config.settings;
         let orientation = s.portrait.orientation(self.window_size());
-        let strategy = Strategy::for_host(&s.connected.info, settings.virtual_display);
+        let virtual_display = settings.virtual_display_for(&s.connected.info.unique_id);
+        let strategy = Strategy::for_host(&s.connected.info, virtual_display);
         let plan = portrait::plan(base, orientation, strategy);
         let size = plan.size;
         if let Some(w) = &mut self.win {
             w.gpu.presenter.rotation = plan.rotation;
+            w.gpu.presenter.scaling = settings.scaling.mode();
         }
         let request = StreamRequest {
             connected: s.connected.clone(),
@@ -425,7 +428,7 @@ impl LumenApp {
                 auto_bitrate_kbps(size.0, size.1, settings.fps)
             },
             codec: settings.codec,
-            virtual_display: settings.virtual_display,
+            virtual_display,
             audio: settings.audio,
             display: s.display.clone(),
         };
@@ -454,7 +457,12 @@ impl LumenApp {
         let plan = portrait::plan(
             base,
             s.portrait.orientation(window),
-            Strategy::for_host(&s.connected.info, self.config.settings.virtual_display),
+            Strategy::for_host(
+                &s.connected.info,
+                self.config
+                    .settings
+                    .virtual_display_for(&s.connected.info.unique_id),
+            ),
         );
         if plan.size == s.size && s.session.is_some() && s.restart_at.is_none() {
             if let Some(w) = &mut self.win {
@@ -478,7 +486,9 @@ impl LumenApp {
         // `/resume` (Sunshine sets its display mode when no Stream is active).
         let relaunch = restart_needs_relaunch(
             s.connected.info.kind(),
-            self.config.settings.virtual_display,
+            self.config
+                .settings
+                .virtual_display_for(&s.connected.info.unique_id),
         );
         match &s.session {
             Some(session) => session.stop(relaunch),
@@ -511,7 +521,10 @@ impl LumenApp {
             display: None,
             stats: None,
             show_stats: false,
-            engine: ComboEngine::new(self.input.combos.clone()),
+            engine: ComboEngine::new(more_settings::with_prefix(
+                &self.input.combos,
+                self.config.settings.combo_prefix,
+            )),
             keyboard: HostKeyboard::default(),
             prefix_since: None,
             sheet_visible: false,
@@ -532,6 +545,7 @@ impl LumenApp {
         let size = self.resize.initial(self.window_size());
         self.launch_stream(&mut s, size);
         self.screen = Screen::Stream(s);
+        self.apply_grab_choice();
     }
 
     fn end_stream(&mut self, message: Option<String>) {
@@ -567,6 +581,37 @@ impl LumenApp {
             }
         }
         self.set_system_grab(on);
+    }
+
+    /// Turns Input grab on or off as the Input grab setting (Off, Fullscreen or Always) wants it now: at the
+    /// start of a Stream, after fullscreen changes and when the window gets focus back. Off leaves it to the
+    /// Key combo.
+    fn apply_grab_choice(&mut self) {
+        if soft_keys::PHONE {
+            return;
+        }
+        let fullscreen = self
+            .win
+            .as_ref()
+            .is_some_and(|w| w.window.fullscreen().is_some());
+        let Some(on) = self.config.settings.input_grab.wanted(fullscreen) else {
+            return;
+        };
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        let mut packets = Vec::new();
+        for output in s.engine.set_grabbed(on) {
+            if let Output::Host(e) = output
+                && let Some(p) = s.keyboard.engine_event(e)
+            {
+                packets.push(p);
+            }
+        }
+        self.send(packets);
+        if self.grabbed != on {
+            self.set_grab(on);
+        }
     }
 
     /// Takes or gives back the system keys (Super, Alt+Tab, …); giving them back lifts every key still held.
@@ -712,6 +757,7 @@ impl LumenApp {
                         Some(Fullscreen::Borderless(None))
                     });
                 }
+                self.apply_grab_choice();
             }
             Action::Quit => {
                 if let Screen::Stream(s) = &mut self.screen
@@ -1039,6 +1085,7 @@ impl LumenApp {
             }
             WindowEvent::Focused(true) => {
                 self.send_local_clipboard();
+                self.apply_grab_choice();
                 false
             }
             WindowEvent::CursorMoved { position, .. } => {

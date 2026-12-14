@@ -2,7 +2,9 @@
 
 use crate::config::{CodecChoice, Settings};
 use crate::hosts::HostRow;
+use crate::more_settings::{GrabChoice, PrefixChoice, ScalingChoice, TouchChoice};
 use crate::portrait::PortraitChoice;
+use crate::shell::soft_keys::PHONE;
 use crate::resolution::ResolutionChoice;
 
 /// What the person asked for on the Host list.
@@ -170,7 +172,7 @@ impl HostsScreen {
                 egui::CollapsingHeader::new("Settings")
                     .default_open(false)
                     .show(ui, |ui| {
-                        if settings_ui(ui, settings, narrow) {
+                        if settings_ui(ui, settings, rows, narrow) {
                             action = Some(HostsAction::SettingsChanged);
                         }
                     });
@@ -207,9 +209,32 @@ fn settings_rows(ui: &mut egui::Ui, id: &str, narrow: bool, body: impl FnOnce(&m
 }
 
 /// The settings (docs/ux.md): the four rows up front (Resolution, Portrait, Codec, Bitrate) and the rest
-/// under More (frame rate, virtual display, audio, clipboard, finding Hosts). True when one changed.
-fn settings_ui(ui: &mut egui::Ui, s: &mut Settings, narrow: bool) -> bool {
-    settings_ui_more(ui, s, narrow, None)
+/// under More (frame rate, Scaling mode, Virtual display per Host, Input grab, touch mode, audio, the Key combo
+/// prefix, clipboard, finding Hosts). `hosts` gives the paired Hosts their own Virtual display row. True when
+/// one changed.
+fn settings_ui(ui: &mut egui::Ui, s: &mut Settings, hosts: &[HostRow], narrow: bool) -> bool {
+    settings_ui_more(ui, s, hosts, narrow, None)
+}
+
+/// A paired Host's own Virtual display choice: Default (the switch above), On or Off.
+fn virtual_display_host_ui(ui: &mut egui::Ui, s: &mut Settings, host: &HostRow) {
+    let mut own = s.virtual_display_hosts.get(&host.unique_id).copied();
+    let default = format!("Default ({})", if s.virtual_display { "on" } else { "off" });
+    let text = match own {
+        None => default.clone(),
+        Some(true) => "On".to_string(),
+        Some(false) => "Off".to_string(),
+    };
+    egui::ComboBox::from_id_salt(("virtual-display-host", &host.unique_id))
+        .selected_text(text)
+        .show_ui(ui, |ui| {
+            ui.selectable_value(&mut own, None, default);
+            ui.selectable_value(&mut own, Some(true), "On");
+            ui.selectable_value(&mut own, Some(false), "Off");
+        });
+    if own != s.virtual_display_hosts.get(&host.unique_id).copied() {
+        s.set_virtual_display_for(&host.unique_id, own);
+    }
 }
 
 /// [`settings_ui`], with More opened (`Some(true)`) or closed (`Some(false)`) by the caller instead of the
@@ -217,6 +242,7 @@ fn settings_ui(ui: &mut egui::Ui, s: &mut Settings, narrow: bool) -> bool {
 fn settings_ui_more(
     ui: &mut egui::Ui,
     s: &mut Settings,
+    hosts: &[HostRow],
     narrow: bool,
     more_open: Option<bool>,
 ) -> bool {
@@ -285,15 +311,63 @@ fn settings_ui_more(
                     }
                 });
 
+                settings_row(ui, narrow, "Scaling", |ui| {
+                    for choice in ScalingChoice::ALL {
+                        ui.selectable_value(&mut s.scaling, choice, choice.label());
+                    }
+                });
+
                 settings_row(ui, narrow, "Virtual display", |ui| {
                     ui.checkbox(
                         &mut s.virtual_display,
                         "Ask Apollo for one sized to the Stream",
                     );
                 });
+                // Each paired Host can keep its own choice; the switch above is the default.
+                for host in hosts.iter().filter(|h| h.paired && !h.unique_id.is_empty()) {
+                    settings_row(ui, narrow, &format!("  {}", host.name), |ui| {
+                        virtual_display_host_ui(ui, s, host);
+                    });
+                }
+
+                // Phones have no Input grab: the keyboard and touch already go to the Stream.
+                if !PHONE {
+                    settings_row(ui, narrow, "Input grab", |ui| {
+                        for choice in GrabChoice::ALL {
+                            ui.selectable_value(&mut s.input_grab, choice, choice.label());
+                        }
+                    });
+                }
+
+                settings_row(ui, narrow, "Touch", |ui| {
+                    for choice in TouchChoice::ALL {
+                        ui.add_enabled_ui(choice.built(), |ui| {
+                            ui.selectable_value(&mut s.touch, choice, choice.label())
+                                .on_disabled_hover_text("Not built yet");
+                        });
+                    }
+                });
 
                 settings_row(ui, narrow, "Audio", |ui| {
                     ui.checkbox(&mut s.audio, "Play the Host's sound here");
+                });
+
+                settings_row(ui, narrow, "Key combo prefix", |ui| {
+                    egui::ComboBox::from_id_salt("combo-prefix")
+                        .selected_text(match s.combo_prefix {
+                            None => "As in input.toml".to_string(),
+                            Some(p) => p.label(),
+                        })
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut s.combo_prefix, None, "As in input.toml");
+                            for choice in PrefixChoice::ALL {
+                                ui.selectable_value(
+                                    &mut s.combo_prefix,
+                                    Some(choice),
+                                    choice.label(),
+                                );
+                            }
+                        });
                 });
 
                 settings_row(ui, narrow, "Clipboard", |ui| {
@@ -399,9 +473,10 @@ mod tests {
             bitrate_kbps: 20_000,
             ..Settings::default()
         };
+        let hosts = [row("laptop", true)];
         let (rects, safe) = lay_out(|ui| {
             egui::Frame::new().inner_margin(12.0).show(ui, |ui| {
-                settings_ui(ui, &mut settings, true);
+                settings_ui(ui, &mut settings, &hosts, true);
             });
         });
         assert_inside(&rects, safe);
@@ -413,14 +488,19 @@ mod tests {
             bitrate_kbps: 20_000,
             ..Settings::default()
         };
+        // A paired Host with a long name gets its own Virtual display row; an unpaired one does not.
+        let hosts = [
+            row("a-desktop-with-a-very-long-hostname-indeed", true),
+            row("laptop", false),
+        ];
         let (folded, _) = lay_out(|ui| {
             egui::Frame::new().inner_margin(12.0).show(ui, |ui| {
-                settings_ui(ui, &mut settings, true);
+                settings_ui(ui, &mut settings, &hosts, true);
             });
         });
         let (rects, safe) = lay_out(|ui| {
             egui::Frame::new().inner_margin(12.0).show(ui, |ui| {
-                settings_ui_more(ui, &mut settings, true, Some(true));
+                settings_ui_more(ui, &mut settings, &hosts, true, Some(true));
             });
         });
         // Opening More shows the rest of the rows: more widgets, all still inside the safe area.
@@ -455,6 +535,7 @@ mod tests {
             ("phone-folded", PHONE, true, false),
             ("phone-more", PHONE, true, true),
         ];
+        let hosts = [row("desktop", true)];
         for (name, size, narrow, more) in shots {
             let mut settings = Settings::default();
             let ctx = egui::Context::default();
@@ -471,7 +552,7 @@ mod tests {
                     egui::CentralPanel::default().show(ui, |ui| {
                         crate::shell::safe_area::inside(ui, |ui| {
                             egui::Frame::new().inner_margin(12.0).show(ui, |ui| {
-                                settings_ui_more(ui, &mut settings, narrow, Some(more));
+                                settings_ui_more(ui, &mut settings, &hosts, narrow, Some(more));
                             });
                         });
                     });
