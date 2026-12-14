@@ -1,0 +1,361 @@
+#!/usr/bin/env bash
+# Live check of lumen on the iPhone 15 Pro, end to end over Tailscale (or the LAN, with TEST_HOST_BIND).
+# See docs/iphone.md.
+# A person runs it (or an agent that holds the phone); it is never part of the test gate.
+#
+# Usage: scripts/iphone-check.sh [build|sign|host|phone|all]   (default: all)
+#   build  copy the source to the Mac (ssh mba), build the iOS app there, bring Lumen.ipa back
+#   sign   sign it for the phone with the team's ad hoc profile (zsign), as com.ryha.lumen
+#   host   start the virtual test host, reachable at this machine's Tailscale address
+#   phone  install, launch, add the Host, pair, stream, tap and type, take screenshots
+#   all    the four in order, then stop the test host
+#
+# Exit status 0 when every step passed: the Stream showed a changing desktop for 10 s and the Host
+# decoded the string typed on the phone's soft keyboard. Screenshots go to target/iphone-check/shots/.
+#
+# Settings (environment):
+#   LUMEN_MAC        ssh name of the Mac with Xcode (default mba)
+#   LUMEN_MAC_DIR    build folder on the Mac, kept between runs for a faster build (default lumen-iphone-check)
+#   IPHONE_UI        the phone driver, iFizBox's tools/ui-15.sh (default ~/repos/iFizBox/tools/ui-15.sh);
+#                    it holds the phone's lock, starts go-ios and WebDriverAgent, taps, types and shoots
+#   IPHONE_ME        the name the phone's lock is held under (default lumen-iphone-check)
+#   SIGNING_DIR      folder with adhoc.mobileprovision, cert.p12, p12-password.txt (default ~/sync/default/signing)
+#   ZSIGN            the zsign binary (default ~/.local/share/ifizbox-rig/zsign)
+#   TEST_HOST_BIND   the address the phone reaches the Host at (default: this machine's Tailscale IPv4)
+#   KEEP_HOST=1      leave the test host running after `all`
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+root="$(cd "$here/.." && pwd)"
+out="$root/target/iphone-check"
+shots="$out/shots"
+mac="${LUMEN_MAC:-mba}"
+mac_dir="${LUMEN_MAC_DIR:-lumen-iphone-check}"
+ui="${IPHONE_UI:-$HOME/repos/iFizBox/tools/ui-15.sh}"
+me="${IPHONE_ME:-lumen-iphone-check}"
+signing="${SIGNING_DIR:-$HOME/sync/default/signing}"
+zsign="${ZSIGN:-$HOME/.local/share/ifizbox-rig/zsign}"
+bundle=com.ryha.lumen
+team=S8NFX3A2LT
+# The string typed on the phone; Sunshine's debug log must show it as one unicode text packet each.
+typed="lumen-iphone-$(date +%H%M%S)"
+
+say() { echo "== $*"; }
+fail() { echo "FAIL: $*" >&2; exit 1; }
+mkdir -p "$out" "$shots"
+
+build() {
+  say "copying the source to $mac:$mac_dir"
+  ssh "$mac" "mkdir -p '$mac_dir'"
+  rsync -a --delete --exclude /target --exclude /ref --exclude /.git --exclude /.runner \
+    --exclude /scripts/test-host/state --exclude /ios/Lumen.xcodeproj --exclude /ios/Sources/Info.plist \
+    --exclude /ios/build "$root/" "$mac:$mac_dir/"
+  say "building the iOS app on $mac (a few minutes)"
+  # caffeinate: the Mac sleeps in the middle of a long build otherwise (F32's journal).
+  ssh "$mac" "cd '$mac_dir/ios' && export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer &&
+    ~/xcodegen/xcodegen/bin/xcodegen generate --quiet &&
+    caffeinate -i xcodebuild -quiet -project Lumen.xcodeproj -scheme Lumen -configuration Release \
+      -sdk iphoneos -destination generic/platform=iOS -derivedDataPath build/dd \
+      CODE_SIGNING_ALLOWED=NO PRODUCT_BUNDLE_IDENTIFIER=$bundle build &&
+    rm -rf build/ipa && mkdir -p build/ipa/Payload &&
+    cp -R build/dd/Build/Products/Release-iphoneos/Lumen.app build/ipa/Payload/ &&
+    cd build/ipa && rm -f ../Lumen.ipa && zip -qr ../Lumen.ipa Payload" ||
+    fail "the iOS build on $mac failed"
+  scp -q "$mac:$mac_dir/ios/build/Lumen.ipa" "$out/Lumen.ipa"
+  say "built $out/Lumen.ipa"
+}
+
+sign() {
+  [ -f "$out/Lumen.ipa" ] || fail "no $out/Lumen.ipa: run the build step first"
+  local profile="$signing/adhoc.mobileprovision" tmp
+  [ -f "$profile" ] || fail "no ad hoc profile at $profile"
+  tmp="$(mktemp -d)"
+  # The key never leaves this folder, which only this user can read, and is deleted at once.
+  chmod 700 "$tmp"
+  openssl pkcs12 -in "$signing/cert.p12" -passin "file:$signing/p12-password.txt" -nodes -out "$tmp/id.pem" \
+    2>/dev/null || { rm -rf "$tmp"; fail "could not read $signing/cert.p12"; }
+  # The profile's App ID is com.ryha.*: the app's own entitlements name com.ryha.lumen.
+  openssl smime -inform der -verify -noverify -in "$profile" 2>/dev/null | python3 -c '
+import plistlib, sys
+p = plistlib.loads(sys.stdin.buffer.read())
+team, app = sys.argv[1], sys.argv[2]
+e = {"application-identifier": team + "." + app, "com.apple.developer.team-identifier": team,
+     "keychain-access-groups": [team + "." + app], "get-task-allow": False}
+assert p["Entitlements"]["application-identifier"] in (team + ".*", team + ".com.ryha.*")
+sys.stdout.buffer.write(plistlib.dumps(e))' "$team" "$bundle" >"$tmp/ent.plist" ||
+    { rm -rf "$tmp"; fail "the profile does not cover $bundle"; }
+  "$zsign" -q -z 1 -k "$tmp/id.pem" -c "$tmp/id.pem" -m "$profile" -e "$tmp/ent.plist" -b "$bundle" \
+    -o "$out/Lumen-signed.ipa" "$out/Lumen.ipa" >/dev/null || { rm -rf "$tmp"; fail "zsign failed"; }
+  rm -rf "$tmp"
+  say "signed $out/Lumen-signed.ipa"
+}
+
+host() {
+  local bind="${TEST_HOST_BIND:-$(tailscale ip -4 | head -1)}"
+  [ -n "$bind" ] || fail "no Tailscale address on this machine"
+  if docker container inspect lumen-test-host >/dev/null 2>&1; then
+    say "the test host is already running; restarting it to publish on $bind"
+    "$here/test-host/down.sh" >/dev/null
+  fi
+  TEST_HOST_BIND="$bind" TEST_HOST_LOG_LEVEL=debug "$here/test-host/up.sh"
+  echo "$bind" >"$out/host-address"
+  # This machine reaches its own addresses past the firewall: ask another one (the Mac) instead.
+  local port
+  port="$(sed -n 's/^TEST_HOST_PORT=//p' "$here/test-host/state/host.env")"
+  if ssh -o ConnectTimeout=10 "$mac" "curl -fs -m 8 -o /dev/null http://$bind:$port/serverinfo"; then
+    say "$mac reaches the test host at $bind:$port"
+  else
+    echo "$mac cannot reach the test host at $bind:$port, so the phone likely cannot either." >&2
+    echo "  A firewall on this machine may drop it: ufw with ufw-docker drops new connections to" >&2
+    echo "  containers from anything but private LAN ranges, Tailscale's 100.64.0.0/10 included." >&2
+    echo "  docs/iphone.md says how to open the test host's ports to Tailscale." >&2
+    fail "the test host is not reachable at $bind:$port"
+  fi
+}
+
+# ---- the phone: coordinates are screenshot pixels, 1179x2556 upright (ui-15.sh divides by 3) ----
+rig="${IFIZBOX_15_RIG:-$HOME/.local/share/ifizbox-rig}"
+udid="${IFIZBOX_15_UDID:-00008130-0018450C3661001C}"
+u() { "$ui" "$me" "$@"; }
+# Screenshots straight into lumen's folder (ui-15.sh's own `shot` writes into iFizBox's tree). go-ios reads
+# its pairing identity from the folder it runs in, hence the cd.
+shot() {
+  (cd "$rig" && timeout 30 ios --udid="$udid" screenshot --output="$shots/$1.png" >/dev/null 2>&1) ||
+    fail "screenshot $1 failed"
+  echo "   shot $shots/$1.png"
+}
+
+# egui draws lumen's UI itself, so WebDriverAgent sees no elements in it: words are found on screenshots.
+# ocr PNG find WORD [N]: the centre "x y" (screenshot pixels) of the Nth (default 1st, top to bottom) match.
+# ocr PNG line Y: the one line of text at height Y (a text field's contents).
+# ocr PNG pin: the four-digit pairing PIN, the tallest run of digits on the screen.
+ocr() {
+  python3 - "$@" <<'PY'
+import csv, io, re, subprocess, sys
+from PIL import Image, ImageOps
+png, mode = sys.argv[1], sys.argv[2]
+img = ImageOps.invert(Image.open(png).convert("L"))  # lumen's UI is light text on dark
+if mode == "pin":
+    # The PIN is drawn 96 points high, far taller than any other text: take the tallest band of rows
+    # with light pixels and read it as one line of digits.
+    g = Image.open(png).convert("L")
+    w, h = g.size
+    px = g.load()
+    lit = [any(px[x, y] > 160 for x in range(0, w, 3)) for y in range(h)]
+    best, start = (0, 0), None
+    for y, on in enumerate(lit + [False]):
+        if on and start is None:
+            start = y
+        elif not on and start is not None:
+            best = max(best, (y - start, start))
+            start = None
+    height, top = best
+    if height < 150:
+        sys.exit(0)
+    # Black on white, about 110 px high: tesseract misreads digits drawn this big (7469 as 7409).
+    # (with a margin of 60 px: a tight crop loses digits, 20 px read 0499 as 499)
+    band = g.crop((0, top - 60, w, top + height + 60)).point(lambda v: 0 if v > 128 else 255)
+    k = 100 / band.height
+    band = band.resize((round(band.width * k), 100))
+    buf = io.BytesIO(); band.save(buf, "PNG")
+    text = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "8", "-c", "tessedit_char_whitelist=0123456789"],
+                          input=buf.getvalue(), capture_output=True, check=True).stdout.decode()
+    m = re.search(r"\d{4}", text.replace(" ", ""))
+    if m:
+        print(m.group(0))
+    sys.exit(0)
+if mode == "line":
+    # one line of text (a text field: the whole-screen pass skips text inside a box), 70 px high
+    y = int(sys.argv[3])
+    buf = io.BytesIO(); img.crop((0, y - 35, img.width, y + 35)).save(buf, "PNG")
+    print(subprocess.run(["tesseract", "stdin", "stdout", "--psm", "7"], input=buf.getvalue(),
+                         capture_output=True, check=True).stdout.decode().strip())
+    sys.exit(0)
+buf = io.BytesIO(); img.save(buf, "PNG")
+tsv = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "11", "tsv"], input=buf.getvalue(),
+                     capture_output=True, check=True).stdout.decode()
+words = [r for r in csv.DictReader(io.StringIO(tsv), delimiter="\t", quoting=csv.QUOTE_NONE)
+         if r.get("text", "").strip() and float(r.get("conf", -1)) > 30]
+words.sort(key=lambda r: (int(r["top"]), int(r["left"])))
+if mode == "find":
+    want, n = sys.argv[3], int(sys.argv[4]) if len(sys.argv) > 4 else 1
+    hits = [r for r in words if r["text"].strip(".,:;…") == want]
+    if len(hits) >= n:
+        r = hits[n - 1]
+        print(int(r["left"]) + int(r["width"]) // 2, int(r["top"]) + int(r["height"]) // 2)
+PY
+}
+# wait_word WORD [N]: wait up to 20 s for WORD on the screen; prints "x y"
+wait_word() {
+  local at i
+  for i in $(seq 1 10); do
+    shot _find >/dev/null
+    at="$(ocr "$shots/_find.png" find "$@")"
+    [ -n "$at" ] && { echo "$at"; return 0; }
+    sleep 2
+  done
+  fail "\"$1\" never showed on the phone (last screen: $shots/_find.png)"
+}
+# WebDriverAgent's own endpoints (ui-15.sh started it): accept a system alert, if one is up.
+wda() { curl -s -m 30 "$@"; }
+wda_sid() {
+  wda http://127.0.0.1:8100/status | python3 -c 'import json,sys; print(json.load(sys.stdin).get("sessionId") or "")'
+}
+alert_accept() {
+  local sid
+  sid="$(wda_sid)"
+  [ -n "$sid" ] || return 0
+  wda -X POST -H 'Content-Type: application/json' -d '{"name":"Allow"}' \
+    "http://127.0.0.1:8100/session/$sid/alert/accept" >/dev/null || true
+}
+# tap X Y: a finger held 250 ms (ui-15.sh's tap holds 80 ms). egui misses a tap whose press and release
+# land in one frame: winit's touch end also takes the pointer away, so the release has no widget under it.
+tap() {
+  local sid
+  sid="$(wda_sid)"
+  [ -n "$sid" ] || { u up; sid="$(wda_sid)"; }
+  wda -X POST -H 'Content-Type: application/json' "http://127.0.0.1:8100/session/$sid/actions" -d "{\"actions\":[
+    {\"type\":\"pointer\",\"id\":\"f\",\"parameters\":{\"pointerType\":\"touch\"},\"actions\":[
+    {\"type\":\"pointerMove\",\"duration\":0,\"x\":$(($1 / 3)),\"y\":$(($2 / 3))},{\"type\":\"pointerDown\"},
+    {\"type\":\"pause\",\"duration\":250},{\"type\":\"pointerUp\"}]}]}" >/dev/null
+}
+
+phone() {
+  [ -f "$out/Lumen-signed.ipa" ] || fail "no signed IPA: run the build and sign steps first"
+  [ -f "$out/host-address" ] || fail "no test host: run the host step first"
+  local addr port
+  addr="$(cat "$out/host-address")"
+  # shellcheck disable=SC1091
+  . "$here/test-host/state/host.env"
+  port="$TEST_HOST_PORT"
+  "$ui" lock "$me" || fail "the iPhone is in use by another task"
+  cleanup+=('"$ui" unlock "$me"')
+  u wake
+  say "installing lumen (a fresh install: no saved Hosts, no pairing)"
+  (cd "$rig" && timeout 60 ios --udid="$udid" uninstall "$bundle" >/dev/null 2>&1) || true
+  u install "$out/Lumen-signed.ipa" --as-is
+  u launch "$bundle"
+  sleep 3
+  alert_accept  # "Allow lumen to find devices on local networks?"
+  sleep 4       # Host discovery settles, and the Hosts screen with it
+  shot 01-hosts
+
+  say "adding the Host at $addr:$port"
+  local xy y i
+  xy="$(wait_word Address)"; y="${xy#* }"
+  for i in 1 2 3; do
+    tap 588 $((y + 63))  # the Address field, under its label
+    sleep 2                # the first soft keyboard of a launch takes a moment
+    # Backspaces first: what an earlier try left in the field.
+    [ $i = 1 ] || u type "$(printf '\b%.0s' $(seq 1 60))"
+    u type "$addr:$port"
+    sleep 1
+    shot _typed
+    [ "$(ocr "$shots/_typed.png" line $((y + 63)) | tr -d ' |')" = "$addr:$port" ] && break
+    [ $i -lt 3 ] || fail "the Address field did not take the typed address ($shots/_typed.png)"
+  done
+  shot 02-address-typed
+
+  say "pairing"
+  local since pin=
+  since="$(date +%s)"
+  # A tap on empty space ends the field's editing and hides the soft keyboard: a button tapped while it
+  # is up can take focus without being pressed.
+  tap 589 1100
+  sleep 1.5
+  xy="$(wait_word Pair)"
+  for i in $(seq 1 12); do
+    # (again) when the Hosts screen is still up after 6 s
+    if [ $((i % 4)) = 1 ] && { [ $i = 1 ] || [ -n "$(ocr "$shots/03-pin.png" find Address)" ]; }; then
+      tap ${xy% *} ${xy#* }
+    fi
+    sleep 1.5
+    shot 03-pin
+    pin="$(ocr "$shots/03-pin.png" pin)"
+    [ -n "$pin" ] && break
+  done
+  [ -n "$pin" ] || fail "no pairing PIN on the phone ($shots/03-pin.png)"
+  echo "   PIN on the phone: $pin"
+  "$here/test-host/pin.sh" "$pin" >/dev/null || fail "the test host refused the PIN"
+  wait_word Paired >/dev/null  # "Paired with lumen-test-host"
+  # The new Host's row says offline until the next look for Hosts, and its Connect is greyed out till then.
+  xy="$(wait_word Refresh)"
+  tap ${xy% *} ${xy#* }
+  sleep 4
+  xy="$(wait_word Connect)"
+  shot 04-paired
+
+  say "streaming the desktop for 10 s"
+  tap ${xy% *} ${xy#* }
+  sleep 4
+  shot _find
+  [ -z "$(ocr "$shots/_find.png" find Address)" ] || fail "Connect did not start a Stream ($shots/_find.png)"
+  shot 05-stream-start
+  sleep 10
+  shot 06-stream-10s
+  python3 - "$shots/05-stream-start.png" "$shots/06-stream-10s.png" <<'PY' || fail "the Stream did not show a live desktop"
+import sys
+from PIL import Image, ImageChops, ImageStat
+a, b = (Image.open(p).convert("L") for p in sys.argv[1:3])
+spread = ImageStat.Stat(b).stddev[0]
+changed = ImageChops.difference(a, b).getbbox()
+print(f"   picture spread {spread:.1f}, changed area {changed}")
+# a desktop (not a black or flat screen) whose clock moved in those 10 s
+sys.exit(0 if spread > 10 and changed else 1)
+PY
+
+  say "trackpad: drag the pointer, tap to click"
+  u swipe 400 1500 800 1300 0.6
+  # A short tap on purpose: the Trackpad mode recogniser takes it (not egui), and a long hold would be a drag.
+  u tap 589 1300
+  sleep 1
+
+  say "keyboard toolbar: show the soft keyboard and type \"$typed\""
+  # The Keyboard toolbar's button: top right of the Stream screen, under the status bar (F37).
+  tap 1077 264
+  sleep 2
+  shot 07-keyboard
+  u type "$typed"
+  sleep 2
+  shot 08-typed
+
+  say "what the Host decoded"
+  # Sunshine's debug log: "--begin <kind> packet--", the fields one per line, "--end <kind> packet--".
+  docker logs --since "$since" lumen-test-host 2>&1 |
+    sed -n '/--begin \(relative mouse move\|mouse button\|unicode\) packet--/,/--end .* packet--/p' \
+      >"$out/host-input.log" || true
+  local moves clicks text
+  moves="$(grep -c -- "--begin relative mouse move packet--" "$out/host-input.log" || true)"
+  clicks="$(grep -c -- "--begin mouse button packet--" "$out/host-input.log" || true)"
+  # Text arrives as one unicode packet per character or more; join them back up.
+  text="$(sed -n 's/^text \[\(.*\)\]$/\1/p' "$out/host-input.log" | tr -d '\n')"
+  echo "   pointer moves $moves, button events $clicks, text \"$text\""
+  [ "$moves" -gt 0 ] || fail "the Host saw no pointer move from the trackpad"
+  [ "$clicks" -gt 0 ] || fail "the Host saw no click from the trackpad"
+  [[ "$text" == *"$typed"* ]] || fail "the Host did not get \"$typed\" from the soft keyboard (got \"$text\")"
+  rm -f "$shots/_find.png" "$shots/_typed.png"
+  say "PASS: screenshots in $shots, the Host's input log in $out/host-input.log"
+}
+
+# What to undo on exit, last first: the phone's lock, the test host.
+cleanup=()
+on_exit() {
+  local i
+  for ((i = ${#cleanup[@]} - 1; i >= 0; i--)); do eval "${cleanup[i]}" || true; done
+}
+trap on_exit EXIT
+
+case "${1:-all}" in
+  build) build ;;
+  sign) sign ;;
+  host) host ;;
+  phone) phone ;;
+  all)
+    build
+    sign
+    host
+    [ "${KEEP_HOST:-0}" = 1 ] || cleanup+=('"$here/test-host/down.sh" >/dev/null')
+    phone
+    ;;
+  *) echo "usage: $0 [build|sign|host|phone|all]" >&2; exit 2 ;;
+esac
