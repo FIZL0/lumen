@@ -95,6 +95,61 @@ same client with 409 "A pairing session with this uniqueid already exists". Rest
 
 The client half of pairing is lumen's own pairing code: the test host only scripts the person's half (the PIN).
 
+## Desktop live check (`scripts/live-check.sh --test-host`)
+
+This is a Live check, run by a person or an agent by hand. It is not part of the test gate. It needs no Host and no
+person. Run it against the Test host only.
+
+1. Builds lumen (release).
+2. Starts the Test host with `TEST_HOST_LOG_LEVEL=debug scripts/test-host/up.sh`.
+3. Runs a Pairing with a fresh lumen identity, kept in a temporary config dir that is deleted afterwards. The script
+   picks a random PIN, gives it to lumen in the environment variable `LUMEN_PAIR_PIN`, and enters it with
+   `scripts/test-host/pin.sh <PIN> lumen`. The PIN is never printed.
+4. Runs `lumen live-check 127.0.0.1:57989 --send-input --save-frame target/live-check/test-host-frame.png --min-fps 30 --no-audio`.
+   This streams the Desktop app at 1280x720, 60 fps, for 10 s.
+5. Counts the Input packets in the Test host's log.
+6. Removes the container with `scripts/test-host/down.sh`. The state is kept, so paired clients and credentials stay.
+   This also happens when the check fails.
+
+If a container named `lumen-test-host` already exists, `up.sh` refuses to start and the script stops without touching it.
+
+What it prints:
+
+- Per-second fps, latency, round trip, Host and decode time.
+- Average decode time and latency.
+- The input round trip.
+- The saved frame's path, size and brightness spread.
+- `the Test host decoded N input packets`.
+- `live-check --test-host: OK`, or `FAILED`.
+
+It exits 1 when:
+
+- Pairing fails.
+- No frame is decoded.
+- The average decoded fps is below 30.
+- The saved frame is blank: one flat colour, meaning a brightness spread (the standard deviation of luma, 0-255)
+  below 2.0.
+- The Host logged no Input packets.
+
+About the input round trip: the Test host has no `/dev/uinput` (on purpose), so input changes nothing on its screen,
+and an input-to-picture time cannot be measured there. Instead, lumen moves the pointer 8 px right and back every
+100 ms, and reports the Control stream's round trip while that input is sent. That is the time the Host takes to
+acknowledge a packet on the path every Input packet takes. Delivery is checked separately, by counting the Host's
+debug log lines `--begin <kind> packet--`.
+
+Audio: `--no-audio` receives the Stream's sound but plays none of it. The Test host's sound is silence, and lumen's
+ALSA output can flood the log (task B4).
+
+Options after `--test-host` go to the live check and override the defaults, for example `--seconds 20`,
+`--size 1920x1080` or `--portrait`. `TEST_HOST_PORT` and `TEST_HOST_NAME` are honoured.
+
+Result measured on this machine on 2026-12-11: 585 frames in 10.1 s, 57.7 fps average, decode 8.8 ms average
+(ffmpeg-vaapi), latency about 17 ms, input round trip 2.9 ms, 99 Input packets decoded by the Host, and a frame of
+1280x720 with brightness spread 93.7 (the xterm and xclock visible).
+
+The new live-check options work against any Host: `--send-input`, `--save-frame FILE.png`, `--min-fps N`,
+`--no-audio`, and the `LUMEN_PAIR_PIN` environment variable (4 digits, used only when the Host is not yet paired).
+
 ## Checking input packets
 
 This is a Live check, run by a person or an agent by hand. It is not part of the test gate. Run it against the Test

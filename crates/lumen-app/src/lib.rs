@@ -2,11 +2,13 @@
 //!
 //! * [`config`]: settings, saved Hosts and the paired identity in the platform config dir.
 //! * [`resolution`]: which Stream size to ask for, and when a window resize asks for a new one.
+//! * [`portrait`]: Portrait mode: the turned Stream size, or a turned picture on Hosts that cannot.
 //! * [`hosts`]: the Host list, discovery, pairing and the pinned HTTPS client.
 //! * [`session`]: one Stream: launch, RTSP, control, video, audio and input.
 //! * [`keymap`], [`stats`]: key packets with modifiers, and the Stream's statistics.
 //! * [`mobile_keys`]: the phone Stream screen's soft keyboard toggle and extra-keys row.
 //! * [`live_check`]: the headless check behind `scripts/live-check.sh`.
+//! * [`snapshot`]: one decoded frame as RGB, a blank-picture test, and a PNG file (for the live check).
 //! * [`soft_keyboard`]: what a phone's soft keyboard types, and showing or hiding it.
 //! * [`shell`]: the winit + wgpu window with its egui screens, shared by desktop and phones, and the phone
 //!   entry points (`android_main` for Android, `lumen_main` for iOS).
@@ -16,9 +18,11 @@ pub mod hosts;
 pub mod keymap;
 pub mod live_check;
 pub mod mobile_keys;
+pub mod portrait;
 pub mod resolution;
 pub mod session;
 pub mod shell;
+pub mod snapshot;
 pub mod soft_keyboard;
 pub mod stats;
 

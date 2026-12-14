@@ -43,6 +43,7 @@ use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 use crate::config::{AppConfig, ConfigStore, SavedHost};
 use crate::hosts::{self, Connected, HostRow};
 use crate::keymap::HostKeyboard;
+use crate::portrait::{self, Orientation, OrientationWatch, Strategy};
 use crate::resolution::{Limits, ResizeTracker, auto_bitrate_kbps, restart_needs_relaunch};
 use crate::session::{Session, SessionEvent, SessionSink, StreamRequest};
 use crate::stats::StreamStats;
@@ -103,6 +104,8 @@ struct Streaming {
     started: bool,
     /// Set the Stream up again at this size once the running one has ended (after a window resize).
     restart_at: Option<(u32, u32)>,
+    /// Portrait mode is on for this Stream (the setting at the start, then its Key combo).
+    portrait: bool,
     stats: Option<StreamStats>,
     show_stats: bool,
     engine: ComboEngine,
@@ -147,6 +150,8 @@ struct LumenApp {
     egui_ctx: egui::Context,
     slot: Arc<FrameSlot>,
     resize: ResizeTracker,
+    /// Phones: when a turn of the device needs a Stream of the other shape.
+    orientation_watch: OrientationWatch,
     generation: u64,
     modifiers: ModifiersState,
     grabbed: bool,
@@ -210,6 +215,7 @@ fn run_in(
         egui_ctx: egui::Context::default(),
         slot: Arc::new(FrameSlot::default()),
         resize,
+        orientation_watch: OrientationWatch::default(),
         generation: 0,
         modifiers: ModifiersState::empty(),
         grabbed: false,
@@ -315,10 +321,19 @@ impl LumenApp {
             .unwrap_or((1280, 720))
     }
 
-    /// Starts (or starts again) the Stream of `s` at `size`.
-    fn launch_stream(&mut self, s: &mut Streaming, size: (u32, u32)) {
+    /// Starts (or starts again) the Stream of `s` at `base` (the size from the resolution setting and the
+    /// window), turned for Portrait mode or the device's rotation.
+    fn launch_stream(&mut self, s: &mut Streaming, base: (u32, u32)) {
         self.generation += 1;
         let settings = &self.config.settings;
+        let orientation =
+            Orientation::wanted(s.portrait, portrait::follows_device(), self.window_size());
+        let strategy = Strategy::for_host(&s.connected.info, settings.virtual_display);
+        let plan = portrait::plan(base, orientation, strategy);
+        let size = plan.size;
+        if let Some(w) = &mut self.win {
+            w.gpu.presenter.rotation = plan.rotation;
+        }
         let request = StreamRequest {
             connected: s.connected.clone(),
             app: s.app.clone(),
@@ -344,8 +359,59 @@ impl LumenApp {
         s.size = size;
         s.started = false;
         s.status = format!("Setting up {}x{}…", size.0, size.1);
-        tracing::info!(width = size.0, height = size.1, "setting up the Stream");
-        self.resize.stream_started(size);
+        tracing::info!(width = size.0, height = size.1, rotation = ?plan.rotation, "setting up the Stream");
+        self.resize.stream_started(base);
+    }
+
+    /// Follows a new `base` size or orientation (a window resize, a turned phone, Portrait mode turned on or
+    /// off): when the size to ask the Host for stays the same (a Host that cannot turn its display), only the
+    /// picture turns; otherwise the Stream is set up again, with `status` shown meanwhile.
+    fn follow_stream(&mut self, base: (u32, u32), status: String) {
+        let window = self.window_size();
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        let plan = portrait::plan(
+            base,
+            Orientation::wanted(s.portrait, portrait::follows_device(), window),
+            Strategy::for_host(&s.connected.info, self.config.settings.virtual_display),
+        );
+        if plan.size == s.size && s.session.is_some() && s.restart_at.is_none() {
+            if let Some(w) = &mut self.win {
+                w.gpu.presenter.rotation = plan.rotation;
+            }
+            self.resize.stream_started(base);
+            return;
+        }
+        s.status = status;
+        self.restart_stream(base);
+    }
+
+    /// Sets the running Stream up again at `base` (a new window size, or Portrait mode turned on or off).
+    fn restart_stream(&mut self, base: (u32, u32)) {
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        s.restart_at = Some(base);
+        // Apollo makes its virtual display when the app starts and keeps its size on `/resume`: end the
+        // app so the next `/launch` makes a display of the new size. Other Hosts take the new size on
+        // `/resume` (Sunshine sets its display mode when no Stream is active).
+        let relaunch = restart_needs_relaunch(
+            s.connected.info.kind(),
+            self.config.settings.virtual_display,
+        );
+        match &s.session {
+            Some(session) => session.stop(relaunch),
+            None => {
+                let Screen::Stream(mut s) = std::mem::replace(&mut self.screen, Screen::Hosts)
+                else {
+                    unreachable!()
+                };
+                s.restart_at = None;
+                self.launch_stream(&mut s, base);
+                self.screen = Screen::Stream(s);
+            }
+        }
     }
 
     fn begin_stream(&mut self, connected: Connected, app: App) {
@@ -359,6 +425,7 @@ impl LumenApp {
             size: (0, 0),
             started: false,
             restart_at: None,
+            portrait: self.config.settings.portrait,
             stats: None,
             show_stats: false,
             engine: ComboEngine::new(self.input.combos.clone()),
@@ -483,8 +550,24 @@ impl LumenApp {
                     }
                 }
             }
-            // Not built yet: switching Host displays needs Apollo's display list, portrait a launch option.
-            Action::NextDisplay | Action::TogglePortrait | Action::SendCtrlAltDel => {
+            Action::TogglePortrait => {
+                let window = self.window_size();
+                let base = self
+                    .resize
+                    .current()
+                    .unwrap_or_else(|| self.resize.initial(window));
+                if let Screen::Stream(s) = &mut self.screen {
+                    s.portrait = !s.portrait;
+                    let status = if s.portrait {
+                        "Turning to portrait…"
+                    } else {
+                        "Turning to landscape…"
+                    };
+                    self.follow_stream(base, status.into());
+                }
+            }
+            // Not built yet: switching Host displays needs Apollo's display list.
+            Action::NextDisplay | Action::SendCtrlAltDel => {
                 tracing::info!("{action} is not available yet");
             }
         }
@@ -617,12 +700,19 @@ impl LumenApp {
                     let x = (position.x - f64::from(p.x)).clamp(0.0, f64::from(p.width.max(1) - 1));
                     let y =
                         (position.y - f64::from(p.y)).clamp(0.0, f64::from(p.height.max(1) - 1));
-                    let clamp16 = |v: f64| v.min(f64::from(i16::MAX)) as i16;
+                    // A turned picture (Portrait mode on a Host that cannot turn its display): the point
+                    // in the Stream's own axes.
+                    let ((x, y), (w, h)) = portrait::unrotate(
+                        (x, y),
+                        (f64::from(p.width), f64::from(p.height)),
+                        p.rotation,
+                    );
+                    let clamp16 = |v: f64| v.clamp(0.0, f64::from(i16::MAX)) as i16;
                     self.send([proto_input::mouse_position_packet(
                         clamp16(x),
                         clamp16(y),
-                        clamp16(f64::from(p.width)),
-                        clamp16(f64::from(p.height)),
+                        clamp16(w),
+                        clamp16(h),
                     )]);
                 }
                 true
@@ -841,9 +931,24 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                 if let Some(w) = &mut self.win {
                     w.gpu.resize(size.width, size.height);
                 }
+                let turned = self
+                    .orientation_watch
+                    .window_resized((size.width, size.height));
                 if matches!(self.screen, Screen::Stream(_)) {
                     self.resize
                         .window_resized((size.width, size.height), Instant::now());
+                    // A phone turned with a fixed resolution: the window-size tracker ignores it, so the
+                    // Stream follows the device here (a following resolution restarts through the tracker).
+                    if turned.is_some()
+                        && portrait::follows_device()
+                        && matches!(
+                            self.config.settings.resolution,
+                            crate::resolution::ResolutionChoice::Fixed { .. }
+                        )
+                        && let Some(base) = self.resize.current()
+                    {
+                        self.follow_stream(base, "Following the device's turn…".into());
+                    }
                 }
             }
             WindowEvent::RedrawRequested => {
@@ -945,29 +1050,9 @@ impl ApplicationHandler<UserEvent> for LumenApp {
         let now = Instant::now();
         // A window that kept its new size long enough: set the Stream up again at that size.
         if let Some(size) = self.resize.poll(now)
-            && let Screen::Stream(s) = &mut self.screen
+            && matches!(self.screen, Screen::Stream(_))
         {
-            s.restart_at = Some(size);
-            s.status = format!("Resizing to {}x{}…", size.0, size.1);
-            // Apollo makes its virtual display when the app starts and keeps its size on `/resume`: end the
-            // app so the next `/launch` makes a display of the new size. Other Hosts take the new size on
-            // `/resume` (Sunshine sets its display mode when no Stream is active).
-            let relaunch = restart_needs_relaunch(
-                s.connected.info.kind(),
-                self.config.settings.virtual_display,
-            );
-            match &s.session {
-                Some(session) => session.stop(relaunch),
-                None => {
-                    let Screen::Stream(mut s) = std::mem::replace(&mut self.screen, Screen::Hosts)
-                    else {
-                        unreachable!()
-                    };
-                    s.restart_at = None;
-                    self.launch_stream(&mut s, size);
-                    self.screen = Screen::Stream(s);
-                }
-            }
+            self.follow_stream(size, format!("Resizing to {}x{}…", size.0, size.1));
         }
         let mut deadline = self.resize.deadline();
         if let Screen::Stream(s) = &self.screen
