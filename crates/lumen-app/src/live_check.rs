@@ -3,8 +3,16 @@
 //! Host (never the test gate).
 //!
 //! It uses the app's own config dir (or `--config DIR`), so a Host paired in the app needs no pairing here. An
-//! unpaired Host is paired first: the PIN is shown for the person to type on the Host.
+//! unpaired Host is paired first: the PIN is shown for the person to type on the Host, unless the environment
+//! variable [`PIN_ENV`] holds one (then a script enters it on the Host, as `scripts/live-check.sh --test-host`
+//! does, and it is never printed).
+//!
+//! With `--send-input` it moves the Host's pointer back and forth every 100 ms and prints the input round trip:
+//! how long the Host takes to acknowledge a packet on the control stream, the path every input packet takes.
+//! With `--save-frame FILE` it saves the last decoded frame as a PNG picture and fails when the picture is one
+//! flat colour. With `--min-fps N` it fails when fewer frames a second were decoded.
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -12,9 +20,14 @@ use lumen_decode::CpuFrame;
 
 use crate::config::{ConfigStore, SavedHost};
 use crate::hosts;
+use crate::portrait::{self, Orientation, Strategy};
 use crate::resolution::auto_bitrate_kbps;
 use crate::session::{Session, SessionEvent, SessionSink, StreamRequest};
+use crate::snapshot;
 use crate::stats::StreamStats;
+
+/// The environment variable that gives the pairing PIN, for a script that enters it on the Host itself.
+pub const PIN_ENV: &str = "LUMEN_PAIR_PIN";
 
 /// What the live check was asked to do.
 #[derive(Clone, Debug, PartialEq)]
@@ -25,9 +38,20 @@ pub struct LiveCheckArgs {
     pub height: u32,
     pub fps: u32,
     pub config_dir: Option<std::path::PathBuf>,
+    /// Portrait mode: ask for the turned size (or, on a Host that cannot turn its display, say the picture
+    /// would be turned here).
+    pub portrait: bool,
+    /// Send pointer moves during the Stream and report the input round trip.
+    pub send_input: bool,
+    /// Save the last decoded frame here as a PNG picture; a blank picture fails the check.
+    pub save_frame: Option<PathBuf>,
+    /// Fail when the average decoded frame rate is below this.
+    pub min_fps: Option<f64>,
+    /// Receive the Stream's audio but play none of it here, whatever the settings say.
+    pub no_audio: bool,
 }
 
-pub const USAGE: &str = "usage: lumen live-check <host[:port]> [--seconds N] [--size WIDTHxHEIGHT] [--fps N] [--config DIR]";
+pub const USAGE: &str = "usage: lumen live-check <host[:port]> [--seconds N] [--size WIDTHxHEIGHT] [--fps N] [--config DIR] [--portrait] [--send-input] [--save-frame FILE.png] [--min-fps N] [--no-audio]";
 
 impl LiveCheckArgs {
     /// Parses the arguments after `live-check`.
@@ -39,6 +63,11 @@ impl LiveCheckArgs {
             height: 720,
             fps: 60,
             config_dir: None,
+            portrait: false,
+            send_input: false,
+            save_frame: None,
+            min_fps: None,
+            no_audio: false,
         };
         let mut it = args.iter();
         while let Some(arg) = it.next() {
@@ -59,6 +88,13 @@ impl LiveCheckArgs {
                     out.height = h.parse().map_err(|_| "bad --size height")?;
                 }
                 "--config" => out.config_dir = Some(value("--config")?.into()),
+                "--portrait" => out.portrait = true,
+                "--send-input" => out.send_input = true,
+                "--save-frame" => out.save_frame = Some(value("--save-frame")?.into()),
+                "--no-audio" => out.no_audio = true,
+                "--min-fps" => {
+                    out.min_fps = Some(value("--min-fps")?.parse().map_err(|_| "bad --min-fps")?)
+                }
                 a if a.starts_with("--") => return Err(format!("unknown option {a}\n{USAGE}")),
                 a if out.address.is_empty() => out.address = a.to_string(),
                 a => return Err(format!("unexpected argument {a}\n{USAGE}")),
@@ -77,11 +113,16 @@ struct Counts {
     frames: u64,
     seconds: Vec<StreamStats>,
     ended: Option<Result<(), String>>,
+    /// The newest decoded frame (kept only for `--save-frame`).
+    last_frame: Option<CpuFrame>,
+    /// How many one-second windows had passed when input started.
+    input_from_second: Option<usize>,
 }
 
 struct Sink {
     counts: Mutex<Counts>,
     notify: tokio::sync::Notify,
+    keep_frame: bool,
 }
 
 impl SessionSink for Sink {
@@ -118,8 +159,12 @@ impl SessionSink for Sink {
         }
     }
 
-    fn frame(&self, _frame: CpuFrame) {
-        self.counts.lock().unwrap().frames += 1;
+    fn frame(&self, frame: CpuFrame) {
+        let mut c = self.counts.lock().unwrap();
+        c.frames += 1;
+        if self.keep_frame {
+            c.last_frame = Some(frame);
+        }
     }
 }
 
@@ -154,11 +199,26 @@ pub async fn run(args: LiveCheckArgs) -> Result<String, String> {
     let mut host = match saved {
         Some(h) => h,
         None => {
-            let pin = hosts::generate_pin();
-            println!(
-                "Not paired yet. On the Host, enter this PIN for \"{}\": {pin}",
-                hosts::DEVICE_NAME
-            );
+            let given = std::env::var(PIN_ENV)
+                .ok()
+                .filter(|p| p.len() == 4 && p.bytes().all(|b| b.is_ascii_digit()));
+            let pin = match given {
+                Some(pin) => {
+                    println!(
+                        "Not paired yet: pairing as \"{}\" with the PIN from {PIN_ENV}",
+                        hosts::DEVICE_NAME
+                    );
+                    pin
+                }
+                None => {
+                    let pin = hosts::generate_pin();
+                    println!(
+                        "Not paired yet. On the Host, enter this PIN for \"{}\": {pin}",
+                        hosts::DEVICE_NAME
+                    );
+                    pin
+                }
+            };
             let h = hosts::pair_host(&store, &config, &joined, &pin).await?;
             println!("paired");
             h
@@ -176,39 +236,69 @@ pub async fn run(args: LiveCheckArgs) -> Result<String, String> {
     let connected = hosts::connect(&store, &config, &host).await?;
     let app = hosts::desktop_app(&connected.client).await?;
     println!("launching {:?}", app.title);
+    let strategy = Strategy::for_host(&connected.info, config.settings.virtual_display);
+    let plan = portrait::plan(
+        (args.width, args.height),
+        Orientation::wanted(args.portrait, false, (args.width, args.height)),
+        strategy,
+    );
+    let (width, height) = plan.size;
+    if args.portrait {
+        println!(
+            "portrait: asking for {width}x{height} ({}), picture turned {:?}",
+            match strategy {
+                Strategy::HostDisplay => "the Host turns its display",
+                Strategy::RotateLocally => "the Host cannot turn its display",
+            },
+            plan.rotation
+        );
+    }
     let request = StreamRequest {
         connected,
         app,
-        width: args.width,
-        height: args.height,
+        width,
+        height,
         fps: args.fps,
         bitrate_kbps: if config.settings.bitrate_kbps > 0 {
             config.settings.bitrate_kbps
         } else {
-            auto_bitrate_kbps(args.width, args.height, args.fps)
+            auto_bitrate_kbps(width, height, args.fps)
         },
         codec: config.settings.codec,
         virtual_display: config.settings.virtual_display,
-        audio: config.settings.audio,
+        audio: config.settings.audio && !args.no_audio,
     };
 
     let sink = Arc::new(Sink {
         counts: Mutex::new(Counts::default()),
         notify: tokio::sync::Notify::new(),
+        keep_frame: args.save_frame.is_some(),
     });
     let session = Session::start(&tokio::runtime::Handle::current(), request, sink.clone());
     let started = Instant::now();
     let deadline = tokio::time::sleep(Duration::from_secs(args.seconds) + Duration::from_secs(15));
     tokio::pin!(deadline);
     let mut streaming_since = None;
+    let mut input_sent = 0u32;
     loop {
         tokio::select! {
             _ = sink.notify.notified() => break,
             _ = &mut deadline => break,
             _ = tokio::time::sleep(Duration::from_millis(100)) => {
-                let c = sink.counts.lock().unwrap();
+                let mut c = sink.counts.lock().unwrap();
                 if streaming_since.is_none() && c.started.is_some() {
                     streaming_since = Some(Instant::now());
+                }
+                // The pointer goes 8 px right, then back: it ends where it started.
+                if args.send_input && streaming_since.is_some() {
+                    if c.input_from_second.is_none() {
+                        c.input_from_second = Some(c.seconds.len());
+                    }
+                    let dx = if input_sent.is_multiple_of(2) { 8 } else { -8 };
+                    for packet in lumen_proto::input::mouse_motion_packets(dx, 0) {
+                        session.send_input(packet);
+                    }
+                    input_sent += 1;
                 }
                 if streaming_since.is_some_and(|s| s.elapsed() >= Duration::from_secs(args.seconds)) {
                     break;
@@ -219,6 +309,7 @@ pub async fn run(args: LiveCheckArgs) -> Result<String, String> {
             }
         }
     }
+    let stream_end = Instant::now();
     session.stop(true);
     // Give the session its teardown (control disconnect and `/cancel`).
     let ended = sink.counts.lock().unwrap().ended.is_some();
@@ -226,7 +317,7 @@ pub async fn run(args: LiveCheckArgs) -> Result<String, String> {
         let _ = tokio::time::timeout(Duration::from_secs(20), sink.notify.notified()).await;
     }
 
-    let c = sink.counts.lock().unwrap();
+    let mut c = sink.counts.lock().unwrap();
     if let Some(Err(e)) = &c.ended
         && streaming_since.is_none()
     {
@@ -235,20 +326,92 @@ pub async fn run(args: LiveCheckArgs) -> Result<String, String> {
     let Some(since) = streaming_since else {
         return Err("the Stream did not start within 15 s".into());
     };
-    let streamed = since.elapsed().as_secs_f64().max(0.001);
-    // Skip the first second (setup and the first IDR frame).
-    let steady: Vec<&StreamStats> = c.seconds.iter().skip(1).collect();
-    let n = steady.len().max(1) as u32;
-    let fps = steady.iter().map(|s| s.decoded_fps()).sum::<f64>() / f64::from(n);
-    let latency = steady.iter().map(|s| s.latency()).sum::<Duration>() / n;
+    // Up to the stop, not the teardown after it (Sunshine answers `/cancel` slowly).
+    let streamed = stream_end.duration_since(since).as_secs_f64().max(0.001);
     if c.frames == 0 {
         return Err(format!("no video frame decoded in {streamed:.1} s"));
     }
+    let summary = Summary::of(&c.seconds, c.input_from_second);
+    println!(
+        "decode time {:.1} ms average, latency ~{} ms average",
+        summary.decode_time.as_secs_f64() * 1000.0,
+        summary.latency.as_millis()
+    );
+    if let Some(rtt) = summary.input_round_trip {
+        println!(
+            "input round trip {:.1} ms average ({input_sent} pointer moves sent; the time for the Host to \
+             acknowledge a packet on the control stream)",
+            rtt.as_secs_f64() * 1000.0
+        );
+    }
+    if let Some(path) = &args.save_frame {
+        let frame = c.last_frame.take().ok_or("no decoded frame to save")?;
+        let picture = snapshot::to_rgb(&frame);
+        snapshot::write_png(&picture, path)?;
+        let spread = snapshot::luma_spread(&picture);
+        println!(
+            "frame saved to {} ({}x{}, brightness spread {spread:.1})",
+            path.display(),
+            picture.width,
+            picture.height
+        );
+        if snapshot::is_blank(&picture) {
+            return Err(format!(
+                "the saved frame is blank: one flat colour (brightness spread {spread:.1}, at least {} needed)",
+                snapshot::BLANK_SPREAD
+            ));
+        }
+    }
+    if let Some(min) = args.min_fps
+        && summary.fps < min
+    {
+        return Err(format!(
+            "{:.1} fps average, below the {min} fps asked for",
+            summary.fps
+        ));
+    }
     Ok(format!(
-        "{} frames decoded in {streamed:.1} s: {fps:.1} fps average, latency ~{} ms average",
+        "{} frames decoded in {streamed:.1} s: {:.1} fps average, latency ~{} ms average",
         c.frames,
-        latency.as_millis()
+        summary.fps,
+        summary.latency.as_millis()
     ))
+}
+
+/// The averages of a live check's one-second windows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Summary {
+    /// Decoded frames a second.
+    pub fps: f64,
+    pub decode_time: Duration,
+    pub latency: Duration,
+    /// The control stream's round trip while input was sent; `None` when no input was sent.
+    pub input_round_trip: Option<Duration>,
+}
+
+impl Summary {
+    /// Averages the windows after the first (setup and the first IDR frame). `input_from` is the number of
+    /// windows that had passed when input started.
+    pub fn of(seconds: &[StreamStats], input_from: Option<usize>) -> Summary {
+        let steady = if seconds.len() > 1 {
+            &seconds[1..]
+        } else {
+            seconds
+        };
+        let n = steady.len().max(1) as u32;
+        let input_round_trip = input_from.and_then(|from| {
+            let with_input = &seconds[from.min(seconds.len())..];
+            (!with_input.is_empty()).then(|| {
+                with_input.iter().map(|s| s.rtt).sum::<Duration>() / with_input.len() as u32
+            })
+        });
+        Summary {
+            fps: steady.iter().map(|s| s.decoded_fps()).sum::<f64>() / f64::from(n),
+            decode_time: steady.iter().map(|s| s.decode_time).sum::<Duration>() / n,
+            latency: steady.iter().map(|s| s.latency()).sum::<Duration>() / n,
+            input_round_trip,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -269,7 +432,50 @@ mod tests {
             (a.address.as_str(), a.seconds, a.width, a.height, a.fps),
             ("10.0.0.2:47989", 5, 1920, 1080, 30)
         );
+        assert!(!a.portrait);
+        assert!(
+            LiveCheckArgs::parse(&args("h --portrait"))
+                .unwrap()
+                .portrait
+        );
         assert!(LiveCheckArgs::parse(&args("--seconds 5")).is_err());
         assert!(LiveCheckArgs::parse(&args("h --bogus")).is_err());
+        let a = LiveCheckArgs::parse(&args("h --send-input --save-frame out/f.png --min-fps 30"))
+            .unwrap();
+        assert!(a.send_input);
+        assert_eq!(a.save_frame, Some(PathBuf::from("out/f.png")));
+        assert_eq!(a.min_fps, Some(30.0));
+        assert!(!a.no_audio);
+        assert!(
+            LiveCheckArgs::parse(&args("h --no-audio"))
+                .unwrap()
+                .no_audio
+        );
+        assert!(LiveCheckArgs::parse(&args("h --min-fps fast")).is_err());
+    }
+
+    fn second(frames: u32, decode_ms: u64, rtt_ms: u64) -> StreamStats {
+        StreamStats {
+            window: Duration::from_secs(1),
+            frames_decoded: frames,
+            decode_time: Duration::from_millis(decode_ms),
+            rtt: Duration::from_millis(rtt_ms),
+            ..StreamStats::default()
+        }
+    }
+
+    #[test]
+    fn summary_skips_the_first_second() {
+        let seconds = [second(10, 9, 1), second(60, 2, 4), second(58, 4, 2)];
+        let s = Summary::of(&seconds, None);
+        assert_eq!(s.fps, 59.0);
+        assert_eq!(s.decode_time, Duration::from_millis(3));
+        assert_eq!(s.input_round_trip, None);
+        // Input started after the first window.
+        let s = Summary::of(&seconds, Some(1));
+        assert_eq!(s.input_round_trip, Some(Duration::from_millis(3)));
+        // Input started after the last window: nothing to average.
+        assert_eq!(Summary::of(&seconds, Some(9)).input_round_trip, None);
+        assert_eq!(Summary::of(&[], None).fps, 0.0);
     }
 }

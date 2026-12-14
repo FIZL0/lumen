@@ -60,6 +60,8 @@ pub struct Settings {
     pub codec: CodecChoice,
     /// Ask Apollo for a virtual display sized to the Stream (ignored by Sunshine).
     pub virtual_display: bool,
+    /// Portrait mode: ask for a tall Stream (a turned size). Phones ignore it and follow the device.
+    pub portrait: bool,
     /// Play the Stream's audio here.
     pub audio: bool,
     /// Look for Hosts announced on the LAN (mDNS).
@@ -76,6 +78,7 @@ impl Default for Settings {
             bitrate_kbps: 0,
             codec: CodecChoice::Auto,
             virtual_display: true,
+            portrait: false,
             audio: true,
             discover_lan: true,
             discover_tailscale: true,

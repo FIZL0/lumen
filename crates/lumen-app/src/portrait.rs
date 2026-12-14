@@ -1,0 +1,182 @@
+//! Portrait mode: which Stream size to ask for when the person wants a tall picture, and how to show it.
+//!
+//! The protocol has no orientation field: a client asks for a rotated `mode` (1080x1920 instead of 1920x1080)
+//! at `/launch` or `/resume`, and a Host that makes a display of that shape (Apollo's virtual display) streams a
+//! tall desktop. A Host that streams a physical screen (Sunshine, or Apollo without a virtual display) cannot
+//! turn that screen; asking it for a tall mode only squeezes the wide desktop. There lumen asks for the wide
+//! size and turns the presented picture a quarter turn instead ([`Strategy::RotateLocally`]).
+//!
+//! Turning portrait on or off mid-Stream sets the Stream up again, as a window resize does
+//! (see [`crate::resolution`]). On phones the Stream follows the device: the window's own shape picks the
+//! orientation ([`Orientation::wanted`]), and [`OrientationWatch`] says when a turn of the device needs a new
+//! Stream.
+
+use lumen_proto::http::{HostKind, ServerInfo};
+use lumen_render::Rotation;
+
+/// The shape of a picture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Orientation {
+    /// Wider than tall (a square counts as landscape).
+    Landscape,
+    /// Taller than wide.
+    Portrait,
+}
+
+impl Orientation {
+    /// The orientation of a size.
+    pub fn of((width, height): (u32, u32)) -> Orientation {
+        if height > width {
+            Orientation::Portrait
+        } else {
+            Orientation::Landscape
+        }
+    }
+
+    /// `size` turned so it has this orientation: the sides swap when it has the other one.
+    pub fn apply(self, size: (u32, u32)) -> (u32, u32) {
+        if Orientation::of(size) == self || size.0 == size.1 {
+            size
+        } else {
+            (size.1, size.0)
+        }
+    }
+
+    /// The orientation the Stream should have, or `None` to keep the size's own shape.
+    ///
+    /// On a phone (`follows_device`) the window's shape decides, so the Stream turns with the device. On a
+    /// computer the Portrait setting (or its Key combo) decides: on asks for portrait, off keeps the chosen
+    /// size as it is.
+    pub fn wanted(portrait: bool, follows_device: bool, window: (u32, u32)) -> Option<Orientation> {
+        if follows_device && window.0 > 0 && window.1 > 0 {
+            Some(Orientation::of(window))
+        } else if portrait {
+            Some(Orientation::Portrait)
+        } else {
+            None
+        }
+    }
+}
+
+/// Whether this platform's Stream follows the device's rotation (iOS and Android).
+pub const fn follows_device() -> bool {
+    cfg!(any(target_os = "ios", target_os = "android"))
+}
+
+/// How a portrait (or any turned) Stream is made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Strategy {
+    /// Ask the Host for the turned size: its display takes that shape.
+    HostDisplay,
+    /// Ask the Host for the size in its own (wide) shape and turn the picture here.
+    RotateLocally,
+}
+
+impl Strategy {
+    /// Apollo with the virtual display setting on (and a Host that does not say it cannot make one) makes a
+    /// display of any shape. Everything else streams a physical screen, which stays wide.
+    pub fn for_host(info: &ServerInfo, virtual_display: bool) -> Strategy {
+        Strategy::choose(
+            info.kind(),
+            virtual_display,
+            info.virtual_display_capable,
+            info.virtual_display_driver_ready,
+        )
+    }
+
+    /// [`Strategy::for_host`] from its parts: the Host's kind, the setting, and serverinfo's
+    /// `VirtualDisplayCapable` and `VirtualDisplayDriverReady` (absent counts as yes, as older Apollo builds
+    /// leave them out).
+    pub fn choose(
+        kind: HostKind,
+        virtual_display: bool,
+        capable: Option<bool>,
+        driver_ready: Option<bool>,
+    ) -> Strategy {
+        if kind == HostKind::Apollo
+            && virtual_display
+            && capable != Some(false)
+            && driver_ready != Some(false)
+        {
+            Strategy::HostDisplay
+        } else {
+            Strategy::RotateLocally
+        }
+    }
+}
+
+/// What to ask the Host for and how to show it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StreamPlan {
+    /// The `mode` size for `/launch` or `/resume`.
+    pub size: (u32, u32),
+    /// How the presenter turns the picture.
+    pub rotation: Rotation,
+}
+
+/// The plan for a Stream of `size` (from the resolution setting and the window) in `orientation`.
+///
+/// With [`Strategy::HostDisplay`] the size is turned to the orientation and the picture shown as it comes.
+/// With [`Strategy::RotateLocally`] the Host keeps a wide size and a portrait Stream is shown a quarter turn
+/// clockwise; the size's sides are then the screen's, swapped, so the turned picture fills the same space.
+pub fn plan(size: (u32, u32), orientation: Option<Orientation>, strategy: Strategy) -> StreamPlan {
+    let Some(orientation) = orientation else {
+        return StreamPlan {
+            size,
+            rotation: Rotation::None,
+        };
+    };
+    match strategy {
+        Strategy::HostDisplay => StreamPlan {
+            size: orientation.apply(size),
+            rotation: Rotation::None,
+        },
+        Strategy::RotateLocally => StreamPlan {
+            size: Orientation::Landscape.apply(size),
+            rotation: if orientation == Orientation::Portrait && size.0 != size.1 {
+                Rotation::Cw90
+            } else {
+                Rotation::None
+            },
+        },
+    }
+}
+
+/// Where a point on the shown (maybe turned) picture lands in the Stream's own picture.
+///
+/// `point` is relative to the picture's top-left corner on screen and `shown` is the picture's size on screen.
+/// Returns the point and the reference size to send in an absolute mouse packet, both in the Stream picture's
+/// own axes. Matches the presenter's turn: [`Rotation::Cw90`] puts the picture's left edge at the top.
+pub fn unrotate(
+    point: (f64, f64),
+    shown: (f64, f64),
+    rotation: Rotation,
+) -> ((f64, f64), (f64, f64)) {
+    let (x, y) = point;
+    let (w, h) = shown;
+    match rotation {
+        Rotation::None => ((x, y), (w, h)),
+        Rotation::Cw90 => ((y, w - x), (h, w)),
+        Rotation::Half => ((w - x, h - y), (w, h)),
+        Rotation::Ccw90 => ((h - y, x), (h, w)),
+    }
+}
+
+/// Follows the window's shape and says when the device turned far enough to need a new Stream (phones).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct OrientationWatch {
+    current: Option<Orientation>,
+}
+
+impl OrientationWatch {
+    /// The window now has this size; returns the new orientation when it changed since the last call. The
+    /// first size only sets the start; a zero size (a hidden window) is ignored.
+    pub fn window_resized(&mut self, window: (u32, u32)) -> Option<Orientation> {
+        if window.0 == 0 || window.1 == 0 {
+            return None;
+        }
+        let now = Orientation::of(window);
+        let before = self.current.replace(now);
+        (before.is_some() && before != Some(now)).then_some(now)
+    }
+}

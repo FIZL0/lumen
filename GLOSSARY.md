@@ -56,7 +56,7 @@ _In code_: lumen-app grab
 _Avoid_: capture
 
 **Portrait mode**:
-Streaming a tall desktop, by asking the host for a rotated resolution.
+Streaming a tall desktop, by asking the host for a rotated resolution, or, on a host that cannot turn its screen (Sunshine), by turning the picture in the window.
 _Said_: portrait, rotate
 _On screen_: Portrait
 _In code_: lumen-app portrait.rs
@@ -196,3 +196,10 @@ _Said_: extra-keys row
 _On screen_: Esc Tab Ctrl Alt Super ← ↑ ↓ →
 _In code_: ExtraKey, MobileKeys
 _Avoid_: accessory bar, key bar
+
+**Input round trip**:
+How long the host takes to acknowledge a packet on the control stream while input is being sent, as the live check reports it.
+_Said_: input latency
+_On screen_: input round trip
+_In code_: lumen-app live_check Summary::input_round_trip
+_Avoid_: input lag, ping
