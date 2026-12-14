@@ -114,11 +114,17 @@ Built:
   screen takes a passphrase and the one-time PIN, and pairs over the same address (`pair_otp.rs` in
   `crates/lumen-proto`, `shell/ui/pair.rs`). Checked against an Apollo-like mock Host only; not yet against a
   real Apollo Host.
+- Wake (F50): an offline saved Host whose MAC address is saved shows Wake in place of Connect, and its row says
+  "Wake works on a LAN only" (on a phone, on a line of its own). lumen saves the MAC the first time it Connects to
+  the paired Host (only the HTTPS serverinfo gives it; pairing reads plain HTTP, which hides it), in lumen.toml as
+  `mac` on the saved Host. Wake sends the magic packet (lumen-proto `wake`) to the LAN broadcast address and every
+  known address of the Host; the Host list then says Wake was sent and to Refresh once it has started (`hosts.rs`
+  `wake_host`, `HostRow::offers_wake`, tests in `crates/lumen-app/tests/wake_row.rs`). Not checked against a real
+  sleeping Host yet.
 
 Still to build, with the follow-up task ids filed for them:
 
 - One-time hint at the first Stream that names the Key combo prefix. F41
 - Hardware decoding of 4:4:4 Streams (F51). Codec · chroma asks for 4:4:4 when the Host can, but only software decodes
   4:4:4 today. F47
-- Wake for an offline Host, from the host list: the magic packet is in lumen-proto (F45), the button is F50
 - Touch mode: Direct touch and Touch passthrough, greyed out under More as "Not built yet". F49
