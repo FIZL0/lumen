@@ -224,3 +224,10 @@ _Said_: type the clipboard, paste
 _On screen_: Paste as typing
 _In code_: Action::PasteAsTyping, paste_as_typing
 _Avoid_: type clipboard, auto-type
+
+**Host display**:
+One physical screen of the Host that a Stream can show; the next display Key combo moves the Stream to the next one, on Hosts that list their displays
+_Said_: display
+_On screen_: Next Host display
+_In code_: HostDisplay, next_display, displays()
+_Avoid_: monitor, screen, output

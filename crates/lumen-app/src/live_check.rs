@@ -267,6 +267,7 @@ pub async fn run(args: LiveCheckArgs) -> Result<String, String> {
         codec: config.settings.codec,
         virtual_display: config.settings.virtual_display,
         audio: config.settings.audio && !args.no_audio,
+        display: None,
     };
 
     let sink = Arc::new(Sink {

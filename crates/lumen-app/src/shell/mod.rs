@@ -31,6 +31,7 @@ use std::time::Instant;
 use lumen_decode::CpuFrame;
 use lumen_input::{Action, ComboEngine, InputConfig, Output};
 use lumen_proto::discover::DiscoveredHost;
+use lumen_proto::displays::HostDisplay;
 use lumen_proto::http::App;
 use lumen_proto::input::{self as proto_input, MouseButton as HostButton};
 use winit::application::ApplicationHandler;
@@ -51,7 +52,9 @@ use crate::hosts::{self, Connected, HostRow};
 use crate::keymap::HostKeyboard;
 use crate::portrait::{self, Orientation, OrientationWatch, Strategy};
 use crate::resolution::{Limits, ResizeTracker, auto_bitrate_kbps, restart_needs_relaunch};
-use crate::session::{Session, SessionEvent, SessionSink, StreamRequest};
+use crate::session::{
+    Session, SessionEvent, SessionSink, StreamRequest, next_display, no_display_list,
+};
 use crate::stats::StreamStats;
 
 use gpu::Gpu;
@@ -73,6 +76,9 @@ enum UserEvent {
     SoftKeys,
     /// The system-key grab took keys outside winit (Windows hook, macOS tap): collect them.
     GrabKeys,
+    /// The Host's display list, asked for by the next display Key combo during the Stream with this generation;
+    /// `Ok(None)` when the Host has no display list.
+    Displays(u64, Result<Option<Vec<HostDisplay>>, String>),
     /// The Host clipboard's reply to a clipboard sync request.
     Clipboard(ClipboardReply),
 }
@@ -124,6 +130,8 @@ struct Streaming {
     restart_at: Option<(u32, u32)>,
     /// Portrait mode is on for this Stream (the setting at the start, then its Key combo).
     portrait: bool,
+    /// The Host display picked with the next display Key combo; `None` leaves it to the Host.
+    display: Option<String>,
     stats: Option<StreamStats>,
     show_stats: bool,
     engine: ComboEngine,
@@ -394,6 +402,7 @@ impl LumenApp {
             codec: settings.codec,
             virtual_display: settings.virtual_display,
             audio: settings.audio,
+            display: s.display.clone(),
         };
         let sink = Arc::new(Sink {
             generation: self.generation,
@@ -474,6 +483,7 @@ impl LumenApp {
             started: false,
             restart_at: None,
             portrait: self.config.settings.portrait,
+            display: None,
             stats: None,
             show_stats: false,
             engine: ComboEngine::new(self.input.combos.clone()),
@@ -601,6 +611,57 @@ impl LumenApp {
         self.redraw();
     }
 
+    /// The Host's display list came for the next display Key combo: set the Stream up again on the display
+    /// after the current one. Hosts without a display list (Apollo, Sunshine) answer with an error.
+    fn switch_display(
+        &mut self,
+        generation: u64,
+        result: Result<Option<Vec<HostDisplay>>, String>,
+    ) {
+        let window = self.window_size();
+        let base = self
+            .resize
+            .current()
+            .unwrap_or_else(|| self.resize.initial(window));
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        if s.generation != generation || s.restart_at.is_some() {
+            return;
+        }
+        let displays = match result {
+            Ok(Some(d)) => d,
+            Ok(None) => {
+                s.status = "This Host cannot switch displays".into();
+                self.redraw();
+                return;
+            }
+            Err(e) => {
+                s.status = format!("Could not get the Host's displays: {e}");
+                self.redraw();
+                return;
+            }
+        };
+        let Some(next) = next_display(&displays, s.display.as_deref()) else {
+            s.status = "The Host has only one display".into();
+            self.redraw();
+            return;
+        };
+        tracing::info!(display = %next.name, "switching the Host display");
+        s.display = Some(next.id.clone());
+        s.status = format!("Switching to {}…", next.name);
+        // End the app too, so the Stream comes back with `/launch`: the Host picks its display when the app
+        // starts, and `/resume` may keep the old one.
+        match &s.session {
+            Some(session) => {
+                s.restart_at = Some(base);
+                session.stop(true);
+            }
+            None => self.restart_stream(base),
+        }
+        self.redraw();
+    }
+
     /// Runs a local action from a Key combo.
     fn run_action(&mut self, action: Action) {
         match action {
@@ -658,8 +719,27 @@ impl LumenApp {
                     self.follow_stream(base, status.into());
                 }
             }
-            // Not built yet: switching Host displays needs Apollo's display list.
-            Action::NextDisplay | Action::SendCtrlAltDel => {
+            Action::NextDisplay => {
+                if let Screen::Stream(s) = &mut self.screen {
+                    // Ask the Host for its display list; `switch_display` picks the next one when it comes.
+                    s.status = "Asking the Host for its displays…".into();
+                    let (client, generation, proxy) =
+                        (s.connected.client.clone(), s.generation, self.proxy.clone());
+                    self.runtime.spawn(async move {
+                        let result = match client.displays().await {
+                            Ok(d) => Ok(Some(d)),
+                            Err(e) if no_display_list(&e) => {
+                                tracing::info!("the Host has no display list: {e}");
+                                Ok(None)
+                            }
+                            Err(e) => Err(e.to_string()),
+                        };
+                        let _ = proxy.send_event(UserEvent::Displays(generation, result));
+                    });
+                }
+            }
+            // Not built yet.
+            Action::SendCtrlAltDel => {
                 tracing::info!("{action} is not available yet");
             }
         }
@@ -1312,6 +1392,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             }
             UserEvent::Clipboard(reply) => self.on_clipboard_reply(reply),
             UserEvent::Session(generation, e) => self.on_session_event(generation, *e),
+            UserEvent::Displays(generation, result) => self.switch_display(generation, result),
             UserEvent::Discovered(found) => {
                 self.hosts_screen.searching = false;
                 // Saved Hosts learn their uniqueid and name when they answer.

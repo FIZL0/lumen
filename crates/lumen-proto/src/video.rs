@@ -10,13 +10,26 @@
 //! each whole frame as a [`VideoEvent::Frame`]. When a frame cannot be rebuilt it emits
 //! [`VideoEvent::RequestIdr`] once and drops frames until the Host sends a new IDR frame, since later frames
 //! refer to the lost one. Decoding happens elsewhere. [`receive_video`] runs it over a UDP socket.
+//!
+//! With video encryption on, the Host builds each packet (data and parity) as above, then seals it on its own
+//! with AES-128-GCM under the Stream key, behind a 32-byte header: the IV it chose, the frame number in clear
+//! and the tag. [`VideoDepacketizer::encrypted`] opens each packet first, so FEC works on the plain packets.
 
 use std::time::Duration;
 
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 
+use aes_gcm::aead::AeadInPlace;
+use aes_gcm::{Aes128Gcm, Nonce, Tag};
+use lumen_crypto::AesKey;
+
 use crate::fec::ReedSolomon;
+use crate::rtsp::gcm;
+
+/// Bytes in front of each encrypted video packet: the 12-byte IV, the frame number (u32 LE, in clear) and the
+/// 16-byte GCM tag. The same as [`crate::rtsp::ENCRYPTED_VIDEO_HEADER_LEN`].
+pub const ENCRYPTED_HEADER_LEN: usize = 32;
 
 /// Bytes of the RTP header.
 pub const RTP_HEADER_LEN: usize = 12;
@@ -259,6 +272,10 @@ pub struct VideoDepacketizer {
     /// Whole frames dropped since the last IDR request.
     dropped_while_waiting: u32,
     warned_oversize: bool,
+    /// Video encryption is on: every packet is opened with this before anything else.
+    cipher: Option<Aes128Gcm>,
+    /// Packets that did not open (wrong key, damaged, or sent in clear), for one warning.
+    warned_unopened: bool,
 }
 
 /// While waiting for an IDR frame, ask again after this many dropped frames (2 s at 60 fps).
@@ -275,22 +292,75 @@ impl VideoDepacketizer {
             idr_requested: false,
             dropped_while_waiting: 0,
             warned_oversize: false,
+            cipher: None,
+            warned_unopened: false,
+        }
+    }
+
+    /// For a Stream with video encryption on: packets are sealed with AES-128-GCM under the Stream key `key`.
+    pub fn encrypted(config: VideoConfig, key: &AesKey) -> Self {
+        Self {
+            cipher: Some(gcm(key)),
+            ..Self::new(config)
         }
     }
 
     /// Takes one UDP packet; any frame it completes and any IDR request go to `out`.
     pub fn push(&mut self, packet: &[u8], out: &mut Vec<VideoEvent>) {
+        if self.cipher.is_none() {
+            return self.push_plain(packet, out);
+        }
+        if let Some(plain) = self.open(packet) {
+            self.push_plain(&plain, out);
+        }
+    }
+
+    /// Opens one encrypted packet: the plain packet, or `None` for a packet of a frame already done with (the
+    /// frame number is in clear, so it is not opened at all) or one that does not open.
+    fn open(&mut self, packet: &[u8]) -> Option<Vec<u8>> {
+        let cipher = self.cipher.as_ref()?;
+        if packet.len() <= ENCRYPTED_HEADER_LEN {
+            return None;
+        }
+        let (header, sealed) = packet.split_at(ENCRYPTED_HEADER_LEN);
+        let frame = u32::from_le_bytes([header[12], header[13], header[14], header[15]]);
+        if let Some(next) = self.next_frame
+            && before32(frame, next)
+        {
+            return None;
+        }
+        let mut plain = sealed.to_vec();
+        let opened = cipher.decrypt_in_place_detached(
+            Nonce::from_slice(&header[..12]),
+            &[],
+            &mut plain,
+            Tag::from_slice(&header[16..32]),
+        );
+        if opened.is_err() {
+            if !self.warned_unopened {
+                self.warned_unopened = true;
+                tracing::warn!(
+                    len = packet.len(),
+                    "video packets that do not open with the Stream key are dropped"
+                );
+            }
+            return None;
+        }
+        Some(plain)
+    }
+
+    fn push_plain(&mut self, packet: &[u8], out: &mut Vec<VideoEvent>) {
         let Some((h, _)) = VideoPacketHeader::parse(packet) else {
             return;
         };
         if packet.len() > self.config.shard_len() {
-            // Longer than any plain video packet: most likely video encryption, which is not supported.
+            // Longer than any plain video packet: most likely encrypted video on a Stream set up without it.
             if !self.warned_oversize {
                 self.warned_oversize = true;
                 tracing::warn!(
                     len = packet.len(),
                     max = self.config.shard_len(),
-                    "video packets longer than the packet size are dropped (is video encryption on?)"
+                    "video packets longer than the packet size are dropped (encrypted video without its key?)"
                 );
             }
             return;
@@ -508,8 +578,22 @@ pub async fn receive_video(
     ping_payload: Option<[u8; 16]>,
     events: mpsc::Sender<VideoEvent>,
 ) -> std::io::Result<()> {
-    let mut depacketizer = VideoDepacketizer::new(config);
-    let mut buf = vec![0u8; config.shard_len() + 64];
+    receive_video_with_key(socket, config, None, ping_payload, events).await
+}
+
+/// [`receive_video`] for a Stream that may have video encryption on: `key` is the Stream key when it is.
+pub async fn receive_video_with_key(
+    socket: UdpSocket,
+    config: VideoConfig,
+    key: Option<AesKey>,
+    ping_payload: Option<[u8; 16]>,
+    events: mpsc::Sender<VideoEvent>,
+) -> std::io::Result<()> {
+    let mut depacketizer = match &key {
+        Some(key) => VideoDepacketizer::encrypted(config, key),
+        None => VideoDepacketizer::new(config),
+    };
+    let mut buf = vec![0u8; config.shard_len() + ENCRYPTED_HEADER_LEN + 64];
     let mut out = Vec::new();
     let mut ping = tokio::time::interval(PING_INTERVAL);
     let mut count = 0u32;

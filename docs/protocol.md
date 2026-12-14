@@ -711,6 +711,12 @@ index in that list is the id (`APO nvhttp.cpp` ~919-924, parse `ART NvHTTP.java`
 (`APO nvhttp.cpp applist`, `zwpad.h`); per-client `display_mode`, `do_cmds`/`undo_cmds` (client commands run on the Host around the Stream) and
 `always_use_virtual_display` set in the Apollo UI, not on the wire; pairing can be disabled (`403`).
 
+### 9.7 Foundation-Sunshine display list
+
+* Only Foundation-Sunshine lets the Client pick the Host display per Stream. HTTPS `GET /displays` (paired) returns JSON `{status_code, status_message, displays:[{display_name, friendly_name, device_id, is_primary, is_virtual}]}`.
+* `/launch` and `/resume` take `useVdd=0&display_name=<id>` to choose one; the id is `device_id`, or `display_name` when `device_id` is empty (`ref/voidlink` `FoundationSunUtils.swift`, `HostSettingsSwiftUI.swift` `fetchDisplays`).
+* Apollo and Sunshine answer `/displays` with an HTTP error, and Apollo's `/launch` has no display field. Not checked against Foundation-Sunshine's own source.
+
 ## 10. Host differences summary
 
 | Area | Sunshine (`ref/sunshine`) | Apollo (`ref/apollo`) |
