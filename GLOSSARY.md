@@ -238,3 +238,10 @@ _Said_: soft keyboard toolbar button
 _On screen_: a keyboard picture button at the top right of the Stream screen, with the extra-keys row in front of it while the soft keyboard is shown
 _In code_: overlay::extra_keys, extra_keys::Tap, soft_keys::SoftKeys
 _Avoid_: accessory bar, key bar, IME bar
+
+**Prefix hint**:
+A note shown once, at the first Stream, that names the Key combo prefix; lumen remembers it was shown.
+_Said_: one-time hint
+_On screen_: Hold Ctrl+Alt+Shift to see the Key combos
+_In code_: overlay::hint, AppConfig::prefix_hint_shown, take_prefix_hint
+_Avoid_: tip, tutorial, onboarding

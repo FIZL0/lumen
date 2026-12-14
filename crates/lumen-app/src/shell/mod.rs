@@ -5,8 +5,8 @@
 //! `lumen_main` on iOS), which build the same event loop with the platform's own pieces.
 //!
 //! The Stream follows option A of docs/ux.md (the pick is still open; F19 builds the chosen option): nothing is
-//! drawn over the desktop except the one-line stats overlay when turned on and the Key combo cheat sheet while
-//! the prefix is held.
+//! drawn over the desktop except the stats overlay when turned on, the Key combo cheat sheet while the prefix is
+//! held, and, at the first Stream only, a hint that names the prefix.
 
 mod field_keys;
 #[cfg(target_os = "android")]
@@ -19,6 +19,7 @@ pub mod touch;
 mod overlay {
     pub mod combo_sheet;
     pub mod extra_keys;
+    pub mod hint;
     pub mod stats;
 }
 mod paired;
@@ -147,6 +148,8 @@ struct Streaming {
     prefix_since: Option<Instant>,
     /// The cheat sheet was drawn in the last redraw.
     sheet_visible: bool,
+    /// Until when the one-time hint naming the prefix shows (the first Stream only; `overlay::hint`).
+    hint_until: Option<Instant>,
     /// Phones: the soft keyboard toggle and the extra-keys row.
     soft_keys: soft_keys::SoftKeys,
     status: String,
@@ -512,6 +515,7 @@ impl LumenApp {
             keyboard: HostKeyboard::default(),
             prefix_since: None,
             sheet_visible: false,
+            hint_until: None,
             soft_keys: soft_keys::SoftKeys::default(),
             status: String::new(),
             trackpad: touch::TouchTrackpad::new(
@@ -607,6 +611,14 @@ impl LumenApp {
             } => {
                 s.started = true;
                 s.status = format!("{width}x{height} {codec} ({decoder})");
+                // The first Stream ever names the Key combo prefix once. Phones skip it: their Streams are
+                // driven by touch, and the prefix needs a hardware keyboard.
+                if !soft_keys::PHONE && self.config.take_prefix_hint() {
+                    s.hint_until = Some(Instant::now() + overlay::hint::SHOW_FOR);
+                    if let Err(e) = self.store.save(&self.config) {
+                        tracing::warn!("could not remember the prefix hint: {e}");
+                    }
+                }
                 // The Host clipboard is reachable once the Stream is up: send it the local text.
                 self.send_local_clipboard();
             }
@@ -1118,6 +1130,10 @@ impl LumenApp {
             s.sheet_visible = s
                 .prefix_since
                 .is_some_and(|t| t.elapsed() >= overlay::combo_sheet::HOLD);
+            // The hint goes after its time, or once the prefix is held (the cheat sheet takes over).
+            if s.prefix_since.is_some() || s.hint_until.is_some_and(|t| Instant::now() >= t) {
+                s.hint_until = None;
+            }
         }
         let ctx = self.egui_ctx.clone();
         // Screens stay clear of the status bar, the Dynamic Island, cutouts and system bars.
@@ -1145,6 +1161,10 @@ impl LumenApp {
                     }
                     if s.sheet_visible {
                         overlay::combo_sheet::show(&ctx, s.engine.bindings());
+                    }
+                    if s.hint_until.is_some() {
+                        let prefix = overlay::combo_sheet::prefix_text(s.engine.bindings());
+                        overlay::hint::show(&ctx, &prefix);
                     }
                     if soft_keys::PHONE {
                         let (tap, rect) = overlay::extra_keys::show(&ctx, &s.soft_keys.keys);
@@ -1538,6 +1558,16 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             if show_at > now {
                 deadline = Some(deadline.map_or(show_at, |d| d.min(show_at)));
             } else if !s.sheet_visible {
+                self.redraw();
+            }
+        }
+        // The one-time prefix hint: redraw when its time is up, so it goes.
+        if let Screen::Stream(s) = &self.screen
+            && let Some(t) = s.hint_until
+        {
+            if t > now {
+                deadline = Some(deadline.map_or(t, |d| d.min(t)));
+            } else {
                 self.redraw();
             }
         }

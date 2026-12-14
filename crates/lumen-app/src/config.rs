@@ -113,9 +113,17 @@ pub struct AppConfig {
     pub client_id: String,
     pub settings: Settings,
     pub hosts: Vec<SavedHost>,
+    /// The one-time hint that names the Key combo prefix was shown at a first Stream (option A of docs/ux.md).
+    pub prefix_hint_shown: bool,
 }
 
 impl AppConfig {
+    /// True the first time it is asked, when the hint naming the Key combo prefix should show; it marks the
+    /// hint shown, so every later call is false. Save the config afterwards to remember it.
+    pub fn take_prefix_hint(&mut self) -> bool {
+        !std::mem::replace(&mut self.prefix_hint_shown, true)
+    }
+
     /// The saved Host with this `uniqueid`.
     pub fn host(&self, unique_id: &str) -> Option<&SavedHost> {
         self.hosts
