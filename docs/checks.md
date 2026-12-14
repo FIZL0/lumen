@@ -3,7 +3,9 @@
 The checks that tasks could not run themselves, sorted by what each one needs. Triaged in T44 on 2026-12-14 from
 the runner's by-hand list (77 checks from 61 tasks), against main at a89db93.
 
-Each check is on one line, with the ids of the tasks that skipped it. Merged duplicates name every id. Checks that
+Each check is on one line, with the ids of the tasks that skipped it. Merged duplicates name every id. A check
+that asked for several systems at once (for example "discovery on Windows, macOS, iOS and Android") is split into
+one line per group, so each group holds everything one device needs; each of those lines is a different check. Checks that
 later tasks already covered are listed at the end under **Already covered**, with the task that covered them, so
 every one of the 77 is accounted for.
 
@@ -22,6 +24,7 @@ Three queued tasks will let agents run whole groups without a person:
 - An AV1 Stream decoded through VideoToolbox on the iPhone 15 Pro (A17 Pro): picture and colours right (F36).
 - Clipboard sync on the iPhone (UIPasteboard) with a Host that allows it (F12).
 - Discovery on the iPhone: a Host on the same LAN shows in the Host list (F14).
+- Type "lumen typed" with the Soft keyboard into a terminal on a Linux Host with working input, and see the words, not hex. T4a showed the Host gets the right key presses, but the Test host has no screen input to show them on (B11).
 
 ## Android phone (none is attached to this machine yet)
 
@@ -47,7 +50,6 @@ Three queued tasks will let agents run whole groups without a person:
 - Clipboard sync from lumen-app both ways during a Stream (F12).
 - A Stream with video encryption on (F24a).
 - Text typed with a phone's Soft keyboard arrives on the Windows Host (T32).
-- Also open in the plan, shelved for the same reason: the audio tone check against Apollo (T38) and the clipboard check after T26's fixes (T39).
 
 ## Mac (the MacBook Air, at the Mac with the screen unlocked)
 
@@ -95,7 +97,7 @@ These checks were run by a later task, or no longer apply. Nobody needs to do th
 - GPU tests on macOS (F8): T11 passed on the MacBook Air's Metal adapter.
 - Build lumen-decode with FFmpeg on macOS (F7): CI's macOS job, T13.
 - Decoded pictures through the presenter on Metal (T8): CI's macOS job ran decoded_frames.rs, T13.
-- GPU tests on iOS and Android adapters (T7): the colour tests passed on Linux and Metal; the phones' pictures are checked in a Stream (T4a, and the Android group above).
+- GPU tests on iOS and Android adapters (T7, and F8's mobile part): the colour tests passed on Linux and Metal; the phones' pictures are checked in a Stream (T4a, and the Android group above).
 - Live-host packet capture (R1): T22, T23 and T26 ran Live checks against real Hosts.
 - Sound from a real Host (F9): T28 decoded a tone from the Test host; T35 plays the Stream's sound in the Live check.
 - A real Stream through PipeWire with the adaptive Jitter buffer (F17): T35's Live check plays it.
@@ -117,7 +119,6 @@ These checks were run by a later task, or no longer apply. Nobody needs to do th
 - Quick tap on Connect on the iPhone (B10): T4a's Connect started the Stream at once.
 - Soft keyboard on a real iPhone (T32), and on iOS through egui and winit (K1): T4a typed through the Keyboard toolbar.
 - Soft keyboard show and typing on an iPhone (F37): T4a.
-- Soft keyboard letters reach a Linux Host as letters, not hex (B11): T4a decoded the typed key presses on the Test host.
 
 B4 and B7 were the same check; it is one line under Ears. F37's Android check said "no APK until F31 lands"; F31
 has landed, so it is the Keyboard toolbar line under Android phone.
