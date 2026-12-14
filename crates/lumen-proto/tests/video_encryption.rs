@@ -339,3 +339,43 @@ fn late_packets_of_a_finished_frame_are_ignored() {
     assert!(feed(&mut client, std::slice::from_ref(last)).is_empty());
     assert!(!client.has_pending());
 }
+
+/// How much opening packets costs: the same frames through a plain and an encrypted depacketizer, timed.
+/// Not part of the gate; run it by hand, in release, on the machine to measure (F24a measured the T490):
+/// `cargo test --release -p lumen-proto --test video_encryption -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn opening_cost() {
+    use std::time::Instant;
+    const FRAMES: u32 = 600;
+    const FRAME_BYTES: usize = 60_000;
+    let mut rng = Rng(7);
+    let mut host = HostVideo::new(1360);
+    let mut frames = Vec::new();
+    for index in 0..FRAMES {
+        let byte = if index == 0 { 2 } else { 1 };
+        frames.push(host.both(index, byte, &rng.bytes(FRAME_BYTES)));
+    }
+    let packets: usize = frames.iter().map(|(plain, _)| plain.len()).sum();
+    let time = |client: &mut VideoDepacketizer, sealed: bool| {
+        let start = Instant::now();
+        let mut got = 0;
+        for (plain, enc) in &frames {
+            got += feed(client, if sealed { enc } else { plain }).len();
+        }
+        assert_eq!(got, FRAMES as usize);
+        start.elapsed()
+    };
+    let plain = time(&mut VideoDepacketizer::new(host.config()), false);
+    let sealed = time(&mut VideoDepacketizer::encrypted(host.config(), &key()), true);
+    let mb = (FRAMES as usize * FRAME_BYTES) as f64 / 1e6;
+    let per_packet = |d: std::time::Duration| d.as_secs_f64() * 1e6 / packets as f64;
+    println!(
+        "{packets} packets, {mb:.0} MB: plain {:.2} us/packet ({:.0} MB/s), encrypted {:.2} us/packet ({:.0} MB/s), opening adds {:.2} us/packet",
+        per_packet(plain),
+        mb / plain.as_secs_f64(),
+        per_packet(sealed),
+        mb / sealed.as_secs_f64(),
+        per_packet(sealed) - per_packet(plain),
+    );
+}
