@@ -2,7 +2,7 @@
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
-use lumen_proto::wake::{MAGIC_PACKET_LEN, MacAddress, magic_packet, wake, wake_targets};
+use lumen_proto::wake::{MAGIC_PACKET_LEN, MacAddress, magic_packet, wake_targets, wake_to};
 
 const MAC: MacAddress = MacAddress([0x16, 0x00, 0x18, 0x77, 0x44, 0x06]);
 
@@ -97,9 +97,9 @@ fn targets_with_nothing_known_still_broadcast() {
 async fn wake_sends_the_magic_packet_to_a_known_address() {
     let listener = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    // The first stream port is the HTTP port + 9; pick the HTTP port that puts it on the listener.
-    let known: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port - 9);
-    let sent = wake(MAC, &[known]).await.unwrap();
+    // Loopback only: no broadcast leaves this machine during tests.
+    let target = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
+    let sent = wake_to(MAC, &[target]).await.unwrap();
     assert!(sent >= 1);
     let mut buf = [0u8; 256];
     let (n, _) = tokio::time::timeout(

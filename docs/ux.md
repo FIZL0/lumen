@@ -111,6 +111,6 @@ Still to build, with the follow-up task ids filed for them:
 - One-time hint at the first Stream that names the Key combo prefix. F41
 - Codec · chroma: Auto asks for 4:4:4 when the Host can, with 4:2:0 as the fallback. The app never asks for
   4:4:4 today. F47
-- Wake for an offline Host, from the host list. F45
+- Wake for an offline Host, from the host list: the magic packet is in lumen-proto (F45), the button is F50
 - Pairing with Apollo's one-time code (OTP) when nobody sits at the Host (shared by every option). F46
 - More settings still missing: Scaling mode, Virtual display per Host (one switch for all Hosts today), Input grab (Off, Fullscreen or Always), touch mode and the Key combo prefix. F48

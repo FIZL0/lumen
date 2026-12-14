@@ -158,8 +158,12 @@ pub enum WakeError {
 ///
 /// A send that went out does not mean the Host woke: the client sees that only when the Host answers again.
 pub async fn wake(mac: MacAddress, known: &[SocketAddr]) -> Result<usize, WakeError> {
+    wake_to(mac, &wake_targets(known)).await
+}
+
+/// Sends the magic packet for `mac` to exactly these targets. Returns how many sends went out.
+pub async fn wake_to(mac: MacAddress, targets: &[SocketAddr]) -> Result<usize, WakeError> {
     let packet = magic_packet(mac);
-    let targets = wake_targets(known);
     let v4 = open_socket("0.0.0.0:0").await?;
     // IPv6 has no broadcast; a known IPv6 address is sent to directly, when this machine has IPv6.
     let v6 = if targets.iter().any(SocketAddr::is_ipv6) {
@@ -169,7 +173,7 @@ pub async fn wake(mac: MacAddress, known: &[SocketAddr]) -> Result<usize, WakeEr
     };
     let mut sent = 0;
     let mut last_err = None;
-    for target in &targets {
+    for target in targets {
         let socket = match (target.is_ipv4(), &v6) {
             (true, _) => &v4,
             (false, Some(s)) => s,
