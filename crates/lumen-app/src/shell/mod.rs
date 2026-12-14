@@ -736,8 +736,16 @@ impl LumenApp {
                 height,
                 codec,
                 decoder,
+                pen_touch,
             } => {
                 s.started = true;
+                // Touch passthrough on a Host without pen and touch support is Direct touch.
+                let released = s.trackpad.host_takes_touch(pen_touch);
+                if let Some(session) = &s.session {
+                    for p in released {
+                        session.send_input(p);
+                    }
+                }
                 s.codec_text = format!("{width}x{height} {codec} ({decoder})");
                 s.status = s.codec_text.clone();
                 // The first Stream ever names the Key combo prefix once. Phones skip it: their Streams are

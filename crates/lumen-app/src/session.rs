@@ -80,6 +80,8 @@ pub enum SessionEvent {
         height: u32,
         codec: VideoCodec,
         decoder: String,
+        /// The Host takes pen and touch packets (its RTSP caps; older Sunshine does not).
+        pen_touch: bool,
     },
     /// Statistics for the last second.
     Stats(StreamStats),
@@ -420,6 +422,7 @@ async fn run(
         height: request.height,
         codec,
         decoder: decoder_name,
+        pen_touch: setup.host.pen_touch(),
     });
 
     let mut windows = StatsWindows::new();

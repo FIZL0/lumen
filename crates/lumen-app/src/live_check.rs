@@ -134,6 +134,7 @@ impl SessionSink for Sink {
                 height,
                 codec,
                 decoder,
+                ..
             } => {
                 let line = format!("streaming {width}x{height} {codec}, decoder {decoder}");
                 println!("{line}");

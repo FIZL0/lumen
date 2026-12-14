@@ -212,6 +212,15 @@ impl From<Placement> for StreamView {
     }
 }
 
+/// The Touch mode to use for the Touch setting `choice` on a Host that takes pen and touch packets
+/// (`pen_touch`) or not: Touch passthrough needs them, and is Direct touch without them.
+pub fn touch_choice_for_host(choice: TouchChoice, pen_touch: bool) -> TouchChoice {
+    match choice {
+        TouchChoice::Passthrough if !pen_touch => TouchChoice::Direct,
+        other => other,
+    }
+}
+
 /// The recogniser for the Touch mode in use.
 enum Recogniser {
     Trackpad(Trackpad),
@@ -305,6 +314,23 @@ impl TouchTrackpad {
             TouchChoice::Passthrough => Recogniser::Passthrough(TouchPassthrough::new()),
         };
         Self::with_recogniser(pad, map, scale)
+    }
+
+    /// Follows what the Host takes, once its Stream is set up: a Host without pen and touch support (an older
+    /// Sunshine) would drop touch packets, so Touch passthrough falls back to Direct touch there. Other
+    /// Touch modes stay. Returns the packets that let go of what the old mode held.
+    pub fn host_takes_touch(&mut self, pen_touch: bool) -> Vec<InputPacket> {
+        let choice = touch_choice_for_host(self.choice(), pen_touch);
+        if choice == self.choice() {
+            return Vec::new();
+        }
+        tracing::info!("the Host takes no touch packets: Touch passthrough falls back to Direct touch");
+        let packets = self.release();
+        self.pad = Recogniser::Direct(DirectTouch::new(
+            DirectConfig::default(),
+            self.gestures.clone(),
+        ));
+        packets
     }
 
     /// The Touch mode in use.
