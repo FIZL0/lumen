@@ -11,6 +11,8 @@
 mod gpu;
 mod keys;
 pub mod mobile;
+pub(crate) mod safe_area;
+pub mod touch;
 mod overlay {
     pub mod combo_sheet;
     pub mod stats;
@@ -115,7 +117,12 @@ struct Streaming {
     /// The cheat sheet was drawn in the last redraw.
     sheet_visible: bool,
     status: String,
+    /// Phones: touch as trackpad, moving the Host's pointer.
+    trackpad: touch::TouchTrackpad,
 }
+
+/// Touch moves the Host's pointer like a trackpad only on phones; a desktop touchscreen is left alone.
+const TOUCH_AS_TRACKPAD: bool = cfg!(any(target_os = "ios", target_os = "android"));
 
 enum Screen {
     Hosts,
@@ -433,6 +440,10 @@ impl LumenApp {
             prefix_since: None,
             sheet_visible: false,
             status: String::new(),
+            trackpad: touch::TouchTrackpad::new(
+                self.input.gestures.clone(),
+                self.win.as_ref().map_or(1.0, |w| w.window.scale_factor()),
+            ),
         });
         self.resize = ResizeTracker::new(self.config.settings.resolution, Limits::default());
         let size = self.resize.initial(self.window_size());
@@ -676,6 +687,7 @@ impl LumenApp {
                         }
                     }
                     packets.extend(s.keyboard.release_all());
+                    packets.extend(s.trackpad.release());
                     s.prefix_since = None;
                     s.sheet_visible = false;
                     self.send(packets);
@@ -753,6 +765,22 @@ impl LumenApp {
                 self.send(packets);
                 true
             }
+            WindowEvent::Touch(t) if TOUCH_AS_TRACKPAD => {
+                if let Screen::Stream(s) = &mut self.screen {
+                    let result = s.trackpad.touch(t, Instant::now());
+                    self.send(result.packets);
+                    for action in result.actions {
+                        self.run_action(action);
+                    }
+                }
+                true
+            }
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                if let Screen::Stream(s) = &mut self.screen {
+                    s.trackpad.set_scale(*scale_factor);
+                }
+                false
+            }
             _ => false,
         }
     }
@@ -768,7 +796,10 @@ impl LumenApp {
             tracing::warn!("present frame: {e}");
         }
 
-        let raw = win.egui.take_egui_input(&win.window);
+        let mut raw = win.egui.take_egui_input(&win.window);
+        if let Some(insets) = safe_area::platform_insets(&win.window) {
+            raw.safe_area_insets = Some(insets);
+        }
         let mut action = None;
         let mut cancel_pairing = false;
         let streaming = matches!(self.screen, Screen::Stream(_));
@@ -778,31 +809,34 @@ impl LumenApp {
                 .is_some_and(|t| t.elapsed() >= overlay::combo_sheet::HOLD);
         }
         let ctx = self.egui_ctx.clone();
-        let output = ctx.run_ui(raw, |ui| match &self.screen {
-            Screen::Hosts => {
-                action = self
-                    .hosts_screen
-                    .show(ui, &self.rows, &mut self.config.settings);
-            }
-            Screen::Pairing { host, pin, .. } => {
-                cancel_pairing = ui::pair::show(ui, host, pin);
-            }
-            Screen::Connecting { host } => {
-                ui.vertical_centered(|ui| {
-                    ui.add_space(ui.available_height() * 0.4);
-                    ui.spinner();
-                    ui.label(format!("Connecting to {host}…"));
-                });
-            }
-            Screen::Stream(s) => {
-                let ctx = ui.ctx().clone();
-                if s.show_stats || !s.started {
-                    overlay::stats::show(&ctx, s.stats.as_ref(), &s.status);
+        // Screens stay clear of the status bar, the Dynamic Island, cutouts and system bars.
+        let output = ctx.run_ui(raw, |ui| {
+            safe_area::inside(ui, |ui| match &self.screen {
+                Screen::Hosts => {
+                    action = self
+                        .hosts_screen
+                        .show(ui, &self.rows, &mut self.config.settings);
                 }
-                if s.sheet_visible {
-                    overlay::combo_sheet::show(&ctx, s.engine.bindings());
+                Screen::Pairing { host, pin, .. } => {
+                    cancel_pairing = ui::pair::show(ui, host, pin);
                 }
-            }
+                Screen::Connecting { host } => {
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(ui.available_height() * 0.4);
+                        ui.spinner();
+                        ui.label(format!("Connecting to {host}…"));
+                    });
+                }
+                Screen::Stream(s) => {
+                    let ctx = ui.ctx().clone();
+                    if s.show_stats || !s.started {
+                        overlay::stats::show(&ctx, s.stats.as_ref(), &s.status);
+                    }
+                    if s.sheet_visible {
+                        overlay::combo_sheet::show(&ctx, s.engine.bindings());
+                    }
+                }
+            })
         });
         win.egui
             .handle_platform_output(&win.window, output.platform_output.clone());
@@ -1064,6 +1098,14 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             } else if !s.sheet_visible {
                 self.redraw();
             }
+        }
+        // A finger held still on the Stream: once it has been long enough, Trackpad mode starts a drag.
+        if let Screen::Stream(s) = &mut self.screen {
+            let result = s.trackpad.tick(now);
+            if let Some(at) = s.trackpad.deadline() {
+                deadline = Some(deadline.map_or(at, |d| d.min(at)));
+            }
+            self.send(result.packets);
         }
         event_loop.set_control_flow(match deadline {
             Some(d) => ControlFlow::WaitUntil(d),
