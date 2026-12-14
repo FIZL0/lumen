@@ -24,6 +24,31 @@ Screenshots go to `target/iphone-check/shots/`, in this order: `01-hosts`, `02-a
 
 A person runs it, or an agent that may use the phone. It is a Live check, so it is never part of the test gate.
 
+## The phone as a shared tool
+
+The agent runner also treats the iPhone 15 Pro as a shared tool. `runner.toml` has `[run.tools.iphone15]` (label
+"iPhone 15 Pro"), and its check is `scripts/iphone-tool.sh`. A task takes the phone with `--needs iphone15`. A task
+that finds the phone busy or missing runs `agent-runner wait-for iphone15`.
+
+The check exits 0 when the phone is free. go-ios sees the phone on USB, and WebDriverAgent either answers at
+127.0.0.1:8100, or is installed on the phone (`com.ryha.wda.xctrunner`). In the second case `ui-15.sh` starts
+WebDriverAgent on first use.
+
+The check exits 75 when the phone is busy. Its first line names who holds the lock. It exits 69 when the phone is
+missing. Its first line says why: no `ui-15.sh`, no go-ios, no rig folder, the phone is not on USB or not trusted,
+or WebDriverAgent is not installed.
+
+The lock is iFizBox's. The check reads it with `tools/ui-15.sh state`, which has the same lock and the same
+30-minute stale rule. `scripts/iphone-check.sh` takes that lock too. So lumen's and iFizBox's tasks never drive the
+phone at once. iFizBox's runner lists the same phone as its own `iphone15` tool. The check only reads. It takes no
+lock.
+
+An agent that holds the phone runs `scripts/iphone-check.sh` with `IPHONE_ME=<its task id>`. Then the busy line
+names the task. The iPhone checks to run are listed in `docs/checks.md`.
+
+Settings: `IPHONE_UI`, `IFIZBOX_15_RIG` and `IFIZBOX_15_UDID` as for `iphone-check.sh`, plus `IPHONE_WDA`, the
+WebDriverAgent address (default `http://127.0.0.1:8100`).
+
 ## Steps
 
 Run `scripts/iphone-check.sh [build|sign|host|phone|all]`. The default is `all`.

@@ -8,3 +8,12 @@ slots = 2
 notes = ".runner"   # the runner's own files here: git-ignored
 # Files a research task (R1, R2, R3) may change: its findings are docs/*.md and research notes.
 findings = ["docs/*.md", "docs/research/**", "research/**"]
+
+# The iPhone 15 Pro, a shared tool: a task takes it with `--needs iphone15`, and one that finds it busy or missing
+# runs `agent-runner wait-for iphone15`. Its lock is iFizBox's (tools/ui-15.sh), so lumen's and iFizBox's tasks
+# never drive the phone at once. Check: 0 free, 75 busy (line 1 = holder), 69 missing (line 1 = why).
+[run.tools.iphone15]
+check = "scripts/iphone-tool.sh"
+label = "iPhone 15 Pro"
+connect = "Plug the iPhone 15 Pro into the desktop's USB and wake it"
+description = "Test phone on this desktop's USB, driven by go-ios and WebDriverAgent through iFizBox's tools/ui-15.sh. Run the iPhone checks in docs/checks.md with scripts/iphone-check.sh (how, and its settings: docs/iphone.md)."
