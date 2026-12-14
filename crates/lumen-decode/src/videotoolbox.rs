@@ -1,5 +1,5 @@
-//! VideoToolbox backend for macOS and iOS: a `VTDecompressionSession` that decodes H.264 and
-//! HEVC into `CVPixelBuffer`s (NV12, or P010 for 10-bit HEVC).
+//! VideoToolbox backend for macOS and iOS: a `VTDecompressionSession` that decodes H.264, HEVC
+//! and AV1 into `CVPixelBuffer`s (NV12, or P010 for 10-bit HEVC and AV1).
 //!
 //! The session needs the parameter sets, so [`VideoToolboxDecoder::open`] only checks the codec;
 //! the session is made on the first access unit that carries them, and made again when they
@@ -9,19 +9,29 @@
 //! [`VideoDecoder::send`] returns. Pictures come out as [`DecodedFrame::Gpu`] holding the
 //! `CVPixelBuffer`; [`HardwareFrame::download`] copies its planes to CPU memory.
 //!
-//! AV1 is not decoded here yet (its format description needs an `av1C` record built from the
-//! sequence header), so it returns `Unsupported` and the host negotiation falls back to HEVC.
+//! AV1 is decoded only where `VTIsHardwareDecodeSupported` says the hardware has it (A17 Pro, M3
+//! and later); elsewhere it returns `Unsupported`. Its "parameter set" is the sequence header OBU
+//! of a key frame: the format description is made from the `av1C` record built from it
+//! ([`crate::av1c`]), and temporal units go to the decoder as they came, with no rewrite.
 
+use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::ffi::{c_int, c_void};
 use std::ptr::{self, NonNull};
 use std::sync::{Arc, Mutex};
 
-use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType};
+use objc2_core_foundation::{
+    CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType,
+};
 use objc2_core_media::{
     CMBlockBuffer, CMFormatDescription, CMSampleBuffer, CMSampleTimingInfo, CMTime, CMTimeFlags,
-    CMVideoCodecType, CMVideoFormatDescriptionCreateFromH264ParameterSets,
+    CMVideoCodecType, CMVideoFormatDescriptionCreate,
+    CMVideoFormatDescriptionCreateFromH264ParameterSets,
     CMVideoFormatDescriptionCreateFromHEVCParameterSets, kCMBlockBufferAssureMemoryNowFlag,
+    kCMFormatDescriptionExtension_BitsPerComponent, kCMFormatDescriptionExtension_FullRangeVideo,
+    kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms,
+    kCMFormatDescriptionExtension_YCbCrMatrix, kCMFormatDescriptionYCbCrMatrix_ITU_R_601_4,
+    kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2, kCMFormatDescriptionYCbCrMatrix_ITU_R_2020,
     kCMVideoCodecType_AV1, kCMVideoCodecType_H264, kCMVideoCodecType_HEVC,
 };
 use objc2_core_video::{
@@ -41,6 +51,7 @@ use objc2_video_toolbox::{
 };
 
 use crate::annexb::parameter_sets;
+use crate::av1c::Av1Config;
 use crate::avcc::{NAL_LENGTH_SIZE, hevc_is_10_bit, length_prefixed, pack_rows};
 use crate::{
     Acceleration, ChromaFormat, Codec, ColorSpace, CpuFrame, CpuLayout, CpuPlane, DecodeError,
@@ -90,7 +101,8 @@ unsafe impl Sync for PixelBuffer {}
 struct Session {
     session: CFRetained<VTDecompressionSession>,
     format: CFRetained<CMFormatDescription>,
-    /// The parameter sets (VPS, SPS, PPS) the format description holds, to spot a change.
+    /// The parameter sets (VPS, SPS, PPS; for AV1 the sequence header OBU) the format
+    /// description was made from, to spot a change.
     params: Vec<Vec<u8>>,
 }
 
@@ -130,15 +142,12 @@ impl VideoToolboxDecoder {
                 "VideoToolbox is the hardware decoder; software decoding was asked for".into(),
             ));
         }
-        if config.codec == Codec::Av1 {
-            return Err(DecodeError::Unsupported(
-                "AV1 through VideoToolbox is not written yet".into(),
-            ));
-        }
         // SAFETY: a plain query with a valid codec type.
         let hardware = unsafe { VTIsHardwareDecodeSupported(codec_type(config.codec)) };
-        // iOS has no other decoder, so it tries VideoToolbox's own software path too.
-        if !hardware && !cfg!(target_os = "ios") {
+        // iOS has no other decoder, so it tries VideoToolbox's own software path too for H.264
+        // and HEVC. VideoToolbox has no software AV1 decoder, so AV1 needs the hardware.
+        let software_ok = cfg!(target_os = "ios") && config.codec != Codec::Av1;
+        if !hardware && !software_ok {
             return Err(DecodeError::Unsupported(format!(
                 "no VideoToolbox hardware decoder for {:?}",
                 config.codec
@@ -156,6 +165,9 @@ impl VideoToolboxDecoder {
     /// changed. Returns false when there is no session and the unit cannot start one.
     fn ensure_session(&mut self, access_unit: &[u8]) -> Result<bool, DecodeError> {
         let codec = self.config.codec;
+        if codec == Codec::Av1 {
+            return self.ensure_av1_session(access_unit);
+        }
         let sets = parameter_sets(codec, access_unit);
         if !sets.is_complete(codec) {
             return Ok(self.session.is_some());
@@ -174,19 +186,106 @@ impl VideoToolboxDecoder {
         // Drop the old session first: it drains its pictures into the queue before going.
         self.session = None;
         let ten_bit = codec == Codec::Hevc && sets.sps.first().is_some_and(|s| hevc_is_10_bit(s));
-        self.session = Some(create_session(codec, &ordered, ten_bit, &self.shared)?);
+        let format = h26x_format(codec, &ordered)?;
+        self.session = Some(create_session(codec, format, &ordered, ten_bit, &self.shared)?);
+        Ok(true)
+    }
+
+    /// [`Self::ensure_session`] for AV1: the session follows the sequence header OBU, which key
+    /// frames carry.
+    fn ensure_av1_session(&mut self, temporal_unit: &[u8]) -> Result<bool, DecodeError> {
+        let config = match Av1Config::from_temporal_unit(temporal_unit) {
+            None => return Ok(self.session.is_some()),
+            Some(Err(e)) => return Err(DecodeError::Backend(e.to_string())),
+            Some(Ok(config)) => config,
+        };
+        if let Some(s) = &self.session {
+            if s.params.len() == 1 && s.params[0] == config.sequence_header {
+                return Ok(true);
+            }
+            tracing::debug!("VideoToolbox: AV1 sequence header changed, new session");
+        }
+        self.session = None;
+        let header = &config.header;
+        if !header.is_420() || header.bit_depth > 10 {
+            return Err(DecodeError::Unsupported(format!(
+                "AV1 profile {} at {} bits, not 4:2:0 8- or 10-bit",
+                header.profile, header.bit_depth
+            )));
+        }
+        let format = av1_format(&config)?;
+        let params: [&[u8]; 1] = [&config.sequence_header];
+        let ten_bit = header.bit_depth == 10;
+        self.session = Some(create_session(
+            Codec::Av1,
+            format,
+            &params,
+            ten_bit,
+            &self.shared,
+        )?);
         Ok(true)
     }
 }
 
-/// Builds the format description from the parameter sets and a session that outputs
-/// Metal-compatible NV12 (or P010 when `ten_bit`).
-fn create_session(
+/// The AV1 format description: the `av1C` record as a sample description extension atom, with
+/// the frame size, bit depth, range and colour matrix from the sequence header.
+fn av1_format(config: &Av1Config) -> Result<CFRetained<CMFormatDescription>, DecodeError> {
+    let header = &config.header;
+    let record = CFData::from_bytes(&config.record);
+    let atom_key = CFString::from_static_str("av1C");
+    let atoms = CFDictionary::<CFString, CFData>::from_slices(&[&atom_key], &[&record]);
+    let bits = CFNumber::new_i32(i32::from(header.bit_depth));
+    // SAFETY: CoreMedia's constant strings.
+    let (atoms_key, bits_key, range_key, matrix_key) = unsafe {
+        (
+            kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms,
+            kCMFormatDescriptionExtension_BitsPerComponent,
+            kCMFormatDescriptionExtension_FullRangeVideo,
+            kCMFormatDescriptionExtension_YCbCrMatrix,
+        )
+    };
+    let mut keys: Vec<&CFString> = vec![atoms_key, bits_key, range_key];
+    let mut values: Vec<&CFType> = vec![&atoms, &bits, CFBoolean::new(header.full_range)];
+    // SAFETY: CoreMedia's constant strings.
+    let matrix = unsafe {
+        match header.matrix_coefficients {
+            1 => Some(kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2),
+            5 | 6 => Some(kCMFormatDescriptionYCbCrMatrix_ITU_R_601_4),
+            9 => Some(kCMFormatDescriptionYCbCrMatrix_ITU_R_2020),
+            _ => None,
+        }
+    };
+    if let Some(matrix) = matrix {
+        keys.push(matrix_key);
+        values.push(matrix);
+    }
+    let extensions = CFDictionary::<CFString, CFType>::from_slices(&keys, &values);
+    let width = i32::try_from(header.max_width).unwrap_or(i32::MAX);
+    let height = i32::try_from(header.max_height).unwrap_or(i32::MAX);
+    let mut format: *const CMFormatDescription = ptr::null();
+    // SAFETY: valid extensions (copied by the call) and a valid out pointer.
+    let status = unsafe {
+        CMVideoFormatDescriptionCreate(
+            None,
+            kCMVideoCodecType_AV1,
+            width,
+            height,
+            Some(extensions.as_opaque()),
+            NonNull::from(&mut format),
+        )
+    };
+    match NonNull::new(format.cast_mut()) {
+        // SAFETY: a Create function returned it, so we own one reference.
+        Some(f) if status == 0 => Ok(unsafe { CFRetained::from_raw(f) }),
+        _ => Err(status_error("CMVideoFormatDescriptionCreate", status)),
+    }
+}
+
+/// The H.264 or HEVC format description from the parameter sets.
+fn h26x_format(
     codec: Codec,
     params: &[&[u8]],
-    ten_bit: bool,
-    shared: &Arc<Shared>,
-) -> Result<Session, DecodeError> {
+) -> Result<CFRetained<CMFormatDescription>, DecodeError> {
     let mut pointers: Vec<NonNull<u8>> = params
         .iter()
         .map(|p| NonNull::new(p.as_ptr().cast_mut()).expect("slice pointers are never null"))
@@ -218,19 +317,25 @@ fn create_session(
                 None,
                 out,
             ),
-            Codec::Av1 => {
-                return Err(DecodeError::Unsupported(
-                    "AV1 through VideoToolbox is not written yet".into(),
-                ));
-            }
+            Codec::Av1 => unreachable!("AV1 has no parameter sets; see av1_format"),
         }
     };
-    let format = match NonNull::new(format.cast_mut()) {
+    match NonNull::new(format.cast_mut()) {
         // SAFETY: a Create function returned it, so we own one reference.
-        Some(f) if status == 0 => unsafe { CFRetained::from_raw(f) },
-        _ => return Err(status_error("CMVideoFormatDescriptionCreate", status)),
-    };
+        Some(f) if status == 0 => Ok(unsafe { CFRetained::from_raw(f) }),
+        _ => Err(status_error("CMVideoFormatDescriptionCreate", status)),
+    }
+}
 
+/// Makes a session for `format` that outputs Metal-compatible NV12 (or P010 when `ten_bit`).
+/// `params` are what the format was made from, kept to spot a change.
+fn create_session(
+    codec: Codec,
+    format: CFRetained<CMFormatDescription>,
+    params: &[&[u8]],
+    ten_bit: bool,
+    shared: &Arc<Shared>,
+) -> Result<Session, DecodeError> {
     let pixel_format = if ten_bit {
         kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
     } else {
@@ -403,7 +508,11 @@ impl VideoDecoder for VideoToolboxDecoder {
             tracing::trace!("VideoToolbox: waiting for a key frame with parameter sets");
             return Ok(());
         }
-        let data = length_prefixed(self.config.codec, frame.data);
+        // AV1 temporal units go in as they came; H.264 and HEVC become length-prefixed.
+        let data = match self.config.codec {
+            Codec::Av1 => Cow::Borrowed(frame.data),
+            codec => Cow::Owned(length_prefixed(codec, frame.data)),
+        };
         if data.is_empty() {
             return Ok(());
         }
