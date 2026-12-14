@@ -81,6 +81,8 @@ enum UserEvent {
     Discovered(Vec<DiscoveredHost>),
     Paired(Result<SavedHost, String>),
     Connected(Result<(Connected, App), String>),
+    /// Wake was sent to the Host with this name: how many packets went out, or why none did.
+    Woke(String, Result<usize, String>),
     /// The phone's soft keyboard typed something (`about_to_wait` takes it).
     SoftKeys,
     /// The system-key grab took keys outside winit (Windows hook, macOS tap): collect them.
@@ -421,6 +423,7 @@ impl LumenApp {
                 unique_id: row.unique_id.clone(),
                 addresses: row.addresses.clone(),
                 paired: row.paired,
+                mac: row.mac.map(|m| m.to_string()),
             })
         })
     }
@@ -449,6 +452,23 @@ impl LumenApp {
             }
             .await;
             let _ = proxy.send_event(UserEvent::Connected(result));
+        });
+    }
+
+    /// Sends Wake to the offline Host of the row with this key; the Host list says how it went.
+    fn start_wake(&mut self, key: String) {
+        let Some(row) = self
+            .rows
+            .iter()
+            .find(|r| r.unique_id == key || r.addresses.first().map(String::as_str) == Some(&key))
+            .cloned()
+        else {
+            return;
+        };
+        let proxy = self.proxy.clone();
+        self.runtime.spawn(async move {
+            let result = hosts::wake_host(&row).await;
+            let _ = proxy.send_event(UserEvent::Woke(row.name, result));
         });
     }
 
@@ -1410,6 +1430,7 @@ impl LumenApp {
                         unique_id: String::new(),
                         addresses: vec![joined],
                         paired: false,
+                        mac: None,
                     });
                     self.hosts_screen.address.clear();
                     self.save_config();
@@ -1428,6 +1449,7 @@ impl LumenApp {
                 }
                 self.save_config();
             }
+            HostsAction::Wake(key) => self.start_wake(key),
             HostsAction::SettingsChanged => self.save_config(),
         }
         self.redraw();
@@ -1650,6 +1672,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                             unique_id: d.unique_id.clone(),
                             addresses: Vec::new(),
                             paired: false,
+                            mac: None,
                         });
                     }
                 }
@@ -1679,12 +1702,31 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                 }
                 self.redraw();
             }
+            UserEvent::Woke(name, result) => {
+                self.hosts_screen.message = Some(match result {
+                    Ok(_) => format!(
+                        "Wake sent to {name} ({}). Refresh once it has started.",
+                        hosts::WAKE_LAN_ONLY
+                    ),
+                    Err(e) => format!("Could not wake {name}: {e}"),
+                });
+                self.redraw();
+            }
             UserEvent::Connected(result) => {
                 if !matches!(self.screen, Screen::Connecting { .. }) {
                     return;
                 }
                 match result {
-                    Ok((connected, app)) => self.begin_stream(connected, app),
+                    Ok((connected, app)) => {
+                        // Over pinned HTTPS the Host gives its MAC: keep it for Wake.
+                        if self
+                            .config
+                            .remember_mac(&connected.info.unique_id, connected.info.mac.as_deref())
+                        {
+                            self.save_config();
+                        }
+                        self.begin_stream(connected, app)
+                    }
                     Err(e) => {
                         self.screen = Screen::Hosts;
                         self.hosts_screen.message = Some(format!("Could not connect: {e}"));

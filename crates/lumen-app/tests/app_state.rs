@@ -18,6 +18,7 @@ fn host(name: &str, id: &str, address: &str, paired: bool) -> SavedHost {
         unique_id: id.into(),
         addresses: vec![address.into()],
         paired,
+        mac: None,
     }
 }
 

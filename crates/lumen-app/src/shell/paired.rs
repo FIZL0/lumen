@@ -32,6 +32,7 @@ mod tests {
             unique_id: "ABCDEF".into(),
             addresses: vec!["192.168.1.20:47989".into()],
             paired: true,
+            mac: None,
         }
     }
 
@@ -54,6 +55,7 @@ mod tests {
             unique_id: "OTHER".into(),
             addresses: vec!["10.0.0.9:47989".into()],
             paired: true,
+            mac: None,
         });
         let rows = rows_after_pairing(&mut config, &[], paired_host());
         let other = rows.iter().find(|r| r.unique_id == "OTHER").unwrap();
