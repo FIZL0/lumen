@@ -428,6 +428,7 @@ impl LumenApp {
                 auto_bitrate_kbps(size.0, size.1, settings.fps)
             },
             codec: settings.codec,
+            chroma: settings.chroma,
             virtual_display,
             audio: settings.audio,
             display: s.display.clone(),

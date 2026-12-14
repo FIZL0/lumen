@@ -51,6 +51,17 @@ pub enum CodecChoice {
     Av1,
 }
 
+/// Which chroma to ask for: 4:4:4 keeps coloured text sharp, 4:2:0 needs less bitrate and decodes everywhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ChromaChoice {
+    /// 4:4:4 when the Host's serverinfo lists it for the codec and this device's decoder takes it, else 4:2:0.
+    #[default]
+    Auto,
+    /// Always 4:2:0.
+    Yuv420,
+}
+
 /// The settings that shape a Stream.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -61,6 +72,8 @@ pub struct Settings {
     /// 0 picks the bitrate from resolution and fps.
     pub bitrate_kbps: u32,
     pub codec: CodecChoice,
+    /// The chroma half of the Codec · chroma row.
+    pub chroma: ChromaChoice,
     /// Ask Apollo for a virtual display sized to the Stream (ignored by Sunshine): the default for Hosts with
     /// no choice of their own in `virtual_display_hosts`.
     pub virtual_display: bool,
@@ -116,6 +129,7 @@ impl Default for Settings {
             fps: 60,
             bitrate_kbps: 0,
             codec: CodecChoice::Auto,
+            chroma: ChromaChoice::Auto,
             virtual_display: true,
             portrait: PortraitChoice::default(),
             audio: true,

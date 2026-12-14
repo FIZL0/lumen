@@ -25,7 +25,7 @@ use rand_core::{OsRng, RngCore};
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 
-use crate::config::CodecChoice;
+use crate::config::{ChromaChoice, CodecChoice};
 use crate::decode_feed::DecodeFeed;
 use crate::hosts::Connected;
 use crate::stats::{StatsCounter, StreamStats};
@@ -34,6 +34,17 @@ use crate::stats::{StatsCounter, StreamStats};
 pub const SCM_HEVC: u32 = 0x100;
 /// `ServerCodecModeSupport` bit for AV1 Main 8-bit.
 pub const SCM_AV1_MAIN8: u32 = 0x1_0000;
+/// `ServerCodecModeSupport` bit for H.264 High 4:4:4 8-bit (a Sunshine extension, Apollo too).
+pub const SCM_H264_HIGH8_444: u32 = 0x4_0000;
+/// `ServerCodecModeSupport` bit for HEVC RExt 4:4:4 8-bit.
+pub const SCM_HEVC_REXT8_444: u32 = 0x8_0000;
+/// `ServerCodecModeSupport` bit for AV1 High 4:4:4 8-bit.
+pub const SCM_AV1_HIGH8_444: u32 = 0x20_0000;
+
+/// This platform's decoder takes 4:4:4 pictures: FFmpeg (Linux, Windows) does, falling back to software
+/// where the GPU cannot. VideoToolbox (macOS, iOS) and MediaCodec (Android) are set up for 4:2:0 only.
+pub const DECODER_TAKES_444: bool =
+    cfg!(not(any(target_os = "macos", target_os = "ios", target_os = "android")));
 
 /// Encoded frames waiting for the decoder; more than this and the decoder is behind.
 const DECODE_QUEUE: usize = 4;
@@ -48,6 +59,8 @@ pub struct StreamRequest {
     pub fps: u32,
     pub bitrate_kbps: u32,
     pub codec: CodecChoice,
+    /// 4:4:4 when the Host can (Auto), or 4:2:0 only.
+    pub chroma: ChromaChoice,
     /// Ask Apollo for a virtual display of the Stream's size.
     pub virtual_display: bool,
     pub audio: bool,
@@ -133,6 +146,32 @@ pub fn choose_codec(choice: CodecChoice, codec_mode_support: u32) -> VideoCodec 
     }
 }
 
+/// Whether to ask for 4:4:4 (`StreamConfig::yuv444`): for Auto, when the Host's `ServerCodecModeSupport` lists
+/// 4:4:4 for `codec` and `decoder_takes_444`; 4:2:0 otherwise, and always for the 4:2:0 choice.
+pub fn choose_yuv444(
+    chroma: ChromaChoice,
+    codec: VideoCodec,
+    codec_mode_support: u32,
+    decoder_takes_444: bool,
+) -> bool {
+    let bit = match codec {
+        VideoCodec::H264 => SCM_H264_HIGH8_444,
+        VideoCodec::Hevc => SCM_HEVC_REXT8_444,
+        VideoCodec::Av1 => SCM_AV1_HIGH8_444,
+    };
+    chroma == ChromaChoice::Auto && decoder_takes_444 && codec_mode_support & bit != 0
+}
+
+/// The decoder for a Stream: a 4:4:4 one decodes in software, as FFmpeg's hardware decoders (VA-API, D3D11)
+/// hand 4:4:4 back in packed layouts lumen-decode does not download yet; a 4:2:0 one takes the best there is.
+pub fn decoder_acceleration(yuv444: bool) -> Acceleration {
+    if yuv444 {
+        Acceleration::Software
+    } else {
+        Acceleration::Auto
+    }
+}
+
 fn decoder_codec(codec: VideoCodec) -> Codec {
     match codec {
         VideoCodec::H264 => Codec::H264,
@@ -210,7 +249,10 @@ pub fn launch_request(request: &StreamRequest, key: AesKey, key_id: i32) -> Laun
 }
 
 /// `/launch` (or `/resume` when the Host runs an app already) and the RTSP handshake.
-async fn launch(request: &StreamRequest) -> Result<(StreamSetup, AesKey, i32, VideoCodec), String> {
+/// The Stream set up: the RTSP result, the media key and its id, the codec and whether it is 4:4:4.
+type Launched = (StreamSetup, AesKey, i32, VideoCodec, bool);
+
+async fn launch(request: &StreamRequest) -> Result<Launched, String> {
     let Connected { client, info, ip } = &request.connected;
     let (key, key_id) = random_key();
     let launch = launch_request(request, key.clone(), key_id);
@@ -244,8 +286,19 @@ async fn launch(request: &StreamRequest) -> Result<(StreamSetup, AesKey, i32, Vi
         );
         // Ask for video and audio encryption whenever the Host offers it.
         config.encrypt_media = true;
+        config.yuv444 = choose_yuv444(
+            request.chroma,
+            codec,
+            info.codec_mode_support,
+            DECODER_TAKES_444,
+        );
+        tracing::info!(
+            %codec,
+            chroma = if config.yuv444 { "4:4:4" } else { "4:2:0" },
+            "asking the Host for the video"
+        );
         match setup_stream(*ip, &reply.session_url, &key, &config).await {
-            Ok(setup) => return Ok((setup, key, key_id, codec)),
+            Ok(setup) => return Ok((setup, key, key_id, codec, config.yuv444)),
             Err(RtspError::CodecUnsupported(c))
                 if c != VideoCodec::H264 && request.codec == CodecChoice::Auto =>
             {
@@ -262,7 +315,7 @@ async fn run(
     sink: Arc<dyn SessionSink>,
     mut commands: mpsc::UnboundedReceiver<Command>,
 ) -> Result<(), String> {
-    let (setup, key, key_id, codec) = launch(&request).await?;
+    let (setup, key, key_id, codec, yuv444) = launch(&request).await?;
     let ip = request.connected.ip;
     let control_config = ControlConfig {
         addr: (ip, setup.control_port).into(),
@@ -307,6 +360,7 @@ async fn run(
             .spawn(move || {
                 decode_loop(
                     codec,
+                    yuv444,
                     decode_rx,
                     sink,
                     stats,
@@ -450,6 +504,7 @@ async fn run(
 
 fn decode_loop(
     codec: VideoCodec,
+    yuv444: bool,
     frames: std_mpsc::Receiver<lumen_proto::video::VideoFrame>,
     sink: Arc<dyn SessionSink>,
     stats: Arc<Mutex<StatsCounter>>,
@@ -458,7 +513,7 @@ fn decode_loop(
 ) {
     let config = DecoderConfig {
         codec: decoder_codec(codec),
-        acceleration: Acceleration::Auto,
+        acceleration: decoder_acceleration(yuv444),
     };
     let mut decoder = match lumen_decode::open(config) {
         Ok(d) => {

@@ -1,6 +1,6 @@
 //! The Host list screen: saved and discovered Hosts, adding an address, and the four settings up front.
 
-use crate::config::{CodecChoice, Settings};
+use crate::config::{ChromaChoice, CodecChoice, Settings};
 use crate::hosts::HostRow;
 use crate::more_settings::{GrabChoice, PrefixChoice, ScalingChoice, TouchChoice};
 use crate::portrait::PortraitChoice;
@@ -276,11 +276,21 @@ fn settings_ui_more(
             }
         });
 
-        settings_row(ui, narrow, "Codec", |ui| {
+        settings_row(ui, narrow, "Codec · chroma", |ui| {
             ui.selectable_value(&mut s.codec, CodecChoice::Auto, "Auto");
             ui.selectable_value(&mut s.codec, CodecChoice::H264, "H.264");
             ui.selectable_value(&mut s.codec, CodecChoice::Hevc, "HEVC");
             ui.selectable_value(&mut s.codec, CodecChoice::Av1, "AV1");
+            // Narrow: the chroma pair gets a line of its own instead of wrapping apart.
+            if narrow {
+                ui.end_row();
+            } else {
+                ui.separator();
+            }
+            ui.selectable_value(&mut s.chroma, ChromaChoice::Auto, "4:4:4 when able")
+                .on_hover_text("4:4:4 when the Host and this device can (sharper coloured text), else 4:2:0");
+            ui.selectable_value(&mut s.chroma, ChromaChoice::Yuv420, "4:2:0 only")
+                .on_hover_text("Always 4:2:0: less bitrate");
         });
 
         settings_row(ui, narrow, "Bitrate", |ui| {
@@ -503,9 +513,11 @@ mod tests {
                 settings_ui_more(ui, &mut settings, &hosts, true, Some(true));
             });
         });
-        // Opening More shows the rest of the rows: more widgets, all still inside the safe area.
+        // Opening More shows the rest of the rows: more widgets, all still inside the safe area's width and
+        // below its top. With More open the rows are taller than a phone screen: the Host list scrolls there.
         assert!(rects.len() > folded.len() + 5, "{} vs {}", rects.len(), folded.len());
-        assert_inside(&rects, safe);
+        let below_top = egui::Rect::from_min_max(safe.min, egui::pos2(safe.max.x, f32::INFINITY));
+        assert_inside(&rects, below_top);
     }
 
     /// Draws the settings (More folded and open) on a computer-sized and a phone-sized screen with the real
