@@ -45,7 +45,10 @@ xclock -geometry 200x200-20+20 -update 1 &
 xterm -geometry 100x30+40+40 -fa 'DejaVu Sans Mono' -fs 12 \
       -e sh -c 'echo "lumen test host"; date; exec sh' &
 
-# Audio: a null sink, so Sunshine has something to capture.
+# Audio: a null sink, so Sunshine has something to capture. The runtime folder sits in the kept
+# state folder, so the last container's pid file is still there; PulseAudio refuses to start when
+# that pid is taken in this container, and the Stream then has no audio at all.
+rm -rf "$XDG_RUNTIME_DIR/pulse"
 pulseaudio --daemonize=yes --exit-idle-time=-1 --disallow-exit \
            --load=module-null-sink --log-target=stderr || echo "pulseaudio did not start" >&2
 
@@ -78,10 +81,12 @@ if [ -f /state/credentials.env ]; then
 fi
 # TEST_HOST_LOG_LEVEL (verbose, debug, info, ...) overrides min_log_level for this run only, on
 # Sunshine's command line; input_live's check needs debug, which logs every input packet.
+# The port goes on the command line too: the config is written only on first start, so a state
+# folder made with another TEST_HOST_PORT would otherwise keep that port.
 if [ -n "${TEST_HOST_LOG_LEVEL:-}" ]; then
-  exec sunshine "$conf" "min_log_level=$TEST_HOST_LOG_LEVEL"
+  exec sunshine "$conf" "port=$TEST_HOST_PORT" "min_log_level=$TEST_HOST_LOG_LEVEL"
 fi
-exec sunshine "$conf"
+exec sunshine "$conf" "port=$TEST_HOST_PORT"
 EOF
 
 ENTRYPOINT ["/usr/local/bin/lumen-test-host"]
