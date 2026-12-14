@@ -110,10 +110,22 @@ EOF
 
   if [ "$mode" = x11 ]; then
     # Started by sway, so it gets sway's Xwayland DISPLAY; without WAYLAND_DISPLAY winit picks X11.
-    XDG_RUNTIME_DIR="$rt" swaymsg -s "$sock" exec \
-      "env -u WAYLAND_DISPLAY $(printf %q "$probe") 30 > $(printf %q "$out") 2>&1" >/dev/null
+    # A wrapper file, as sway would split an exec command line at its `;`.
+    cat >"$rt/run-probe.sh" <<EOF
+#!/bin/sh
+unset WAYLAND_DISPLAY
+code=0
+$(printf %q "$probe") 30 > $(printf %q "$out") 2>&1 || code=\$?
+echo "EXIT \$code" >> $(printf %q "$out")
+EOF
+    chmod +x "$rt/run-probe.sh"
+    XDG_RUNTIME_DIR="$rt" swaymsg -s "$sock" exec "$rt/run-probe.sh" >/dev/null
   else
-    XDG_RUNTIME_DIR="$rt" WAYLAND_DISPLAY="$display" "$probe" 30 >"$out" 2>&1 &
+    (
+      code=0
+      XDG_RUNTIME_DIR="$rt" WAYLAND_DISPLAY="$display" "$probe" 30 || code=$?
+      echo "EXIT $code"
+    ) >"$out" 2>&1 &
     probe_pid=$!
   fi
 
@@ -131,10 +143,10 @@ EOF
       d:29 s:100 d:56 s:100 d:42 s:1200 d:45 s:1500 u:45 s:100 u:42 s:50 u:56 s:50 u:29 s:300; then
       echo "[$mode] FAIL: the virtual keyboard failed"
       ok=1
-    elif ! wait_for_line "$out" 300 '^RESULT '; then
-      echo "[$mode] FAIL: the probe gave no result"
+    elif ! wait_for_line "$out" 300 '^EXIT '; then
+      echo "[$mode] FAIL: the probe did not end"
       ok=1
-    elif ! grep -q '^RESULT PASS' "$out"; then
+    elif ! grep -q '^RESULT PASS' "$out" || ! grep -q '^EXIT 0$' "$out"; then
       ok=1
     fi
   fi
