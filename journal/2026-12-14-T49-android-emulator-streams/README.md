@@ -32,11 +32,11 @@ Each run: `am force-stop app.lumen`, `logcat -c`, start lumen, wait 8 s, tap Con
 
 ## Picture
 
-In every run the screenshot at 6 s still shows "Setting up 2400x1080…". At 10 s the Host's desktop (xterm and xclock) is shown. At 20, 40 and 60 s the clock hands have moved, so the picture is live. The picture shows about 7 s after Connect, and the first decoder output comes 6 to 7 s after the tap. See `run1.jpg` and `runs2-5.jpg` (rows are runs 2 to 5).
+In every run the screenshot at 6 s still shows "Setting up 2400x1080…". At 10 s the Host's desktop (xterm and xclock) is shown. At 20, 40 and 60 s the clock hands have moved, so the picture is live. The picture shows about 7 s after Connect, and the first decoder output comes 6 to 7 s after the tap. See `run1.jpg` and `runs2-5.jpg` (rows are runs 2 to 5; columns are the 3, 6, 10, 20 and 60 s shots; the 40 s shots were looked at but left out of the pictures).
 
 ## B16: flush lines
 
-No run had repeated flush lines. Each run had 1 or 2 'Ignoring stale input buffer' lines. The first came at the first output. In runs 4 and 5 a second one came 9 to 19 s later (flush index 373 and 368). R20 had 339 in 100 s, one every 15 frames. Each 'still full' drop is followed by waiting for an IDR frame, as B16 intends. Resets are rare, 0 to 4 per minute.
+No run had repeated flush lines. Each run had 1 or 2 'Ignoring stale input buffer' lines. The first came at the first output. In runs 4 and 5 a second one came 9 to 19 s later (flush index 373 and 368). R20 had 339 in 100 s, one every 15 frames (its journal). After each 'still full' drop the code waits for an IDR frame and asks for one (B16); lumen logs no line for that, so these logs do not show it. Resets are rare, 0 to 4 per minute.
 
 ## F39: decode lines
 
@@ -46,6 +46,8 @@ No run had repeated flush lines. Each run had 1 or 2 'Ignoring stale input buffe
 - `decode: decoder is full: receive frames first; resetting the decoder`
 
 F39's own check had seen none, because its Stream never hit a full decoder.
+
+Only the full-decoder lines were seen: no run had a decoder failure (a `send` error other than full), so the failure line was not seen. The same global level filter passes it.
 
 ## Tried and failed
 
@@ -65,4 +67,5 @@ Property cleared, lumen stopped, emulator killed (`adb emu kill`), test host dow
 
 - A real Android phone: none is attached. The emulator's decoder is software, so phones may behave differently.
 - Whether the 4 busy loops in run 5 really loaded the CPUs was not measured. The `adb shell` that ran them was still waiting when the emulator was killed, so they probably ran.
+- lumen_app's decode line for a failed decoder: no failure happened in the 5 runs, and making one needs a broken Stream or a fault injected into the decoder. The full-decoder lines show the log level reaches lumen_app::decode_feed.
 - Only 5 runs. R20 saw the old flush loop in 1 of 5, so no repeats in 5 runs is good evidence, not proof. The unit tests in `crates/lumen-app/tests/decode_feed.rs` cover the logic.
