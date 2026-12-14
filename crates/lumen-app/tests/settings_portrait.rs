@@ -49,21 +49,16 @@ fn the_names_in_lumen_toml() {
 fn an_older_bool_portrait_still_reads() {
     let on = AppConfig::from_toml("[settings]\nportrait = true\n").unwrap();
     assert_eq!(on.settings.portrait, PortraitChoice::Always);
-    // Off was the computer's way; phones followed the device whatever the bool said.
+    // Phones followed the device whatever the bool said, and a computer's wide window stays wide.
     let off = AppConfig::from_toml("[settings]\nportrait = false\n").unwrap();
-    assert_eq!(off.settings.portrait, PortraitChoice::default());
+    assert_eq!(off.settings.portrait, PortraitChoice::FollowDevice);
 }
 
 #[test]
-fn a_missing_portrait_takes_the_platform_default() {
+fn a_missing_portrait_follows_the_device() {
     let config = AppConfig::from_toml("[settings]\nfps = 30\n").unwrap();
-    assert_eq!(config.settings.portrait, PortraitChoice::default());
-    let expected = if lumen_app::portrait::follows_device() {
-        PortraitChoice::FollowDevice
-    } else {
-        PortraitChoice::Off
-    };
-    assert_eq!(PortraitChoice::default(), expected);
+    assert_eq!(config.settings.portrait, PortraitChoice::FollowDevice);
+    assert_eq!(PortraitChoice::default(), PortraitChoice::FollowDevice);
 }
 
 #[test]
@@ -74,8 +69,8 @@ fn the_orientation_each_choice_asks_for() {
     assert_eq!(FollowDevice.orientation(wide), Some(Orientation::Landscape));
     assert_eq!(FollowDevice.orientation(tall), Some(Orientation::Portrait));
     assert_eq!(FollowDevice.orientation((0, 0)), None);
-    assert_eq!(Off.orientation(wide), None);
-    assert_eq!(Off.orientation(tall), None);
+    assert_eq!(Off.orientation(wide), Some(Orientation::Landscape));
+    assert_eq!(Off.orientation(tall), Some(Orientation::Landscape));
     assert_eq!(Always.orientation(wide), Some(Orientation::Portrait));
     assert_eq!(Always.orientation(tall), Some(Orientation::Portrait));
 }
@@ -85,9 +80,25 @@ fn the_key_combo_turns_portrait_on_and_off() {
     let wide = (1920, 1080);
     let tall = (1080, 1920);
     use PortraitChoice::*;
-    assert_eq!(Off.toggled(wide), Always);
-    assert_eq!(Always.toggled(wide), Off);
-    // Following the device: a tall window is portrait now, so the combo turns it off; a wide one turns it on.
-    assert_eq!(FollowDevice.toggled(tall), Off);
-    assert_eq!(FollowDevice.toggled(wide), Always);
+    // At the setting, the combo goes to its opposite.
+    assert_eq!(Off.toggled(Off, wide), Always);
+    assert_eq!(Always.toggled(Always, wide), Off);
+    assert_eq!(FollowDevice.toggled(FollowDevice, tall), Off);
+    assert_eq!(FollowDevice.toggled(FollowDevice, wide), Always);
+    // Away from it, the combo goes back to the setting, so following the device is never lost for a Stream.
+    assert_eq!(Off.toggled(FollowDevice, tall), FollowDevice);
+    assert_eq!(Always.toggled(FollowDevice, wide), FollowDevice);
+    assert_eq!(Always.toggled(Off, tall), Off);
+}
+
+#[test]
+fn off_keeps_a_fixed_tall_size_wide() {
+    use lumen_app::portrait::{Strategy, plan};
+    // A tall fixed size with Off: the Host still gets a wide Stream.
+    let p = plan(
+        (1080, 1920),
+        PortraitChoice::Off.orientation((1920, 1080)),
+        Strategy::HostDisplay,
+    );
+    assert_eq!(p.size, (1920, 1080));
 }

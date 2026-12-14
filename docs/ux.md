@@ -104,3 +104,4 @@ Still to build, with the follow-up task ids filed for them:
   4:4:4 today. F47
 - Wake for an offline Host, from the host list. F45
 - Pairing with Apollo's one-time code (OTP) when nobody sits at the Host (shared by every option). F46
+- More settings still missing: Scaling mode, Virtual display per Host (one switch for all Hosts today), Input grab (Off, Fullscreen or Always), touch mode and the Key combo prefix. F48

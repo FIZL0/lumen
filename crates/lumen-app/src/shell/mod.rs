@@ -743,7 +743,7 @@ impl LumenApp {
                     .current()
                     .unwrap_or_else(|| self.resize.initial(window));
                 if let Screen::Stream(s) = &mut self.screen {
-                    s.portrait = s.portrait.toggled(window);
+                    s.portrait = s.portrait.toggled(self.config.settings.portrait, window);
                     let status = if s.portrait.orientation(window) == Some(Orientation::Portrait) {
                         "Turning to portrait…"
                     } else {
