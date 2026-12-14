@@ -77,6 +77,11 @@ Android always uses GameActivity, so there is no `android` feature to pass. A pl
 The emulator (`x86_64` system image already here) runs the debug APK for UI and touch checks; decoder checks
 need a real phone, as the emulator's MediaCodec is a software codec.
 
+lumen logs to logcat under the tag `lumen`, at warn by default. For more, set the level without root and restart
+lumen: `adb shell setprop debug.lumen.log debug` (or `info`, `trace`); clear it with
+`adb shell setprop debug.lumen.log ""`. The property is lost at reboot. `LUMEN_LOG` in the environment still wins
+where it can be set (iOS, through the Xcode scheme).
+
 ### MediaCodec into `lumen-decode`
 
 Status: step (1), the byte-buffer path, is done (F29), and `scripts/mediacodec-emulator-check.sh` runs its tests on an emulator. Zero copy (2) remains its own task.
