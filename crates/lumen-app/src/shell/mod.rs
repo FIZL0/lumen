@@ -44,6 +44,7 @@ use winit::event_loop::{
 use winit::keyboard::{ModifiersState, PhysicalKey};
 use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 
+use crate::clipboard::{self, ClipboardMode, ClipboardSync, HostRequest};
 use crate::config::{AppConfig, ConfigStore, SavedHost};
 use crate::grab::{self, GrabBackend, SystemKeyGrab};
 use crate::hosts::{self, Connected, HostRow};
@@ -72,6 +73,14 @@ enum UserEvent {
     SoftKeys,
     /// The system-key grab took keys outside winit (Windows hook, macOS tap): collect them.
     GrabKeys,
+    /// The Host clipboard's reply to a clipboard sync request.
+    Clipboard(ClipboardReply),
+}
+
+/// What the Host said to a [`HostRequest`].
+enum ClipboardReply {
+    Fetched(Result<String, lumen_proto::http::HostError>),
+    Sent(String, Result<(), lumen_proto::http::HostError>),
 }
 
 /// The newest decoded frame, waiting for the next redraw.
@@ -128,7 +137,13 @@ struct Streaming {
     status: String,
     /// Phones: touch as trackpad, moving the Host's pointer.
     trackpad: touch::TouchTrackpad,
+    /// Clipboard sync with an Apollo Host (none for Sunshine or with the setting off).
+    clipboard: ClipboardSync,
+    /// Its Host clipboard requests, made in order by [`LumenApp::clipboard_worker`].
+    clipboard_queue: ClipboardQueue,
 }
+
+type ClipboardQueue = tokio::sync::mpsc::UnboundedSender<HostRequest>;
 
 /// Touch moves the Host's pointer like a trackpad only on phones; a desktop touchscreen is left alone.
 const TOUCH_AS_TRACKPAD: bool = cfg!(any(target_os = "ios", target_os = "android"));
@@ -447,6 +462,8 @@ impl LumenApp {
 
     fn begin_stream(&mut self, connected: Connected, app: App) {
         let host_name = connected.info.hostname.clone();
+        let connected_kind = connected.info.kind();
+        let clipboard_queue = self.clipboard_worker(connected.client.clone());
         let mut s = Box::new(Streaming {
             host_name,
             connected,
@@ -469,6 +486,11 @@ impl LumenApp {
                 self.input.gestures.clone(),
                 self.win.as_ref().map_or(1.0, |w| w.window.scale_factor()),
             ),
+            clipboard: ClipboardSync::new(ClipboardMode::for_host(
+                connected_kind,
+                self.config.settings.clipboard_sync,
+            )),
+            clipboard_queue,
         });
         self.resize = ResizeTracker::new(self.config.settings.resolution, Limits::default());
         let size = self.resize.initial(self.window_size());
@@ -553,6 +575,8 @@ impl LumenApp {
             } => {
                 s.started = true;
                 s.status = format!("{width}x{height} {codec} ({decoder})");
+                // The Host clipboard is reachable once the Stream is up: send it the local text.
+                self.send_local_clipboard();
             }
             SessionEvent::Stats(stats) => s.stats = Some(stats),
             SessionEvent::Ended(result) => {
@@ -609,13 +633,13 @@ impl LumenApp {
                 }
             }
             Action::PasteAsTyping => {
-                let text = self.win.as_mut().and_then(|w| w.egui.clipboard_text());
-                if let (Some(text), Screen::Stream(s)) = (text, &self.screen)
-                    && let Some(session) = &s.session
-                {
-                    for packet in proto_input::text_packets(&text) {
-                        session.send_input(packet);
-                    }
+                let typed = self.win.as_mut().map(|w| {
+                    clipboard::paste_as_typing(&mut clipboard::system_clipboard(&mut w.egui))
+                });
+                match typed {
+                    Some(Ok(packets)) => self.send(packets),
+                    Some(Err(why)) => tracing::info!("Paste as typing: {why}"),
+                    None => {}
                 }
             }
             Action::TogglePortrait => {
@@ -726,6 +750,60 @@ impl LumenApp {
         };
     }
 
+    /// Clipboard sync: send the local clipboard's text to the Host when it has something new.
+    fn send_local_clipboard(&mut self) {
+        let (Screen::Stream(s), Some(w)) = (&mut self.screen, &mut self.win) else {
+            return;
+        };
+        let request = s
+            .clipboard
+            .focus_gained(&mut clipboard::system_clipboard(&mut w.egui));
+        if let Some(request) = request {
+            self.host_clipboard(request);
+        }
+    }
+
+    /// Clipboard sync: makes `request` of the Host clipboard; the reply comes back as a
+    /// [`UserEvent::Clipboard`].
+    fn host_clipboard(&self, request: HostRequest) {
+        if let Screen::Stream(s) = &self.screen {
+            let _ = s.clipboard_queue.send(request);
+        }
+    }
+
+    /// Clipboard sync: the task that makes a Stream's Host clipboard requests one at a time, in order, so a
+    /// fetch never returns the Host's old text after a send that was asked for first. It ends with the Stream
+    /// (when the sender is dropped).
+    fn clipboard_worker(&self, client: lumen_proto::HostClient) -> ClipboardQueue {
+        let (queue, mut requests) = tokio::sync::mpsc::unbounded_channel::<HostRequest>();
+        let proxy = self.proxy.clone();
+        self.runtime.spawn(async move {
+            while let Some(request) = requests.recv().await {
+                let reply = match request {
+                    HostRequest::Fetch => ClipboardReply::Fetched(client.clipboard_text().await),
+                    HostRequest::Send(text) => {
+                        let result = client.set_clipboard_text(&text).await;
+                        ClipboardReply::Sent(text, result)
+                    }
+                };
+                let _ = proxy.send_event(UserEvent::Clipboard(reply));
+            }
+        });
+        queue
+    }
+
+    fn on_clipboard_reply(&mut self, reply: ClipboardReply) {
+        let (Screen::Stream(s), Some(w)) = (&mut self.screen, &mut self.win) else {
+            return;
+        };
+        match reply {
+            ClipboardReply::Sent(text, result) => s.clipboard.sent(text, result),
+            ClipboardReply::Fetched(result) => s
+                .clipboard
+                .fetched(result, &mut clipboard::system_clipboard(&mut w.egui)),
+        }
+    }
+
     fn send(&self, packets: impl IntoIterator<Item = proto_input::InputPacket>) {
         if let Screen::Stream(s) = &self.screen
             && let Some(session) = &s.session
@@ -811,7 +889,17 @@ impl LumenApp {
                     self.send(packets);
                 }
                 self.set_grab(false);
+                // The person may have copied something on the Host to paste elsewhere: fetch it.
+                if let Screen::Stream(s) = &mut self.screen
+                    && let Some(request) = s.clipboard.focus_lost()
+                {
+                    self.host_clipboard(request);
+                }
                 true
+            }
+            WindowEvent::Focused(true) => {
+                self.send_local_clipboard();
+                false
             }
             WindowEvent::CursorMoved { position, .. } => {
                 if self.grabbed {
@@ -1222,6 +1310,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                     self.stream_key(k.code, k.pressed);
                 }
             }
+            UserEvent::Clipboard(reply) => self.on_clipboard_reply(reply),
             UserEvent::Session(generation, e) => self.on_session_event(generation, *e),
             UserEvent::Discovered(found) => {
                 self.hosts_screen.searching = false;

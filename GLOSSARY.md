@@ -210,3 +210,17 @@ _Said_: grab Super and Alt+Tab
 _On screen_: System keys stay local
 _In code_: SystemKeyGrab, GrabBackend
 _Avoid_: keyboard hook, shortcut inhibit
+
+**Clipboard sync**:
+Copied text going both ways between this device and an Apollo Host during a Stream: what you copy here reaches the Host when you come back to the Stream window, and what you copied on the Host lands here when you leave it
+_Said_: clipboard sync, shared clipboard
+_On screen_: Clipboard: Sync copied text with Apollo
+_In code_: ClipboardSync, ClipboardMode, Settings::clipboard_sync, lumen-app clipboard.rs
+_Avoid_: clipboard sharing, clipboard forwarding
+
+**Paste as typing**:
+A Key combo that types this device's copied text on the Host as keystrokes; the way to get text onto a Sunshine Host, which has no clipboard to sync
+_Said_: type the clipboard, paste
+_On screen_: Paste as typing
+_In code_: Action::PasteAsTyping, paste_as_typing
+_Avoid_: type clipboard, auto-type

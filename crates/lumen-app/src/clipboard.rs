@@ -1,0 +1,363 @@
+//! Clipboard sync: the local clipboard's text and the Host clipboard (Apollo, docs/protocol.md 9.5) kept the
+//! same, both ways, during a Stream.
+//!
+//! When it syncs (as Artemis does): the window gaining focus (and the Stream starting) sends the local text to
+//! the Host, as the person may have copied something here; the window losing focus fetches the Host's text, as
+//! the person may have copied something there and is going to paste it here. No polling.
+//!
+//! * [`ClipboardSync`] decides what to send and what to take, with no IO, so the tests drive it with a fake
+//!   [`Clipboard`]. It never echoes a text back to the side it came from, skips texts over [`MAX_SYNC_BYTES`],
+//!   and stops a direction for the Stream once the Host refuses it for want of the permission.
+//! * Plain Sunshine has no Host clipboard: [`ClipboardMode::TypeOnly`] syncs nothing, and the Paste as typing
+//!   Key combo ([`paste_as_typing`]) types the local text as keystrokes instead (on Apollo too).
+//! * [`system_clipboard`]: the platform clipboard. Desktop goes through egui-winit's, which is arboard
+//!   (smithay-clipboard on Wayland); Android calls the `ClipboardManager` over JNI; iOS uses `UIPasteboard`.
+
+use lumen_proto::http::{ClipboardRefusal, HostError, HostKind};
+use lumen_proto::input::{InputPacket, text_packets};
+
+/// The longest text synced either way (1 MiB). A longer one is left where it is.
+pub const MAX_SYNC_BYTES: usize = 1024 * 1024;
+
+/// The longest text Paste as typing types (16 KiB): typing goes key by key, and a stray huge clip would keep
+/// the Host typing for minutes.
+pub const MAX_TYPING_BYTES: usize = 16 * 1024;
+
+/// A clipboard that holds text: the platform's ([`system_clipboard`]) or a test's fake.
+pub trait Clipboard {
+    /// The clipboard's text; `None` when it is empty, holds no text, or cannot be read.
+    fn text(&mut self) -> Option<String>;
+    /// Puts `text` on the clipboard.
+    fn set_text(&mut self, text: &str);
+}
+
+/// Whether a Stream syncs the clipboard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClipboardMode {
+    /// Apollo with the setting on: text goes both ways (as far as the Host's permissions allow).
+    Sync,
+    /// Plain Sunshine, or the setting off: nothing syncs; Paste as typing still types the local text.
+    TypeOnly,
+}
+
+impl ClipboardMode {
+    /// Sync only for Apollo (the one Host with a clipboard to reach) and only with the setting on.
+    pub fn for_host(kind: HostKind, setting: bool) -> ClipboardMode {
+        if setting && kind == HostKind::Apollo {
+            ClipboardMode::Sync
+        } else {
+            ClipboardMode::TypeOnly
+        }
+    }
+}
+
+/// A request for the Host clipboard that [`ClipboardSync`] asks the caller to make.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HostRequest {
+    /// Read the Host's text (`HostClient::clipboard_text`), then hand the reply to [`ClipboardSync::fetched`].
+    Fetch,
+    /// Set the Host's text (`HostClient::set_clipboard_text`), then hand the reply to [`ClipboardSync::sent`].
+    Send(String),
+}
+
+/// The clipboard sync of one Stream.
+#[derive(Debug)]
+pub struct ClipboardSync {
+    mode: ClipboardMode,
+    /// The text both sides last agreed on (sent to the Host or taken from it). Neither side's copy of it is
+    /// synced again, so a received text is never echoed back.
+    last_synced: Option<String>,
+    /// The Host lets this Client read its clipboard (until it answers 401).
+    can_fetch: bool,
+    /// The Host lets this Client set its clipboard (until it answers 401).
+    can_send: bool,
+}
+
+impl ClipboardSync {
+    pub fn new(mode: ClipboardMode) -> ClipboardSync {
+        ClipboardSync {
+            mode,
+            last_synced: None,
+            can_fetch: true,
+            can_send: true,
+        }
+    }
+
+    pub fn mode(&self) -> ClipboardMode {
+        self.mode
+    }
+
+    /// True while the Host lets this Client read its clipboard.
+    pub fn can_fetch(&self) -> bool {
+        self.mode == ClipboardMode::Sync && self.can_fetch
+    }
+
+    /// True while the Host lets this Client set its clipboard.
+    pub fn can_send(&self) -> bool {
+        self.mode == ClipboardMode::Sync && self.can_send
+    }
+
+    /// The Stream started, or the window gained focus: send the local text unless the Host has it already.
+    pub fn focus_gained(&mut self, local: &mut dyn Clipboard) -> Option<HostRequest> {
+        if !self.can_send() {
+            return None;
+        }
+        let text = local.text().filter(|t| !t.is_empty())?;
+        if self.last_synced.as_deref() == Some(text.as_str()) {
+            return None;
+        }
+        if text.len() > MAX_SYNC_BYTES {
+            tracing::info!(
+                bytes = text.len(),
+                "local clipboard text too long to send to the Host"
+            );
+            return None;
+        }
+        Some(HostRequest::Send(text))
+    }
+
+    /// The window lost focus: fetch the Host's text.
+    pub fn focus_lost(&mut self) -> Option<HostRequest> {
+        self.can_fetch().then_some(HostRequest::Fetch)
+    }
+
+    /// The reply to a [`HostRequest::Send`] of `text`.
+    pub fn sent(&mut self, text: String, reply: Result<(), HostError>) {
+        match reply {
+            Ok(()) => self.last_synced = Some(text),
+            Err(e) => {
+                if self.refused(&e) {
+                    self.can_send = false;
+                }
+                tracing::info!("could not set the Host clipboard: {e}");
+            }
+        }
+    }
+
+    /// The reply to a [`HostRequest::Fetch`]: put the Host's text on `local` when it is new.
+    pub fn fetched(&mut self, reply: Result<String, HostError>, local: &mut dyn Clipboard) {
+        let text = match reply {
+            Ok(text) => text,
+            Err(e) => {
+                if self.refused(&e) {
+                    self.can_fetch = false;
+                }
+                tracing::info!("could not read the Host clipboard: {e}");
+                return;
+            }
+        };
+        // Empty: the Host's clipboard holds no text (or nothing); keep the local one.
+        if text.is_empty() || self.last_synced.as_deref() == Some(text.as_str()) {
+            return;
+        }
+        if text.len() > MAX_SYNC_BYTES {
+            tracing::info!(bytes = text.len(), "Host clipboard text too long to take");
+            return;
+        }
+        if local.text().as_deref() != Some(text.as_str()) {
+            local.set_text(&text);
+        }
+        self.last_synced = Some(text);
+    }
+
+    /// True when `e` says the Host does not give this Client the clipboard permission: that holds for the rest
+    /// of the Stream. Other errors (no Stream yet, the network) may pass.
+    fn refused(&self, e: &HostError) -> bool {
+        matches!(
+            e,
+            HostError::ClipboardRefused(ClipboardRefusal::NoPermission)
+        )
+    }
+}
+
+/// Why Paste as typing typed nothing.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum PasteRefusal {
+    #[error("the clipboard holds no text")]
+    Empty,
+    #[error("the clipboard text is too long to type ({0} bytes, at most {MAX_TYPING_BYTES})")]
+    TooLong(usize),
+}
+
+/// Paste as typing: the input packets that type `local`'s text on the Host (any Host; Sunshine's one way to
+/// get text across).
+pub fn paste_as_typing(local: &mut dyn Clipboard) -> Result<Vec<InputPacket>, PasteRefusal> {
+    let text = local
+        .text()
+        .filter(|t| !t.is_empty())
+        .ok_or(PasteRefusal::Empty)?;
+    if text.len() > MAX_TYPING_BYTES {
+        return Err(PasteRefusal::TooLong(text.len()));
+    }
+    Ok(text_packets(&text))
+}
+
+/// The platform clipboard. On desktop that is egui-winit's (arboard, or smithay-clipboard on Wayland), so
+/// egui's own copy and paste share it; phones reach their system clipboard directly, as egui-winit has none
+/// there.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn system_clipboard(egui: &mut egui_winit::State) -> impl Clipboard + '_ {
+    EguiClipboard(egui)
+}
+
+/// The platform clipboard: Android's `ClipboardManager`.
+#[cfg(target_os = "android")]
+pub fn system_clipboard(_egui: &mut egui_winit::State) -> impl Clipboard + '_ {
+    android::AndroidClipboard
+}
+
+/// The platform clipboard: iOS's general `UIPasteboard`.
+#[cfg(target_os = "ios")]
+pub fn system_clipboard(_egui: &mut egui_winit::State) -> impl Clipboard + '_ {
+    ios::IosClipboard
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+struct EguiClipboard<'a>(&'a mut egui_winit::State);
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+impl Clipboard for EguiClipboard<'_> {
+    fn text(&mut self) -> Option<String> {
+        self.0.clipboard_text()
+    }
+
+    fn set_text(&mut self, text: &str) {
+        self.0.set_clipboard_text(text.to_string());
+    }
+}
+
+#[cfg(target_os = "android")]
+mod android {
+    //! `ClipboardManager` over JNI, through the activity that android-activity records in ndk-context.
+
+    use jni::JavaVM;
+    use jni::objects::{JObject, JString, JValue};
+
+    pub struct AndroidClipboard;
+
+    impl super::Clipboard for AndroidClipboard {
+        fn text(&mut self) -> Option<String> {
+            match with_manager(|env, manager| {
+                let clip = env
+                    .call_method(
+                        manager,
+                        "getPrimaryClip",
+                        "()Landroid/content/ClipData;",
+                        &[],
+                    )?
+                    .l()?;
+                if clip.is_null() {
+                    return Ok(None);
+                }
+                if env.call_method(&clip, "getItemCount", "()I", &[])?.i()? < 1 {
+                    return Ok(None);
+                }
+                let item = env
+                    .call_method(
+                        &clip,
+                        "getItemAt",
+                        "(I)Landroid/content/ClipData$Item;",
+                        &[JValue::Int(0)],
+                    )?
+                    .l()?;
+                let text = env
+                    .call_method(&item, "getText", "()Ljava/lang/CharSequence;", &[])?
+                    .l()?;
+                if text.is_null() {
+                    return Ok(None);
+                }
+                let text = JString::from(
+                    env.call_method(&text, "toString", "()Ljava/lang/String;", &[])?
+                        .l()?,
+                );
+                let text: String = env.get_string(&text)?.into();
+                Ok(Some(text))
+            }) {
+                Ok(text) => text,
+                Err(e) => {
+                    tracing::info!("could not read the Android clipboard: {e}");
+                    None
+                }
+            }
+        }
+
+        fn set_text(&mut self, text: &str) {
+            let result = with_manager(|env, manager| {
+                let label = env.new_string("lumen")?;
+                let text = env.new_string(text)?;
+                let clip = env
+                    .call_static_method(
+                        "android/content/ClipData",
+                        "newPlainText",
+                        "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;",
+                        &[JValue::Object(&label), JValue::Object(&text)],
+                    )?
+                    .l()?;
+                env.call_method(
+                    manager,
+                    "setPrimaryClip",
+                    "(Landroid/content/ClipData;)V",
+                    &[JValue::Object(&clip)],
+                )?;
+                Ok(())
+            });
+            if let Err(e) = result {
+                tracing::info!("could not set the Android clipboard: {e}");
+            }
+        }
+    }
+
+    /// Runs `f` with the activity's `ClipboardManager`, clearing any Java exception it leaves.
+    fn with_manager<T>(
+        f: impl FnOnce(&mut jni::JNIEnv, &JObject) -> jni::errors::Result<T>,
+    ) -> jni::errors::Result<T> {
+        let context = ndk_context::android_context();
+        // SAFETY: android-activity sets ndk-context's VM and activity pointers before `android_main` runs and
+        // keeps them valid for the process.
+        let vm = unsafe { JavaVM::from_raw(context.vm().cast()) }?;
+        let mut env = vm.attach_current_thread()?;
+        let activity = unsafe { JObject::from_raw(context.context().cast()) };
+        let result = (|| {
+            let service = env.new_string("clipboard")?;
+            let manager = env
+                .call_method(
+                    &activity,
+                    "getSystemService",
+                    "(Ljava/lang/String;)Ljava/lang/Object;",
+                    &[JValue::Object(&service)],
+                )?
+                .l()?;
+            f(&mut env, &manager)
+        })();
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_clear();
+        }
+        // `activity` is a global reference android-activity owns; a `JObject` going out of scope leaves it be.
+        result
+    }
+}
+
+#[cfg(target_os = "ios")]
+mod ios {
+    //! The general `UIPasteboard`.
+
+    use objc2_foundation::NSString;
+    use objc2_ui_kit::UIPasteboard;
+
+    pub struct IosClipboard;
+
+    impl super::Clipboard for IosClipboard {
+        fn text(&mut self) -> Option<String> {
+            let board = UIPasteboard::generalPasteboard();
+            // SAFETY: called from the app's main thread, where the shell's event loop runs.
+            unsafe { board.string() }.map(|s| s.to_string())
+        }
+
+        fn set_text(&mut self, text: &str) {
+            let board = UIPasteboard::generalPasteboard();
+            let text = NSString::from_str(text);
+            // SAFETY: as above.
+            unsafe { board.setString(Some(&text)) };
+        }
+    }
+}

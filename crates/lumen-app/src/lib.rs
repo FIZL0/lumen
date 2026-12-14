@@ -1,5 +1,6 @@
 //! lumen application: the Host list, pairing, Streams, and the app window on every platform.
 //!
+//! * [`clipboard`]: clipboard sync with Apollo's Host clipboard, and Paste as typing for any Host.
 //! * [`config`]: settings, saved Hosts and the paired identity in the platform config dir.
 //! * [`resolution`]: which Stream size to ask for, and when a window resize asks for a new one.
 //! * [`portrait`]: Portrait mode: the turned Stream size, or a turned picture on Hosts that cannot.
@@ -14,6 +15,7 @@
 //! * [`shell`]: the winit + wgpu window with its egui screens, shared by desktop and phones, and the phone
 //!   entry points (`android_main` for Android, `lumen_main` for iOS).
 
+pub mod clipboard;
 pub mod config;
 pub mod grab;
 pub mod hosts;

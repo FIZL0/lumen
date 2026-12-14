@@ -61,6 +61,20 @@ winit = { version = "0.30", features = ["android-game-activity"] }
 # Log lines to logcat: Android drops an app's stderr.
 paranoid-android = "0.2"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std", "registry"] }
+# Clipboard sync: the system ClipboardManager over JNI (egui-winit has no Android clipboard).
+jni = "0.21"
+ndk-context = "0.1"
+
+# Clipboard sync: the general UIPasteboard (egui-winit has no iOS clipboard).
+[target.'cfg(target_os = "ios")'.dependencies.objc2-ui-kit]
+version = "0.3"
+default-features = false
+features = ["std", "UIPasteboard"]
+
+[target.'cfg(target_os = "ios")'.dependencies.objc2-foundation]
+version = "0.3"
+default-features = false
+features = ["std", "NSString"]
 
 # System-key grab (`grab/`): Wayland keyboard-shortcuts-inhibit over winit's connection, X11 XGrabKeyboard
 # through Xlib (both crates winit already uses), and the Windows low-level keyboard hook. macOS declares
