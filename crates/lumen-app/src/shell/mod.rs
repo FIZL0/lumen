@@ -9,6 +9,8 @@
 //! the prefix is held.
 
 mod field_keys;
+#[cfg(target_os = "android")]
+mod game_activity;
 mod gpu;
 mod keys;
 pub mod mobile;

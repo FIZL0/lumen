@@ -60,6 +60,7 @@ pub fn android_main(app: winit::platform::android::activity::AndroidApp) {
         return;
     };
     let store = crate::config::ConfigStore::at(data_dir);
+    super::game_activity::set_app(&app);
     let mut builder = winit::event_loop::EventLoop::<super::UserEvent>::with_user_event();
     builder.with_android_app(app);
     if let Err(e) = super::run_in(builder, store, None) {

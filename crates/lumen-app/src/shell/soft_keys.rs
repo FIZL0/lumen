@@ -162,7 +162,7 @@ pub fn take_platform_visibility(event_loop: &ActiveEventLoop) -> Vec<bool> {
     #[allow(unused_mut)]
     let mut seen = crate::soft_keyboard::drain_visibility();
     #[cfg(target_os = "android")]
-    seen.extend(android_ime_visible());
+    seen.extend(android_ime_visible().or_else(super::game_activity::keyboard_visible));
     let _ = event_loop;
     seen
 }
