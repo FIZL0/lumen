@@ -87,6 +87,66 @@ pub enum SessionEvent {
     Stats(StreamStats),
     /// The Stream ended: `Ok` when asked to stop, `Err` with why otherwise.
     Ended(Result<(), String>),
+    /// The Stream ended because the Host dropped it: this computer was too busy to answer it for `stalled`.
+    /// A short busy stretch should not end the person's work, so the window starts the Stream again (see
+    /// [`StreamRestarts`]); [`lost_stream_message`] says why when it does not.
+    Dropped { stalled: Duration },
+}
+
+/// How many times lumen starts a Stream again by itself after the Host dropped it for a busy computer, within
+/// [`RESTART_WINDOW`]. A computer that stays too busy gets the Hosts screen and the reason instead.
+pub const MAX_RESTARTS: usize = 3;
+/// See [`MAX_RESTARTS`].
+pub const RESTART_WINDOW: Duration = Duration::from_secs(120);
+
+/// The busy-drop restarts of one Stream: whether to start it again after the Host dropped it.
+#[derive(Clone, Debug, Default)]
+pub struct StreamRestarts {
+    /// When the Stream was started again, the last [`RESTART_WINDOW`] only.
+    recent: Vec<Instant>,
+}
+
+impl StreamRestarts {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The Host dropped the Stream at `now` because this computer was too busy: `true` to start it again (and
+    /// that restart is counted), `false` after [`MAX_RESTARTS`] restarts in the last [`RESTART_WINDOW`].
+    pub fn after_busy_drop(&mut self, now: Instant) -> bool {
+        self.recent
+            .retain(|&at| now.saturating_duration_since(at) < RESTART_WINDOW);
+        if self.recent.len() >= MAX_RESTARTS {
+            return false;
+        }
+        self.recent.push(now);
+        true
+    }
+
+    /// What to do once the Stream sent `event`, at `now`: [`AfterStream::Restart`] for a busy drop with
+    /// restarts left, [`AfterStream::End`] with the reason to show (`None` when asked to stop) for any other
+    /// end, and `None` for events that do not end the Stream.
+    pub fn after(&mut self, event: &SessionEvent, now: Instant) -> Option<AfterStream> {
+        match event {
+            SessionEvent::Started { .. } | SessionEvent::Stats(_) => None,
+            SessionEvent::Ended(Ok(())) => Some(AfterStream::End(None)),
+            SessionEvent::Ended(Err(why)) => Some(AfterStream::End(Some(why.clone()))),
+            SessionEvent::Dropped { stalled } => Some(if self.after_busy_drop(now) {
+                AfterStream::Restart
+            } else {
+                AfterStream::End(Some(lost_stream_message(*stalled)))
+            }),
+        }
+    }
+}
+
+/// What follows the end of a Stream.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AfterStream {
+    /// Start the same Stream again (`/resume` of the app still running on the Host).
+    Restart,
+    /// Back to the Hosts screen, with why the Stream ended (`None`: the person ended it).
+    End(Option<String>),
 }
 
 /// Where a Stream's output goes. Called from the session's threads.
@@ -115,8 +175,12 @@ impl Session {
     ) -> Session {
         let (commands, rx) = mpsc::unbounded_channel();
         runtime.spawn(async move {
-            let result = run(request, sink.clone(), rx).await;
-            sink.event(SessionEvent::Ended(result));
+            let mut starved = None;
+            let result = run(request, sink.clone(), rx, &mut starved).await;
+            sink.event(match (result, starved) {
+                (Err(_), Some(stalled)) => SessionEvent::Dropped { stalled },
+                (result, _) => SessionEvent::Ended(result),
+            });
         });
         Session { commands }
     }
@@ -325,6 +389,7 @@ async fn run(
     request: StreamRequest,
     sink: Arc<dyn SessionSink>,
     mut commands: mpsc::UnboundedReceiver<Command>,
+    starved: &mut Option<Duration>,
 ) -> Result<(), String> {
     let (setup, key, key_id, codec, yuv444) = launch(&request).await?;
     let ip = request.connected.ip;
@@ -443,7 +508,10 @@ async fn run(
             },
             event = control.next_event() => match event {
                 Some(ControlEvent::Terminated(reason)) => break Err(format!("the Host ended the Stream: {reason:?}")),
-                Some(ControlEvent::Lost { stalled }) => break Err(lost_stream_message(stalled)),
+                Some(ControlEvent::Lost { stalled }) => {
+                    *starved = Some(stalled);
+                    break Err(lost_stream_message(stalled));
+                }
                 Some(ControlEvent::Disconnected) | None => break Err("the control stream disconnected".into()),
                 Some(ControlEvent::Message { .. }) => {}
             },

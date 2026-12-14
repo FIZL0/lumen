@@ -324,7 +324,9 @@ impl TouchTrackpad {
         if choice == self.choice() {
             return Vec::new();
         }
-        tracing::info!("the Host takes no touch packets: Touch passthrough falls back to Direct touch");
+        tracing::info!(
+            "the Host takes no touch packets: Touch passthrough falls back to Direct touch"
+        );
         let packets = self.release();
         self.pad = Recogniser::Direct(DirectTouch::new(
             DirectConfig::default(),
