@@ -15,5 +15,9 @@ void lumen_soft_key_text(const uint8_t *text, size_t len);
 // The soft keyboard's delete key.
 void lumen_soft_key_backspace(void);
 
+// The keyboard was shown (true) or hidden (false), also when the person hid it themselves (swipe down, the
+// keyboard's hide key), so the Stream screen's Keyboard toolbar follows.
+void lumen_soft_keyboard_visible(bool shown);
+
 // The function the app calls to show (true) or hide (false) the soft keyboard. NULL removes it.
 void lumen_set_soft_keyboard_hook(void (*hook)(bool show));

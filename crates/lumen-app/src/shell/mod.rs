@@ -938,7 +938,7 @@ impl LumenApp {
         };
         let packets = match tap {
             overlay::extra_keys::Tap::Toggle => {
-                let shown = s.soft_keys.keys.toggle_soft_keyboard();
+                let shown = s.soft_keys.toggle();
                 if let Some(w) = &self.win {
                     soft_keys::show(&w.window, shown);
                 }
@@ -1486,6 +1486,20 @@ impl ApplicationHandler<UserEvent> for LumenApp {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         // iOS delivers this in its redraw phase too: a redraw asked for here would be dropped.
         self.redraw_later.begin();
+        // The system hid the soft keyboard by itself (Android's back key, iOS's swipe down): the toolbar follows.
+        // Reports from outside a Stream (lumen's own text fields) are drained and dropped.
+        if soft_keys::PHONE {
+            let seen = soft_keys::take_platform_visibility(event_loop);
+            if let Screen::Stream(s) = &mut self.screen {
+                let mut changed = false;
+                for shown in seen {
+                    changed |= s.soft_keys.platform_visibility(shown);
+                }
+                if changed {
+                    self.redraw();
+                }
+            }
+        }
         if let Screen::Stream(s) = &self.screen
             && s.soft_keys.keys.soft_keyboard_shown()
         {

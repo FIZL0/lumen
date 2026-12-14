@@ -34,6 +34,8 @@ pub struct SoftKeys {
     pub toolbar: Option<egui::Rect>,
     /// Touches that began on the toolbar: all their events are the toolbar's, not the Host's.
     touches: Vec<u64>,
+    /// The platform said its soft keyboard is up since the toolbar last showed or hid it.
+    platform_shown: bool,
 }
 
 impl SoftKeys {
@@ -91,6 +93,30 @@ impl SoftKeys {
         Some(self.keys.key(key, kb))
     }
 
+    /// A tap on the toolbar's keyboard button: shows or hides the soft keyboard (returns the new state). The
+    /// platform's reports start over, so a late hide of the keyboard before does not hide the new one.
+    pub fn toggle(&mut self) -> bool {
+        self.platform_shown = false;
+        self.keys.toggle_soft_keyboard()
+    }
+
+    /// What the platform says of its soft keyboard (Android's IME insets, iOS's keyboard notifications). When
+    /// it hid a keyboard it had shown (Android's back key, iOS's swipe down or hide key) while the toolbar
+    /// thinks it is shown: the toolbar goes to hidden and drops its latches. Returns true when it did (redraw).
+    /// A hide before the platform ever said shown is the keyboard not up yet, and changes nothing.
+    pub fn platform_visibility(&mut self, shown: bool) -> bool {
+        if shown {
+            self.platform_shown = true;
+            return false;
+        }
+        if !std::mem::take(&mut self.platform_shown) || !self.keys.soft_keyboard_shown() {
+            return false;
+        }
+        self.keys.set_soft_keyboard(false);
+        self.focus_lost();
+        true
+    }
+
     /// The Stream screen lost focus: drop the latches and forget swallowed keys.
     pub fn focus_lost(&mut self) {
         self.keys.clear_latched();
@@ -126,6 +152,31 @@ pub fn setup(event_loop: &ActiveEventLoop) {
     }
     #[cfg(not(target_os = "android"))]
     let _ = event_loop;
+}
+
+/// What the platform said of its soft keyboard since the last call, oldest first (true: shown), for
+/// [`SoftKeys::platform_visibility`]. Android: whether GameActivity sees the IME in the window insets now (the
+/// back key hides it without any event winit hands over). iOS: the Swift host's keyboard notifications.
+pub fn take_platform_visibility(event_loop: &ActiveEventLoop) -> Vec<bool> {
+    #[allow(unused_mut)]
+    let mut seen = crate::soft_keyboard::drain_visibility();
+    #[cfg(target_os = "android")]
+    {
+        use winit::platform::android::ActiveEventLoopExtAndroid;
+        unsafe extern "C" {
+            // GameActivity's C API, built into the app by android-activity (GameActivity.h). It follows the
+            // IME's window insets, which the back key's hide changes too.
+            fn GameActivity_isSoftwareKeyboardVisible(activity: *mut std::ffi::c_void) -> bool;
+        }
+        let activity = event_loop.android_app().activity_as_ptr();
+        if !activity.is_null() {
+            // SAFETY: the pointer is the live GameActivity android-activity runs this app in.
+            seen.push(unsafe { GameActivity_isSoftwareKeyboardVisible(activity) });
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    let _ = event_loop;
+    seen
 }
 
 /// Everything typed on the soft keyboard since the last call, oldest first.
@@ -194,6 +245,42 @@ mod tests {
             sk.latched_key(KeyCode::Backspace, Some(Key::Backspace), false, &mut kb)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn a_platform_hide_resets_the_toolbar_and_its_latches() {
+        let mut sk = SoftKeys::default();
+        let mut kb = HostKeyboard::default();
+        // The toolbar shows the keyboard; the platform still says hidden until it is up: no reset.
+        assert!(sk.toggle());
+        assert!(!sk.platform_visibility(false));
+        assert!(sk.keys.soft_keyboard_shown());
+        assert!(!sk.platform_visibility(true));
+        sk.keys.press(ExtraKey::Ctrl, &mut kb);
+        // The person hides it with Android's back key or iOS's swipe down.
+        assert!(sk.platform_visibility(false));
+        assert!(!sk.keys.soft_keyboard_shown());
+        assert!(!sk.keys.has_latched());
+        // So the next tap on the toolbar shows it again rather than doing nothing.
+        assert!(sk.toggle());
+        assert!(!sk.platform_visibility(false));
+        assert!(sk.keys.soft_keyboard_shown());
+    }
+
+    #[test]
+    fn hiding_from_the_toolbar_ignores_the_platforms_late_hide() {
+        let mut sk = SoftKeys::default();
+        sk.toggle();
+        sk.platform_visibility(true);
+        // Hidden from the toolbar, then shown again before the platform said it hid.
+        assert!(!sk.toggle());
+        assert!(sk.toggle());
+        // The late hide of the first keyboard must not hide the new one.
+        assert!(!sk.platform_visibility(false));
+        assert!(sk.keys.soft_keyboard_shown());
+        sk.platform_visibility(true);
+        assert!(sk.platform_visibility(false));
+        assert!(!sk.keys.soft_keyboard_shown());
     }
 
     #[test]

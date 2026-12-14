@@ -25,6 +25,7 @@ pub type VisibilityHook = extern "C" fn(bool);
 
 static QUEUE: Mutex<VecDeque<SoftKey>> = Mutex::new(VecDeque::new());
 static HOOK: Mutex<Option<VisibilityHook>> = Mutex::new(None);
+static VISIBILITY: Mutex<Vec<bool>> = Mutex::new(Vec::new());
 #[allow(clippy::type_complexity)]
 static WAKER: Mutex<Option<Box<dyn Fn() + Send>>> = Mutex::new(None);
 
@@ -51,6 +52,23 @@ pub fn drain() -> Vec<SoftKey> {
         .unwrap_or_else(|e| e.into_inner())
         .drain(..)
         .collect()
+}
+
+/// The platform reports its soft keyboard shown (true) or hidden (false), whoever asked for it (the person
+/// hid it with the system's own gesture too), and wakes the shell.
+pub fn report_visible(shown: bool) {
+    VISIBILITY
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(shown);
+    if let Some(wake) = WAKER.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        wake();
+    }
+}
+
+/// The platform's reports since the last call, oldest first.
+pub fn drain_visibility() -> Vec<bool> {
+    std::mem::take(&mut *VISIBILITY.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 /// The shell's wake-up call for [`push`] (for example an event-loop proxy send), so typed keys are handled
@@ -97,6 +115,13 @@ pub unsafe extern "C" fn lumen_soft_key_text(text: *const u8, len: usize) {
 #[unsafe(no_mangle)]
 pub extern "C" fn lumen_soft_key_backspace() {
     push(SoftKey::Backspace);
+}
+
+/// The Swift host saw its keyboard shown (true) or hidden (false): `keyboardDidShow` / `keyboardWillHide`.
+#[cfg(target_os = "ios")]
+#[unsafe(no_mangle)]
+pub extern "C" fn lumen_soft_keyboard_visible(shown: bool) {
+    report_visible(shown);
 }
 
 /// The Swift host's show/hide function (null removes it).

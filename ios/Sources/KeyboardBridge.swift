@@ -63,6 +63,23 @@ enum KeyboardBridge {
             // Rust may ask from any thread; UIKit is main-thread only.
             DispatchQueue.main.async { KeyboardBridge.setVisible(show) }
         }
+        // Tell Rust when the keyboard comes and goes, also when the person hides it (swipe down, the hide key),
+        // so the Keyboard toolbar does not go on thinking it is shown.
+        let center = NotificationCenter.default
+        center.addObserver(
+            forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main
+        ) { _ in
+            lumen_soft_keyboard_visible(true)
+        }
+        center.addObserver(
+            forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main
+        ) { _ in
+            // Resign too, so the next show's becomeFirstResponder brings the keyboard back.
+            if KeyboardBridge.field?.isFirstResponder == true {
+                KeyboardBridge.field?.resignFirstResponder()
+            }
+            lumen_soft_keyboard_visible(false)
+        }
     }
 
     static func setVisible(_ show: Bool) {
