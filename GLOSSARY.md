@@ -273,13 +273,6 @@ _Said_: check audio by recording, not listening
 _In code_: scripts/audio-check.sh
 _Avoid_: listening test, ears check
 
-**Edge menu**:
-The list of lumen actions a swipe in from the left edge of the phone Stream screen opens
-_Said_: edge menu
-_On screen_: panel on the left with End Stream, Next display, Stats, Paste as typing, Portrait
-_In code_: EdgeSwipe, shell::overlay::edge_menu, EdgeMenuTap
-_Avoid_: action drawer, side menu
-
 **Touch mode**:
 What a touch screen does in a Stream: Trackpad mode, Direct touch (the pointer jumps to the finger) or Touch passthrough (touches reach the host as touches)
 _Said_: touch mode
@@ -293,3 +286,10 @@ _Said_: chroma, 4:4:4
 _On screen_: Codec · chroma: 4:4:4 when able, 4:2:0 only
 _In code_: ChromaChoice, Settings::chroma, choose_yuv444
 _Avoid_: colour mode, YUV mode
+
+**Edge menu**:
+The list of lumen actions a swipe in from the left edge of the phone Stream screen opens
+_Said_: edge menu
+_On screen_: panel on the left with End Stream, Next display, Stats, Paste as typing, Portrait
+_In code_: EdgeSwipe, shell::overlay::edge_menu, EdgeMenuTap
+_Avoid_: action drawer, side menu

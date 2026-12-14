@@ -111,7 +111,8 @@ Still to build, with the follow-up task ids filed for them:
 
 - Stats overlay in three steps: off, one line, and full (adds codec, bitrate, Host ms and drops). F40
 - One-time hint at the first Stream that names the Key combo prefix. F41
-- Hardware decoding of 4:4:4 Streams. Until F51, 4:4:4 Streams decode in software. F51
+- Hardware decoding of 4:4:4 Streams (F51). Codec · chroma asks for 4:4:4 when the Host can, but only software decodes
+  4:4:4 today. F47
 - Wake for an offline Host, from the host list. F45
 - Pairing with Apollo's one-time code (OTP) when nobody sits at the Host (shared by every option). F46
 - Touch mode: Direct touch and Touch passthrough, greyed out under More as "Not built yet". F49
