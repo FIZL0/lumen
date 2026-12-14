@@ -422,12 +422,7 @@ async fn run(
         decoder: decoder_name,
     });
 
-    // The first window closes a second from now (a bare `interval` ticks at once, an empty window).
-    let mut ticker = tokio::time::interval_at(
-        tokio::time::Instant::now() + Duration::from_secs(1),
-        Duration::from_secs(1),
-    );
-    let mut window_start = Instant::now();
+    let mut windows = StatsWindows::new();
     let mut video_seen = false;
     // After a lost or dropped frame, later frames refer to it: skip them until an IDR frame comes.
     let mut waiting_for_idr = false;
@@ -484,10 +479,7 @@ async fn run(
                 stats.lock().unwrap().idr_requested();
                 let _ = control.request_idr();
             },
-            _ = ticker.tick() => {
-                let now = Instant::now();
-                let window = now - window_start;
-                window_start = now;
+            window = windows.next() => {
                 let snapshot = stats.lock().unwrap().take(window, control.stats().round_trip_time);
                 sink.event(SessionEvent::Stats(snapshot));
             }
@@ -663,6 +655,67 @@ fn play(stream: Arc<lumen_audio::AudioStream>) -> Option<lumen_audio::AudioOutpu
         Err(e) => {
             tracing::warn!("audio output: {e}; no audio");
             None
+        }
+    }
+}
+
+/// The one-second windows the Stream stats are counted over.
+struct StatsWindows {
+    ticker: tokio::time::Interval,
+    start: tokio::time::Instant,
+}
+
+impl StatsWindows {
+    fn new() -> Self {
+        let start = tokio::time::Instant::now();
+        // The first window closes a second from now (a bare `interval` ticks at once, an empty window).
+        let mut ticker = tokio::time::interval_at(start + Duration::from_secs(1), Duration::from_secs(1));
+        // After lumen was starved of CPU, the missed ticks would all fire at once (the default `Burst`), each
+        // closing a window a few microseconds long with an absurd rate. `Delay` fires one tick, closing the window
+        // that spans the stall, and the next a full second after it.
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        StatsWindows { ticker, start }
+    }
+
+    /// Waits for the current window to close and gives its length.
+    async fn next(&mut self) -> Duration {
+        self.ticker.tick().await;
+        let now = tokio::time::Instant::now();
+        let window = now - self.start;
+        self.start = now;
+        window
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::stats::StatsCounter;
+
+    /// After lumen was starved of CPU, no window is a few microseconds long with an absurd frame rate (B19).
+    #[tokio::test(start_paused = true)]
+    async fn window_after_a_stall_reports_a_sane_rate() {
+        let mut windows = StatsWindows::new();
+        assert_eq!(windows.next().await, Duration::from_secs(1));
+        // Starved of CPU for 5.5 s: the task does not run, the ticks are missed.
+        tokio::time::advance(Duration::from_millis(5500)).await;
+        // The window that spans the stall is long; every window after it is about a second again.
+        let stalled = windows.next().await;
+        assert!(stalled >= Duration::from_millis(5500), "stalled window {stalled:?}");
+        for _ in 0..5 {
+            let mut counter = StatsCounter::default();
+            // 30 fps of frames arrive within each window.
+            for _ in 0..30 {
+                counter.frame_received(0);
+            }
+            let window = windows.next().await;
+            let stats = counter.take(window, Duration::ZERO);
+            assert!(
+                window >= Duration::from_millis(500),
+                "a window of {window:?} gives {:.1} fps received",
+                stats.received_fps()
+            );
+            assert!(stats.received_fps() <= 60.0, "{:.1} fps received", stats.received_fps());
         }
     }
 }
