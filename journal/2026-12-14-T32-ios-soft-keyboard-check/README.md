@@ -1,6 +1,6 @@
 # T32: iOS Soft keyboard at run time (F32's skipped check)
 
-Task F32 did not check the Soft keyboard at run time. Nothing in the App shell called it until now. T32 ran that check on the iOS Simulator. It found a bug, fixed it, and the check then passed. The check covers the Address field in the Host list. It does not cover a Stream.
+Task F32 did not check the Soft keyboard at run time. Nothing in the App shell called it until now. T32 ran that check on the iOS Simulator. It found a bug, fixed it, and the check then passed. The check covers the Address field in the Host list, and a Stream on the Simulator (see During a Stream).
 
 ## What I did
 
@@ -25,10 +25,20 @@ Task F32 did not check the Soft keyboard at run time. Nothing in the App shell c
 
 ![Soft keyboard on the iOS Simulator: shown, typed, after 6 deletes, hidden](soft-keyboard-sim.png)
 
+## During a Stream
+
+- The virtual test host (`scripts/test-host/up.sh` with `TEST_HOST_BIND=192.168.0.118`, this desktop's LAN address, and `TEST_HOST_LOG_LEVEL=debug`) is reachable from the Mac over the LAN. ufw only blocks Tailscale's 100.64/10 (`docs/iphone.md`), not 192.168/16.
+- On the Mac's iPhone 17 Simulator: typed the test host's address with the Soft keyboard, tapped Pair, read the PIN off the screen and entered it with `scripts/test-host/pin.sh`. Paired. Connect.
+- The first Stream crashed the app: SIGABRT in AudioToolbox `AURemoteIO::Start` (an RPC timeout, `_ReportRPCTimeout`), called from cpal's CoreAudio output, which lumen-audio's output thread opens (`lumen_audio::output::open_device`). Turned audio off (`audio = false` in the Simulator app's lumen.toml) to go on. Filed as a follow-up (B12).
+- With audio off, the Stream showed the test host's desktop (xterm, xclock). The Keyboard toolbar's button (top right) showed the Soft keyboard; the extra-keys row appeared and the toolbar wrapped to two lines, so the button moved to the second line. Typing "lumen typed" reached the Host. Tapping the button again hid the keyboard. A one-run XCUITest did this (`StreamUITests.swift`, kept in this folder), because the app goes to the background when each UI test run ends, which ends the Stream.
+- What the Host's xterm showed: one line per character with its hex code ("6c", "75", "6d", … "64": the UTF-8 of "lumen typed"), each followed by Enter, so the xterm ran them as commands ("sh: 1: 6c: not found"). The Soft keyboard sends committed text as Unicode text packets (F33's choice), and Sunshine on Linux types Unicode text as Ctrl+Shift+U, the hex code, then Enter or Space (the IBus way), which an xterm does not understand. So the bridge works end to end, but plain letters typed on a phone are not usable in such apps on a Linux Host. Filed as a follow-up (B11).
+- Picture: ![Stream on the iOS Simulator: before, keyboard shown, after typing, hidden again](stream-keyboard-sim.png)
+
 ## Not verified
 
-- The Soft keyboard during a Stream, the Keyboard toolbar's toggle (`soft_keys`), and typing into a Host. A Stream needs a Host the Simulator can reach. The virtual test host (`scripts/test-host/`) runs on this desktop, and the Mac cannot reach it: ufw on this desktop blocks the test host's ports from other machines, the same block T4a hit (journal/2026-12-14-T4a-iphone-check-tailscale). The Linux Simulator, which could reach it, draws nothing (above). Agents must not start the Apollo VM or pair with the person's own Hosts. Left for a person, or for a run once the ufw rules from T4a are in.
 - A real iPhone. The iPhone 15 Pro's dev profile covers `com.ryha.*` only, not `app.lumen`. Only the Simulator was used.
 - The Return key from the Soft keyboard into the Address field. The test did not press it.
 - The black screen on the Linux x86sim Simulator. Not looked into; not part of this task.
 - The `lumen` app stays installed on the desktop iOS Simulator (x86sim device "ifizbox"). Its tool has no uninstall command.
+- Audio during a Stream on iOS (it crashed in the Simulator, see the follow-up).
+- What a Windows (Apollo) Host does with the text packets: it should type Unicode directly, but agents may not start the Windows VM.
