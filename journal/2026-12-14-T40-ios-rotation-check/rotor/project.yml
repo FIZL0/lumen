@@ -1,0 +1,29 @@
+name: Rotor
+options:
+  bundleIdPrefix: test.t40
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  Rotor:
+    type: application
+    platform: iOS
+    sources: [Rotor]
+    info:
+      path: Rotor/Info.plist
+      properties:
+        UILaunchScreen: {}
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGNING_ALLOWED: NO
+  RotorUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [RotorUITests]
+    dependencies:
+      - target: Rotor
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGNING_ALLOWED: NO
+        TEST_TARGET_NAME: Rotor
