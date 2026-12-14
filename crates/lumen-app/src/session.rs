@@ -20,7 +20,7 @@ use lumen_proto::input::InputPacket;
 use lumen_proto::rtsp::{
     EncryptionFlags, RtspError, StreamConfig, StreamSetup, VideoCodec, setup_stream,
 };
-use lumen_proto::video::{FrameKind, VideoConfig, VideoEvent, receive_video};
+use lumen_proto::video::{FrameKind, VideoConfig, VideoEvent, receive_video_with_key};
 use rand_core::{OsRng, RngCore};
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
@@ -241,8 +241,8 @@ async fn launch(request: &StreamRequest) -> Result<(StreamSetup, AesKey, i32, Vi
             request.bitrate_kbps,
             codec,
         );
-        // lumen-proto does not decrypt video yet: ask for none (the Host still encrypts audio when it wants to).
-        config.encrypt_media = false;
+        // Ask for video and audio encryption whenever the Host offers it.
+        config.encrypt_media = true;
         match setup_stream(*ip, &reply.session_url, &key, &config).await {
             Ok(setup) => return Ok((setup, key, key_id, codec)),
             Err(RtspError::CodecUnsupported(c))
@@ -280,11 +280,16 @@ async fn run(
         .await
         .map_err(|e| format!("video socket: {e}"))?;
     let (video_tx, mut video_rx) = mpsc::channel(64);
-    let video_task = tokio::spawn(receive_video(
+    let video_key = setup
+        .encryption
+        .contains(EncryptionFlags::VIDEO)
+        .then(|| key.clone());
+    let video_task = tokio::spawn(receive_video_with_key(
         video_socket,
         VideoConfig {
             packet_size: setup.packet_size as usize,
         },
+        video_key,
         setup.video_ping_payload,
         video_tx,
     ));

@@ -38,7 +38,7 @@ use lumen_proto::audio::{AudioEvent, AudioKey, receive_audio};
 use lumen_proto::control::{ControlConfig, ControlEvent, ControlStream};
 use lumen_proto::http::{ClipboardRefusal, HostError, LaunchRequest};
 use lumen_proto::rtsp::{EncryptionFlags, StreamConfig, StreamSetup, VideoCodec, setup_stream};
-use lumen_proto::video::{FrameKind, VideoConfig, VideoEvent, receive_video};
+use lumen_proto::video::{FrameKind, VideoConfig, VideoEvent, receive_video_with_key};
 use lumen_proto::{HostClient, UniqueId, pair};
 use rand_core::{OsRng, RngCore};
 use tokio::net::UdpSocket;
@@ -188,7 +188,13 @@ impl Media {
         let video_config = VideoConfig { packet_size: setup.packet_size as usize };
         let audio_key = setup.encryption.contains(EncryptionFlags::AUDIO).then(|| AudioKey { key: key.clone(), key_id });
         let receivers = vec![
-            tokio::spawn(receive_video(video_socket, video_config, setup.video_ping_payload, video_tx)),
+            tokio::spawn(receive_video_with_key(
+                video_socket,
+                video_config,
+                setup.encryption.contains(EncryptionFlags::VIDEO).then(|| key.clone()),
+                setup.video_ping_payload,
+                video_tx,
+            )),
             tokio::spawn(receive_audio(audio_socket, audio_key, setup.audio_ping_payload, audio_tx)),
         ];
 
