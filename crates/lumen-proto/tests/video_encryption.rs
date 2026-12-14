@@ -341,7 +341,7 @@ fn late_packets_of_a_finished_frame_are_ignored() {
 }
 
 /// How much opening packets costs: the same frames through a plain and an encrypted depacketizer, timed.
-/// Not part of the gate; run it by hand, in release, on the machine to measure (F24a measured the T490):
+/// Not part of the gate; run it by hand, in release, on the machine to measure (F24a measured the desktop; the T490 was offline):
 /// `cargo test --release -p lumen-proto --test video_encryption -- --ignored --nocapture`.
 #[test]
 #[ignore]
