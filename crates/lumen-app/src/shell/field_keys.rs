@@ -1,14 +1,16 @@
-//! The soft keyboard for lumen's own text fields on iOS (the Hosts screen's Address field, settings).
+//! The soft keyboard for lumen's own text fields on phones (the Hosts screen's Address field, settings).
 //!
 //! winit's iOS view cannot bring up the keyboard (`ios/Sources/KeyboardBridge.swift`), so egui asking for
-//! text input does nothing there. While an egui text field has focus outside a Stream, this shows the Swift
-//! host's soft keyboard and turns what it types into egui events. During a Stream, the Keyboard toolbar owns
-//! the soft keyboard instead (`soft_keys`).
+//! text input does nothing there; on Android egui-winit's `set_ime_allowed` shows it, but winit 0.30 drops
+//! what is typed (the GameActivity's text events). While an egui text field has focus outside a Stream,
+//! this shows the Swift host's soft keyboard (iOS) and turns what the soft keyboard types (read by
+//! `soft_keys::take_typed` on both) into egui events. During a Stream, the Keyboard toolbar owns the soft
+//! keyboard instead (`soft_keys`).
 
 use crate::soft_keyboard::SoftKey;
 
-/// Whether this platform needs it: iOS only. Android's egui text fields use `set_ime_allowed`.
-pub const NEEDED: bool = cfg!(target_os = "ios");
+/// Whether this platform needs it: phones. Desktop keyboards reach egui through winit.
+pub const NEEDED: bool = cfg!(any(target_os = "android", target_os = "ios"));
 
 #[derive(Default)]
 pub struct FieldKeyboard {
@@ -43,7 +45,8 @@ impl FieldKeyboard {
             return None;
         }
         self.shown = wants;
-        if NEEDED && !crate::soft_keyboard::set_visible(wants) {
+        // Android's keyboard is shown by egui-winit (`set_ime_allowed`).
+        if cfg!(target_os = "ios") && !crate::soft_keyboard::set_visible(wants) {
             tracing::warn!("soft keyboard: the iOS host registered no show/hide hook");
         }
         Some(wants)

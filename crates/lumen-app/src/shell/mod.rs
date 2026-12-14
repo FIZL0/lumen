@@ -1475,7 +1475,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             self.soft_key_typed(typed);
         } else if self.field_keys.shown() {
             // Typed into one of lumen's own text fields: egui takes it in the next frame.
-            let typed = crate::soft_keyboard::drain();
+            let typed = soft_keys::take_typed(event_loop);
             if !typed.is_empty() {
                 self.field_keys.typed(typed);
                 self.redraw();
