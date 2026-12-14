@@ -404,10 +404,7 @@ mod tests {
             text_state_keys(&edited(0, "10.0.2.2")),
             [SoftKey::Text("10.0.2.2".into())]
         );
-        assert_eq!(
-            text_state_keys(&edited(0, "é")),
-            [SoftKey::Text("é".into())]
-        );
+        assert_eq!(text_state_keys(&edited(0, "é")), [SoftKey::Text("é".into())]);
         // One delete, and several before the shell looked.
         assert_eq!(text_state_keys(&edited(1, "")), [SoftKey::Backspace]);
         assert_eq!(text_state_keys(&edited(3, "")), vec![SoftKey::Backspace; 3]);
