@@ -200,6 +200,10 @@ impl DirectTouch {
                 }
                 self.moved = true;
                 match self.fingers.len() {
+                    // The finger left from a two-finger touch: it neither drags nor clicks.
+                    1 if self.max_fingers > 1 || Some(ev.id) != self.primary => {
+                        self.mode = Mode::Ignore;
+                    }
                     1 => {
                         // The button goes down where the pointer was put, then follows the finger.
                         self.mode = Mode::Drag;

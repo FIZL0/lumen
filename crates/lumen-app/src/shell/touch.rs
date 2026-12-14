@@ -13,7 +13,7 @@
 //! ([`EdgeSwipe`]); nothing of it reaches the Host.
 //!
 //! Direct touch and Touch passthrough need to know where the picture is in the window ([`StreamView`]): until
-//! it is set, their positions are dropped.
+//! it is set, their touches are dropped, from the finger's start to its lift.
 //!
 //! Time stamps are milliseconds since the trackpad was made, so tests can drive it with their own clock.
 
@@ -274,6 +274,9 @@ pub struct TouchTrackpad {
     scroll_rest: (f64, f64),
     /// Tells a swipe in from the left edge (the edge menu) from touches for the Host.
     edge: EdgeSwipe,
+    /// Fingers that came down before the picture was known (Direct touch and Touch passthrough): nothing of
+    /// them reaches the Host, so no click or touch lands on a spot nobody chose.
+    unplaced: Vec<u64>,
 }
 
 impl TouchTrackpad {
@@ -330,6 +333,7 @@ impl TouchTrackpad {
             session_start: None,
             scroll_rest: (0.0, 0.0),
             edge: EdgeSwipe::new(),
+            unplaced: Vec::new(),
         }
     }
 
@@ -378,6 +382,17 @@ impl TouchTrackpad {
     fn feed(&mut self, events: Vec<TouchEvent>) -> TouchResult {
         let mut result = TouchResult::default();
         for ev in events {
+            if self.unplaced.contains(&ev.id) {
+                if matches!(ev.phase, TouchPhase::Ended | TouchPhase::Cancelled) {
+                    self.unplaced.retain(|&id| id != ev.id);
+                }
+                continue;
+            }
+            let needs_view = !matches!(self.pad, Recogniser::Trackpad(_));
+            if ev.phase == TouchPhase::Started && needs_view && self.view.is_none() {
+                self.unplaced.push(ev.id);
+                continue;
+            }
             match ev.phase {
                 TouchPhase::Started => {
                     if self.down == 0 {
@@ -490,6 +505,7 @@ impl TouchTrackpad {
         // A new recogniser forgets the fingers.
         self.pad = self.pad.fresh(&self.gestures);
         self.edge.reset();
+        self.unplaced.clear();
         self.down = 0;
         self.session_start = None;
         self.scroll_rest = (0.0, 0.0);

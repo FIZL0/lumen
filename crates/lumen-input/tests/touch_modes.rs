@@ -37,8 +37,8 @@ fn trackpad_moves_relatively() {
     .into_iter()
     .flat_map(|e| p.touch(e))
     .collect();
-    assert!(out.iter().all(|o| matches!(o, MouseMove { .. })), "{out:?}");
-    assert!(!out.is_empty());
+    // 40 px at the default sensitivity of 1.5.
+    assert_eq!(out, [MouseMove { dx: 60, dy: 0 }]);
 }
 
 // --- Direct touch
@@ -282,6 +282,23 @@ fn direct_cancel_releases_a_drag_and_clicks_nothing() {
         ],
     );
     assert_eq!(quick, [at(9.0, 9.0)], "a cancelled tap does not click");
+}
+
+#[test]
+fn direct_finger_left_from_two_does_not_drag() {
+    let mut d = DirectTouch::default();
+    let out = feed(
+        &mut d,
+        &[
+            ev(1, Started, 100.0, 100.0, 0),
+            ev(2, Started, 200.0, 100.0, 10),
+            ev(1, Ended, 100.0, 100.0, 300),
+            ev(2, Moved, 300.0, 100.0, 350),
+            ev(2, Ended, 300.0, 100.0, 400),
+        ],
+    );
+    assert_eq!(out, [at(100.0, 100.0)]);
+    assert!(!d.dragging());
 }
 
 #[test]

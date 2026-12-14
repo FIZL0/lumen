@@ -132,28 +132,31 @@ fn direct_finger_on_the_bars_goes_to_the_picture_edge_and_turned_pictures_are_un
 }
 
 #[test]
-fn no_view_no_positions() {
-    let mut h = TouchTrackpad::for_choice(TouchChoice::Direct, GestureMap::default(), 1.0);
-    let out = feed(
-        &mut h,
-        &[
-            (0, touch(1, TouchPhase::Started, 600.0, 250.0)),
-            (80, touch(1, TouchPhase::Ended, 600.0, 250.0)),
-        ],
-    );
-    assert_eq!(
-        out.packets,
-        [
-            proto_input::mouse_button_packet(MouseButton::Left, true),
-            proto_input::mouse_button_packet(MouseButton::Left, false),
-        ]
-    );
-    let mut h = TouchTrackpad::for_choice(TouchChoice::Passthrough, GestureMap::default(), 1.0);
-    assert!(
-        feed(&mut h, &[(0, touch(1, TouchPhase::Started, 600.0, 250.0))])
-            .packets
-            .is_empty()
-    );
+fn a_finger_down_before_the_picture_is_known_sends_nothing() {
+    for choice in [TouchChoice::Direct, TouchChoice::Passthrough] {
+        let mut h = TouchTrackpad::for_choice(choice, GestureMap::default(), 1.0);
+        let mut out = feed(&mut h, &[(0, touch(1, TouchPhase::Started, 600.0, 250.0))]);
+        // The picture shows up while the finger is still down: that finger stays out.
+        h.set_view(Some(view()));
+        out.packets.extend(
+            feed(
+                &mut h,
+                &[
+                    (40, touch(1, TouchPhase::Moved, 700.0, 250.0)),
+                    (80, touch(1, TouchPhase::Ended, 700.0, 250.0)),
+                ],
+            )
+            .packets,
+        );
+        assert!(out.packets.is_empty(), "{choice:?}: {:?}", out.packets);
+        assert!(h.release().is_empty(), "{choice:?}: nothing to let go of");
+        // The next finger goes through.
+        let next = feed(
+            &mut h,
+            &[(500, touch(2, TouchPhase::Started, 600.0, 250.0))],
+        );
+        assert_eq!(next.packets.len(), 1, "{choice:?}");
+    }
 }
 
 fn host_touch(phase: proto_input::TouchPhase, id: u32, x: f32, y: f32) -> proto_input::InputPacket {
