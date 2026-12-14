@@ -1,0 +1,16 @@
+[package]
+name = "repro"
+version = "0.0.0"
+edition = "2024"
+
+[[bin]]
+name = "repro"
+path = "../repro-src/main.rs"
+
+[dependencies]
+lumen-audio = { path = "/home/ryha/runs/lumen/s2/crates/lumen-audio" }
+opus1 = { version = "0.3", default-features = false, features = ["std"] }
+tracing = "0.1"
+tracing-subscriber = "0.3"
+
+[workspace]

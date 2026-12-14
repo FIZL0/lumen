@@ -143,7 +143,9 @@ fn supervise(
             let wait = REOPEN_BACKOFF.saturating_sub(last_open.elapsed());
             match rx.recv_timeout(wait) {
                 Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => return,
-                Ok(Msg::Reopen) | Err(RecvTimeoutError::Timeout) => {}
+                // A stale request: wait out the rest of the backoff.
+                Ok(Msg::Reopen) => continue,
+                Err(RecvTimeoutError::Timeout) => {}
             }
             last_open = Instant::now();
             match open_device(&stream, &feeder, &gate, &tx) {
@@ -247,7 +249,6 @@ fn pick(ranges: &[SupportedStreamConfigRange], want: u16) -> Option<&SupportedSt
 fn kind(e: &StreamError) -> ErrorKind {
     match e {
         StreamError::BufferUnderrun => ErrorKind::Underrun,
-        StreamError::DeviceNotAvailable => ErrorKind::DeviceGone,
         _ => ErrorKind::Other,
     }
 }

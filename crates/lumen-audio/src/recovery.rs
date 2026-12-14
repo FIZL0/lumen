@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 
 /// At most one log line per this long; the errors in between are counted in the next line.
 pub const LOG_EVERY: Duration = Duration::from_secs(5);
-/// This many errors within [`STUCK_WINDOW`] mean the device stream is stuck.
+/// This many errors within [`STUCK_WINDOW`] mean the device stream is stuck. Underruns do not
+/// count: the backend recovers from those by itself.
 pub const STUCK_ERRORS: u32 = 8;
 /// See [`STUCK_ERRORS`].
 pub const STUCK_WINDOW: Duration = Duration::from_secs(1);
@@ -18,10 +19,8 @@ pub const STUCK_WINDOW: Duration = Duration::from_secs(1);
 /// The kind of a device error, as far as recovery cares.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorKind {
-    /// The device ran out of samples; the backend usually recovers by itself.
+    /// The device ran out of samples; the backend recovers by itself.
     Underrun,
-    /// The device went away (unplugged, or the default device changed).
-    DeviceGone,
     /// Anything else the backend reports.
     Other,
 }
@@ -64,6 +63,9 @@ impl ErrorGate {
             }
         };
 
+        if kind == ErrorKind::Underrun {
+            return Action { log, reopen: false };
+        }
         match self.window_start {
             Some(start) if now.duration_since(start) < STUCK_WINDOW => self.in_window += 1,
             _ => {
@@ -71,8 +73,7 @@ impl ErrorGate {
                 self.in_window = 1;
             }
         }
-        let stuck = kind == ErrorKind::DeviceGone || self.in_window >= STUCK_ERRORS;
-        let reopen = stuck && !self.reopen_asked;
+        let reopen = self.in_window >= STUCK_ERRORS && !self.reopen_asked;
         if reopen {
             self.reopen_asked = true;
         }

@@ -37,22 +37,17 @@ fn reopen_comes_after_stuck_errors_within_a_second() {
 }
 
 #[test]
-fn an_underrun_now_and_then_is_left_to_the_backend() {
+fn underruns_are_left_to_the_backend() {
     let mut gate = ErrorGate::new();
     let t0 = Instant::now();
-    for i in 0..60u64 {
-        // One underrun every two seconds for two minutes: cpal recovers these itself.
-        let a = gate.on_error(ErrorKind::Underrun, t0 + Duration::from_secs(2 * i));
+    let mut logs = 0;
+    for i in 0..1000u64 {
+        // 100 underruns a second under heavy load: cpal recovers each one itself.
+        let a = gate.on_error(ErrorKind::Underrun, t0 + Duration::from_millis(10 * i));
         assert!(!a.reopen, "underrun {i} asked a reopen");
+        logs += usize::from(a.log.is_some());
     }
-}
-
-#[test]
-fn a_lost_device_is_reopened_at_once() {
-    let mut gate = ErrorGate::new();
-    let a = gate.on_error(ErrorKind::DeviceGone, Instant::now());
-    assert!(a.reopen);
-    assert_eq!(a.log, Some(0));
+    assert_eq!(logs, 2, "10 s of underruns log one line per LOG_EVERY");
 }
 
 #[test]

@@ -33,8 +33,9 @@ packet (240 frames). cpal makes the ALSA buffer two periods, so 10 ms.
 
 - `recovery::ErrorGate` (new file `crates/lumen-audio/src/recovery.rs`, no device in it, tested offline):
   - Logs at most one line per 5 s (`LOG_EVERY`). The next line says how many errors were not shown.
-  - Asks for one reopen when 8 errors come within 1 s (`STUCK_ERRORS` / `STUCK_WINDOW`), or when the device
-    is gone (DeviceNotAvailable).
+  - Asks for one reopen when 8 errors come within 1 s (`STUCK_ERRORS` / `STUCK_WINDOW`). Underruns are
+    logged but do not count: cpal recovers from those by itself, and reopening would only add silence. A
+    lost device that floods errors is reopened by the same count; there is no special case for it.
   - Asks again only after `reopened()` is called.
 - `crates/lumen-audio/src/output.rs`: a supervisor thread (`lumen-audio-output`) owns the cpal stream. The
   error callback sends a Reopen request. The supervisor drops the stuck stream and opens the default device
@@ -53,10 +54,13 @@ packet (240 frames). cpal makes the ALSA buffer two periods, so 10 ms.
   thread included, until the busy loops end.
 - Live check against the Test host with audio played, `LUMEN_LOG=warn`, 10 s: 0 audio warnings, 60.0 fps
   average, latency about 9 ms.
-- `cargo test -p lumen-audio`: all pass. The 6 new tests in `tests/recovery.rs` cover:
+- After the spec review (underruns no longer count, a stale reopen request waits out the 1 s backoff, no
+  special case for a lost device) the reproducer ran again: 1 warning, reopened, 55 packets skipped.
+- The reproducer is kept in `repro/` here (`main.rs`, `starve.sh`, and `Cargo.toml.txt` to rename to
+  `Cargo.toml` in a scratch folder outside the repo, with the lumen-audio path set to the checkout under test).
+- `cargo test -p lumen-audio`: all pass. The 5 new tests in `tests/recovery.rs` cover:
   - a 3 s flood of about 100k errors gives 1 log line and 1 reopen;
-  - occasional underruns never reopen;
-  - a lost device reopens at once;
+  - 100 underruns a second for 10 s never reopen and log 2 lines;
   - the count of lines not shown;
   - a stream that breaks again after a reopen is reopened again.
 - `cargo clippy -p lumen-audio --all-targets`: clean.
