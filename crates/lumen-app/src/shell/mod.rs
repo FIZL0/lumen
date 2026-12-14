@@ -174,7 +174,10 @@ enum Screen {
     Hosts,
     Pairing {
         host: String,
-        pin: String,
+        /// The address being paired with (a one-time PIN pairing starts again on it).
+        address: String,
+        /// The PIN lumen chose; `None` while pairing with Apollo's one-time PIN.
+        pin: Option<String>,
         task: tokio::task::JoinHandle<()>,
     },
     Connecting {
@@ -352,8 +355,48 @@ impl LumenApp {
             .iter()
             .find(|r| r.addresses.contains(&address))
             .map(|r| r.name.clone())
-            .unwrap_or(address);
-        self.screen = Screen::Pairing { host, pin, task };
+            .unwrap_or_else(|| address.clone());
+        self.screen = Screen::Pairing {
+            host,
+            address,
+            pin: Some(pin),
+            task,
+        };
+    }
+
+    /// Pairs with Apollo's one-time PIN instead of the PIN shown: the PIN pairing is given up (its cancel
+    /// request goes to the Host) and a one-time PIN pairing starts on the same address.
+    fn start_one_time_pin_pairing(&mut self, otp: String, passphrase: String) {
+        let Screen::Pairing {
+            host,
+            address,
+            task: pin_task,
+            ..
+        } = std::mem::replace(&mut self.screen, Screen::Hosts)
+        else {
+            return;
+        };
+        pin_task.abort();
+        let (store, config, proxy, addr) = (
+            self.store.clone(),
+            self.config.clone(),
+            self.proxy.clone(),
+            address.clone(),
+        );
+        let task = self.runtime.spawn(async move {
+            // Once the PIN pairing is dropped its cancel request is on its way; the one-time PIN pairing
+            // waits for it (lumen_proto::pair), so it cannot end the new session on the Host.
+            let _ = pin_task.await;
+            let result = hosts::pair_host_otp(&store, &config, &addr, &otp, &passphrase).await;
+            let _ = proxy.send_event(UserEvent::Paired(result));
+        });
+        self.screen = Screen::Pairing {
+            host,
+            address,
+            pin: None,
+            task,
+        };
+        self.redraw();
     }
 
     fn saved_host(&self, key: &str) -> Option<SavedHost> {
@@ -1181,7 +1224,7 @@ impl LumenApp {
             raw.safe_area_insets = Some(insets);
         }
         let mut action = None;
-        let mut cancel_pairing = false;
+        let mut pair_action = ui::pair::Action::None;
         let mut extra_keys_tap = None;
         let mut edge_menu_tap = None;
         let mut toolbar = None;
@@ -1205,7 +1248,7 @@ impl LumenApp {
                         .show(ui, &self.rows, &mut self.config.settings);
                 }
                 Screen::Pairing { host, pin, .. } => {
-                    cancel_pairing = ui::pair::show(ui, host, pin);
+                    pair_action = ui::pair::show(ui, host, pin.as_deref());
                 }
                 Screen::Connecting { host } => {
                     ui.vertical_centered(|ui| {
@@ -1258,11 +1301,19 @@ impl LumenApp {
             win.window.request_redraw();
         }
 
-        if cancel_pairing && let Screen::Pairing { task, .. } = &self.screen {
-            // Dropping the pairing future sends the pairing cancel request to the Host.
-            task.abort();
-            self.screen = Screen::Hosts;
-            self.redraw();
+        match pair_action {
+            ui::pair::Action::None => {}
+            ui::pair::Action::Cancel => {
+                if let Screen::Pairing { task, .. } = &self.screen {
+                    // Dropping the pairing future sends the pairing cancel request to the Host.
+                    task.abort();
+                    self.screen = Screen::Hosts;
+                    self.redraw();
+                }
+            }
+            ui::pair::Action::UseOneTimePin { pin, passphrase } => {
+                self.start_one_time_pin_pairing(pin, passphrase)
+            }
         }
         if let Some(action) = action {
             self.hosts_action(action);

@@ -17,8 +17,10 @@ pub mod fec;
 pub mod http;
 pub mod input;
 pub mod pair;
+pub mod pair_otp;
 pub mod rtsp;
 pub mod video;
 
 pub use http::{HostClient, HostError, ServerInfo, UniqueId};
 pub use pair::{PairError, Paired, cancel_pairing, pair};
+pub use pair_otp::pair_otp;
