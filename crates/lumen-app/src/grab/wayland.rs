@@ -148,6 +148,10 @@ impl GrabBackend for WaylandGrab {
         self.queue
             .roundtrip(&mut self.state)
             .map_err(|e| GrabError::Failed(format!("Wayland roundtrip: {e}")))?;
+        if !self.state.active {
+            // GNOME asks the person first; the inhibitor turns active once they allow it.
+            tracing::info!("system-key grab: the compositor has not turned shortcuts off yet");
+        }
         Ok(())
     }
 

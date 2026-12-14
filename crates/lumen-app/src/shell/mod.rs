@@ -164,6 +164,18 @@ struct LumenApp {
     connect_on_start: Option<String>,
 }
 
+/// The modifier a key sets, for keys the system-key grab took outside winit.
+fn modifier_state(code: winit::keyboard::KeyCode) -> Option<ModifiersState> {
+    use winit::keyboard::KeyCode as K;
+    Some(match code {
+        K::ControlLeft | K::ControlRight => ModifiersState::CONTROL,
+        K::AltLeft | K::AltRight => ModifiersState::ALT,
+        K::ShiftLeft | K::ShiftRight => ModifiersState::SHIFT,
+        K::SuperLeft | K::SuperRight => ModifiersState::SUPER,
+        _ => return None,
+    })
+}
+
 /// The saved, paired Host that `target` names: its name, its `uniqueid` or one of its addresses.
 fn find_saved(config: &AppConfig, target: &str) -> Option<String> {
     let joined = lumen_proto::discover::parse_address(target)
@@ -1040,6 +1052,13 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                     .map(|g| g.take_captured())
                     .unwrap_or_default();
                 for k in keys {
+                    // The hook or tap swallowed the key, so winit sends no ModifiersChanged for it: keep
+                    // the modifier state (the Key combo cheat sheet's prefix hold) here instead.
+                    if let Some(m) = modifier_state(k.code) {
+                        self.modifiers.set(m, k.pressed);
+                        self.update_prefix();
+                        self.redraw();
+                    }
                     self.stream_key(k.code, k.pressed);
                 }
             }
