@@ -89,6 +89,8 @@ impl Drop for AudioOutput {
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
+        // The device stream is gone with the thread; let other apps' sound resume (iOS).
+        crate::session::release();
     }
 }
 

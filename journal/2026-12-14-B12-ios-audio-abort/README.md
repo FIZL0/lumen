@@ -31,7 +31,7 @@ Files in this folder: [stream-audio-on-35s.png](stream-audio-on-35s.png) (the pi
 - If either step fails, `AudioOutput::open` returns an error. Nothing starts the RemoteIO unit. The Stream goes on without sound, and lumen-app logs "audio output: …; no audio".
 - On other platforms it does nothing. `output::open_device` calls it.
 - `crates/lumen-app/src/session.rs`: the audio task used to wait for the output to open before it sent its first ping.
-- With the slow failed check (about 30 s here), the Host ended the Stream after 10 s ("Initial Ping Timeout"). This showed on the second try. The app stayed up, but it showed "Stream with lumen-test-host ended: the control stream disconnected".
+- With the slow failed check (about 30 s here: a UI sound's start waited out its own 15 s first, then the check's audio queue timed out after another 15 s), the Host ended the Stream after 10 s ("Initial Ping Timeout"). This showed on the second try. The app stayed up, but it showed "Stream with lumen-test-host ended: the control stream disconnected".
 - The pings now start at once. The opened output is picked up when it is ready. Packets before then are dropped.
 - `crates/lumen-audio/Cargo.toml`, iOS only: adds objc2-avf-audio, objc2-foundation, objc2-audio-toolbox and objc2-core-audio-types. All of them are already in the tree through cpal.
 - `ios/Sources/main.swift` was not changed. The session is set up in Rust, right before the output opens. So the app does not take over other apps' sound at launch.
@@ -46,7 +46,15 @@ Files in this folder: [stream-audio-on-35s.png](stream-audio-on-35s.png) (the pi
 - `cargo test -p lumen-audio -p lumen-app`: pass.
 - `cargo clippy` for aarch64-apple-ios: clean.
 
+## Spec review
+
+- Fixed: the audio session was activated for each output but never given back. `AudioOutput`'s drop now deactivates it (iOS), so other apps' sound resumes when a Stream ends. Built and clippy-clean for aarch64-apple-ios; not rerun in the Simulator.
+- Kept: the ping change in lumen-app's session.rs, outside the task's files, because without it the Host ends the Stream and the task's 30 s check cannot pass.
+- Known limit: the check and RemoteIO's start are two steps; an output that stops between them could still abort. Nothing in-process can catch that abort.
+
 ## Not verified
+
+- The session deactivation at Stream end (added after the Simulator run).
 
 - Sound actually playing on iOS. The Mac's own output did not run, so the Simulator never played sound. This needs a real iPhone, or a Mac with working sound output (lid open).
 - A real iPhone. The dev profile covers com.ryha.* only. `scripts/iphone-check.sh` signs as com.ryha.lumen, and could run it.

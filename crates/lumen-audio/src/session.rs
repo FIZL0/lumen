@@ -18,8 +18,25 @@ pub fn prepare() -> Result<(), AudioError> {
     imp::prepare()
 }
 
+/// Gives the audio session back once the output is closed, so other apps' sound can resume.
+pub fn release() {
+    imp::release()
+}
+
 #[cfg(target_os = "ios")]
 mod imp {
+    pub fn release() {
+        // SAFETY: as in `prepare`.
+        unsafe {
+            if let Err(e) = AVAudioSession::sharedInstance().setActive_error(false) {
+                tracing::debug!(
+                    "audio session not deactivated: {}",
+                    e.localizedDescription()
+                );
+            }
+        }
+    }
+
     use objc2_avf_audio::{AVAudioSession, AVAudioSessionCategoryPlayback};
 
     use crate::{AudioError, SAMPLE_RATE};
@@ -133,4 +150,6 @@ mod imp {
     pub fn prepare() -> Result<(), AudioError> {
         Ok(())
     }
+
+    pub fn release() {}
 }
