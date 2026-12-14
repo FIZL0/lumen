@@ -89,6 +89,8 @@ impl Drop for AudioOutput {
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
+        // The device stream is gone with the thread; let other apps' sound resume (iOS).
+        crate::session::release();
     }
 }
 
@@ -181,6 +183,8 @@ fn open_device(
     gate: &Arc<Mutex<ErrorGate>>,
     tx: &Sender<Msg>,
 ) -> Result<Opened, AudioError> {
+    // iOS: an output unit started without an active audio session can abort the app (B12).
+    crate::session::prepare()?;
     let host = cpal::default_host();
     let device = host.default_output_device().ok_or(AudioError::NoDevice)?;
     let ranges: Vec<SupportedStreamConfigRange> = device

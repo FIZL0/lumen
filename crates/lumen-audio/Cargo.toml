@@ -16,6 +16,13 @@ cpal = { version = "0.17", optional = true }
 thiserror.workspace = true
 tracing.workspace = true
 
+# The iOS audio session, set up before the output starts (src/session.rs). cpal already uses this crate there.
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "AVAudioSession", "AVAudioSessionTypes"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSString"] }
+objc2-audio-toolbox = { version = "0.3", default-features = false, features = ["std", "AudioQueue", "objc2-core-audio-types", "objc2-core-foundation"] }
+objc2-core-audio-types = { version = "0.3", default-features = false, features = ["std"] }
+
 [dev-dependencies]
 # The encoder half, to make test packets.
 opus1 = { version = "0.3", default-features = false, features = ["std"] }
