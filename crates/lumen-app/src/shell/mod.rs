@@ -1481,8 +1481,9 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                 self.redraw();
             }
         } else {
-            // Typed while no Stream was up (or after the keyboard was hidden): not for any Host.
-            crate::soft_keyboard::drain();
+            // Typed while no Stream was up (or after the keyboard was hidden): not for any Host, nor for the
+            // next field that takes focus (on Android it waits in the activity's text state).
+            soft_keys::take_typed(event_loop);
         }
         if self.field_keys.take_frame_wanted() {
             self.redraw();

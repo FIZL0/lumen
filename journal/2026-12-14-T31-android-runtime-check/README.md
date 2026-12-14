@@ -18,16 +18,18 @@ The first attempt waited for F31 (the Android Gradle project and cargo-ndk build
 - For about 80 s after Connect, the screen stayed plain grey. Nothing was drawn. The client kept asking the Host for IDR frames. Logcat showed the emulator's decoder (`c2.goldfish.h264.decoder`) being flushed about every 15 frames. Then the picture came up and kept updating. The xclock moved, and there were no IDR requests for 25 s.
 - Left and came back mid-Stream: pressed Home, waited 10 s, and opened lumen again. It was the same process, with no crash and no restart. The picture was back within about 3 s and kept updating. The Host saw 15 IDR requests during the return, because a new surface means a new decoder. The Stream session stayed up on the Host. Input still reached the Host: a drag and a tap gave 13 input packets in its debug log.
   ![Stream on the emulator: before leaving, 3 s after coming back, 15 s after](stream-leave-return.png)
+- Review fix: when no keyboard is shown, `about_to_wait` now empties Android's text state too (`soft_keys::take_typed`, result dropped), so text left there cannot appear in the next field that takes focus. Rechecked on a fresh emulator: typed into the Address field, tapped away, tapped the field again and typed one more letter; it was added to the end.
 
 ## Found, filed as follow-ups
 
 - The Soft keyboard's delete key is lost on Android, in lumen's own fields and likely in the Stream too. `take_typed` empties the activity's text state after each commit. With an empty editor, the keyboard's delete only produces an empty TextEvent inside GameActivity. No KEYCODE_DEL reaches winit. (B13)
 - On Android, the Keyboard toolbar (and the status overlay) is not drawn during a Stream. Nothing egui draws showed over the picture. Taps where the toolbar should be (top right) did nothing. The iOS Simulator draws the same code. (B14)
 - On the emulator, a new Stream shows nothing for about 80 s. The decoder is flushed every ~15 frames and IDR frames are asked for again and again. (R20)
+- When Android destroys the activity but keeps the process (it happened on the fresh emulator one second after launch: onStop, saveState, onDestroy), opening lumen again shows a black screen with no lumen log line, until the app is force-stopped. (B15)
 
 ## Not verified
 
 - A real Android phone. None is attached. Only the x86_64 emulator was used, with its goldfish decoder and swiftshader GPU.
 - Typing into the Host from Android's Keyboard toolbar. The toolbar is not drawn (see above).
 - Audio during the Stream on Android. The emulator ran with `-no-audio`.
-- Rotation, and the app being killed by Android in the background and opened again. Only Home and back was tried.
+- Rotation was not tried. The activity being destroyed and made again in the same process was seen, and it is broken: the Host list did not draw the second time (B15). Only Home and back was tried. Android killing the app in the background and opening it again was not tried.
