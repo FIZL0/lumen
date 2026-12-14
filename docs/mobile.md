@@ -45,21 +45,29 @@ Layout:
   winit::platform::android::activity::AndroidApp)`, which builds the event loop with
   `EventLoopBuilder::with_android_app` and calls the shared window code. The App shell in `shell/` is re-used
   rather than copied; it has no platform gate.
-- `android/` holds `settings.gradle.kts`, `app/build.gradle.kts` (applicationId `app.lumen`, minSdk 29 for
-  `AMediaCodec` + `AHardwareBuffer` import, targetSdk 36), `AndroidManifest.xml` with a `GameActivity`
-  subclass (`MainActivity.kt`) whose `android.app.lib_name` is `lumen_app`, plus the Gradle wrapper
-  (`gradle wrapper --gradle-version 9.0` once, then commit `gradlew`).
+- `android/` holds `settings.gradle.kts`, `build.gradle.kts` (AGP 9.5.3), `app/build.gradle.kts`
+  (applicationId `app.lumen`, minSdk 29 for `AMediaCodec` + `AHardwareBuffer` import, targetSdk and compileSdk 36,
+  abiFilters `arm64-v8a` and `x86_64`, dependency `androidx.games:games-activity:4.4.0`, the version the
+  android-activity 0.6 crate's C glue expects; no prefab), `AndroidManifest.xml` whose `MainActivity`
+  (`android/app/src/main/java/app/lumen/MainActivity.java`, an empty subclass of
+  `com.google.androidgamesdk.GameActivity`; Java rather than Kotlin, so the build needs no Kotlin plugin) has
+  `android.app.lib_name` = `lumen_app`, and the Gradle wrapper pinned to Gradle 9.9.4 (it runs on this machine's
+  Java 27; Gradle 8.x does not).
 
 Build commands (Linux, this machine):
 
 ```sh
-cargo install --locked cargo-ndk
-export ANDROID_HOME=$HOME/Android/Sdk
-export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358
-cargo ndk -t arm64-v8a -t x86_64 -o android/app/src/main/jniLibs build -p lumen-app --lib --release --no-default-features
-cd android && ./gradlew assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+cargo install --locked cargo-ndk        # once
+scripts/build-android.sh                # debug APK, both ABIs, Rust in release
+scripts/build-android.sh --install      # also adb install; set ANDROID_SERIAL when several devices are attached
+ABIS=x86_64 scripts/build-android.sh    # emulator only
 ```
+
+The script finds `ANDROID_HOME` (default `~/Android/Sdk`) and the newest NDK under it itself, runs
+`cargo ndk --platform 29 ... rustc -p lumen-app --lib --no-default-features --release --crate-type cdylib` into
+`android/app/src/main/jniLibs` (git-ignored), then `./gradlew assembleDebug`. The APK is
+`android/app/build/outputs/apk/debug/app-debug.apk`. `liblumen_app.so` links libc++ statically, so no
+`libc++_shared.so` is packaged.
 
 Android always uses GameActivity, so there is no `android` feature to pass. A plain `cargo check` for
 `aarch64-linux-android` also needs the NDK clang in the environment, or ring's and GameActivity's C fail with
