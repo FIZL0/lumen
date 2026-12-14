@@ -161,20 +161,9 @@ pub fn take_platform_visibility(event_loop: &ActiveEventLoop) -> Vec<bool> {
     #[allow(unused_mut)]
     let mut seen = crate::soft_keyboard::drain_visibility();
     #[cfg(target_os = "android")]
-    {
-        use winit::platform::android::ActiveEventLoopExtAndroid;
-        unsafe extern "C" {
-            // GameActivity's C API, built into the app by android-activity (GameActivity.h). It follows the
-            // IME's window insets, which the back key's hide changes too.
-            fn GameActivity_isSoftwareKeyboardVisible(activity: *mut std::ffi::c_void) -> bool;
-        }
-        let activity = event_loop.android_app().activity_as_ptr();
-        if !activity.is_null() {
-            // SAFETY: the pointer is the live GameActivity android-activity runs this app in.
-            seen.push(unsafe { GameActivity_isSoftwareKeyboardVisible(activity) });
-        }
+    if let Some(shown) = super::game_activity::keyboard_visible() {
+        seen.push(shown);
     }
-    #[cfg(not(target_os = "android"))]
     let _ = event_loop;
     seen
 }
