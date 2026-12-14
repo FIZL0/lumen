@@ -148,6 +148,8 @@ struct Streaming {
     stats_level: StatsLevel,
     /// The bitrate asked of the Host for this Stream, for the full stats overlay.
     bitrate_kbps: u32,
+    /// Size, codec and decoder of the started Stream, for the full stats overlay; empty until it starts.
+    codec_text: String,
     engine: ComboEngine,
     keyboard: HostKeyboard,
     /// Since when the prefix (and nothing else) is held, for the cheat sheet.
@@ -573,6 +575,7 @@ impl LumenApp {
             stats: None,
             stats_level: StatsLevel::Off,
             bitrate_kbps: 0,
+            codec_text: String::new(),
             engine: ComboEngine::new(more_settings::with_prefix(
                 &self.input.combos,
                 self.config.settings.combo_prefix,
@@ -708,7 +711,8 @@ impl LumenApp {
                 decoder,
             } => {
                 s.started = true;
-                s.status = format!("{width}x{height} {codec} ({decoder})");
+                s.codec_text = format!("{width}x{height} {codec} ({decoder})");
+                s.status = s.codec_text.clone();
                 // The first Stream ever names the Key combo prefix once. Phones skip it: their Streams are
                 // driven by touch, and the prefix needs a hardware keyboard.
                 if !soft_keys::PHONE && self.config.take_prefix_hint() {
@@ -1317,6 +1321,7 @@ impl LumenApp {
                         s.stats_level,
                         s.stats.as_ref(),
                         &s.status,
+                        &s.codec_text,
                         s.bitrate_kbps,
                         s.started,
                     );

@@ -64,8 +64,8 @@ pub enum StatsLevel {
     Off,
     /// One line: fps · ping · drops · decode ms · latency, then the Stream's status.
     OneLine,
-    /// The one line, then codec, size, decoder and bitrate, then Host ms, received fps, drops, IDR asks and
-    /// audio lost.
+    /// The one line (with drops), then size, codec, decoder, bitrate and Host ms, then the status when it
+    /// says something else.
     Full,
 }
 
@@ -82,44 +82,51 @@ impl StatsLevel {
 
 /// The lines the stats overlay draws; empty draws nothing.
 ///
-/// `status` is the Stream's status line (size, codec and decoder once started, or what is happening now);
-/// `bitrate_kbps` is the bitrate asked of the Host (0 when unknown). Until the Stream has started the status
-/// shows whatever the level, so connecting is never silent.
+/// `status` is the Stream's status line (what is happening now); `codec` names the Stream's size, codec and
+/// decoder once it has started (empty before); `bitrate_kbps` is the bitrate asked of the Host (0 when
+/// unknown). Until the Stream has started the status shows whatever the level, so connecting is never silent.
 pub fn overlay_lines(
     level: StatsLevel,
     stats: Option<&StreamStats>,
     status: &str,
+    codec: &str,
     bitrate_kbps: u32,
     started: bool,
 ) -> Vec<String> {
-    let Some(s) = stats else {
-        return if level != StatsLevel::Off || !started {
-            vec![status.to_string()]
-        } else {
-            Vec::new()
-        };
-    };
+    if !started {
+        return vec![status.to_string()];
+    }
     match level {
-        StatsLevel::Off if started => Vec::new(),
-        StatsLevel::Off => vec![status.to_string()],
-        StatsLevel::OneLine => vec![format!("{} · {status}", s.one_line())],
+        StatsLevel::Off => Vec::new(),
+        StatsLevel::OneLine => match stats {
+            Some(s) => vec![format!("{} · {status}", s.one_line())],
+            None => vec![status.to_string()],
+        },
         StatsLevel::Full => {
-            let mut second = status.to_string();
-            if bitrate_kbps > 0 {
-                second.push_str(&format!(" · {:.1} Mbps", f64::from(bitrate_kbps) / 1000.0));
+            let mut lines = Vec::new();
+            if let Some(s) = stats {
+                lines.push(s.one_line());
             }
-            vec![
-                s.one_line(),
-                second,
-                format!(
-                    "{:.1} ms Host · {:.0} fps received · {} dropped · {} IDR asked · {} audio lost",
-                    s.host_latency.as_secs_f64() * 1000.0,
-                    s.received_fps(),
-                    s.frames_dropped,
-                    s.idr_requests,
-                    s.audio_lost
-                ),
-            ]
+            let mut parts = Vec::new();
+            if !codec.is_empty() {
+                parts.push(codec.to_string());
+            }
+            if bitrate_kbps > 0 {
+                parts.push(format!("{:.1} Mbps", f64::from(bitrate_kbps) / 1000.0));
+            }
+            if let Some(s) = stats {
+                parts.push(format!(
+                    "{:.1} ms Host",
+                    s.host_latency.as_secs_f64() * 1000.0
+                ));
+            }
+            if !parts.is_empty() {
+                lines.push(parts.join(" · "));
+            }
+            if !status.is_empty() && status != codec {
+                lines.push(status.to_string());
+            }
+            lines
         }
     }
 }

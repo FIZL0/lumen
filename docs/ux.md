@@ -86,9 +86,13 @@ Built:
   fps, Virtual display, audio, clipboard sync and discovery sources. F48 adds Scaling mode, a Virtual display row
   per paired Host, Input grab (hidden on phones), Touch mode and the Key combo prefix.
 - Key combo cheat sheet, shown after the prefix is held for 0.5 s (`combo_sheet::HOLD`).
-- Stats overlay as one line (fps · ping · drops · decode ms · latency; it shows drops where the concept said
-  loss, and adds latency), toggled by a Key combo or a three-finger
-  swipe up.
+- Stats overlay in three steps: Off, One line, Full. Its Key combo or the three-finger swipe up (and the Stats row
+  of the phone Edge menu) steps Off → One line → Full → Off. One line: fps · ping · drops · decode ms · latency,
+  then the Stream's status (size, codec, decoder). Full: that line (drops included), then size · codec (decoder) ·
+  the bitrate asked of the Host in Mbps · Host ms, then the status when it says something else. Before the Stream
+  has started, the status line shows whatever the step. It shows drops where the concept said loss, and adds
+  latency (`StatsLevel` and `overlay_lines` in `crates/lumen-app/src/stats.rs`, tests in
+  `crates/lumen-app/tests/stats_overlay.rs`).
 - Phone toolbar with Esc, Tab, Ctrl, Alt, Super and the arrows, where the modifiers latch (`extra_keys.rs`,
   `mobile_keys.rs`).
 - Trackpad mode: two-finger tap = right click, three-finger tap = show or hide the soft keyboard (it was the
@@ -113,7 +117,6 @@ Built:
 
 Still to build, with the follow-up task ids filed for them:
 
-- Stats overlay in three steps: off, one line, and full (adds codec, bitrate, Host ms and drops). F40
 - One-time hint at the first Stream that names the Key combo prefix. F41
 - Hardware decoding of 4:4:4 Streams (F51). Codec · chroma asks for 4:4:4 when the Host can, but only software decodes
   4:4:4 today. F47

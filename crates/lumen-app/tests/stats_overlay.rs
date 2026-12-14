@@ -35,55 +35,82 @@ fn toggle_steps_off_one_line_full_and_back() {
 #[test]
 fn off_draws_nothing_once_started() {
     let s = sample();
-    assert!(overlay_lines(StatsLevel::Off, Some(&s), STATUS, 20_000, true).is_empty());
-    assert!(overlay_lines(StatsLevel::Off, None, STATUS, 20_000, true).is_empty());
+    assert!(overlay_lines(StatsLevel::Off, Some(&s), STATUS, STATUS, 20_000, true).is_empty());
+    assert!(overlay_lines(StatsLevel::Off, None, STATUS, STATUS, 20_000, true).is_empty());
 }
 
 #[test]
 fn status_shows_before_the_stream_starts_whatever_the_level() {
-    let lines = overlay_lines(StatsLevel::Off, None, "Setting up 1920x1080…", 0, false);
-    assert_eq!(lines, vec!["Setting up 1920x1080…".to_string()]);
-    let lines = overlay_lines(StatsLevel::Full, None, "Setting up 1920x1080…", 0, false);
-    assert_eq!(lines, vec!["Setting up 1920x1080…".to_string()]);
+    let setting_up = "Setting up 1920x1080…";
+    for level in [StatsLevel::Off, StatsLevel::OneLine, StatsLevel::Full] {
+        let lines = overlay_lines(level, None, setting_up, "", 0, false);
+        assert_eq!(lines, vec![setting_up.to_string()]);
+    }
 }
 
 #[test]
 fn one_line_is_a_single_line_with_fps_ping_drops_and_decode() {
     let s = sample();
-    let lines = overlay_lines(StatsLevel::OneLine, Some(&s), STATUS, 20_000, true);
+    let lines = overlay_lines(StatsLevel::OneLine, Some(&s), STATUS, STATUS, 20_000, true);
     assert_eq!(lines.len(), 1);
     let line = &lines[0];
-    assert!(line.starts_with("60 fps · 12 ms ping · 1 dropped · 2.5 ms decode"), "{line}");
+    assert!(
+        line.starts_with("60 fps · 12 ms ping · 1 dropped · 2.5 ms decode"),
+        "{line}"
+    );
     assert!(line.ends_with(STATUS), "{line}");
-    assert!(!line.contains("Mbps"), "bitrate is for the full step: {line}");
+    assert!(
+        !line.contains("Mbps"),
+        "bitrate is for the full step: {line}"
+    );
 }
 
 #[test]
-fn full_adds_codec_bitrate_host_ms_and_drops() {
+fn full_adds_codec_bitrate_and_host_ms() {
     let s = sample();
-    let lines = overlay_lines(StatsLevel::Full, Some(&s), STATUS, 20_000, true);
-    assert_eq!(lines.len(), 3, "{lines:?}");
-    assert_eq!(lines[0], s.one_line());
-    assert_eq!(lines[1], "1920x1080 HEVC (vaapi) · 20.0 Mbps");
+    let lines = overlay_lines(StatsLevel::Full, Some(&s), STATUS, STATUS, 20_000, true);
     assert_eq!(
-        lines[2],
-        "4.5 ms Host · 61 fps received · 1 dropped · 2 IDR asked · 3 audio lost"
+        lines,
+        vec![
+            s.one_line(),
+            "1920x1080 HEVC (vaapi) · 20.0 Mbps · 4.5 ms Host".to_string(),
+        ]
     );
+    let drops = lines.iter().filter(|l| l.contains("dropped")).count();
+    assert_eq!(drops, 1, "drops show once: {lines:?}");
+}
+
+#[test]
+fn full_keeps_the_codec_when_the_status_says_something_else() {
+    let s = sample();
+    let lines = overlay_lines(
+        StatsLevel::Full,
+        Some(&s),
+        "Ending the Stream…",
+        STATUS,
+        20_000,
+        true,
+    );
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert_eq!(lines[1], "1920x1080 HEVC (vaapi) · 20.0 Mbps · 4.5 ms Host");
+    assert_eq!(lines[2], "Ending the Stream…");
 }
 
 #[test]
 fn full_leaves_out_an_unknown_bitrate() {
     let s = sample();
-    let lines = overlay_lines(StatsLevel::Full, Some(&s), STATUS, 0, true);
-    assert_eq!(lines[1], STATUS);
+    let lines = overlay_lines(StatsLevel::Full, Some(&s), STATUS, STATUS, 0, true);
+    assert_eq!(lines[1], "1920x1080 HEVC (vaapi) · 4.5 ms Host");
 }
 
 #[test]
-fn without_stats_yet_a_shown_overlay_has_the_status() {
-    for level in [StatsLevel::OneLine, StatsLevel::Full] {
-        assert_eq!(
-            overlay_lines(level, None, STATUS, 20_000, true),
-            vec![STATUS.to_string()]
-        );
-    }
+fn without_stats_yet_a_shown_overlay_has_what_is_known() {
+    assert_eq!(
+        overlay_lines(StatsLevel::OneLine, None, STATUS, STATUS, 20_000, true),
+        vec![STATUS.to_string()]
+    );
+    assert_eq!(
+        overlay_lines(StatsLevel::Full, None, STATUS, STATUS, 20_000, true),
+        vec!["1920x1080 HEVC (vaapi) · 20.0 Mbps".to_string()]
+    );
 }

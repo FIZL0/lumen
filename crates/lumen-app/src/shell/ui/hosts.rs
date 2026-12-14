@@ -288,7 +288,9 @@ fn settings_ui_more(
                 ui.separator();
             }
             ui.selectable_value(&mut s.chroma, ChromaChoice::Auto, "4:4:4 when able")
-                .on_hover_text("4:4:4 when the Host and this device can (sharper coloured text), else 4:2:0");
+                .on_hover_text(
+                    "4:4:4 when the Host and this device can (sharper coloured text), else 4:2:0",
+                );
             ui.selectable_value(&mut s.chroma, ChromaChoice::Yuv420, "4:2:0 only")
                 .on_hover_text("Always 4:2:0: less bitrate");
         });
@@ -306,7 +308,6 @@ fn settings_ui_more(
                 );
             }
         });
-
     });
 
     egui::CollapsingHeader::new("More")
@@ -515,7 +516,12 @@ mod tests {
         });
         // Opening More shows the rest of the rows: more widgets, all still inside the safe area's width and
         // below its top. With More open the rows are taller than a phone screen: the Host list scrolls there.
-        assert!(rects.len() > folded.len() + 5, "{} vs {}", rects.len(), folded.len());
+        assert!(
+            rects.len() > folded.len() + 5,
+            "{} vs {}",
+            rects.len(),
+            folded.len()
+        );
         let below_top = egui::Rect::from_min_max(safe.min, egui::pos2(safe.max.x, f32::INFINITY));
         assert_inside(&rects, below_top);
     }

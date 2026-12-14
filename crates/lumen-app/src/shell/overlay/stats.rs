@@ -7,10 +7,11 @@ pub fn show(
     level: StatsLevel,
     stats: Option<&StreamStats>,
     status: &str,
+    codec: &str,
     bitrate_kbps: u32,
     started: bool,
 ) {
-    let lines = overlay_lines(level, stats, status, bitrate_kbps, started);
+    let lines = overlay_lines(level, stats, status, codec, bitrate_kbps, started);
     if lines.is_empty() {
         return;
     }
