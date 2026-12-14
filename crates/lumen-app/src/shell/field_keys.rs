@@ -14,9 +14,28 @@ pub const NEEDED: bool = cfg!(target_os = "ios");
 pub struct FieldKeyboard {
     shown: bool,
     pending: Vec<egui::Event>,
+    focused: Option<egui::Id>,
+    frame_wanted: bool,
 }
 
 impl FieldKeyboard {
+    /// After each frame, with the widget that has egui focus now. When that changed, one more frame is
+    /// wanted ([`Self::take_frame_wanted`]): egui moves focus at the end of the frame the tap lands in, so
+    /// a text field only asks for text input (`PlatformOutput::ime`, which shows the soft keyboard here and
+    /// through `set_ime_allowed` on Android) in the frame after, and with no mouse moving over a phone
+    /// screen nothing else would draw that frame.
+    pub fn note_focus(&mut self, now: Option<egui::Id>) {
+        if std::mem::replace(&mut self.focused, now) != now {
+            self.frame_wanted = true;
+        }
+    }
+
+    /// Whether a frame is wanted since the last call. Asked outside the frame (winit on iOS drops a redraw
+    /// asked for while it is drawing).
+    pub fn take_frame_wanted(&mut self) -> bool {
+        std::mem::take(&mut self.frame_wanted)
+    }
+
     /// After each frame: `wants` is true while an egui text field has focus and no Stream is up. Shows or
     /// hides the soft keyboard when that changes; returns the new state when it did.
     pub fn update(&mut self, wants: bool) -> Option<bool> {
@@ -138,5 +157,23 @@ mod tests {
         assert_eq!(f.take_events(), vec![egui::Event::Text("x".into())]);
         assert!(f.take_events().is_empty());
         assert_eq!(f.update(false), Some(false));
+    }
+
+    #[test]
+    fn a_focus_change_wants_one_more_frame() {
+        let mut f = FieldKeyboard::default();
+        let field = egui::Id::unique("address");
+        f.note_focus(None);
+        assert!(!f.take_frame_wanted());
+        f.note_focus(Some(field));
+        assert!(f.take_frame_wanted());
+        assert!(!f.take_frame_wanted());
+        f.note_focus(Some(field));
+        assert!(!f.take_frame_wanted());
+        f.note_focus(Some(egui::Id::unique("other")));
+        f.note_focus(None);
+        assert!(f.take_frame_wanted());
+        f.note_focus(None);
+        assert!(!f.take_frame_wanted());
     }
 }

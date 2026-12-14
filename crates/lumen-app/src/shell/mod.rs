@@ -1146,6 +1146,7 @@ impl LumenApp {
             self.field_keys
                 .update(!streaming && output.platform_output.ime.is_some());
         }
+        self.field_keys.note_focus(ctx.memory(|m| m.focused()));
         let ppp = output.pixels_per_point;
         let repaint = output
             .viewport_output
@@ -1482,6 +1483,9 @@ impl ApplicationHandler<UserEvent> for LumenApp {
         } else {
             // Typed while no Stream was up (or after the keyboard was hidden): not for any Host.
             crate::soft_keyboard::drain();
+        }
+        if self.field_keys.take_frame_wanted() {
+            self.redraw();
         }
         let now = Instant::now();
         // A window that kept its new size long enough: set the Stream up again at that size.
