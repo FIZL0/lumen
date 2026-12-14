@@ -19,6 +19,7 @@ mod overlay {
     pub mod extra_keys;
     pub mod stats;
 }
+mod paired;
 mod soft_keys;
 mod ui {
     pub mod hosts;
@@ -1435,8 +1436,12 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                 match result {
                     Ok(host) => {
                         self.hosts_screen.message = Some(format!("Paired with {}", host.name));
-                        self.config.upsert_host(host);
+                        let rows =
+                            paired::rows_after_pairing(&mut self.config, &self.discovered, host);
                         self.save_config();
+                        self.rows = rows;
+                        // Discovery now looks at the saved address too, so the row stays online.
+                        self.refresh();
                     }
                     Err(e) => self.hosts_screen.message = Some(format!("Pairing failed: {e}")),
                 }
