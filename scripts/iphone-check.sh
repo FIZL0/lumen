@@ -332,14 +332,14 @@ PY
       lo = "abcdefghijklmnopqrstuvwxyz"; up = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
       dig = "0123456789"; sdig = ")!@#$%^&*("; hex = "0123456789ABCDEF"
       split("BA BB BC BD BE BF C0 DB DC DD DE", vk, " ")
-      split("; = , - . / ` [ \\ ] \x27", pl, " ")
+      split("; = , - . / ` [ \\ ] \047", pl, " ")
       split(": + < _ > ? ~ { | } \"", sh, " ")
       for (i in vk) { plain[vk[i]] = pl[i]; shifted[vk[i]] = sh[i] }
     }
     /--begin keyboard packet--/ { kb = 1; act = ""; code = ""; mods = 0; next }
     kb && /^keyAction \[/ { act = substr($2, 2, 8) + 0 }
     kb && /^keyCode \[/ { code = toupper(substr($2, length($2) - 2, 2)) }
-    kb && /^modifiers \[/ { mods = substr($2, 2, 2) }
+    kb && /^modifiers \[/ { mods = toupper(substr($2, 2, 2)) }
     kb && /--end keyboard packet--/ {
       kb = 0
       if (code == "10" || code == "A0" || code == "A1") { held = (act == 3); next }

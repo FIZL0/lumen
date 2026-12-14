@@ -32,5 +32,6 @@ Not blocked any more. The person ran the two `sudo ufw route allow` commands fro
 
 - Seeing the typed string on the Host's screen: the Test host has no uinput on purpose, because input would reach
   this desktop. Sunshine's debug log proves the Host decoded it instead.
-- Keys outside the US layout, and the decoder's handling of non-letter keys, were only checked on synthetic packets,
-  not typed on the phone. The check types only lowercase letters, digits and a hyphen.
+- Shift, symbols other than the hyphen, and characters outside the US layout were only checked on synthetic packets,
+  not typed on the phone. The check types only lowercase letters, digits and a hyphen. Keys the decoder does not
+  know (Enter, Tab, numpad, Caps Lock) are dropped; the check never types them.
