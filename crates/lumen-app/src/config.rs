@@ -68,6 +68,9 @@ pub struct Settings {
     pub discover_lan: bool,
     /// Look for Hosts among the Tailscale peers.
     pub discover_tailscale: bool,
+    /// Keep the local clipboard's text and an Apollo Host's clipboard the same during a Stream (as far as the
+    /// Host's permissions for this Client allow). Sunshine has no clipboard to sync.
+    pub clipboard_sync: bool,
 }
 
 impl Default for Settings {
@@ -82,6 +85,7 @@ impl Default for Settings {
             audio: true,
             discover_lan: true,
             discover_tailscale: true,
+            clipboard_sync: true,
         }
     }
 }

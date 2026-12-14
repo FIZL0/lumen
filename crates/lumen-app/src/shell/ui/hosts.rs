@@ -264,6 +264,10 @@ fn settings_ui(ui: &mut egui::Ui, s: &mut Settings, narrow: bool) -> bool {
             ui.checkbox(&mut s.audio, "Play the Host's sound here");
         });
 
+        row(ui, "Clipboard", &mut |ui| {
+            ui.checkbox(&mut s.clipboard_sync, "Sync copied text with Apollo");
+        });
+
         row(ui, "Find Hosts", &mut |ui| {
             ui.checkbox(&mut s.discover_lan, "On the LAN");
             ui.checkbox(&mut s.discover_tailscale, "Among Tailscale peers");
