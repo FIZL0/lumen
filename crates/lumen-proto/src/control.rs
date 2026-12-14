@@ -24,6 +24,7 @@ use lumen_crypto::AesKey;
 use rusty_enet::{Event, Host, HostSettings, Packet};
 use tokio::sync::{mpsc, oneshot};
 
+use crate::link_watch::{LinkState, LinkWatch};
 use crate::rtsp::{Origin, gcm, gcm_iv};
 
 /// ENet channels the Client opens (`CTRL_CHANNEL_COUNT`).
@@ -293,6 +294,9 @@ pub enum ControlEvent {
     /// The ENet peer went away without a termination message (the Host timed out or disconnected): treat it
     /// like a termination.
     Disconnected,
+    /// lumen did not run for `stalled` (starved of CPU), and the Host has said nothing since: the Host dropped
+    /// the Stream ([`crate::link_watch`]).
+    Lost { stalled: Duration },
     /// Any other message from the Host, opened.
     Message { msg_type: u16, payload: Vec<u8> },
 }
@@ -491,7 +495,28 @@ fn run(
     let mut video_seen = false;
     let mut next_ping = Instant::now();
     let mut disconnecting: Option<Instant> = None;
+    let mut watch = LinkWatch::new(Instant::now());
     loop {
+        // A stretch where this thread did not run, and whether the Host is still there after it.
+        let now = Instant::now();
+        match watch.poll(now) {
+            LinkState::Fine => {}
+            LinkState::Stalled(gap) => {
+                tracing::warn!(seconds = gap.as_secs_f32(), "the control stream was not served (lumen got no CPU time)");
+            }
+            LinkState::Lost { stalled } if disconnecting.is_none() => {
+                tracing::warn!(
+                    stalled_seconds = stalled.as_secs_f32(),
+                    "the Host stopped answering after lumen got no CPU time: the Stream is lost"
+                );
+                let _ = events.send(ControlEvent::Lost { stalled });
+                host.peer_mut(peer_id).disconnect_now(0);
+                return;
+            }
+            LinkState::Lost { .. } => {}
+        }
+        let data_before = host.get_peer(peer_id).map_or(0, |p| p.incoming_data_total());
+
         // Commands from the Client.
         loop {
             match commands.try_recv() {
@@ -560,6 +585,10 @@ fn run(
                 }
             }
         }
+
+        // ENet counts the bytes it gets from the Host and sets the count back to 0 every second.
+        let data_after = host.get_peer(peer_id).map_or(0, |p| p.incoming_data_total());
+        watch.heard(data_after > data_before || (data_after < data_before && data_after > 0), now);
 
         if let Some(peer) = host.get_peer(peer_id) {
             let mut s = stats.lock().unwrap_or_else(|e| e.into_inner());

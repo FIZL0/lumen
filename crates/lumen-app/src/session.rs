@@ -172,6 +172,14 @@ pub fn decoder_acceleration(_yuv444: bool) -> Acceleration {
     Acceleration::Auto
 }
 
+/// Why the Stream ended when the Host dropped it after lumen got no CPU time for `stalled`.
+pub fn lost_stream_message(stalled: Duration) -> String {
+    format!(
+        "the Host dropped the Stream: this computer was too busy to answer it for {:.1} s",
+        stalled.as_secs_f32()
+    )
+}
+
 fn decoder_codec(codec: VideoCodec) -> Codec {
     match codec {
         VideoCodec::H264 => Codec::H264,
@@ -437,6 +445,7 @@ async fn run(
             },
             event = control.next_event() => match event {
                 Some(ControlEvent::Terminated(reason)) => break Err(format!("the Host ended the Stream: {reason:?}")),
+                Some(ControlEvent::Lost { stalled }) => break Err(lost_stream_message(stalled)),
                 Some(ControlEvent::Disconnected) | None => break Err("the control stream disconnected".into()),
                 Some(ControlEvent::Message { .. }) => {}
             },

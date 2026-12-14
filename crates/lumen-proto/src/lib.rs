@@ -17,6 +17,7 @@ pub mod displays;
 pub mod fec;
 pub mod http;
 pub mod input;
+pub mod link_watch;
 pub mod pair;
 pub mod rtsp;
 pub mod video;
