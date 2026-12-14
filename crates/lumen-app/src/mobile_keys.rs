@@ -15,8 +15,9 @@
 //! (Ctrl + `c` is the C key with Ctrl), since the Host needs a key to make a shortcut; the rest of the commit
 //! is plain text again. A newline is always the Enter key and a tab the Tab key.
 //!
-//! This module is plain logic with no platform or UI code: the phone shells draw [`ExtraKey::ROW`] as buttons
-//! (highlighting [`MobileKeys::is_latched`]) and call [`MobileKeys`] from their button and IME handlers.
+//! This module is plain logic with no platform or UI code: the shell draws [`ExtraKey::ROW`] as buttons
+//! (highlighting [`MobileKeys::is_latched`]) in `shell/overlay/extra_keys.rs`, and calls [`MobileKeys`] from
+//! its button and soft keyboard handlers (`shell/soft_keys.rs`).
 
 use std::collections::BTreeSet;
 
@@ -182,6 +183,11 @@ impl MobileKeys {
     /// Whether a sticky modifier button is latched (draw it highlighted).
     pub fn is_latched(&self, key: ExtraKey) -> bool {
         self.latched.contains(&key)
+    }
+
+    /// Whether any sticky modifier is latched (the next key goes as a chord).
+    pub fn has_latched(&self) -> bool {
+        !self.latched.is_empty()
     }
 
     /// Drops the latched modifiers without sending anything (the Stream screen lost focus).

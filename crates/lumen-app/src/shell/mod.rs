@@ -15,8 +15,10 @@ pub(crate) mod safe_area;
 pub mod touch;
 mod overlay {
     pub mod combo_sheet;
+    pub mod extra_keys;
     pub mod stats;
 }
+mod soft_keys;
 mod ui {
     pub mod hosts;
     pub mod pair;
@@ -65,6 +67,8 @@ enum UserEvent {
     Discovered(Vec<DiscoveredHost>),
     Paired(Result<SavedHost, String>),
     Connected(Result<(Connected, App), String>),
+    /// The phone's soft keyboard typed something (`about_to_wait` takes it).
+    SoftKeys,
 }
 
 /// The newest decoded frame, waiting for the next redraw.
@@ -116,6 +120,8 @@ struct Streaming {
     prefix_since: Option<Instant>,
     /// The cheat sheet was drawn in the last redraw.
     sheet_visible: bool,
+    /// Phones: the soft keyboard toggle and the extra-keys row.
+    soft_keys: soft_keys::SoftKeys,
     status: String,
     /// Phones: touch as trackpad, moving the Host's pointer.
     trackpad: touch::TouchTrackpad,
@@ -439,6 +445,7 @@ impl LumenApp {
             keyboard: HostKeyboard::default(),
             prefix_since: None,
             sheet_visible: false,
+            soft_keys: soft_keys::SoftKeys::default(),
             status: String::new(),
             trackpad: touch::TouchTrackpad::new(
                 self.input.gestures.clone(),
@@ -455,6 +462,11 @@ impl LumenApp {
         self.set_grab(false);
         if let Some(w) = &self.win {
             w.window.set_fullscreen(None);
+            if let Screen::Stream(s) = &self.screen
+                && s.soft_keys.keys.soft_keyboard_shown()
+            {
+                soft_keys::show(&w.window, false);
+            }
         }
         self.screen = Screen::Hosts;
         self.hosts_screen.message = message;
@@ -605,6 +617,21 @@ impl LumenApp {
         let Screen::Stream(s) = &mut self.screen else {
             return;
         };
+        // A modifier latched in the phone's extra-keys row: the key goes with it as one chord.
+        let engine_key = match keys::map(code) {
+            Some(MappedKey::Engine(key)) => Some(key),
+            _ => None,
+        };
+        if let Some(packets) = s
+            .soft_keys
+            .latched_key(code, engine_key, pressed, &mut s.keyboard)
+        {
+            self.send(packets);
+            return;
+        }
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
         match keys::map(code) {
             Some(MappedKey::Engine(key)) => {
                 let event = if pressed {
@@ -661,6 +688,42 @@ impl LumenApp {
         }
     }
 
+    /// What the phone's soft keyboard typed, to the Host through the extra-keys row's latches.
+    fn soft_key_typed(&mut self, typed: Vec<crate::soft_keyboard::SoftKey>) {
+        if typed.is_empty() {
+            return;
+        }
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        let mut packets = Vec::new();
+        for t in typed {
+            packets.extend(s.soft_keys.typed(t, &mut s.keyboard));
+        }
+        self.send(packets);
+        // A latch the text used up: draw the row without it.
+        self.redraw();
+    }
+
+    /// A tap on the phone's keyboard toolbar.
+    fn extra_keys_tap(&mut self, tap: overlay::extra_keys::Tap) {
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        let packets = match tap {
+            overlay::extra_keys::Tap::Toggle => {
+                let shown = s.soft_keys.keys.toggle_soft_keyboard();
+                if let Some(w) = &self.win {
+                    soft_keys::show(&w.window, shown);
+                }
+                Vec::new()
+            }
+            overlay::extra_keys::Tap::Key(key) => s.soft_keys.keys.press(key, &mut s.keyboard),
+        };
+        self.send(packets);
+        self.redraw();
+    }
+
     /// Handles a window event while streaming; true when it was input for the Host.
     fn stream_input(&mut self, event: &WindowEvent) -> bool {
         match event {
@@ -668,6 +731,10 @@ impl LumenApp {
                 if let PhysicalKey::Code(code) = event.physical_key {
                     self.stream_key(code, event.state == ElementState::Pressed);
                 }
+                true
+            }
+            WindowEvent::Ime(winit::event::Ime::Commit(text)) => {
+                self.soft_key_typed(vec![crate::soft_keyboard::SoftKey::Text(text.clone())]);
                 true
             }
             WindowEvent::ModifiersChanged(m) => {
@@ -690,6 +757,7 @@ impl LumenApp {
                     packets.extend(s.trackpad.release());
                     s.prefix_since = None;
                     s.sheet_visible = false;
+                    s.soft_keys.focus_lost();
                     self.send(packets);
                 }
                 self.set_grab(false);
@@ -802,6 +870,8 @@ impl LumenApp {
         }
         let mut action = None;
         let mut cancel_pairing = false;
+        let mut extra_keys_tap = None;
+        let mut toolbar = None;
         let streaming = matches!(self.screen, Screen::Stream(_));
         if let Screen::Stream(s) = &mut self.screen {
             s.sheet_visible = s
@@ -835,9 +905,17 @@ impl LumenApp {
                     if s.sheet_visible {
                         overlay::combo_sheet::show(&ctx, s.engine.bindings());
                     }
+                    if soft_keys::PHONE {
+                        let (tap, rect) = overlay::extra_keys::show(&ctx, &s.soft_keys.keys);
+                        extra_keys_tap = tap;
+                        toolbar = Some(rect);
+                    }
                 }
             })
         });
+        if let Screen::Stream(s) = &mut self.screen {
+            s.soft_keys.toolbar = toolbar;
+        }
         win.egui
             .handle_platform_output(&win.window, output.platform_output.clone());
         let ppp = output.pixels_per_point;
@@ -858,6 +936,9 @@ impl LumenApp {
         }
         if let Some(action) = action {
             self.hosts_action(action);
+        }
+        if let Some(tap) = extra_keys_tap {
+            self.extra_keys_tap(tap);
         }
     }
 
@@ -935,6 +1016,13 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             None,
         );
         self.win = Some(Window_ { window, gpu, egui });
+        if soft_keys::PHONE {
+            soft_keys::setup(event_loop);
+            let proxy = self.proxy.clone();
+            crate::soft_keyboard::set_waker(move || {
+                let _ = proxy.send_event(UserEvent::SoftKeys);
+            });
+        }
         if let Some(target) = self.connect_on_start.take() {
             match find_saved(&self.config, &target) {
                 Some(key) => self.start_connect(key),
@@ -992,6 +1080,38 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             _ => {}
         }
         if matches!(self.screen, Screen::Stream(_)) {
+            // Phones: taps and touches reach the keyboard toolbar first; one on it is not for the Host.
+            let pointer = matches!(
+                event,
+                WindowEvent::Touch(_)
+                    | WindowEvent::MouseInput { .. }
+                    | WindowEvent::CursorMoved { .. }
+                    | WindowEvent::CursorLeft { .. }
+                    | WindowEvent::MouseWheel { .. }
+            );
+            if soft_keys::PHONE
+                && pointer
+                && let Some(w) = &mut self.win
+            {
+                let response = w.egui.on_window_event(&w.window, &event);
+                if response.repaint {
+                    w.window.request_redraw();
+                }
+                let on_toolbar = match (&event, &mut self.screen) {
+                    (WindowEvent::Touch(t), Screen::Stream(s)) => {
+                        let ppp = egui_winit::pixels_per_point(&self.egui_ctx, &w.window);
+                        let at = egui::pos2(
+                            (t.location.x / f64::from(ppp)) as f32,
+                            (t.location.y / f64::from(ppp)) as f32,
+                        );
+                        s.soft_keys.touch_on_toolbar(t.id, t.phase, at)
+                    }
+                    _ => false,
+                };
+                if response.consumed || on_toolbar {
+                    return;
+                }
+            }
             self.stream_input(&event);
         } else if let Some(w) = &mut self.win {
             let response = w.egui.on_window_event(&w.window, &event);
@@ -1006,6 +1126,11 @@ impl ApplicationHandler<UserEvent> for LumenApp {
     fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
         if cfg!(target_os = "android") {
             self.win = None;
+            // The soft keyboard goes with the window.
+            if let Screen::Stream(s) = &mut self.screen {
+                s.soft_keys.keys.set_soft_keyboard(false);
+                s.soft_keys.focus_lost();
+            }
         }
     }
 
@@ -1023,6 +1148,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
             UserEvent::Frame => self.redraw(),
+            UserEvent::SoftKeys => {}
             UserEvent::Session(generation, e) => self.on_session_event(generation, *e),
             UserEvent::Discovered(found) => {
                 self.hosts_screen.searching = false;
@@ -1081,6 +1207,15 @@ impl ApplicationHandler<UserEvent> for LumenApp {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if let Screen::Stream(s) = &self.screen
+            && s.soft_keys.keys.soft_keyboard_shown()
+        {
+            let typed = soft_keys::take_typed(event_loop);
+            self.soft_key_typed(typed);
+        } else {
+            // Typed while no Stream was up (or after the keyboard was hidden): not for any Host.
+            crate::soft_keyboard::drain();
+        }
         let now = Instant::now();
         // A window that kept its new size long enough: set the Stream up again at that size.
         if let Some(size) = self.resize.poll(now)
