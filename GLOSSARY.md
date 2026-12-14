@@ -238,3 +238,9 @@ _Said_: soft keyboard toolbar button
 _On screen_: a keyboard picture button at the top right of the Stream screen, with the extra-keys row in front of it while the soft keyboard is shown
 _In code_: overlay::extra_keys, extra_keys::Tap, soft_keys::SoftKeys
 _Avoid_: accessory bar, key bar, IME bar
+
+**Audio check**:
+A Live check that records the sound lumen plays from the Test host and checks the tone's pitch, level and gaps, before and after a CPU-busy stretch, so nobody has to listen.
+_Said_: check audio by recording, not listening
+_In code_: scripts/audio-check.sh
+_Avoid_: listening test, ears check
