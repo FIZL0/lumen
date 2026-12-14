@@ -71,6 +71,24 @@ fn hevc_444_decodes_in_software() {
     check_quadrants(&frame, 1);
 }
 
+/// A 4:4:4 Stream's decoder (Acceleration::Auto): hardware where the device decodes 4:4:4, its packed
+/// download unpacked to planar 4:4:4, software otherwise. Either way the picture comes out the same.
+#[test]
+fn hevc_444_decodes_with_the_best_decoder() {
+    let mut decoder = lumen_decode::open(DecoderConfig {
+        codec: Codec::Hevc,
+        acceleration: Acceleration::Auto,
+    })
+    .expect("open");
+    let frame = decode_one(decoder.as_mut(), &fixture("quadrants-444.hevc"));
+    eprintln!("decoded by {}", decoder.backend());
+    let frame = frame.into_cpu().expect("download");
+    assert_eq!((frame.format.width, frame.format.height), (64, 64));
+    assert_eq!(frame.format.chroma, ChromaFormat::Yuv444);
+    assert_eq!(frame.layout, CpuLayout::I444);
+    check_quadrants(&frame, 1);
+}
+
 #[test]
 fn h264_420_decodes_in_software() {
     let mut decoder = software(Codec::H264);

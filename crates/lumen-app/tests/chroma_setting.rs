@@ -11,8 +11,8 @@ use lumen_proto::http::ServerInfo;
 use lumen_proto::rtsp::VideoCodec;
 
 #[test]
-fn a_444_stream_decodes_in_software_and_a_420_one_takes_the_best_decoder() {
-    assert_eq!(decoder_acceleration(true), Acceleration::Software);
+fn a_444_stream_and_a_420_one_both_take_the_best_decoder() {
+    assert_eq!(decoder_acceleration(true), Acceleration::Auto);
     assert_eq!(decoder_acceleration(false), Acceleration::Auto);
 }
 

@@ -10,7 +10,7 @@ use ffmpeg_next as ff;
 use crate::{
     Acceleration, ChromaFormat, Codec, ColorSpace, CpuFrame, CpuLayout, CpuPlane, DecodeError,
     DecodedFrame, DecoderConfig, EncodedFrame, FrameFormat, GpuFrame, HardwareFrame, RawSurface,
-    SurfaceKind, VideoDecoder,
+    SurfaceKind, VideoDecoder, packed::Packed444,
 };
 
 /// The hardware device type this platform's FFmpeg backend uses, if any.
@@ -278,8 +278,15 @@ fn layout_of(pixel: ff::format::Pixel) -> Option<CpuLayout> {
         Pixel::P010LE => CpuLayout::P010,
         Pixel::YUV444P | Pixel::YUVJ444P => CpuLayout::I444,
         Pixel::YUV444P10LE => CpuLayout::I444P10,
-        _ => return None,
+        // A packed 4:4:4 download is unpacked into a planar layout (see cpu_frame).
+        _ => return packed_of(pixel).map(Packed444::cpu_layout),
     })
+}
+
+/// The packed 4:4:4 layout of `pixel`, by FFmpeg's name for it: the names do not depend on which FFmpeg
+/// version the bindings were built against.
+fn packed_of(pixel: ff::format::Pixel) -> Option<Packed444> {
+    Packed444::from_ffmpeg_name(pixel.descriptor()?.name())
 }
 
 fn format_of(width: u32, height: u32, layout: CpuLayout, frame: &ff::frame::Video) -> FrameFormat {
@@ -318,6 +325,20 @@ fn gpu_format(frame: &ff::frame::Video, decoder: &ff::decoder::Video) -> FrameFo
 
 /// Copies a software frame out of FFmpeg.
 fn cpu_frame(frame: &ff::frame::Video) -> Result<CpuFrame, DecodeError> {
+    if let Some(packed) = packed_of(frame.format()) {
+        // The hardware's packed 4:4:4 (VA-API XYUV/Y410, D3D11 AYUV/Y410): one plane in, three out.
+        let (w, h) = (frame.width(), frame.height());
+        let layout = packed.cpu_layout();
+        let stride = frame.stride(0);
+        let src = frame.data(0);
+        let len = (h as usize - 1) * stride + w as usize * 4;
+        return Ok(CpuFrame {
+            format: format_of(w, h, layout, frame),
+            layout,
+            planes: packed.unpack(&src[..len], stride, w, h),
+            pts: frame.pts(),
+        });
+    }
     let layout = layout_of(frame.format())
         .ok_or_else(|| DecodeError::Unsupported(format!("pixel format {:?}", frame.format())))?;
     let (w, h) = (frame.width(), frame.height());
