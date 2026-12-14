@@ -42,6 +42,14 @@ The image adds:
 - openbox, an xterm and an xclock,
 - a PulseAudio null sink, so there is something to capture.
 
+The entrypoint has two fixes for state folders that are kept between starts:
+
+- (a) The stale PulseAudio pid file in the kept state folder (`$HOME/.run/pulse`) is deleted before PulseAudio
+  starts. Before this fix PulseAudio failed to start ("Daemon startup failed") on every start after the first with
+  the same state folder, so the Stream had no audio at all.
+- (b) `TEST_HOST_PORT` is now passed on Sunshine's command line. sunshine.conf is written only on first start, and a
+  state folder made with another port kept that port.
+
 Sunshine's config is generated on first start:
 
 - capture is `x11`, encoder is `software` (libx264). Only H.264 is offered; serverinfo shows no HEVC or AV1.
@@ -142,8 +150,8 @@ and an input-to-picture time cannot be measured there. Instead, lumen moves the 
 acknowledge a packet on the path every Input packet takes. Delivery is checked separately, by counting the Host's
 debug log lines `--begin <kind> packet--`.
 
-Audio: `--no-audio` receives the Stream's sound but plays none of it. The Test host's sound is silence, and lumen's
-ALSA output can flood the log (task B4).
+Audio: `--no-audio` receives the Stream's sound but plays none of it. The Test host's sound is silence for this check,
+and lumen's ALSA output can flood the log (task B4). `scripts/test-host/audio-tone-live.sh` plays a tone, see below.
 
 Options after `--test-host` go to the live check and override the defaults, for example `--seconds 20`,
 `--size 1920x1080` or `--portrait`. `TEST_HOST_PORT` and `TEST_HOST_NAME` are honoured.
@@ -154,6 +162,32 @@ Result measured on this machine on 2026-12-11: 585 frames in 10.1 s, 57.7 fps av
 
 The new live-check options work against any Host: `--send-input`, `--save-frame FILE.png`, `--min-fps N`,
 `--no-audio`, and the `LUMEN_PAIR_PIN` environment variable (4 digits, used only when the Host is not yet paired).
+
+## Checking that decoded audio carries sound (`scripts/test-host/audio-tone-live.sh`)
+
+This is a Live check, run by a person or an agent by hand. It is not part of the test gate. Run it against the Test
+host only.
+
+1. The script starts its own Test host: container `lumen-test-host-tone`, base port 59989. It does not touch a Test
+   host another check uses.
+2. It pairs a fresh Client identity, kept in a temporary folder that is deleted afterwards. The script picks the PIN
+   and enters it with `pin.sh`. The PIN is never printed.
+3. It runs the example `crates/lumen-proto/examples/audio_tone_live.rs`. Once Sunshine has made its Stream sink
+   `sink-sunshine-stereo`, the script loads PulseAudio's `module-sine` into it. The tone is `TONE_HZ` (default 1000).
+4. The example decodes the Opus audio with lumen-audio. It looks at 100 ms windows per channel.
+   - It passes when 10 windows in a row (1 s) are louder than -40 dBFS on both channels, and at least 0.9 of each
+     window's energy sits at the tone frequency (Goertzel).
+   - It fails after 30 s without that, or with no audio within 20 s.
+5. The container is removed at the end, whether the check passes or fails.
+
+`PLAY_HZ=1500` plays another tone than the one listened for. The check must then fail. This is the negative control.
+
+The analysis has unit tests: `cargo test -p lumen-proto --example audio_tone_live`.
+
+Result measured on 2026-12-14: two passing runs, both the same. First audio 2.0 s after the control stream. The tone
+was heard at once, left and right at -9.1 dBFS, with 0.975 of the energy at 1000 Hz. 200 Opus packets, 0 lost, 0
+errors, encryption 0x5. Negative control (`PLAY_HZ=1500`, listening for 1000): 310 windows, all loud, none with the
+tone. It failed after 30 s, as it should.
 
 ## Checking input packets
 
