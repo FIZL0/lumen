@@ -1,22 +1,43 @@
-//! The soft keyboard for lumen's own text fields on iOS (the Hosts screen's Address field, settings).
+//! The soft keyboard for lumen's own text fields on phones (the Hosts screen's Address field, settings).
 //!
 //! winit's iOS view cannot bring up the keyboard (`ios/Sources/KeyboardBridge.swift`), so egui asking for
-//! text input does nothing there. While an egui text field has focus outside a Stream, this shows the Swift
-//! host's soft keyboard and turns what it types into egui events. During a Stream, the Keyboard toolbar owns
-//! the soft keyboard instead (`soft_keys`).
+//! text input does nothing there; on Android egui-winit's `set_ime_allowed` shows it, but winit 0.30 drops
+//! what is typed (the GameActivity's text events). While an egui text field has focus outside a Stream,
+//! this shows the Swift host's soft keyboard (iOS) and turns what the soft keyboard types (read by
+//! `soft_keys::take_typed` on both) into egui events. During a Stream, the Keyboard toolbar owns the soft
+//! keyboard instead (`soft_keys`).
 
 use crate::soft_keyboard::SoftKey;
 
-/// Whether this platform needs it: iOS only. Android's egui text fields use `set_ime_allowed`.
-pub const NEEDED: bool = cfg!(target_os = "ios");
+/// Whether this platform needs it: phones. Desktop keyboards reach egui through winit.
+pub const NEEDED: bool = cfg!(any(target_os = "android", target_os = "ios"));
 
 #[derive(Default)]
 pub struct FieldKeyboard {
     shown: bool,
     pending: Vec<egui::Event>,
+    focused: Option<egui::Id>,
+    frame_wanted: bool,
 }
 
 impl FieldKeyboard {
+    /// After each frame, with the widget that has egui focus now. When that changed, one more frame is
+    /// wanted ([`Self::take_frame_wanted`]): egui moves focus at the end of the frame the tap lands in, so
+    /// a text field only asks for text input (`PlatformOutput::ime`, which shows the soft keyboard here and
+    /// through `set_ime_allowed` on Android) in the frame after, and with no mouse moving over a phone
+    /// screen nothing else would draw that frame.
+    pub fn note_focus(&mut self, now: Option<egui::Id>) {
+        if std::mem::replace(&mut self.focused, now) != now {
+            self.frame_wanted = true;
+        }
+    }
+
+    /// Whether a frame is wanted since the last call. Asked outside the frame (winit on iOS drops a redraw
+    /// asked for while it is drawing).
+    pub fn take_frame_wanted(&mut self) -> bool {
+        std::mem::take(&mut self.frame_wanted)
+    }
+
     /// After each frame: `wants` is true while an egui text field has focus and no Stream is up. Shows or
     /// hides the soft keyboard when that changes; returns the new state when it did.
     pub fn update(&mut self, wants: bool) -> Option<bool> {
@@ -24,7 +45,8 @@ impl FieldKeyboard {
             return None;
         }
         self.shown = wants;
-        if NEEDED && !crate::soft_keyboard::set_visible(wants) {
+        // Android's keyboard is shown by egui-winit (`set_ime_allowed`).
+        if cfg!(target_os = "ios") && !crate::soft_keyboard::set_visible(wants) {
             tracing::warn!("soft keyboard: the iOS host registered no show/hide hook");
         }
         Some(wants)
@@ -138,5 +160,23 @@ mod tests {
         assert_eq!(f.take_events(), vec![egui::Event::Text("x".into())]);
         assert!(f.take_events().is_empty());
         assert_eq!(f.update(false), Some(false));
+    }
+
+    #[test]
+    fn a_focus_change_wants_one_more_frame() {
+        let mut f = FieldKeyboard::default();
+        let field = egui::Id::unique("address");
+        f.note_focus(None);
+        assert!(!f.take_frame_wanted());
+        f.note_focus(Some(field));
+        assert!(f.take_frame_wanted());
+        assert!(!f.take_frame_wanted());
+        f.note_focus(Some(field));
+        assert!(!f.take_frame_wanted());
+        f.note_focus(Some(egui::Id::unique("other")));
+        f.note_focus(None);
+        assert!(f.take_frame_wanted());
+        f.note_focus(None);
+        assert!(!f.take_frame_wanted());
     }
 }
