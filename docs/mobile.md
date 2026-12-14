@@ -11,7 +11,7 @@ landed) and from what this machine and `mba` have. Nothing here was built: comma
   audio, input) and `config` are shared with the phones.
 - `lumen-decode::open` already picks `videotoolbox::VideoToolboxDecoder` on Apple and
   `mediacodec::MediaCodecDecoder` on Android. The VideoToolbox one decodes H.264 and HEVC into
-  `CVPixelBuffer`s and downloads them to the CPU; AV1 through it is not done yet. MediaCodec is still a stub
+  `CVPixelBuffer`s and downloads them to the CPU; VideoToolbox also decodes AV1 where the hardware has it (A17 Pro / M3 and later). MediaCodec is still a stub
   that returns `Unsupported`. On iOS there is no FFmpeg fallback, by design.
 - `lumen-decode::annexb` now has the Annex B NAL splitter (`split_nals`) and parameter-set extraction
   (`parameter_sets`, giving VPS/SPS/PPS). The VideoToolbox backend calls it; MediaCodec does not yet. The AVCC
