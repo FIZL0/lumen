@@ -279,3 +279,17 @@ _Said_: edge menu
 _On screen_: panel on the left with End Stream, Next display, Stats, Paste as typing, Portrait
 _In code_: EdgeSwipe, shell::overlay::edge_menu, EdgeMenuTap
 _Avoid_: action drawer, side menu
+
+**Touch mode**:
+What a touch screen does in a Stream: Trackpad mode, Direct touch (the pointer jumps to the finger) or Touch passthrough (touches reach the host as touches)
+_Said_: touch mode
+_On screen_: Touch
+_In code_: more_settings::TouchChoice, Settings::touch
+_Avoid_: mouse mode
+
+**Chroma**:
+How much colour detail the Stream carries: 4:4:4 keeps coloured text sharp, 4:2:0 halves colour detail for less bitrate
+_Said_: chroma, 4:4:4
+_On screen_: Codec · chroma: 4:4:4 when able, 4:2:0 only
+_In code_: ChromaChoice, Settings::chroma, choose_yuv444
+_Avoid_: colour mode, YUV mode

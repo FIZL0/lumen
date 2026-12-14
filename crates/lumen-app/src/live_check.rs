@@ -265,6 +265,7 @@ pub async fn run(args: LiveCheckArgs) -> Result<String, String> {
             auto_bitrate_kbps(width, height, args.fps)
         },
         codec: config.settings.codec,
+        chroma: config.settings.chroma,
         virtual_display: config.settings.virtual_display,
         audio: config.settings.audio && !args.no_audio,
         display: None,

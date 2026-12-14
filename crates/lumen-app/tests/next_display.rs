@@ -93,6 +93,7 @@ fn launch_request_asks_for_the_next_display() {
         fps: 60,
         bitrate_kbps: 20_000,
         codec: lumen_app::config::CodecChoice::Auto,
+        chroma: lumen_app::config::ChromaChoice::Auto,
         virtual_display: false,
         audio: true,
         display: None,
