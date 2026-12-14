@@ -1,0 +1,33 @@
+387:12-14 15:21:17.785 I/init    (    0): Service 'android-hardware-media-c2-goldfish-hal-1-0' (pid 360) received signal 9
+388:12-14 15:21:17.786 I/init    (    0): Sending signal 9 to service 'android-hardware-media-c2-goldfish-hal-1-0' (pid 360) process group...
+390:12-14 15:21:17.828 I/init    (    0): starting service 'android-hardware-media-c2-goldfish-hal-1-0'...
+392:12-14 15:21:17.440 D/lumen   ( 2173): lumen_app::decode_feed: decode: decoder error: MediaCodec queue input: ErrorUnknown; resetting the decoder
+394:12-14 15:21:17.449 E/CCodec  ( 2173): Codec2 component "c2.goldfish.h264.decoder" died.
+396:12-14 15:21:17.862 I/init    (    0): ... started service 'android-hardware-media-c2-goldfish-hal-1-0' has pid 2391
+401:12-14 15:21:17.467 E/MediaCodec( 2173): Codec reported err 0xffffffe0/DEAD_OBJECT, actionCode 0, while in state 7/FLUSHING
+405:12-14 15:21:17.480 D/lumen   ( 2173): lumen_decode::mediacodec::imp: MediaCodec flush: CodecErrorReclaimed
+410:12-14 15:21:17.533 W/lumen   ( 2173): lumen_app::decode_feed: decode: decoder error: MediaCodec dequeue input: ErrorUnknown again after a reset; making a new decoder
+630:12-14 15:21:17.926 I/lumen   ( 2173): lumen_decode::mediacodec::imp: MediaCodec decoder c2.goldfish.h264.decoder (hardware: false)
+641:12-14 15:21:18.173 D/lumen   ( 2173): lumen_app::decode_feed: decode: still full; frame 1746 dropped
+642:12-14 15:21:18.184 D/lumen   ( 2173): lumen_app::decode_feed: decode: decoder is full: receive frames first; resetting the decoder
+681:12-14 15:21:18.270 D/lumen   ( 2173): lumen_app::decode_feed: decode: still full; frame 1759 dropped
+685:12-14 15:21:18.307 D/lumen   ( 2173): lumen_decode::mediacodec::imp: MediaCodec output format: OutputLayout { layout: Nv12, format: FrameFormat { width: 2400, height: 1080, chroma: Yuv420, bit_dep
+690:12-14 15:21:18.465 D/lumen   ( 2173): lumen_decode::mediacodec::imp: MediaCodec output format: OutputLayout { layout: Nv12, format: FrameFormat { width: 2400, height: 1080, chroma: Yuv420, bit_dep
+754:12-14 15:21:25.467 D/lumen   ( 2173): lumen_app::decode_feed: decode: still full; frame 2301 dropped
+782:12-14 15:21:29.563 D/lumen   ( 2173): lumen_app::decode_feed: decode: still full; frame 2617 dropped
+791:12-14 15:21:31.723 D/lumen   ( 2173): lumen_app::decode_feed: decode: still full; frame 2783 dropped
+809:12-14 15:21:33.659 D/lumen   ( 2173): lumen_app::decode_feed: decode: still full; frame 2928 dropped
+811:12-14 15:21:34.471 D/lumen   ( 2173): lumen_app::decode_feed: decode: still full; frame 2992 dropped
+841:12-14 15:21:39.769 D/lumen   ( 2173): lumen_app::decode_feed: decode: still full; frame 3400 dropped
+842:12-14 15:21:39.831 D/lumen   ( 2173): lumen_app::decode_feed: decode: still full; frame 3407 dropped
+849:12-14 15:21:41.297 D/lumen   ( 2173): lumen_app::decode_feed: decode: still full; frame 3513 dropped
+901:12-14 15:21:49.494 D/lumen   ( 2173): lumen_app::decode_feed: decode: still full; frame 4167 dropped
+918:12-14 15:21:50.953 D/lumen   ( 2173): lumen_app::decode_feed: decode: still full; frame 4278 dropped
+933:12-14 15:21:52.840 D/lumen   ( 2173): lumen_app::decode_feed: decode: still full; frame 4413 dropped
+966:12-14 15:21:56.800 D/lumen   ( 2173): lumen_app::decode_feed: decode: still full; frame 4721 dropped
+969:12-14 15:21:57.188 D/lumen   ( 2173): lumen_app::decode_feed: decode: still full; frame 4746 dropped
+970:12-14 15:21:57.205 D/lumen   ( 2173): lumen_app::decode_feed: decode: decoder is full: receive frames first; resetting the decoder
+1008:12-14 15:22:01.500 D/lumen   ( 2173): lumen_app::decode_feed: decode: still full; frame 5072 dropped
+1019:12-14 15:22:03.426 D/lumen   ( 2173): lumen_app::decode_feed: decode: still full; frame 5214 dropped
+1024:12-14 15:22:04.377 D/lumen   ( 2173): lumen_app::decode_feed: decode: still full; frame 5294 dropped
+1050:12-14 15:22:08.820 D/lumen   ( 2173): lumen_app::decode_feed: decode: still full; frame 5627 dropped

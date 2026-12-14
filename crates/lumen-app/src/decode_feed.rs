@@ -6,6 +6,11 @@
 //! taken) loses one frame the first time; only when that happens again on the next frame it tries is it reset
 //! (flushed). A flush on the first stuck frame made a slow decoder (Android's emulator) flush every few frames
 //! and never show a picture (R20).
+//!
+//! A reset cannot bring back a decoder whose codec service died (Android kills or restarts
+//! `media.c2` services): its flush fails too, and every frame after it failed again. So when the decoder fails
+//! again before it took any frame since its reset, the step asks for a new decoder instead (B20);
+//! [`DecodeFeed::feed_reopening`] makes it.
 
 use lumen_decode::{DecodeError, DecodedFrame, EncodedFrame, VideoDecoder};
 use lumen_proto::video::{FrameKind, VideoFrame};
@@ -21,6 +26,8 @@ pub struct Fed {
     pub request_idr: bool,
     /// The decoder was reset (flushed).
     pub reset: bool,
+    /// The decoder failed again after its reset: it cannot recover, make a new one.
+    pub reopen: bool,
 }
 
 /// The decode thread's state between frames.
@@ -31,6 +38,8 @@ pub struct DecodeFeed {
     waiting_for_idr: bool,
     /// The last frame the decoder was given stayed `Full` after its output was taken.
     stuck: bool,
+    /// The decoder was reset and has taken no frame since.
+    after_reset: bool,
 }
 
 impl DecodeFeed {
@@ -68,17 +77,29 @@ impl DecodeFeed {
             sent = decoder.send(&encoded);
         }
         match sent {
-            Ok(()) => self.stuck = false,
+            Ok(()) => {
+                self.stuck = false;
+                self.after_reset = false;
+            }
             Err(DecodeError::Full) if !self.stuck => {
                 // Lose this frame and wait for an IDR frame; the decoder may catch up meanwhile.
                 tracing::debug!("decode: still full; frame {} dropped", frame.index);
                 self.stuck = true;
                 return self.lost(fed);
             }
+            // A slow decoder that stays full is flushed again, not remade (R20): only an error marks it dead.
+            Err(e) if self.after_reset && !matches!(e, DecodeError::Full) => {
+                tracing::warn!("decode: {e} again after a reset; making a new decoder");
+                // `after_reset` stays set until a new decoder replaces this one: a dead decoder is never reset again.
+                self.stuck = false;
+                fed.reopen = true;
+                return self.lost(fed);
+            }
             Err(e) => {
                 tracing::debug!("decode: {e}; resetting the decoder");
                 decoder.reset();
                 self.stuck = false;
+                self.after_reset = true;
                 fed.reset = true;
                 return self.lost(fed);
             }
@@ -94,6 +115,30 @@ impl DecodeFeed {
                     tracing::debug!("decode: {e}");
                     break;
                 }
+            }
+        }
+        fed
+    }
+
+    /// [`DecodeFeed::feed`], and when the decoder cannot recover, replaces it with one from `open`. The frame
+    /// that failed is lost and an IDR frame is asked for, so the new decoder starts at a key frame. When `open`
+    /// fails the old decoder stays, and the next frame that fails on it tries `open` again.
+    pub fn feed_reopening(
+        &mut self,
+        decoder: &mut Box<dyn VideoDecoder>,
+        open: &mut dyn FnMut() -> Result<Box<dyn VideoDecoder>, DecodeError>,
+        frame: &VideoFrame,
+        out: &mut dyn FnMut(DecodedFrame),
+    ) -> Fed {
+        let fed = self.feed(decoder.as_mut(), frame, out);
+        if fed.reopen {
+            match open() {
+                Ok(new) => {
+                    *decoder = new;
+                    self.after_reset = false;
+                }
+                // Still dead: the next failure goes straight to `open` again.
+                Err(e) => tracing::warn!("decode: no new decoder: {e}"),
             }
         }
         fed

@@ -1,6 +1,7 @@
 //! The decode thread's step against a fake decoder: a decoder that stays full loses its reference frames, so
 //! the Stream must drop predicted frames and ask the Host for an IDR frame, and flush only when that does not help.
 
+use std::cell::Cell;
 use std::collections::VecDeque;
 
 use lumen_app::decode_feed::{DecodeFeed, Fed};
@@ -141,4 +142,130 @@ fn frames_that_go_in_are_not_dropped() {
     assert_eq!(fed, Fed::default());
     assert!(!feed(&mut feeder, &mut decoder, 2, Predicted).dropped);
     assert_eq!(decoder.taken, vec![1, 2]);
+}
+
+/// A decoder whose codec service died: every `send` fails and `reset` does not bring it back (B20).
+#[derive(Default)]
+struct DeadDecoder {
+    resets: usize,
+}
+
+impl VideoDecoder for DeadDecoder {
+    fn backend(&self) -> &'static str {
+        "dead"
+    }
+    fn is_hardware(&self) -> bool {
+        false
+    }
+    fn send(&mut self, _frame: &EncodedFrame<'_>) -> Result<(), DecodeError> {
+        Err(DecodeError::Backend(
+            "MediaCodec dequeue input: ErrorUnknown".into(),
+        ))
+    }
+    fn receive(&mut self) -> Result<Option<DecodedFrame>, DecodeError> {
+        Ok(None)
+    }
+    fn flush(&mut self) -> Result<(), DecodeError> {
+        Ok(())
+    }
+    fn reset(&mut self) {
+        self.resets += 1;
+    }
+}
+
+#[test]
+fn a_decoder_that_fails_again_after_its_reset_is_not_reset_for_ever() {
+    let mut decoder = DeadDecoder::default();
+    let mut feeder = DecodeFeed::new();
+    for index in 0..40u8 {
+        feeder.feed(&mut decoder, &frame(index, Idr), &mut |_| {});
+    }
+    assert!(
+        decoder.resets <= 1,
+        "a reset that did not help must not be tried again on every frame ({} resets)",
+        decoder.resets
+    );
+}
+
+#[test]
+fn a_dead_decoder_is_replaced_by_a_new_one_that_starts_at_an_idr_frame() {
+    let mut decoder: Box<dyn VideoDecoder> = Box::new(DeadDecoder::default());
+    let opened = Cell::new(0);
+    let mut open = || -> Result<Box<dyn VideoDecoder>, DecodeError> {
+        opened.set(opened.get() + 1);
+        Ok(Box::new(FakeDecoder::default()))
+    };
+    let mut feeder = DecodeFeed::new();
+    let step =
+        |feeder: &mut DecodeFeed,
+         decoder: &mut Box<dyn VideoDecoder>,
+         open: &mut Opener,
+         index,
+         kind| { feeder.feed_reopening(decoder, open, &frame(index, kind), &mut |_| {}) };
+
+    let first = step(&mut feeder, &mut decoder, &mut open, 1, Predicted);
+    assert!(
+        first.reset && first.request_idr && !first.reopen,
+        "first failure: reset"
+    );
+    assert!(step(&mut feeder, &mut decoder, &mut open, 2, Predicted).dropped);
+    let again = step(&mut feeder, &mut decoder, &mut open, 3, Idr);
+    assert!(
+        again.reopen,
+        "failed again after the reset: make a new decoder"
+    );
+    assert!(!again.reset, "the dead decoder is not flushed again");
+    assert!(
+        again.dropped && again.request_idr,
+        "the new decoder needs an IDR frame"
+    );
+    assert_eq!(decoder.backend(), "fake", "the dead decoder was replaced");
+
+    assert!(step(&mut feeder, &mut decoder, &mut open, 4, Predicted).dropped);
+    let idr = step(&mut feeder, &mut decoder, &mut open, 5, Idr);
+    assert!(!idr.dropped && !idr.reset && !idr.reopen);
+    assert!(!step(&mut feeder, &mut decoder, &mut open, 6, Predicted).dropped);
+    assert_eq!(opened.get(), 1);
+}
+
+type Opener<'a> = dyn FnMut() -> Result<Box<dyn VideoDecoder>, DecodeError> + 'a;
+
+#[test]
+fn a_decoder_that_cannot_be_made_again_is_tried_again_on_the_next_failure() {
+    let mut decoder: Box<dyn VideoDecoder> = Box::new(DeadDecoder::default());
+    let tries = Cell::new(0);
+    let mut open = || -> Result<Box<dyn VideoDecoder>, DecodeError> {
+        tries.set(tries.get() + 1);
+        if tries.get() == 1 {
+            Err(DecodeError::Backend("codec service still starting".into()))
+        } else {
+            Ok(Box::new(FakeDecoder::default()))
+        }
+    };
+    let mut feeder = DecodeFeed::new();
+    for index in 1..=3u8 {
+        feeder.feed_reopening(&mut decoder, &mut open, &frame(index, Idr), &mut |_| {});
+    }
+    assert_eq!(
+        tries.get(),
+        2,
+        "reset on frame 1, open fails on 2, open works on 3"
+    );
+    assert_eq!(decoder.backend(), "fake");
+    let fed = feeder.feed_reopening(&mut decoder, &mut open, &frame(4, Idr), &mut |_| {});
+    assert!(!fed.dropped);
+}
+
+#[test]
+fn a_decoder_that_works_after_its_reset_is_kept() {
+    let failure = || Err(DecodeError::Backend("bad data".into()));
+    let mut decoder = FakeDecoder::answering(vec![failure(), Ok(()), failure()]);
+    let mut feeder = DecodeFeed::new();
+    assert!(feed(&mut feeder, &mut decoder, 1, Idr).reset);
+    assert!(!feed(&mut feeder, &mut decoder, 2, Idr).dropped);
+    let later = feed(&mut feeder, &mut decoder, 3, Predicted);
+    assert!(
+        later.reset && !later.reopen,
+        "a frame went in since the reset: reset, not remade"
+    );
 }

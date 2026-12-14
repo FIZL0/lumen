@@ -588,7 +588,8 @@ fn decode_loop(
         codec: decoder_codec(codec),
         acceleration: decoder_acceleration(yuv444),
     };
-    let mut decoder = match lumen_decode::open(config) {
+    let mut open = || lumen_decode::open(config);
+    let mut decoder = match open() {
         Ok(d) => {
             let _ = ready.send(Ok(d.backend().to_string()));
             d
@@ -601,7 +602,9 @@ fn decode_loop(
     let mut feeder = DecodeFeed::new();
     while let Ok(frame) = frames.recv() {
         let started = Instant::now();
-        let fed = feeder.feed(decoder.as_mut(), &frame, &mut |f| deliver(f, &sink));
+        // A decoder that fails again after its reset (its codec service died) is replaced by a new one.
+        let fed =
+            feeder.feed_reopening(&mut decoder, &mut open, &frame, &mut |f| deliver(f, &sink));
         if fed.decoded {
             stats.lock().unwrap().frame_decoded(started.elapsed());
         }
