@@ -279,3 +279,10 @@ _Said_: touch mode
 _On screen_: Touch
 _In code_: more_settings::TouchChoice, Settings::touch
 _Avoid_: mouse mode
+
+**Chroma**:
+How much colour detail the Stream carries: 4:4:4 keeps coloured text sharp, 4:2:0 halves colour detail for less bitrate
+_Said_: chroma, 4:4:4
+_On screen_: Codec · chroma: 4:4:4 when able, 4:2:0 only
+_In code_: ChromaChoice, Settings::chroma, choose_yuv444
+_Avoid_: colour mode, YUV mode

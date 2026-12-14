@@ -41,10 +41,13 @@ pub const SCM_HEVC_REXT8_444: u32 = 0x8_0000;
 /// `ServerCodecModeSupport` bit for AV1 High 4:4:4 8-bit.
 pub const SCM_AV1_HIGH8_444: u32 = 0x20_0000;
 
-/// This platform's decoder takes 4:4:4 pictures: FFmpeg (Linux, Windows) does, falling back to software
-/// where the GPU cannot. VideoToolbox (macOS, iOS) and MediaCodec (Android) are set up for 4:2:0 only.
-pub const DECODER_TAKES_444: bool =
-    cfg!(not(any(target_os = "macos", target_os = "ios", target_os = "android")));
+/// This platform's decoder takes 4:4:4 pictures: FFmpeg (Linux, Windows) does, in software (see
+/// [`decoder_acceleration`]). VideoToolbox (macOS, iOS) and MediaCodec (Android) are set up for 4:2:0 only.
+pub const DECODER_TAKES_444: bool = cfg!(not(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "android"
+)));
 
 /// Encoded frames waiting for the decoder; more than this and the decoder is behind.
 const DECODE_QUEUE: usize = 4;
