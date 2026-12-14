@@ -5,7 +5,8 @@
 //!   winit's own iOS IME is a no-op for lumen's view.
 //! * What is typed: on iOS the Swift host queues it in [`crate::soft_keyboard`]. On Android winit 0.30 hands
 //!   no `Ime` events over (it logs the GameActivity's text event as unknown), so the shell reads the
-//!   activity's text state itself ([`take_typed`]) and empties it again once nothing is being composed.
+//!   activity's text state itself ([`take_typed`]) and sets it back to [`EDITOR_PLACEHOLDER`] once nothing is
+//!   being composed; a shorter text there is the keyboard's delete key, which sends no key event.
 //!   `WindowEvent::Ime` commits, where a platform sends them, go through the same path.
 //! * Keys the soft keyboard sends as key events (Backspace and Enter on most Android keyboards) arrive as
 //!   `KeyboardInput`; with a modifier latched in the row, [`SoftKeys::latched_key`] sends them as one chord.
@@ -161,22 +162,90 @@ pub fn take_platform_visibility(event_loop: &ActiveEventLoop) -> Vec<bool> {
     #[allow(unused_mut)]
     let mut seen = crate::soft_keyboard::drain_visibility();
     #[cfg(target_os = "android")]
-    {
-        use winit::platform::android::ActiveEventLoopExtAndroid;
-        unsafe extern "C" {
-            // GameActivity's C API, built into the app by android-activity (GameActivity.h). It follows the
-            // IME's window insets, which the back key's hide changes too.
-            fn GameActivity_isSoftwareKeyboardVisible(activity: *mut std::ffi::c_void) -> bool;
-        }
-        let activity = event_loop.android_app().activity_as_ptr();
-        if !activity.is_null() {
-            // SAFETY: the pointer is the live GameActivity android-activity runs this app in.
-            seen.push(unsafe { GameActivity_isSoftwareKeyboardVisible(activity) });
-        }
-    }
-    #[cfg(not(target_os = "android"))]
+    seen.extend(android_ime_visible());
     let _ = event_loop;
     seen
+}
+
+/// Whether the window's insets hold the IME now (`WindowInsets.isVisible(Type.ime())`, Android 11 and up), over
+/// JNI through the activity android-activity records in ndk-context. None when it cannot be told (Android 10,
+/// no window yet). Not GameActivity's own `GameActivity_isSoftwareKeyboardVisible`: it takes the native
+/// GameActivity struct, which android-activity does not hand out (its `activity_as_ptr` is the Java object,
+/// and passing that crashed the app at start).
+#[cfg(target_os = "android")]
+fn android_ime_visible() -> Option<bool> {
+    use jni::JavaVM;
+    use jni::objects::{JObject, JValue};
+    let context = ndk_context::android_context();
+    // SAFETY: android-activity sets ndk-context's VM and activity pointers before `android_main` runs and keeps
+    // them valid for the process.
+    let vm = unsafe { JavaVM::from_raw(context.vm().cast()) }.ok()?;
+    let mut env = vm.attach_current_thread().ok()?;
+    let activity = unsafe { JObject::from_raw(context.context().cast()) };
+    let result = (|| -> jni::errors::Result<Option<bool>> {
+        let window = env
+            .call_method(&activity, "getWindow", "()Landroid/view/Window;", &[])?
+            .l()?;
+        if window.is_null() {
+            return Ok(None);
+        }
+        let decor = env
+            .call_method(&window, "getDecorView", "()Landroid/view/View;", &[])?
+            .l()?;
+        let insets = env
+            .call_method(
+                &decor,
+                "getRootWindowInsets",
+                "()Landroid/view/WindowInsets;",
+                &[],
+            )?
+            .l()?;
+        if insets.is_null() {
+            return Ok(None);
+        }
+        let ime = env
+            .call_static_method("android/view/WindowInsets$Type", "ime", "()I", &[])?
+            .i()?;
+        let shown = env
+            .call_method(&insets, "isVisible", "(I)Z", &[JValue::Int(ime)])?
+            .z()?;
+        Ok(Some(shown))
+    })();
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+    // `activity` is a global reference android-activity owns; a `JObject` going out of scope leaves it be.
+    result.ok().flatten()
+}
+
+/// The text lumen keeps in Android's editor (the GameActivity's text state), with the cursor at its end. With
+/// an empty editor a keyboard's delete key changes nothing and sends no key event, so it would be lost; with
+/// this text before the cursor each delete shortens it, and [`text_state_keys`] turns that into Backspace.
+/// Spaces, so no keyboard finds a word in it to suggest for or compose again.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub const EDITOR_PLACEHOLDER: &str = "        ";
+
+/// What the soft keyboard did to the editor, which held [`EDITOR_PLACEHOLDER`] before: one Backspace per
+/// character it deleted, then the text it typed. The part both texts share at the start and at the end was
+/// left alone; what the placeholder has beyond it was deleted and what `text` has beyond it was typed.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn text_state_keys(text: &str) -> Vec<SoftKey> {
+    let was: Vec<char> = EDITOR_PLACEHOLDER.chars().collect();
+    let now: Vec<char> = text.chars().collect();
+    let start = was.iter().zip(&now).take_while(|(a, b)| a == b).count();
+    let end = was[start..]
+        .iter()
+        .rev()
+        .zip(now[start..].iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let deleted = was.len() - start - end;
+    let mut keys = vec![SoftKey::Backspace; deleted];
+    let typed: String = now[start..now.len() - end].iter().collect();
+    if !typed.is_empty() {
+        keys.push(SoftKey::Text(typed));
+    }
+    keys
 }
 
 /// Everything typed on the soft keyboard since the last call, oldest first.
@@ -189,13 +258,15 @@ pub fn take_typed(event_loop: &ActiveEventLoop) -> Vec<SoftKey> {
         let app = event_loop.android_app();
         let state = app.text_input_state();
         // Text still being composed (a word with suggestions, CJK input) is taken once it is committed.
-        if !state.text.is_empty() && state.compose_region.is_none() {
+        // While no keyboard is up this runs every loop too, so the placeholder is in place before one shows.
+        if state.text != EDITOR_PLACEHOLDER && state.compose_region.is_none() {
+            let end = EDITOR_PLACEHOLDER.chars().count();
             app.set_text_input_state(TextInputState {
-                text: String::new(),
-                selection: TextSpan { start: 0, end: 0 },
+                text: EDITOR_PLACEHOLDER.to_owned(),
+                selection: TextSpan { start: end, end },
                 compose_region: None,
             });
-            typed.push(SoftKey::Text(state.text));
+            typed.extend(text_state_keys(&state.text));
         }
     }
     #[cfg(not(target_os = "android"))]
@@ -305,6 +376,53 @@ mod tests {
         // Done with: its id may come back for a touch elsewhere.
         assert!(!sk.touch_on_toolbar(2, TouchPhase::Started, off));
         assert!(!sk.touch_on_toolbar(2, TouchPhase::Cancelled, off));
+    }
+
+    /// The editor's text after the keyboard did something: the placeholder with `deleted` characters taken
+    /// off its end and `typed` added.
+    fn edited(deleted: usize, typed: &str) -> String {
+        let kept = EDITOR_PLACEHOLDER.len() - deleted;
+        format!("{}{typed}", &EDITOR_PLACEHOLDER[..kept])
+    }
+
+    #[test]
+    fn the_editor_text_state_turns_into_typed_text_and_deletes() {
+        // Nothing changed.
+        assert_eq!(text_state_keys(EDITOR_PLACEHOLDER), []);
+        // Typed text, ASCII and not.
+        assert_eq!(
+            text_state_keys(&edited(0, "10.0.2.2")),
+            [SoftKey::Text("10.0.2.2".into())]
+        );
+        assert_eq!(text_state_keys(&edited(0, "é")), [SoftKey::Text("é".into())]);
+        // One delete, and several before the shell looked.
+        assert_eq!(text_state_keys(&edited(1, "")), [SoftKey::Backspace]);
+        assert_eq!(text_state_keys(&edited(3, "")), vec![SoftKey::Backspace; 3]);
+        // Every placeholder character deleted (a word delete over the spaces).
+        assert_eq!(
+            text_state_keys(""),
+            vec![SoftKey::Backspace; EDITOR_PLACEHOLDER.len()]
+        );
+        // A delete then a letter (or a keyboard replacing the last character): Backspace first, then the text.
+        assert_eq!(
+            text_state_keys(&edited(1, "x")),
+            [SoftKey::Backspace, SoftKey::Text("x".into())]
+        );
+        // Typed in the middle, after the keyboard moved the cursor: only the new text, no deletes.
+        let middle = format!("{}x{}", &EDITOR_PLACEHOLDER[..3], &EDITOR_PLACEHOLDER[3..]);
+        assert_eq!(text_state_keys(&middle), [SoftKey::Text("x".into())]);
+    }
+
+    #[test]
+    fn composing_text_becomes_one_commit_once_composed() {
+        // `take_typed` waits while a compose region is set; what is there once the keyboard commits the word
+        // is the placeholder and the whole word, sent as one text.
+        assert_eq!(
+            text_state_keys(&edited(0, "hello")),
+            [SoftKey::Text("hello".into())]
+        );
+        // A word composed and then deleted again before it was committed leaves the placeholder: nothing.
+        assert_eq!(text_state_keys(&edited(0, "")), []);
     }
 
     #[test]
