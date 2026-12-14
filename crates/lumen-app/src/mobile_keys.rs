@@ -16,13 +16,18 @@
 //! UTF-8 text packets. With a modifier latched, the first character's key takes it (Ctrl + `c` is the C key
 //! with Ctrl); the rest of the commit is plain again. A newline is always the Enter key and a tab the Tab key.
 //!
+//! Option A of docs/ux.md adds two pieces. The ⋯ button on the toolbar opens a panel of [`more_keys`]: a
+//! button for each of the person's Key combos (from their bindings) and F1 to F12. And while the soft
+//! keyboard is hidden, a [`KeyboardHandle`] rests on a screen edge: a tap opens the keyboard, a drag moves
+//! it. A three-finger tap opens the keyboard too (lumen-input's default gesture map).
+//!
 //! This module is plain logic with no platform or UI code: the shell draws [`ExtraKey::ROW`] as buttons
 //! (highlighting [`MobileKeys::is_latched`]) in `shell/overlay/extra_keys.rs`, and calls [`MobileKeys`] from
 //! its button and soft keyboard handlers (`shell/soft_keys.rs`).
 
 use std::collections::BTreeSet;
 
-use lumen_input::Key;
+use lumen_input::{Action, Bindings, Key};
 use lumen_proto::input::{InputPacket, text_packets};
 
 use crate::keymap::{HostKeyboard, host_key};
@@ -91,6 +96,187 @@ impl ExtraKey {
     }
 }
 
+/// One button of the ⋯ panel: one of the person's Key combos, or an F-key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MoreKey {
+    /// Runs the action the person's Key combo runs.
+    Combo(Action),
+    /// F1 to F12, sent with the latched modifiers (Alt + F4).
+    F(u8),
+}
+
+/// Key combo actions with no use on a phone: there are no system keys to grab, and the Stream is always
+/// full screen.
+const NOT_ON_PHONE: [Action; 2] = [Action::ToggleGrab, Action::ToggleFullscreen];
+
+impl MoreKey {
+    /// The button's label.
+    pub fn label(self) -> String {
+        match self {
+            MoreKey::Combo(action) => combo_label(action).to_string(),
+            MoreKey::F(n) => format!("F{n}"),
+        }
+    }
+
+    /// The key an F-key button sends; None for a Key combo button.
+    pub fn key(self) -> Option<Key> {
+        const F: [Key; 12] = [
+            Key::F1,
+            Key::F2,
+            Key::F3,
+            Key::F4,
+            Key::F5,
+            Key::F6,
+            Key::F7,
+            Key::F8,
+            Key::F9,
+            Key::F10,
+            Key::F11,
+            Key::F12,
+        ];
+        match self {
+            MoreKey::F(n @ 1..=12) => Some(F[usize::from(n) - 1]),
+            _ => None,
+        }
+    }
+}
+
+/// A short button label for a Key combo's action (the cheat sheet's names, cut to fit a phone).
+fn combo_label(action: Action) -> &'static str {
+    match action {
+        Action::ToggleGrab => "Input grab",
+        Action::ToggleFullscreen => "Fullscreen",
+        Action::Quit => "End Stream",
+        Action::NextDisplay => "Next display",
+        Action::ToggleStats => "Stats",
+        Action::PasteAsTyping => "Paste as typing",
+        Action::SendCtrlAltDel => "Ctrl+Alt+Del",
+        Action::TogglePortrait => "Portrait",
+    }
+}
+
+/// The ⋯ panel's buttons, in order: a button for each action the person's bindings give a Key combo (an
+/// action they unbound has none), then F1 to F12. Input grab and fullscreen are left out, as they mean
+/// nothing on a phone.
+pub fn more_keys(bindings: &Bindings) -> Vec<MoreKey> {
+    Action::ALL
+        .into_iter()
+        .filter(|a| !NOT_ON_PHONE.contains(a) && bindings.key_for(*a).is_some())
+        .map(MoreKey::Combo)
+        .chain((1..=12).map(MoreKey::F))
+        .collect()
+}
+
+/// What a tap on a ⋯ panel button asks for.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct MorePress {
+    /// Packets for the Host.
+    pub packets: Vec<InputPacket>,
+    /// A local action for the shell to run.
+    pub action: Option<Action>,
+}
+
+/// The screen edge the keyboard handle rests on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum HandleSide {
+    Left,
+    #[default]
+    Right,
+}
+
+/// The keyboard handle: a round button on the edge of the phone's Stream screen that opens the soft keyboard
+/// when tapped. It is dragged up and down its edge, and across to the other edge; let go, it rests on the
+/// nearer edge. All sizes are in points, in a screen (the safe area) whose top-left corner is (0, 0).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct KeyboardHandle {
+    side: HandleSide,
+    /// Where it rests along the edge: 0 at the top of its travel, 1 at the bottom.
+    along: f32,
+    /// While dragged: its top-left corner, following the finger.
+    dragged: Option<(f32, f32)>,
+}
+
+impl Default for KeyboardHandle {
+    /// On the right edge, a little below the middle (where the concept put it, and where a right thumb
+    /// reaches).
+    fn default() -> Self {
+        Self {
+            side: HandleSide::Right,
+            along: 0.52,
+            dragged: None,
+        }
+    }
+}
+
+impl KeyboardHandle {
+    /// The handle's width and height: big enough for a finger.
+    pub const SIZE: f32 = 44.0;
+    /// The gap between the handle and the screen's edges.
+    pub const MARGIN: f32 = 6.0;
+
+    pub fn side(&self) -> HandleSide {
+        self.side
+    }
+
+    /// Whether a finger is dragging it.
+    pub fn is_dragged(&self) -> bool {
+        self.dragged.is_some()
+    }
+
+    /// Its top-left corner on a `width` x `height` screen, always wholly on the screen (a screen too small
+    /// for it puts it at the margin).
+    pub fn position(&self, width: f32, height: f32) -> (f32, f32) {
+        let (x, y) = match self.dragged {
+            Some(at) => at,
+            None => {
+                let x = match self.side {
+                    HandleSide::Left => Self::MARGIN,
+                    HandleSide::Right => width - Self::SIZE - Self::MARGIN,
+                };
+                (x, Self::MARGIN + self.along * travel(height))
+            }
+        };
+        (clamp_on(x, width), clamp_on(y, height))
+    }
+
+    /// A finger moved it by (`dx`, `dy`) on a `width` x `height` screen.
+    pub fn drag(&mut self, dx: f32, dy: f32, width: f32, height: f32) {
+        let (x, y) = self.position(width, height);
+        self.dragged = Some((clamp_on(x + dx, width), clamp_on(y + dy, height)));
+    }
+
+    /// The finger let go: it rests on the nearer edge, where it was along it.
+    pub fn drop(&mut self, width: f32, height: f32) {
+        let Some((x, y)) = self.dragged.take() else {
+            return;
+        };
+        self.side = if x + Self::SIZE / 2.0 < width / 2.0 {
+            HandleSide::Left
+        } else {
+            HandleSide::Right
+        };
+        let travel = travel(height);
+        self.along = if travel > 0.0 {
+            ((y - Self::MARGIN) / travel).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+    }
+}
+
+/// How far the handle's top can move along an edge `length` points long.
+fn travel(length: f32) -> f32 {
+    (length - KeyboardHandle::SIZE - 2.0 * KeyboardHandle::MARGIN).max(0.0)
+}
+
+/// `at` kept so the handle lies wholly on an edge `length` points long, inside the margins.
+fn clamp_on(at: f32, length: f32) -> f32 {
+    at.clamp(
+        KeyboardHandle::MARGIN,
+        KeyboardHandle::MARGIN + travel(length),
+    )
+}
+
 /// The US-layout key for a character, and whether it needs Shift. None for characters no key types.
 pub fn char_key(c: char) -> Option<(Key, bool)> {
     #[rustfmt::skip]
@@ -154,6 +340,10 @@ pub fn char_key(c: char) -> Option<(Key, bool)> {
 pub struct MobileKeys {
     soft_keyboard: bool,
     latched: BTreeSet<ExtraKey>,
+    /// The ⋯ panel is open (only while the soft keyboard is shown).
+    more: bool,
+    /// Where the keyboard handle is, for this Stream.
+    handle: KeyboardHandle,
 }
 
 impl MobileKeys {
@@ -178,6 +368,58 @@ impl MobileKeys {
         self.soft_keyboard = shown;
         if !shown {
             self.latched.clear();
+            self.more = false;
+        }
+    }
+
+    /// Whether the ⋯ panel (the person's Key combo buttons and the F-keys) is open.
+    pub fn more_shown(&self) -> bool {
+        self.more
+    }
+
+    /// The ⋯ button: opens or closes the panel. It is part of the toolbar shown with the soft keyboard, so
+    /// it stays closed while the keyboard is hidden. Returns whether it is open now.
+    pub fn toggle_more(&mut self) -> bool {
+        self.more = self.soft_keyboard && !self.more;
+        self.more
+    }
+
+    /// The keyboard handle, drawn while the soft keyboard is hidden.
+    pub fn handle(&self) -> KeyboardHandle {
+        self.handle
+    }
+
+    /// The handle moved (dragged or let go).
+    pub fn set_handle(&mut self, handle: KeyboardHandle) {
+        self.handle = handle;
+    }
+
+    /// A tap on a ⋯ panel button. An F-key is sent as a tap with the latched modifiers. Ctrl+Alt+Del is sent
+    /// as that chord. Any other Key combo button gives back its action for the shell to run, as the Key combo
+    /// would. Either way the latch is used up, and the panel stays open for the next tap.
+    pub fn press_more(&mut self, key: MoreKey, kb: &mut HostKeyboard) -> MorePress {
+        match key {
+            MoreKey::F(_) => MorePress {
+                packets: key
+                    .key()
+                    .map(|k| self.tap(k, false, kb))
+                    .unwrap_or_default(),
+                action: None,
+            },
+            MoreKey::Combo(Action::SendCtrlAltDel) => {
+                self.latched = BTreeSet::from([ExtraKey::Ctrl, ExtraKey::Alt]);
+                MorePress {
+                    packets: self.tap(Key::Delete, false, kb),
+                    action: None,
+                }
+            }
+            MoreKey::Combo(action) => {
+                self.latched.clear();
+                MorePress {
+                    packets: Vec::new(),
+                    action: Some(action),
+                }
+            }
         }
     }
 

@@ -28,6 +28,8 @@ pub struct TouchResult {
     pub packets: Vec<InputPacket>,
     /// Local actions from gestures (end the Stream, show the stats, …).
     pub actions: Vec<Action>,
+    /// A gesture asked to show the soft keyboard, or hide it when it is up.
+    pub toggle_keyboard: bool,
 }
 
 /// One Stream's Trackpad mode.
@@ -169,6 +171,7 @@ impl TouchTrackpad {
                     .push(proto_input::mouse_button_packet(host_button(b), false)),
                 TrackpadOutput::Scroll { dx, dy } => self.scroll(dx, dy, &mut result.packets),
                 TrackpadOutput::Action(a) => result.actions.push(a),
+                TrackpadOutput::ToggleKeyboard => result.toggle_keyboard = !result.toggle_keyboard,
             }
         }
         result

@@ -1,36 +1,60 @@
-//! The phone Stream screen's keyboard toolbar: a button that shows and hides the soft keyboard, and, while
-//! it is shown, the extra-keys row ([`ExtraKey::ROW`]) in front of it, with latched Ctrl/Alt/Super
-//! highlighted.
+//! The phone Stream screen's keyboard toolbar. While the soft keyboard is hidden, only the keyboard handle
+//! (`overlay::handle`) is drawn. While it is shown: the extra-keys row ([`ExtraKey::ROW`]) with latched
+//! Ctrl/Alt/Super highlighted, the ⋯ button, and the button that hides the keyboard; ⋯ opens a panel under
+//! them with the person's Key combo buttons and F1 to F12 ([`more_keys`]).
 //!
 //! It sits at the top right of the screen, where the soft keyboard (which comes up from the bottom) never
-//! covers it, and wraps onto a second line when a phone held upright is too narrow for one. egui's built-in
-//! fonts have no arrow or keyboard symbols, so those buttons are drawn as shapes.
+//! covers it, and wraps onto more lines when a phone held upright is too narrow for one. egui's built-in
+//! fonts have no arrow, ellipsis or keyboard symbols, so those buttons are drawn as shapes.
 
-use crate::mobile_keys::{ExtraKey, MobileKeys};
+use lumen_input::Bindings;
+
+use super::handle::{self, HandleTap};
+use crate::mobile_keys::{ExtraKey, KeyboardHandle, MobileKeys, MoreKey, more_keys};
 
 /// What a tap on the toolbar asks for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Tap {
-    /// The soft keyboard button.
+    /// The soft keyboard button, or a tap on the keyboard handle.
     Toggle,
     /// A button of the extra-keys row.
     Key(ExtraKey),
+    /// The ⋯ button: open or close the panel.
+    More,
+    /// A button of the ⋯ panel.
+    MoreKey(MoreKey),
+    /// The keyboard handle was dragged or let go: where it is now.
+    Handle(KeyboardHandle),
 }
 
 /// Big enough for a finger.
 const BUTTON: egui::Vec2 = egui::vec2(44.0, 36.0);
 
-/// Draws the toolbar: the button tapped in this frame, if any, and the toolbar's rect (in points), for the
-/// shell to keep touches that start on it from the Host.
-pub fn show(ctx: &egui::Context, keys: &MobileKeys) -> (Option<Tap>, egui::Rect) {
-    let (tap, _, rect) = show_buttons(ctx, keys);
+/// Draws the toolbar (or the keyboard handle while the soft keyboard is hidden): the button tapped in this
+/// frame, if any, and the drawn rect (in points), for the shell to keep touches that start on it from the
+/// Host.
+pub fn show(
+    ctx: &egui::Context,
+    keys: &MobileKeys,
+    bindings: &Bindings,
+) -> (Option<Tap>, egui::Rect) {
+    if !keys.soft_keyboard_shown() {
+        let (tap, rect) = handle::show(ctx, keys.handle());
+        let tap = tap.map(|t| match t {
+            HandleTap::Open => Tap::Toggle,
+            HandleTap::Moved(h) => Tap::Handle(h),
+        });
+        return (tap, rect);
+    }
+    let (tap, _, rect) = show_buttons(ctx, keys, bindings);
     (tap, rect)
 }
 
-/// [`show`], and where each button went.
+/// The toolbar while the soft keyboard is shown, and where each button went.
 fn show_buttons(
     ctx: &egui::Context,
     keys: &MobileKeys,
+    bindings: &Bindings,
 ) -> (Option<Tap>, Vec<(Tap, egui::Rect)>, egui::Rect) {
     let mut tap = None;
     let mut buttons = Vec::new();
@@ -51,8 +75,9 @@ fn show_buttons(
                         let shown = keys.soft_keyboard_shown();
                         let mut add = |ui: &mut egui::Ui, which: Tap, selected: bool| {
                             let label = match which {
-                                Tap::Key(key) if !is_arrow(key) => key.label(),
-                                _ => "",
+                                Tap::Key(key) if !is_arrow(key) => key.label().to_string(),
+                                Tap::MoreKey(key) => key.label(),
+                                _ => String::new(),
                             };
                             let mut text = egui::RichText::new(label).size(16.0);
                             if selected {
@@ -70,7 +95,8 @@ fn show_buttons(
                                 Tap::Key(key) if is_arrow(key) => {
                                     paint_arrow(ui.painter(), response.rect, key, colour)
                                 }
-                                Tap::Key(_) => {}
+                                Tap::More => paint_dots(ui.painter(), response.rect, colour),
+                                _ => {}
                             }
                             if response.clicked() {
                                 tap = Some(which);
@@ -81,8 +107,15 @@ fn show_buttons(
                             for key in ExtraKey::ROW {
                                 add(ui, Tap::Key(key), keys.is_latched(key));
                             }
+                            add(ui, Tap::More, keys.more_shown());
                         }
                         add(ui, Tap::Toggle, shown);
+                        if shown && keys.more_shown() {
+                            ui.end_row();
+                            for key in more_keys(bindings) {
+                                add(ui, Tap::MoreKey(key), false);
+                            }
+                        }
                     });
                 });
         });
@@ -113,8 +146,15 @@ fn paint_arrow(painter: &egui::Painter, rect: egui::Rect, key: ExtraKey, colour:
     ));
 }
 
+/// Three dots in a row: the ⋯ button.
+fn paint_dots(painter: &egui::Painter, rect: egui::Rect, colour: egui::Color32) {
+    for dx in [-7.0, 0.0, 7.0] {
+        painter.circle_filled(rect.center() + egui::vec2(dx, 0.0), 2.2, colour);
+    }
+}
+
 /// A small keyboard: an outlined body, two rows of keys and a space bar.
-fn paint_keyboard(painter: &egui::Painter, rect: egui::Rect, colour: egui::Color32) {
+pub(super) fn paint_keyboard(painter: &egui::Painter, rect: egui::Rect, colour: egui::Color32) {
     let body = egui::Rect::from_center_size(rect.center(), egui::vec2(24.0, 15.0));
     painter.rect_stroke(
         body,
@@ -157,25 +197,34 @@ mod tests {
         ctx: &egui::Context,
         keys: &MobileKeys,
         events: Vec<egui::Event>,
-    ) -> (Option<Tap>, Vec<(Tap, egui::Rect)>, egui::FullOutput) {
+    ) -> (Option<Tap>, Vec<(Tap, egui::Rect)>, egui::Rect) {
         let mut got = (None, Vec::new(), egui::Rect::NOTHING);
-        let mut out = ctx.run_ui(input(events), |ui| got = show_buttons(ui.ctx(), keys));
+        let bindings = Bindings::default();
+        let mut out = ctx.run_ui(input(events), |ui| {
+            got = if keys.soft_keyboard_shown() {
+                show_buttons(ui.ctx(), keys, &bindings)
+            } else {
+                let (tap, rect) = show(ui.ctx(), keys, &bindings);
+                (tap, vec![(Tap::Toggle, rect)], rect)
+            }
+        });
         // No renderer takes the font texture here.
         out.textures_delta.clear();
-        (got.0, got.1, out)
+        got
     }
 
     /// The buttons once laid out (egui sizes an area in its first frame).
     fn buttons(ctx: &egui::Context, keys: &MobileKeys) -> Vec<(Tap, egui::Rect)> {
         frame(ctx, keys, vec![]);
-        let mut got = (None, Vec::new(), egui::Rect::NOTHING);
-        let mut out = ctx.run_ui(input(vec![]), |ui| got = show_buttons(ui.ctx(), keys));
-        out.textures_delta.clear();
+        let (_, buttons, toolbar) = frame(ctx, keys, vec![]);
         // The toolbar's rect, which the shell keeps touches on, holds every button.
-        for (which, rect) in &got.1 {
-            assert!(got.2.contains_rect(*rect), "{which:?} outside the toolbar");
+        for (which, rect) in &buttons {
+            assert!(
+                toolbar.contains_rect(*rect),
+                "{which:?} outside the toolbar"
+            );
         }
-        got.1
+        buttons
     }
 
     /// A finger tap at `pos`: move there, press, release, each in a frame of its own.
@@ -207,20 +256,28 @@ mod tests {
         assert_eq!(
             shown.iter().map(|b| b.0).collect::<Vec<_>>(),
             [Tap::Toggle],
-            "only the soft keyboard button while the keyboard is hidden"
+            "only the keyboard handle while the keyboard is hidden"
         );
-        let toggle = shown[0].1;
+        let handle = shown[0].1;
         assert!(
-            toggle.right() > SCREEN.x - 30.0 && toggle.top() < 30.0,
-            "top right: {toggle:?}"
+            handle.right() > SCREEN.x - 20.0
+                && handle.center().y > SCREEN.y * 0.4
+                && handle.center().y < SCREEN.y * 0.7,
+            "on the right edge, a little below the middle: {handle:?}"
         );
-        assert_eq!(tap_at(&ctx, &keys, toggle.center()), Some(Tap::Toggle));
+        assert_eq!(tap_at(&ctx, &keys, handle.center()), Some(Tap::Toggle));
 
         keys.toggle_soft_keyboard();
         let shown = buttons(&ctx, &keys);
         let mut want: Vec<Tap> = ExtraKey::ROW.iter().map(|&k| Tap::Key(k)).collect();
+        want.push(Tap::More);
         want.push(Tap::Toggle);
         assert_eq!(shown.iter().map(|b| b.0).collect::<Vec<_>>(), want);
+        let toggle = shown.last().unwrap().1;
+        assert!(
+            toggle.top() < 120.0,
+            "the toolbar is at the top: {toggle:?}"
+        );
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, SCREEN);
         for (which, rect) in &shown {
             assert!(
@@ -250,7 +307,51 @@ mod tests {
         assert_eq!(tap_at(&ctx, &keys, egui::pos2(100.0, 500.0)), None);
     }
 
-    /// Pictures of the toolbar for a person to look at: hidden, shown, and shown with Ctrl latched, on an
+    #[test]
+    fn more_opens_the_combo_buttons_and_f_keys_under_the_row() {
+        let ctx = egui::Context::default();
+        let mut keys = MobileKeys::new();
+        keys.toggle_soft_keyboard();
+        let row = buttons(&ctx, &keys);
+        let more = row.iter().find(|b| b.0 == Tap::More).unwrap().1;
+        assert_eq!(tap_at(&ctx, &keys, more.center()), Some(Tap::More));
+
+        assert!(keys.toggle_more());
+        let shown = buttons(&ctx, &keys);
+        let want: Vec<Tap> = more_keys(&Bindings::default())
+            .into_iter()
+            .map(Tap::MoreKey)
+            .collect();
+        let got: Vec<Tap> = shown
+            .iter()
+            .map(|b| b.0)
+            .filter(|t| matches!(t, Tap::MoreKey(_)))
+            .collect();
+        assert_eq!(got, want);
+        let row_bottom = shown
+            .iter()
+            .filter(|b| !matches!(b.0, Tap::MoreKey(_)))
+            .map(|b| b.1.bottom())
+            .fold(0.0, f32::max);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, SCREEN);
+        for (which, rect) in shown.iter().filter(|b| matches!(b.0, Tap::MoreKey(_))) {
+            assert!(rect.top() >= row_bottom, "{which:?} is under the row");
+            assert!(screen.contains_rect(*rect), "{which:?} is off the screen");
+            assert!(rect.height() >= BUTTON.y, "{which:?} is small");
+        }
+        let f4 = shown
+            .iter()
+            .find(|b| b.0 == Tap::MoreKey(MoreKey::F(4)))
+            .unwrap()
+            .1;
+        assert_eq!(
+            tap_at(&ctx, &keys, f4.center()),
+            Some(Tap::MoreKey(MoreKey::F(4)))
+        );
+    }
+
+    /// Pictures of the toolbar for a person to look at: hidden (the handle), shown, shown with Ctrl latched,
+    /// and with the ⋯ panel open, on an
     /// upright phone at 3x. Needs a GPU adapter, so it is left out of the test gate; run it with
     /// `LUMEN_SHOT_DIR=<dir> cargo test -p lumen-app --lib extra_keys_pictures -- --ignored`.
     #[test]
@@ -271,21 +372,25 @@ mod tests {
         let mut renderer =
             egui_wgpu::Renderer::new(&device, format, egui_wgpu::RendererOptions::default());
         let ppp = 3.0;
-        // The top of the screen: where the toolbar is.
-        let points = egui::vec2(SCREEN.x, 140.0);
+        // The whole screen: the handle sits halfway down, the toolbar at the top.
+        let points = SCREEN;
         let (w, h) = ((points.x * ppp) as u32, (points.y * ppp) as u32);
 
         let mut keys = MobileKeys::new();
         let mut kb = HostKeyboard::default();
+        let bindings = Bindings::default();
         let ctx = egui::Context::default();
         let mut time = 0.0;
-        for name in ["hidden", "shown", "ctrl-latched"] {
+        for name in ["hidden", "shown", "ctrl-latched", "more"] {
             match name {
                 "shown" => {
                     keys.toggle_soft_keyboard();
                 }
                 "ctrl-latched" => {
                     keys.press(ExtraKey::Ctrl, &mut kb);
+                }
+                "more" => {
+                    keys.toggle_more();
                 }
                 _ => {}
             }
@@ -309,7 +414,7 @@ mod tests {
             let mut out = egui::FullOutput::default();
             for _ in 0..10 {
                 let next = ctx.run_ui(raw(), |ui| {
-                    show(ui.ctx(), &keys);
+                    show(ui.ctx(), &keys, &bindings);
                 });
                 out.append(next);
             }
@@ -422,6 +527,12 @@ mod tests {
             for key in ExtraKey::ROW.into_iter().filter(|&k| !is_arrow(k)) {
                 assert!(
                     f.has_glyphs(&egui::FontId::proportional(16.0), key.label()),
+                    "{key:?}"
+                );
+            }
+            for key in more_keys(&Bindings::default()) {
+                assert!(
+                    f.has_glyphs(&egui::FontId::proportional(16.0), &key.label()),
                     "{key:?}"
                 );
             }

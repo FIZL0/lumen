@@ -19,6 +19,7 @@ pub mod touch;
 mod overlay {
     pub mod combo_sheet;
     pub mod extra_keys;
+    pub mod handle;
     pub mod stats;
 }
 mod paired;
@@ -938,18 +939,44 @@ impl LumenApp {
         let Screen::Stream(s) = &mut self.screen else {
             return;
         };
+        let mut action = None;
         let packets = match tap {
             overlay::extra_keys::Tap::Toggle => {
-                let shown = s.soft_keys.toggle();
-                if let Some(w) = &self.win {
-                    soft_keys::show(&w.window, shown);
-                }
+                self.toggle_soft_keyboard();
                 Vec::new()
             }
             overlay::extra_keys::Tap::Key(key) => s.soft_keys.keys.press(key, &mut s.keyboard),
+            overlay::extra_keys::Tap::More => {
+                s.soft_keys.keys.toggle_more();
+                Vec::new()
+            }
+            overlay::extra_keys::Tap::MoreKey(key) => {
+                let press = s.soft_keys.keys.press_more(key, &mut s.keyboard);
+                action = press.action;
+                press.packets
+            }
+            overlay::extra_keys::Tap::Handle(handle) => {
+                s.soft_keys.keys.set_handle(handle);
+                Vec::new()
+            }
         };
         self.send(packets);
+        if let Some(action) = action {
+            self.run_action(action);
+        }
         self.redraw();
+    }
+
+    /// Shows the phone's soft keyboard, or hides it when it is up (the toolbar's keyboard button, the
+    /// keyboard handle, or a Touch gesture).
+    fn toggle_soft_keyboard(&mut self) {
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        let shown = s.soft_keys.toggle();
+        if let Some(w) = &self.win {
+            soft_keys::show(&w.window, shown);
+        }
     }
 
     /// Handles a window event while streaming; true when it was input for the Host.
@@ -1080,6 +1107,10 @@ impl LumenApp {
                     for action in result.actions {
                         self.run_action(action);
                     }
+                    if result.toggle_keyboard && soft_keys::PHONE {
+                        self.toggle_soft_keyboard();
+                        self.redraw();
+                    }
                 }
                 true
             }
@@ -1147,7 +1178,8 @@ impl LumenApp {
                         overlay::combo_sheet::show(&ctx, s.engine.bindings());
                     }
                     if soft_keys::PHONE {
-                        let (tap, rect) = overlay::extra_keys::show(&ctx, &s.soft_keys.keys);
+                        let (tap, rect) =
+                            overlay::extra_keys::show(&ctx, &s.soft_keys.keys, s.engine.bindings());
                         extra_keys_tap = tap;
                         toolbar = Some(rect);
                     }
