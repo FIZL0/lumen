@@ -19,7 +19,11 @@ pub enum ScalingChoice {
 }
 
 impl ScalingChoice {
-    pub const ALL: [ScalingChoice; 3] = [ScalingChoice::Smooth, ScalingChoice::Sharp, ScalingChoice::Whole];
+    pub const ALL: [ScalingChoice; 3] = [
+        ScalingChoice::Smooth,
+        ScalingChoice::Sharp,
+        ScalingChoice::Whole,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -88,7 +92,11 @@ pub enum TouchChoice {
 }
 
 impl TouchChoice {
-    pub const ALL: [TouchChoice; 3] = [TouchChoice::Trackpad, TouchChoice::Direct, TouchChoice::Passthrough];
+    pub const ALL: [TouchChoice; 3] = [
+        TouchChoice::Trackpad,
+        TouchChoice::Direct,
+        TouchChoice::Passthrough,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -141,7 +149,11 @@ impl PrefixChoice {
 
 /// `Ctrl+Alt+Shift` for these modifiers.
 pub fn prefix_label(modifiers: &[Modifier]) -> String {
-    modifiers.iter().map(|m| m.name()).collect::<Vec<_>>().join("+")
+    modifiers
+        .iter()
+        .map(|m| m.name())
+        .collect::<Vec<_>>()
+        .join("+")
 }
 
 /// `base` (the bindings from `input.toml`) with its prefix replaced by `prefix`; `None` keeps `base` as it is.

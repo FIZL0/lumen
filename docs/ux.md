@@ -83,7 +83,8 @@ Built:
 - Pairing screen with the PIN lumen chose shown big, and Cancel.
 - Settings rows for Resolution (follows window), Portrait (three choices: Follow device, Off, Always; shown on
   phones too), Codec (no chroma choice yet) and Bitrate (Auto or slider) up front. Under a folded "More" section:
-  fps, Virtual display, audio, clipboard sync and discovery sources.
+  fps, Virtual display, audio, clipboard sync and discovery sources. F48 adds Scaling mode, a Virtual display row
+  per paired Host, Input grab (hidden on phones), Touch mode and the Key combo prefix.
 - Key combo cheat sheet, shown after the prefix is held for 0.5 s (`combo_sheet::HOLD`).
 - Stats overlay as one line (fps · ping · drops · decode ms · latency; it shows drops where the concept said
   loss, and adds latency), toggled by a Key combo or a three-finger
@@ -107,4 +108,4 @@ Still to build, with the follow-up task ids filed for them:
   4:4:4 today. F47
 - Wake for an offline Host, from the host list. F45
 - Pairing with Apollo's one-time code (OTP) when nobody sits at the Host (shared by every option). F46
-- More settings still missing: Scaling mode, Virtual display per Host (one switch for all Hosts today), Input grab (Off, Fullscreen or Always), touch mode and the Key combo prefix. F48
+- Touch mode: Direct touch and Touch passthrough, greyed out under More as "Not built yet". F49

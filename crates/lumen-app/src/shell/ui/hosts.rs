@@ -4,8 +4,8 @@ use crate::config::{CodecChoice, Settings};
 use crate::hosts::HostRow;
 use crate::more_settings::{GrabChoice, PrefixChoice, ScalingChoice, TouchChoice};
 use crate::portrait::PortraitChoice;
-use crate::shell::soft_keys::PHONE;
 use crate::resolution::ResolutionChoice;
+use crate::shell::soft_keys::PHONE;
 
 /// What the person asked for on the Host list.
 #[derive(Clone, Debug, PartialEq)]

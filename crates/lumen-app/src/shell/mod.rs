@@ -545,7 +545,11 @@ impl LumenApp {
         let size = self.resize.initial(self.window_size());
         self.launch_stream(&mut s, size);
         self.screen = Screen::Stream(s);
-        self.apply_grab_choice();
+        let fullscreen = self
+            .win
+            .as_ref()
+            .is_some_and(|w| w.window.fullscreen().is_some());
+        self.apply_grab_choice(fullscreen);
     }
 
     fn end_stream(&mut self, message: Option<String>) {
@@ -583,17 +587,13 @@ impl LumenApp {
         self.set_system_grab(on);
     }
 
-    /// Turns Input grab on or off as the Input grab setting (Off, Fullscreen or Always) wants it now: at the
-    /// start of a Stream, after fullscreen changes and when the window gets focus back. Off leaves it to the
-    /// Key combo.
-    fn apply_grab_choice(&mut self) {
+    /// Turns Input grab on or off as the Input grab setting (Off, Fullscreen or Always) wants it for a window
+    /// that is (or is about to be) `fullscreen`: at the start of a Stream and after the fullscreen Key combo.
+    /// Off leaves it to the Key combo, which toggles it in between either way.
+    fn apply_grab_choice(&mut self, fullscreen: bool) {
         if soft_keys::PHONE {
             return;
         }
-        let fullscreen = self
-            .win
-            .as_ref()
-            .is_some_and(|w| w.window.fullscreen().is_some());
         let Some(on) = self.config.settings.input_grab.wanted(fullscreen) else {
             return;
         };
@@ -756,8 +756,9 @@ impl LumenApp {
                     } else {
                         Some(Fullscreen::Borderless(None))
                     });
+                    // The window may report the new state only later (Wayland): use the one asked for.
+                    self.apply_grab_choice(!full);
                 }
-                self.apply_grab_choice();
             }
             Action::Quit => {
                 if let Screen::Stream(s) = &mut self.screen
@@ -1085,7 +1086,6 @@ impl LumenApp {
             }
             WindowEvent::Focused(true) => {
                 self.send_local_clipboard();
-                self.apply_grab_choice();
                 false
             }
             WindowEvent::CursorMoved { position, .. } => {

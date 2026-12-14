@@ -272,3 +272,10 @@ A Live check that records the sound lumen plays from the Test host and checks th
 _Said_: check audio by recording, not listening
 _In code_: scripts/audio-check.sh
 _Avoid_: listening test, ears check
+
+**Touch mode**:
+What a touch screen does in a Stream: Trackpad mode, Direct touch (the pointer jumps to the finger) or Touch passthrough (touches reach the host as touches)
+_Said_: touch mode
+_On screen_: Touch
+_In code_: more_settings::TouchChoice, Settings::touch
+_Avoid_: mouse mode
