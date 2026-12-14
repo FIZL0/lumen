@@ -209,7 +209,8 @@ pub async fn pair_host_otp(
         .await
         .map_err(|e| {
             if e.is_wrong_pin() {
-                "the one-time PIN or its passphrase did not match".to_string()
+                "the one-time PIN or its passphrase did not match, or the PIN expired (it lasts 3 minutes)"
+                    .to_string()
             } else {
                 e.to_string()
             }

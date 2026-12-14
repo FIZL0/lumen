@@ -279,3 +279,10 @@ _Said_: edge menu
 _On screen_: panel on the left with End Stream, Next display, Stats, Paste as typing, Portrait
 _In code_: EdgeSwipe, shell::overlay::edge_menu, EdgeMenuTap
 _Avoid_: action drawer, side menu
+
+**One-time PIN**:
+A 4-digit PIN that Apollo's web page makes, together with a passphrase, so a Client can pair within 3 minutes without anyone typing a PIN at the Host.
+_Said_: OTP, one-time code
+_On screen_: Nobody at the Host? Use Apollo's one-time PIN; One-time PIN; Passphrase
+_In code_: lumen_proto::pair_otp, pair_otp, otp_auth, ui::pair::Action::UseOneTimePin
+_Avoid_: OTP, one-time password

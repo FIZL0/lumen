@@ -2,7 +2,8 @@
 //!
 //! The mock does Apollo's side (`APO nvhttp.cpp pair`, `getservercert`): a first request with `otpauth`
 //! is answered at once when the hash of the one-time PIN, the salt and the passphrase matches, with a random
-//! PIN when it does not, and with 503 when no one-time PIN is live. A first request without `otpauth` waits
+//! PIN when it does not or when no one-time PIN is live (Apollo sets 503 there, then overwrites it with the
+//! same random-PIN answer). A first request without `otpauth` waits
 //! for a person at the Host, who never comes. The rest of pairing is the usual one, with lumen-crypto.
 
 use std::collections::HashMap;
@@ -345,10 +346,10 @@ fn pair_step(st: &mut State, q: &HashMap<String, String>, https: bool) -> Option
             let salt: [u8; 16] = unhex(&salt_hex).unwrap().try_into().unwrap();
             // No `otpauth`: the reply waits for a person at the Host.
             let otpauth = q.get("otpauth")?;
-            let Some((pin, passphrase)) = st.otp.clone() else {
-                return Some(xml(503, "OTP auth not available.", ""));
-            };
-            let pin = if otp_auth(&pin, &salt_hex, &passphrase) == *otpauth {
+            let live = st.otp.clone();
+            let pin = if let Some((pin, passphrase)) = live
+                && otp_auth(&pin, &salt_hex, &passphrase) == *otpauth
+            {
                 st.otp = None;
                 pin
             } else {
@@ -525,12 +526,13 @@ async fn a_wrong_pin_is_a_wrong_pin() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn no_live_one_time_pin_says_so() {
+async fn an_expired_one_time_pin_is_a_wrong_pin() {
     let host = MockApollo::start(None).await;
     let err = pair_otp(&host.client(), client_identity(), OTP, PASSPHRASE, DEVICE)
         .await
         .unwrap_err();
-    assert!(matches!(err, PairError::OtpNotAvailable), "{err:?}");
+    assert!(err.is_wrong_pin(), "{err:?}");
+    assert_eq!(host.paired(), 0);
     assert_eq!(host.getservercerts().len(), 1);
     assert_eq!(host.cancels(), 1);
 }

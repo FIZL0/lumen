@@ -30,9 +30,6 @@ pub enum PairError {
     UnsupportedHost(AppVersion),
     #[error("the Host turned the pairing down at {0}")]
     Rejected(&'static str),
-    /// Pairing with a one-time PIN ([`crate::pair_otp`]): the Host has no one-time PIN, or it expired.
-    #[error("the Host has no one-time PIN, or it expired (it lasts 3 minutes); make a new one on the Host")]
-    OtpNotAvailable,
 }
 
 impl PairError {
