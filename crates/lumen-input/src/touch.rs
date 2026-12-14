@@ -69,6 +69,8 @@ pub enum TrackpadOutput {
     },
     /// A gesture mapped to a local action.
     Action(Action),
+    /// A gesture mapped to showing or hiding the soft keyboard.
+    ToggleKeyboard,
 }
 
 /// Thresholds for telling taps, presses and moves apart.
@@ -370,6 +372,7 @@ impl Trackpad {
                 out.push(TrackpadOutput::ButtonUp(b));
             }
             Some(TouchCommand::Action(a)) => out.push(TrackpadOutput::Action(a)),
+            Some(TouchCommand::ToggleKeyboard) => out.push(TrackpadOutput::ToggleKeyboard),
             None => {}
         }
     }
@@ -691,10 +694,7 @@ mod tests {
         let mut p = pad();
         assert_eq!(
             feed(&mut p, &three(0.0, 0.0, 100)),
-            [
-                ButtonDown(MouseButton::Middle),
-                ButtonUp(MouseButton::Middle)
-            ]
+            [TrackpadOutput::ToggleKeyboard]
         );
         assert_eq!(
             feed(&mut p, &three(0.0, -150.0, 300)),

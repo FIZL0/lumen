@@ -61,11 +61,15 @@ pub enum MouseButton {
     Right,
 }
 
-/// What a gesture does: a click sent to the Host, or the same local action a key combo runs.
+/// What a gesture does: a click sent to the Host, the same local action a key combo runs, or showing and
+/// hiding the phone's soft keyboard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TouchCommand {
     Click(MouseButton),
     Action(Action),
+    /// Show the soft keyboard, or hide it when it is up (`keyboard` in the bindings file). Touch only: a
+    /// computer has a keyboard, so no key combo runs it.
+    ToggleKeyboard,
 }
 
 impl FromStr for TouchCommand {
@@ -75,6 +79,7 @@ impl FromStr for TouchCommand {
             "left_click" => Ok(TouchCommand::Click(MouseButton::Left)),
             "middle_click" => Ok(TouchCommand::Click(MouseButton::Middle)),
             "right_click" => Ok(TouchCommand::Click(MouseButton::Right)),
+            "keyboard" => Ok(TouchCommand::ToggleKeyboard),
             other => other.parse::<Action>().map(TouchCommand::Action).map_err(|e| e.to_string()),
         }
     }
@@ -87,12 +92,13 @@ pub struct GestureMap {
 }
 
 impl Default for GestureMap {
-    /// Two-finger tap right-clicks, three-finger tap middle-clicks, three-finger swipe up shows stats,
-    /// down pastes the clipboard as typing, left and right switch to the next Host display.
+    /// Two-finger tap right-clicks, three-finger tap shows or hides the soft keyboard (option A of
+    /// docs/ux.md; `three_finger_tap = "middle_click"` brings the middle click back), three-finger swipe up
+    /// shows stats, down pastes the clipboard as typing, left and right switch to the next Host display.
     fn default() -> Self {
         let map = BTreeMap::from([
             (Gesture::TwoFingerTap, TouchCommand::Click(MouseButton::Right)),
-            (Gesture::ThreeFingerTap, TouchCommand::Click(MouseButton::Middle)),
+            (Gesture::ThreeFingerTap, TouchCommand::ToggleKeyboard),
             (Gesture::ThreeFingerSwipeUp, TouchCommand::Action(Action::ToggleStats)),
             (Gesture::ThreeFingerSwipeDown, TouchCommand::Action(Action::PasteAsTyping)),
             (Gesture::ThreeFingerSwipeLeft, TouchCommand::Action(Action::NextDisplay)),

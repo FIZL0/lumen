@@ -245,3 +245,17 @@ _Said_: one-time hint
 _On screen_: Hold Ctrl+Alt+Shift to see the Key combos
 _In code_: overlay::hint, AppConfig::prefix_hint_shown, take_prefix_hint
 _Avoid_: tip, tutorial, onboarding
+
+**Keyboard handle**:
+The round button on the edge of the phone Stream screen, shown while the soft keyboard is hidden; a tap opens the keyboard and a drag moves it along or across the screen
+_Said_: keyboard handle
+_On screen_: ⌨ round button on the screen edge
+_In code_: KeyboardHandle, overlay::handle
+_Avoid_: keyboard button, floating button, FAB
+
+**More keys panel**:
+The panel the ⋯ button on the keyboard toolbar opens: a button for each of the person's Key combos and F1 to F12
+_Said_: the ⋯ button, combo buttons and F-keys
+_On screen_: ⋯
+_In code_: MoreKey, more_keys, Tap::More
+_Avoid_: accessory bar, function row

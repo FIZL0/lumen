@@ -37,10 +37,10 @@ combos. Letting go hides it.
   your own combo buttons and F-keys. A swipe in from the left edge opens the action list.
 - Files (build):
   - `crates/lumen-app/src/shell/ui/{hosts,pair}.rs` (the settings rows live inside hosts.rs)
-  - `crates/lumen-app/src/shell/overlay/{combo_sheet,stats,extra_keys}.rs`
+  - `crates/lumen-app/src/shell/overlay/{combo_sheet,stats,extra_keys,handle}.rs`
   - `crates/lumen-app/src/shell/touch.rs` and `crates/lumen-app/src/mobile_keys.rs`
   - Actions and gestures from `lumen-input` (F6): `crates/lumen-input/src/gestures.rs`
-  - Not built yet: the keyboard handle and the edge menu
+  - Not built yet: the edge menu
 - Trade-off: the least to build, and the desktop is never covered. A new user has to learn the prefix first. A
   one-time hint at the first Stream tells them.
 
@@ -90,15 +90,18 @@ Built:
   swipe up.
 - Phone toolbar with Esc, Tab, Ctrl, Alt, Super and the arrows, where the modifiers latch (`extra_keys.rs`,
   `mobile_keys.rs`).
-- Trackpad mode: two-finger tap = right click, three-finger tap = middle click, three-finger swipes = actions
-  (`lumen-input` `gestures.rs`).
+- Trackpad mode: two-finger tap = right click, three-finger tap = show or hide the soft keyboard (it was the
+  middle click; `three_finger_tap = "middle_click"` in the bindings file's `[gestures]` section brings that
+  back), three-finger swipes = actions (`lumen-input` `gestures.rs`).
+- Phone keyboard (F42): a draggable keyboard handle on the Stream screen while the soft keyboard is hidden
+  (`mobile_keys.rs` `KeyboardHandle`, `shell/overlay/handle.rs`). The ⋯ button on the toolbar opens the More
+  keys panel: a button for each of the person's Key combos, then F1 to F12, with the latched modifiers applied
+  to the F-keys (`extra_keys.rs`).
 
 Still to build, with the follow-up task ids filed for them:
 
 - Stats overlay in three steps: off, one line, and full (adds codec, bitrate, Host ms and drops). F40
 - One-time hint at the first Stream that names the Key combo prefix. F41
-- Phone: a draggable keyboard handle, a three-finger tap that opens the keyboard (the default is a middle click
-  today), and a ⋯ button on the toolbar with the person's own Key combo buttons and F-keys. F42
 - A swipe in from the left edge opens the action list (the edge menu). F43
 - Portrait as three choices (Follow device, Off, Always) instead of a checkbox, and the "More" grouping of settings. F44
 - Codec · chroma: Auto asks for 4:4:4 when the Host can, with 4:2:0 as the fallback. The app never asks for
