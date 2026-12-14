@@ -15,7 +15,7 @@ use lumen_decode::{Acceleration, Codec, CpuFrame, DecoderConfig, EncodedFrame};
 use lumen_proto::audio::{AudioDepacketizer, AudioEvent, AudioKey};
 use lumen_proto::control::{ControlConfig, ControlEvent, ControlStream};
 use lumen_proto::displays::HostDisplay;
-use lumen_proto::http::{App, HostKind, LaunchRequest};
+use lumen_proto::http::{App, HostError, HostKind, LaunchRequest};
 use lumen_proto::input::InputPacket;
 use lumen_proto::rtsp::{
     EncryptionFlags, RtspError, StreamConfig, StreamSetup, VideoCodec, setup_stream,
@@ -176,6 +176,15 @@ pub fn next_display<'a>(
         // The picked display is gone from the list: start again at the top.
         None => displays.first(),
     }
+}
+
+/// The Host answered `/displays` but with no display list (Apollo and Sunshine answer an error status or a
+/// reply that is not one), as opposed to not answering at all.
+pub fn no_display_list(error: &HostError) -> bool {
+    matches!(
+        error,
+        HostError::Http(_) | HostError::Status { .. } | HostError::Field(_) | HostError::Xml(_)
+    )
 }
 
 /// The `/launch` (or `/resume`) request for `request`, with the Stream key `key` and its id.

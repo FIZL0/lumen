@@ -51,7 +51,9 @@ use crate::hosts::{self, Connected, HostRow};
 use crate::keymap::HostKeyboard;
 use crate::portrait::{self, Orientation, OrientationWatch, Strategy};
 use crate::resolution::{Limits, ResizeTracker, auto_bitrate_kbps, restart_needs_relaunch};
-use crate::session::{Session, SessionEvent, SessionSink, StreamRequest, next_display};
+use crate::session::{
+    Session, SessionEvent, SessionSink, StreamRequest, next_display, no_display_list,
+};
 use crate::stats::StreamStats;
 
 use gpu::Gpu;
@@ -73,8 +75,9 @@ enum UserEvent {
     SoftKeys,
     /// The system-key grab took keys outside winit (Windows hook, macOS tap): collect them.
     GrabKeys,
-    /// The Host's display list, asked for by the next display Key combo during the Stream with this generation.
-    Displays(u64, Result<Vec<HostDisplay>, String>),
+    /// The Host's display list, asked for by the next display Key combo during the Stream with this generation;
+    /// `Ok(None)` when the Host has no display list.
+    Displays(u64, Result<Option<Vec<HostDisplay>>, String>),
 }
 
 /// The newest decoded frame, waiting for the next redraw.
@@ -586,7 +589,11 @@ impl LumenApp {
 
     /// The Host's display list came for the next display Key combo: set the Stream up again on the display
     /// after the current one. Hosts without a display list (Apollo, Sunshine) answer with an error.
-    fn switch_display(&mut self, generation: u64, result: Result<Vec<HostDisplay>, String>) {
+    fn switch_display(
+        &mut self,
+        generation: u64,
+        result: Result<Option<Vec<HostDisplay>>, String>,
+    ) {
         let window = self.window_size();
         let base = self
             .resize
@@ -599,10 +606,14 @@ impl LumenApp {
             return;
         }
         let displays = match result {
-            Ok(d) => d,
-            Err(e) => {
-                tracing::info!("the Host gave no display list: {e}");
+            Ok(Some(d)) => d,
+            Ok(None) => {
                 s.status = "This Host cannot switch displays".into();
+                self.redraw();
+                return;
+            }
+            Err(e) => {
+                s.status = format!("Could not get the Host's displays: {e}");
                 self.redraw();
                 return;
             }
@@ -615,7 +626,15 @@ impl LumenApp {
         tracing::info!(display = %next.name, "switching the Host display");
         s.display = Some(next.id.clone());
         s.status = format!("Switching to {}…", next.name);
-        self.restart_stream(base);
+        // End the app too, so the Stream comes back with `/launch`: the Host picks its display when the app
+        // starts, and `/resume` may keep the old one.
+        match &s.session {
+            Some(session) => {
+                s.restart_at = Some(base);
+                session.stop(true);
+            }
+            None => self.restart_stream(base),
+        }
         self.redraw();
     }
 
@@ -683,7 +702,14 @@ impl LumenApp {
                     let (client, generation, proxy) =
                         (s.connected.client.clone(), s.generation, self.proxy.clone());
                     self.runtime.spawn(async move {
-                        let result = client.displays().await.map_err(|e| e.to_string());
+                        let result = match client.displays().await {
+                            Ok(d) => Ok(Some(d)),
+                            Err(e) if no_display_list(&e) => {
+                                tracing::info!("the Host has no display list: {e}");
+                                Ok(None)
+                            }
+                            Err(e) => Err(e.to_string()),
+                        };
                         let _ = proxy.send_event(UserEvent::Displays(generation, result));
                     });
                 }

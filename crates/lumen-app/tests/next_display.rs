@@ -113,3 +113,19 @@ fn launch_request_asks_for_the_next_display() {
     );
     assert_eq!(launch.virtual_display, None);
 }
+
+#[test]
+fn an_error_reply_means_no_display_list_but_no_answer_does_not() {
+    use lumen_app::session::no_display_list;
+    use lumen_proto::HostError;
+    assert!(no_display_list(&HostError::Http(404)));
+    assert!(no_display_list(&HostError::Status {
+        code: 404,
+        message: "Not Found".into()
+    }));
+    assert!(no_display_list(&parse_displays("<root/>").unwrap_err()));
+    assert!(!no_display_list(&HostError::Timeout(
+        std::time::Duration::from_secs(5)
+    )));
+    assert!(!no_display_list(&HostError::Transport("refused".into())));
+}

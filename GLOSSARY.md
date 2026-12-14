@@ -210,3 +210,10 @@ _Said_: grab Super and Alt+Tab
 _On screen_: System keys stay local
 _In code_: SystemKeyGrab, GrabBackend
 _Avoid_: keyboard hook, shortcut inhibit
+
+**Host display**:
+One physical screen of the Host that a Stream can show; the next display Key combo moves the Stream to the next one, on Hosts that list their displays
+_Said_: display
+_On screen_: Next Host display
+_In code_: HostDisplay, next_display, displays()
+_Avoid_: monitor, screen, output

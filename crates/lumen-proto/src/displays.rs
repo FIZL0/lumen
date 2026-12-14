@@ -58,7 +58,11 @@ pub fn parse_displays(json: &str) -> Result<Vec<HostDisplay>, HostError> {
         } else {
             row.device_id
         };
-        if id.is_empty() || row.is_virtual || out.iter().any(|d| d.id == id) {
+        // Foundation's own virtual display does not always say so: it is also known by its name.
+        let foundation_virtual = row.friendly_name.eq_ignore_ascii_case("Zako HDR")
+            || id.eq_ignore_ascii_case("ZakoHDR")
+            || row.display_name.eq_ignore_ascii_case("ZakoHDR");
+        if id.is_empty() || row.is_virtual || foundation_virtual || out.iter().any(|d| d.id == id) {
             continue;
         }
         let name = if row.friendly_name.is_empty() {
@@ -95,6 +99,7 @@ mod tests {
             {"display_name":"\\\\.\\DISPLAY1","friendly_name":"Dell U2720Q","device_id":"{a}","is_primary":true},
             {"display_name":"\\\\.\\DISPLAY2","friendly_name":"","device_id":""},
             {"display_name":"ZakoHDR","friendly_name":"Zako HDR","device_id":"{v}","is_virtual":true},
+            {"display_name":"\\\\.\\DISPLAY9","friendly_name":"Zako HDR","device_id":"{v2}"},
             {"display_name":"\\\\.\\DISPLAY1","device_id":"{a}"}
         ]}"#;
         let d = parse_displays(json).unwrap();
