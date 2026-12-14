@@ -27,6 +27,11 @@ Task F36 lets the VideoToolbox decoder take AV1 streams, so an Apple phone or Ma
 - The first test run expected BT.709 or BT.2020 primaries and transfer. The encoders wrote only the matrix; ffprobe confirms primaries and transfer are unknown.
 - The record first wrote `initial_presentation_delay` from the sequence header's display delay. That differed from FFmpeg's record, which has 0, so it now writes 0.
 
+## Decisions from the spec review
+
+- Temporal delimiter OBUs stay in the samples. AV1-ISOBMFF 2.4 says samples SHOULD NOT hold them, but voidlink passes the host's temporal units unchanged and decodes AV1 that way. If a device rejects them, strip OBU type 2 in `send`.
+- Output stays video range even for full-range streams, as on the HEVC path. VideoToolbox converts, and the frame reports `full_range: false`, which matches the buffer.
+
 ## Checks run
 
 - `cargo check` and `cargo clippy` for `aarch64-apple-ios` and `aarch64-apple-darwin`, for `lumen-decode` with `--no-default-features`.
