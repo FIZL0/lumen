@@ -266,3 +266,9 @@ _Said_: More
 _On screen_: More
 _In code_: settings_ui's More section in lumen-app shell/ui/hosts.rs
 _Avoid_: advanced settings
+
+**Audio check**:
+A Live check that records the sound lumen plays from the Test host and checks the tone's pitch, level and gaps, before and after a CPU-busy stretch, so nobody has to listen.
+_Said_: check audio by recording, not listening
+_In code_: scripts/audio-check.sh
+_Avoid_: listening test, ears check
