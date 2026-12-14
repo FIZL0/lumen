@@ -2,7 +2,7 @@
 
 Status: concept K1. Options A, B and C are published as a page (https://claude.ai/artifact/HJ8YsFfqySDGGccP5x48Kf,
 source in `journal/2026-12-11-K1-ux-concept/concept.html`). Option A, Quiet stream, was picked on 2026-12-14. The app
-(F10 and later tasks) builds A. The mock-ups on the page are hand drawn; code for part of A now exists (see
+was built on A from the desktop milestone (F10) on. The mock-ups on the page are hand drawn; code for part of A now exists (see
 "Built and still to build (option A)" below).
 
 ## Shared by every option
@@ -81,10 +81,12 @@ Built:
 
 - Host list with discovery over LAN (mDNS), Tailscale and added addresses.
 - Pairing screen with the PIN lumen chose shown big, and Cancel.
-- Settings rows for Resolution (follows window), Portrait (on/off), Codec, Bitrate (Auto or slider), fps, Virtual
+- Settings rows for Resolution (follows window), Portrait (a checkbox on desktop; phones
+  follow the device and hide the row), Codec (no chroma choice yet), Bitrate (Auto or slider), fps, Virtual
   display, audio, clipboard sync and discovery sources.
 - Key combo cheat sheet, shown after the prefix is held for 0.5 s (`combo_sheet::HOLD`).
-- Stats overlay as one line (fps · ping · drops · decode ms · latency), toggled by a Key combo or a three-finger
+- Stats overlay as one line (fps · ping · drops · decode ms · latency; it shows drops where the concept said
+  loss, and adds latency), toggled by a Key combo or a three-finger
   swipe up.
 - Phone toolbar with Esc, Tab, Ctrl, Alt, Super and the arrows, where the modifiers latch (`extra_keys.rs`,
   `mobile_keys.rs`).
@@ -99,5 +101,7 @@ Still to build, with the follow-up task ids filed for them:
   today), and a ⋯ button on the toolbar with the person's own Key combo buttons and F-keys. F42
 - A swipe in from the left edge opens the action list (the edge menu). F43
 - Portrait as three choices (Follow device, Off, Always) instead of a checkbox, and the "More" grouping of settings. F44
+- Codec · chroma: Auto asks for 4:4:4 when the Host can, with 4:2:0 as the fallback. The app never asks for
+  4:4:4 today. F47
 - Wake for an offline Host, from the host list. F45
 - Pairing with Apollo's one-time code (OTP) when nobody sits at the Host (shared by every option). F46

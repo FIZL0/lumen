@@ -18,6 +18,11 @@ https://claude.ai/artifact/HJ8YsFfqySDGGccP5x48Kf, and its source is `journal/20
   - F44: Portrait as three choices and the "More" grouping of settings (after F41)
   - F45: Wake for an offline Host
   - F46: pairing with Apollo's one-time code (OTP)
+  - F47: Codec · chroma, asking for 4:4:4 when the Host can (found by the spec review: the app never sets
+    yuv444 today)
+
+  The spec review also found that the built stats line differs from the concept (drops instead of loss, plus
+  latency) and that the Portrait checkbox is hidden on phones; docs/ux.md now says both.
 
   F41 was refused at first as a duplicate of F40. The two are different work, so it was filed with `--force`.
 
