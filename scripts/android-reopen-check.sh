@@ -82,6 +82,18 @@ if [ -n "$pid_home" ] && [ "$pid_home" = "$pid1" ] && [ "$destroyed" = 0 ]; then
     echo "FAIL: Home did not destroy the activity; Don't keep activities did not take effect"
     exit 2
 fi
+# The middle of the second screenshot: lumen's grey (about 17 of 255) when the Host list is drawn, 0 when black.
+shade=""
+if command -v magick >/dev/null; then
+    shade="$(magick "$out/second-open.png" -alpha off -gravity center -crop 80%x60%+0+0 -format '%[fx:int(255*mean)]' info:)"
+    echo "second opening's mean shade: $shade of 255 (lumen's grey is about 17, black is 0)"
+else
+    echo "magick (ImageMagick) not found: the screenshot is not checked; look at $out/second-open.png"
+fi
+if [ -n "$shade" ] && [ "$shade" -lt 8 ]; then
+    echo "FAIL: the second opening is black (screenshot in $out/second-open.png)"
+    exit 1
+fi
 if [ "$loads" -ge 2 ]; then
     echo "PASS: lumen started again for the second opening"
 else

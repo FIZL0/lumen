@@ -38,16 +38,24 @@
   (the process stays), so Back was not a destroy path here.
 - **Why F35's check missed this.** F35 was the iOS safe-area task. Its check was an iOS Simulator screenshot; it never
   ran on Android or destroyed an activity. The bug was first seen in T31 (Android runtime check) and filed as B15.
+- **Spec review** found three things, all fixed here. (1) The script passed on the library loading twice without
+  looking at the screen: it now also measures the middle of the second screenshot with ImageMagick and fails when
+  it is black (main's black screen: 0 of 255; the fixed Host list: 18). (2) Ending the process in onDestroy would
+  also close lumen while it is in front when a configuration change the manifest did not list (locale, font scale)
+  restarts the activity. The manifest's configChanges now lists all of them (locale, layoutDirection, fontScale,
+  fontWeightAdjustment, colorMode, touchscreen, mcc, mnc, grammaticalGender). On the emulator, changing the font
+  scale to 1.3 and back with lumen in front kept the same process and the Host list drawn. (3) The Javadoc named Back
+  as a destroy path; it no longer does.
+- **After the review**, the rebuilt APK on a fresh emulator: pid 3707 at the first opening, none after Home, 3834 at
+  the second; library loaded 2 times; mean shade 18; `PASS`. The option was back at 0 afterwards.
 - **Emulator.** It broke off once in the middle (adb lost it; its process ended outside this session). I restarted
   it and ran the after check on the fresh one. It was stopped at the end.
 
 ## Not verified
 
 - A real Android phone: none attached; only the x86_64 emulator.
-- Rotation and other config changes. The manifest's configChanges already keeps the activity for rotation, screen
-  size, keyboard, uiMode and density, so those do not destroy it. A change not listed there (locale, font scale)
-  would destroy the activity and now ends the process; while lumen is in front, Android may not open it again by
-  itself. Not tried.
+- Rotation and a locale change were not tried; configChanges lists both, and the font-scale change (same mechanism)
+  was tried. `adb shell am kill` was not tried: it only kills a background process, which starts fresh anyway.
 - A Stream open while Android destroys the activity: the process ends without telling the Host the Stream stopped;
   the Host notices when the connection times out. Not tried (needs a Host).
 - Android killing the process in the background and reopening: not tried, but that was already a fresh process

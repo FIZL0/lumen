@@ -9,8 +9,9 @@ import com.google.androidgamesdk.GameActivity;
  */
 public class MainActivity extends GameActivity {
     /**
-     * Ends the process when Android destroys the activity (Back, "Don't keep activities", or the system
-     * reclaiming it while the process lives on).
+     * Ends the process when Android destroys the activity ("Don't keep activities", the system reclaiming it
+     * while the process lives on, or the activity finishing). The manifest's configChanges lists every
+     * configuration change, so none of them destroys the activity while lumen is in front.
      *
      * <p>GameActivity's own onDestroy blocks this UI thread until android_main returns, but the shell's winit
      * event loop does not return on destroy, and winit cannot start a second event loop in one process. So a
