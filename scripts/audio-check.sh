@@ -39,6 +39,11 @@ audio | all) ;;
 esac
 # After the busy stretch lumen may reopen its output (B7's supervisor); this much time is given before checking.
 recover=2
+# Starving all of lumen makes the Host drop the Stream (B18); lumen notices 2 s after it runs again and starts the
+# Stream again (F54), which takes a few seconds more before the sound is back.
+if [ "$busy_target" = all ]; then
+  recover=8
+fi
 # The Stream sink Sunshine creates on Linux and captures from.
 host_sink="sink-sunshine-stereo"
 tag="lumen-audio-check-$$"
