@@ -34,6 +34,17 @@ settings move under a folded "More" section.
   through `ConfigStore` save and load, the names, the old bool form, the default, the orientation for each choice, and
   the Key combo toggle. `off_keeps_a_fixed_tall_size_wide` checks that Off keeps a fixed tall size wide.
 - The existing phone-layout test in `hosts.rs` still covers the settings with More folded.
+- `settings_with_more_open_fit_a_portrait_phone` (`hosts.rs`, new): the opened More section stays inside an iPhone-sized
+  safe area and shows more widgets than the folded one. To open More from tests, `settings_ui` now calls
+  `settings_ui_more(ui, s, narrow, more_open: Option<bool>)`. Storing egui's CollapsingState under the header's id from
+  the test did not work: the id did not match the header's, since egui salts it internally. The test uses the header's
+  `.open()` instead.
+- `settings_screenshots` (`hosts.rs`, new, GPU, ignored by default): renders the settings with the real egui wgpu
+  renderer to PNGs: desktop folded, desktop with More open, phone folded, phone with More open. Run with
+  `LUMEN_SHOT_DIR=<dir> cargo test -p lumen-app --lib settings_screenshots -- --ignored`. Looked at: four rows up front
+  with Portrait showing Follow device / Off / Always as three buttons, and More folded below them. Opened, More lists
+  frame rate, Virtual display, audio, clipboard and Find Hosts, indented. The phone layout stacks names over controls
+  below the status bar inset.
 
 ## Review
 
@@ -48,6 +59,8 @@ from docs/ux.md. Those settings do not exist yet, so they are filed as F48.
 
 ## Not verified
 
-- The look of the settings screen on a desktop window and on a phone. There is no screenshot harness for egui screens
-  here. The layout test checks only that widgets stay inside a phone's safe area with More folded.
-- The More section opened on a phone is not layout-tested.
+- The settings on a real device's screen (a phone and a desktop window in the running app) were not looked at. The
+  offscreen renders use the same egui code and renderer, but not the platform window, DPI scaling or fonts of a real
+  device.
+- The Portrait Key combo and Follow device turning on a real phone were not run. That needs a phone streaming from a
+  Host.

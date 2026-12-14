@@ -209,6 +209,17 @@ fn settings_rows(ui: &mut egui::Ui, id: &str, narrow: bool, body: impl FnOnce(&m
 /// The settings (docs/ux.md): the four rows up front (Resolution, Portrait, Codec, Bitrate) and the rest
 /// under More (frame rate, virtual display, audio, clipboard, finding Hosts). True when one changed.
 fn settings_ui(ui: &mut egui::Ui, s: &mut Settings, narrow: bool) -> bool {
+    settings_ui_more(ui, s, narrow, None)
+}
+
+/// [`settings_ui`], with More opened (`Some(true)`) or closed (`Some(false)`) by the caller instead of the
+/// person (layout tests and screenshots).
+fn settings_ui_more(
+    ui: &mut egui::Ui,
+    s: &mut Settings,
+    narrow: bool,
+    more_open: Option<bool>,
+) -> bool {
     let before = s.clone();
     settings_rows(ui, "settings", narrow, |ui| {
         settings_row(ui, narrow, "Resolution", |ui| {
@@ -265,6 +276,7 @@ fn settings_ui(ui: &mut egui::Ui, s: &mut Settings, narrow: bool) -> bool {
     egui::CollapsingHeader::new("More")
         .id_salt("settings-more")
         .default_open(false)
+        .open(more_open)
         .show(ui, |ui| {
             settings_rows(ui, "settings-more", narrow, |ui| {
                 settings_row(ui, narrow, "Frame rate", |ui| {
@@ -393,5 +405,174 @@ mod tests {
             });
         });
         assert_inside(&rects, safe);
+    }
+
+    #[test]
+    fn settings_with_more_open_fit_a_portrait_phone() {
+        let mut settings = Settings {
+            bitrate_kbps: 20_000,
+            ..Settings::default()
+        };
+        let (folded, _) = lay_out(|ui| {
+            egui::Frame::new().inner_margin(12.0).show(ui, |ui| {
+                settings_ui(ui, &mut settings, true);
+            });
+        });
+        let (rects, safe) = lay_out(|ui| {
+            egui::Frame::new().inner_margin(12.0).show(ui, |ui| {
+                settings_ui_more(ui, &mut settings, true, Some(true));
+            });
+        });
+        // Opening More shows the rest of the rows: more widgets, all still inside the safe area.
+        assert!(rects.len() > folded.len() + 5, "{} vs {}", rects.len(), folded.len());
+        assert_inside(&rects, safe);
+    }
+
+    /// Draws the settings (More folded and open) on a computer-sized and a phone-sized screen with the real
+    /// egui renderer and writes PNGs to `LUMEN_SHOT_DIR`, for a person (or an agent) to look at. Needs a GPU,
+    /// so it is ignored by default: `LUMEN_SHOT_DIR=/some/dir cargo test -p lumen-app settings_screenshots
+    /// -- --ignored`.
+    #[test]
+    #[ignore = "needs a GPU and LUMEN_SHOT_DIR"]
+    fn settings_screenshots() {
+        let Some(dir) = std::env::var_os("LUMEN_SHOT_DIR") else {
+            eprintln!("SKIP: set LUMEN_SHOT_DIR");
+            return;
+        };
+        let dir = std::path::PathBuf::from(dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let adapter =
+            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+                .expect("a wgpu adapter");
+        let (device, queue) =
+            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
+                .expect("a wgpu device");
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let shots = [
+            ("desktop-folded", egui::vec2(720.0, 360.0), false, false),
+            ("desktop-more", egui::vec2(720.0, 520.0), false, true),
+            ("phone-folded", PHONE, true, false),
+            ("phone-more", PHONE, true, true),
+        ];
+        for (name, size, narrow, more) in shots {
+            let mut settings = Settings::default();
+            let ctx = egui::Context::default();
+            let input = || egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                safe_area_insets: narrow.then_some(egui::SafeAreaInsets(PHONE_INSETS)),
+                ..Default::default()
+            };
+            let mut renderer =
+                egui_wgpu::Renderer::new(&device, format, egui_wgpu::RendererOptions::default());
+            let mut output = None;
+            for _ in 0..3 {
+                let mut out = ctx.run_ui(input(), |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        crate::shell::safe_area::inside(ui, |ui| {
+                            egui::Frame::new().inner_margin(12.0).show(ui, |ui| {
+                                settings_ui_more(ui, &mut settings, narrow, Some(more));
+                            });
+                        });
+                    });
+                });
+                let mut textures = std::mem::take(&mut out.textures_delta);
+                for (id, deltas) in &textures.set {
+                    for delta in deltas {
+                        renderer.update_texture(&device, &queue, *id, delta);
+                    }
+                }
+                textures.clear();
+                output = Some(out);
+            }
+            let output = output.unwrap();
+            let (w, h) = (size.x as u32, size.y as u32);
+            let target = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("settings shot"),
+                size: wgpu::Extent3d {
+                    width: w,
+                    height: h,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            });
+            let view = target.create_view(&Default::default());
+            let jobs = ctx.tessellate(output.shapes, output.pixels_per_point);
+            let screen = egui_wgpu::ScreenDescriptor {
+                size_in_pixels: [w, h],
+                pixels_per_point: output.pixels_per_point,
+            };
+            let mut encoder = device.create_command_encoder(&Default::default());
+            let extra = renderer.update_buffers(&device, &queue, &mut encoder, &jobs, &screen);
+            {
+                let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("settings shot"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                let mut pass = pass.forget_lifetime();
+                renderer.render(&mut pass, &jobs, &screen);
+            }
+            let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("settings shot readback"),
+                size: u64::from(row * h),
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            encoder.copy_texture_to_buffer(
+                target.as_image_copy(),
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &buffer,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(row),
+                        rows_per_image: None,
+                    },
+                },
+                wgpu::Extent3d {
+                    width: w,
+                    height: h,
+                    depth_or_array_layers: 1,
+                },
+            );
+            queue.submit(extra.into_iter().chain(std::iter::once(encoder.finish())));
+            let slice = buffer.slice(..);
+            slice.map_async(wgpu::MapMode::Read, |r| r.expect("map readback"));
+            device
+                .poll(wgpu::PollType::wait_indefinitely())
+                .expect("poll");
+            let bytes = slice.get_mapped_range().expect("mapped readback");
+            let mut pixels = Vec::with_capacity((w * h * 4) as usize);
+            for y in 0..h {
+                let start = (y * row) as usize;
+                pixels.extend_from_slice(&bytes[start..start + (w * 4) as usize]);
+            }
+            let file = std::fs::File::create(dir.join(format!("{name}.png"))).unwrap();
+            let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), w, h);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            encoder
+                .write_header()
+                .unwrap()
+                .write_image_data(&pixels)
+                .unwrap();
+        }
     }
 }
