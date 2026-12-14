@@ -4,6 +4,11 @@ name: CI
 # scripts/check-targets.sh). This covers only the OSes this machine can't: run it before a release.
 on:
   workflow_dispatch:
+    inputs:
+      app_run_only:
+        description: "Only open the app on Windows (skip the test jobs)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,6 +19,7 @@ env:
 jobs:
   test:
     name: test (${{ matrix.os }})
+    if: ${{ !inputs.app_run_only }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -39,4 +45,56 @@ jobs:
           "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "$dir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
       - run: cargo test --locked --workspace
+
+  # Opens the desktop app on Windows for 30 s and fails if it exits by then. Whether the window, the wgpu
+  # surface (WARP, as the runner has no GPU) and the Host list came up is for a look at the screenshot and
+  # log, uploaded as the "app-run-windows" artifact. macOS is run on a real Mac instead (macOS minutes cost
+  # 10x here); `app_run_only` skips the test jobs so this check stays cheap.
+  app-run:
+    name: app run (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install FFmpeg
+        shell: pwsh
+        run: |
+          $name = "ffmpeg-n8.1-latest-win64-lgpl-shared-8.1"
+          $zip = "$env:RUNNER_TEMP\ffmpeg.zip"
+          Invoke-WebRequest "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          $dir = Join-Path $env:RUNNER_TEMP $name
+          "FFMPEG_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "$dir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - run: cargo build --locked -p lumen-app
+      - name: Run the app and take a screenshot
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP\app-run"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $env:LUMEN_LOG = "info"
+          $p = Start-Process -FilePath "target\debug\lumen.exe" -PassThru `
+            -RedirectStandardOutput "$out\stdout.log" -RedirectStandardError "$out\stderr.log"
+          $null = $p.Handle # keep the handle, so ExitCode is readable after it exits
+          Start-Sleep -Seconds 30
+          $alive = -not $p.HasExited
+          try {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("$out\screen.png")
+          } catch { "screenshot failed: $_" | Tee-Object "$out\screenshot-error.txt" }
+          if ($alive) { Stop-Process -Id $p.Id -Force } else { "exit code: $($p.ExitCode)" | Out-File "$out\exit.txt" }
+          Get-Content "$out\stderr.log", "$out\stdout.log" -ErrorAction SilentlyContinue
+          if (-not $alive) { throw "lumen exited within 30 s" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: app-run-windows
+          path: ${{ runner.temp }}/app-run
 
