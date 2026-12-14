@@ -81,9 +81,9 @@ Built:
 
 - Host list with discovery over LAN (mDNS), Tailscale and added addresses.
 - Pairing screen with the PIN lumen chose shown big, and Cancel.
-- Settings rows for Resolution (follows window), Portrait (a checkbox on desktop; phones
-  follow the device and hide the row), Codec (no chroma choice yet), Bitrate (Auto or slider), fps, Virtual
-  display, audio, clipboard sync and discovery sources.
+- Settings rows for Resolution (follows window), Portrait (three choices: Follow device, Off, Always; shown on
+  phones too), Codec (no chroma choice yet) and Bitrate (Auto or slider) up front. Under a folded "More" section:
+  fps, Virtual display, audio, clipboard sync and discovery sources.
 - Key combo cheat sheet, shown after the prefix is held for 0.5 s (`combo_sheet::HOLD`).
 - Stats overlay as one line (fps · ping · drops · decode ms · latency; it shows drops where the concept said
   loss, and adds latency), toggled by a Key combo or a three-finger
@@ -100,7 +100,6 @@ Still to build, with the follow-up task ids filed for them:
 - Phone: a draggable keyboard handle, a three-finger tap that opens the keyboard (the default is a middle click
   today), and a ⋯ button on the toolbar with the person's own Key combo buttons and F-keys. F42
 - A swipe in from the left edge opens the action list (the edge menu). F43
-- Portrait as three choices (Follow device, Off, Always) instead of a checkbox, and the "More" grouping of settings. F44
 - Codec · chroma: Auto asks for 4:4:4 when the Host can, with 4:2:0 as the fallback. The app never asks for
   4:4:4 today. F47
 - Wake for an offline Host, from the host list. F45

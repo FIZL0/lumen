@@ -2,6 +2,7 @@
 
 use crate::config::{CodecChoice, Settings};
 use crate::hosts::HostRow;
+use crate::portrait::PortraitChoice;
 use crate::resolution::ResolutionChoice;
 
 /// What the person asked for on the Host list.
@@ -179,25 +180,38 @@ impl HostsScreen {
     }
 }
 
-/// The four settings up front: resolution, fps, codec and bitrate (plus virtual display and audio). True when one
-/// changed.
-///
-/// Wide: a grid of names and controls. Narrow: each name on a line of its own with its controls under it.
+/// One settings row: its name and its controls. Wide: a grid row. Narrow: the name on a line of its own with
+/// the controls under it.
+fn settings_row(ui: &mut egui::Ui, narrow: bool, name: &str, add: impl FnOnce(&mut egui::Ui)) {
+    if narrow {
+        ui.label(egui::RichText::new(name).strong());
+        ui.horizontal_wrapped(add);
+        ui.add_space(6.0);
+    } else {
+        ui.label(name);
+        ui.horizontal(add);
+        ui.end_row();
+    }
+}
+
+/// A group of settings rows: a two-column grid when wide, a plain column when narrow.
+fn settings_rows(ui: &mut egui::Ui, id: &str, narrow: bool, body: impl FnOnce(&mut egui::Ui)) {
+    if narrow {
+        ui.vertical(body);
+    } else {
+        egui::Grid::new(id)
+            .num_columns(2)
+            .spacing([16.0, 8.0])
+            .show(ui, body);
+    }
+}
+
+/// The settings (docs/ux.md): the four rows up front (Resolution, Portrait, Codec, Bitrate) and the rest
+/// under More (frame rate, virtual display, audio, clipboard, finding Hosts). True when one changed.
 fn settings_ui(ui: &mut egui::Ui, s: &mut Settings, narrow: bool) -> bool {
     let before = s.clone();
-    let body = |ui: &mut egui::Ui| {
-        let row = |ui: &mut egui::Ui, name: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
-            if narrow {
-                ui.label(egui::RichText::new(name).strong());
-                ui.horizontal_wrapped(|ui| add(ui));
-                ui.add_space(6.0);
-            } else {
-                ui.label(name);
-                ui.horizontal(|ui| add(ui));
-                ui.end_row();
-            }
-        };
-        row(ui, "Resolution", &mut |ui| {
+    settings_rows(ui, "settings", narrow, |ui| {
+        settings_row(ui, narrow, "Resolution", |ui| {
             egui::ComboBox::from_id_salt("resolution")
                 .selected_text(match s.resolution {
                     ResolutionChoice::FollowWindow => "Follow window".to_string(),
@@ -219,20 +233,20 @@ fn settings_ui(ui: &mut egui::Ui, s: &mut Settings, narrow: bool) -> bool {
                 });
         });
 
-        row(ui, "Frame rate", &mut |ui| {
-            for fps in [30, 60, 120] {
-                ui.selectable_value(&mut s.fps, fps, format!("{fps}"));
+        settings_row(ui, narrow, "Portrait", |ui| {
+            for choice in PortraitChoice::ALL {
+                ui.selectable_value(&mut s.portrait, choice, choice.label());
             }
         });
 
-        row(ui, "Codec", &mut |ui| {
+        settings_row(ui, narrow, "Codec", |ui| {
             ui.selectable_value(&mut s.codec, CodecChoice::Auto, "Auto");
             ui.selectable_value(&mut s.codec, CodecChoice::H264, "H.264");
             ui.selectable_value(&mut s.codec, CodecChoice::Hevc, "HEVC");
             ui.selectable_value(&mut s.codec, CodecChoice::Av1, "AV1");
         });
 
-        row(ui, "Bitrate", &mut |ui| {
+        settings_row(ui, narrow, "Bitrate", |ui| {
             let mut auto = s.bitrate_kbps == 0;
             if ui.checkbox(&mut auto, "Auto").changed() {
                 s.bitrate_kbps = if auto { 0 } else { 20_000 };
@@ -246,41 +260,40 @@ fn settings_ui(ui: &mut egui::Ui, s: &mut Settings, narrow: bool) -> bool {
             }
         });
 
-        row(ui, "Virtual display", &mut |ui| {
-            ui.checkbox(
-                &mut s.virtual_display,
-                "Ask Apollo for one sized to the Stream",
-            );
-        });
+    });
 
-        // Phones follow the way the device is held instead.
-        if !crate::portrait::follows_device() {
-            row(ui, "Portrait", &mut |ui| {
-                ui.checkbox(&mut s.portrait, "Ask for a tall Stream");
+    egui::CollapsingHeader::new("More")
+        .id_salt("settings-more")
+        .default_open(false)
+        .show(ui, |ui| {
+            settings_rows(ui, "settings-more", narrow, |ui| {
+                settings_row(ui, narrow, "Frame rate", |ui| {
+                    for fps in [30, 60, 120] {
+                        ui.selectable_value(&mut s.fps, fps, format!("{fps}"));
+                    }
+                });
+
+                settings_row(ui, narrow, "Virtual display", |ui| {
+                    ui.checkbox(
+                        &mut s.virtual_display,
+                        "Ask Apollo for one sized to the Stream",
+                    );
+                });
+
+                settings_row(ui, narrow, "Audio", |ui| {
+                    ui.checkbox(&mut s.audio, "Play the Host's sound here");
+                });
+
+                settings_row(ui, narrow, "Clipboard", |ui| {
+                    ui.checkbox(&mut s.clipboard_sync, "Sync copied text with Apollo");
+                });
+
+                settings_row(ui, narrow, "Find Hosts", |ui| {
+                    ui.checkbox(&mut s.discover_lan, "On the LAN");
+                    ui.checkbox(&mut s.discover_tailscale, "Among Tailscale peers");
+                });
             });
-        }
-
-        row(ui, "Audio", &mut |ui| {
-            ui.checkbox(&mut s.audio, "Play the Host's sound here");
         });
-
-        row(ui, "Clipboard", &mut |ui| {
-            ui.checkbox(&mut s.clipboard_sync, "Sync copied text with Apollo");
-        });
-
-        row(ui, "Find Hosts", &mut |ui| {
-            ui.checkbox(&mut s.discover_lan, "On the LAN");
-            ui.checkbox(&mut s.discover_tailscale, "Among Tailscale peers");
-        });
-    };
-    if narrow {
-        ui.vertical(body);
-    } else {
-        egui::Grid::new("settings")
-            .num_columns(2)
-            .spacing([16.0, 8.0])
-            .show(ui, body);
-    }
     *s != before
 }
 

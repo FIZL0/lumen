@@ -245,3 +245,10 @@ _Said_: one-time hint
 _On screen_: Hold Ctrl+Alt+Shift to see the Key combos
 _In code_: overlay::hint, AppConfig::prefix_hint_shown, take_prefix_hint
 _Avoid_: tip, tutorial, onboarding
+
+**More settings**:
+The settings kept folded away below the four up front (Resolution, Portrait, Codec, Bitrate): frame rate, Virtual display, audio, clipboard and finding Hosts.
+_Said_: More
+_On screen_: More
+_In code_: settings_ui's More section in lumen-app shell/ui/hosts.rs
+_Avoid_: advanced settings

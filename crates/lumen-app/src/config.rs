@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::portrait::PortraitChoice;
 use crate::resolution::ResolutionChoice;
 
 /// The settings file inside the config dir.
@@ -60,8 +61,8 @@ pub struct Settings {
     pub codec: CodecChoice,
     /// Ask Apollo for a virtual display sized to the Stream (ignored by Sunshine).
     pub virtual_display: bool,
-    /// Portrait mode: ask for a tall Stream (a turned size). Phones ignore it and follow the device.
-    pub portrait: bool,
+    /// Portrait mode: Follow device, Off or Always (a tall Stream).
+    pub portrait: PortraitChoice,
     /// Play the Stream's audio here.
     pub audio: bool,
     /// Look for Hosts announced on the LAN (mDNS).
@@ -81,7 +82,7 @@ impl Default for Settings {
             bitrate_kbps: 0,
             codec: CodecChoice::Auto,
             virtual_display: true,
-            portrait: false,
+            portrait: PortraitChoice::default(),
             audio: true,
             discover_lan: true,
             discover_tailscale: true,
