@@ -248,6 +248,17 @@ pub fn text_state_keys(text: &str) -> Vec<SoftKey> {
     keys
 }
 
+/// What to take from the editor now: None while it holds the placeholder alone, or while the keyboard is still
+/// composing (a word with suggestions, CJK input: taken once it is committed), and the editor is left as it is.
+/// Else its keys ([`text_state_keys`]), and the editor goes back to the placeholder.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn editor_keys(text: &str, composing: bool) -> Option<Vec<SoftKey>> {
+    if composing || text == EDITOR_PLACEHOLDER {
+        return None;
+    }
+    Some(text_state_keys(text))
+}
+
 /// Everything typed on the soft keyboard since the last call, oldest first.
 pub fn take_typed(event_loop: &ActiveEventLoop) -> Vec<SoftKey> {
     let mut typed = Vec::new();
@@ -257,16 +268,15 @@ pub fn take_typed(event_loop: &ActiveEventLoop) -> Vec<SoftKey> {
         use winit::platform::android::activity::input::{TextInputState, TextSpan};
         let app = event_loop.android_app();
         let state = app.text_input_state();
-        // Text still being composed (a word with suggestions, CJK input) is taken once it is committed.
         // While no keyboard is up this runs every loop too, so the placeholder is in place before one shows.
-        if state.text != EDITOR_PLACEHOLDER && state.compose_region.is_none() {
+        if let Some(keys) = editor_keys(&state.text, state.compose_region.is_some()) {
             let end = EDITOR_PLACEHOLDER.chars().count();
             app.set_text_input_state(TextInputState {
                 text: EDITOR_PLACEHOLDER.to_owned(),
                 selection: TextSpan { start: end, end },
                 compose_region: None,
             });
-            typed.extend(text_state_keys(&state.text));
+            typed.extend(keys);
         }
     }
     #[cfg(not(target_os = "android"))]
@@ -415,14 +425,23 @@ mod tests {
 
     #[test]
     fn composing_text_becomes_one_commit_once_composed() {
-        // `take_typed` waits while a compose region is set; what is there once the keyboard commits the word
-        // is the placeholder and the whole word, sent as one text.
+        // The placeholder alone: nothing to take, nothing to set back.
+        assert_eq!(editor_keys(EDITOR_PLACEHOLDER, false), None);
+        // While the keyboard composes a word (and deletes in it), the editor is left alone.
+        assert_eq!(editor_keys(&edited(0, "hel"), true), None);
+        assert_eq!(editor_keys(&edited(0, "he"), true), None);
+        // Committed: the whole word as one text.
         assert_eq!(
-            text_state_keys(&edited(0, "hello")),
-            [SoftKey::Text("hello".into())]
+            editor_keys(&edited(0, "hello"), false),
+            Some(vec![SoftKey::Text("hello".into())])
+        );
+        // A delete with no composition is taken at once.
+        assert_eq!(
+            editor_keys(&edited(1, ""), false),
+            Some(vec![SoftKey::Backspace])
         );
         // A word composed and then deleted again before it was committed leaves the placeholder: nothing.
-        assert_eq!(text_state_keys(&edited(0, "")), []);
+        assert_eq!(editor_keys(&edited(0, ""), false), None);
     }
 
     #[test]

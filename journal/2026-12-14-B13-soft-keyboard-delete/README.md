@@ -32,6 +32,13 @@
 - Unit tests in `soft_keys.rs`: `the_editor_text_state_turns_into_typed_text_and_deletes` (no change, typed text
   ASCII and not, one delete, three deletes, the whole placeholder deleted, a delete then a letter, text typed
   in the middle) and `composing_text_becomes_one_commit_once_composed`.
+- Spec review: it pointed out that the wait during a composition had no test. I moved that decision into the pure
+  `editor_keys(text, composing)` and tested it: left alone while composing, the whole word once committed.
+  `cargo ndk -t x86_64 check` still builds. The emulator check ran before this refactor, which moved no logic.
+- Known limits, accepted. (1) A diff of text cannot tell some edits apart when both land before lumen reads
+  the editor. For example, a delete and then a space typed leave eight spaces, so both are lost. Each keyboard
+  change wakes the loop, so this needs two edits within one loop. (2) A word delete sends at most eight
+  Backspaces, the length of the placeholder.
 - `scripts/check-targets.sh`: the host and aarch64-apple-ios checks pass. Its aarch64-linux-android step fails
   before lumen's code, in android-activity's build script: `failed to find tool "aarch64-linux-android-clang++"`.
   The script sets CC but not CXX for that target. That is a problem of the script, not of this change (filed).
