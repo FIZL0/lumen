@@ -7,14 +7,14 @@ use lumen_app::session::{
     choose_codec, choose_yuv444, decoder_acceleration,
 };
 use lumen_decode::Acceleration;
+use lumen_proto::http::ServerInfo;
+use lumen_proto::rtsp::VideoCodec;
 
 #[test]
 fn a_444_stream_decodes_in_software_and_a_420_one_takes_the_best_decoder() {
     assert_eq!(decoder_acceleration(true), Acceleration::Software);
     assert_eq!(decoder_acceleration(false), Acceleration::Auto);
 }
-use lumen_proto::http::ServerInfo;
-use lumen_proto::rtsp::VideoCodec;
 
 /// A synthetic serverinfo reply with this `ServerCodecModeSupport`.
 fn server_info(codec_mode_support: u32) -> ServerInfo {

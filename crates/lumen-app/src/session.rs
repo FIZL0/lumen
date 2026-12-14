@@ -279,6 +279,8 @@ async fn launch(request: &StreamRequest) -> Result<Launched, String> {
     };
 
     let mut codec = choose_codec(request.codec, info.codec_mode_support);
+    // Cleared when the Host listed 4:4:4 but refused to set it up: the next try asks for 4:2:0.
+    let mut chroma = request.chroma;
     loop {
         let mut config = StreamConfig::new(
             request.width,
@@ -289,12 +291,7 @@ async fn launch(request: &StreamRequest) -> Result<Launched, String> {
         );
         // Ask for video and audio encryption whenever the Host offers it.
         config.encrypt_media = true;
-        config.yuv444 = choose_yuv444(
-            request.chroma,
-            codec,
-            info.codec_mode_support,
-            DECODER_TAKES_444,
-        );
+        config.yuv444 = choose_yuv444(chroma, codec, info.codec_mode_support, DECODER_TAKES_444);
         tracing::info!(
             %codec,
             chroma = if config.yuv444 { "4:4:4" } else { "4:2:0" },
@@ -307,6 +304,10 @@ async fn launch(request: &StreamRequest) -> Result<Launched, String> {
             {
                 tracing::info!("the Host does not offer {c}; asking for H.264");
                 codec = VideoCodec::H264;
+            }
+            Err(e) if config.yuv444 => {
+                tracing::info!("the Host refused a 4:4:4 Stream ({e}); asking for 4:2:0");
+                chroma = ChromaChoice::Yuv420;
             }
             Err(e) => return Err(format!("RTSP: {e}")),
         }
