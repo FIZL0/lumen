@@ -164,10 +164,10 @@ _In code_: overlay::combo_sheet
 _Avoid_: help overlay, shortcut list
 
 **Stats overlay**:
-The one line of Stream numbers in the top-left corner, turned on and off with a Key combo.
+The Stream numbers in the top-left corner, in three steps (off, one line, full), stepped through with a Key combo or a three-finger swipe up.
 _Said_: stats overlay
-_On screen_: fps · ping · dropped · decode · latency line
-_In code_: overlay::stats, StreamStats, StatsCounter
+_On screen_: fps · ping · loss · decode line; full adds codec · bitrate · Host ms · dropped
+_In code_: overlay::stats, StreamStats, StatsCounter, StatsView, StreamInfo
 _Avoid_: HUD, OSD
 
 **Follow window**:

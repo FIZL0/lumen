@@ -61,7 +61,7 @@ use crate::resolution::{Limits, ResizeTracker, auto_bitrate_kbps, restart_needs_
 use crate::session::{
     Session, SessionEvent, SessionSink, StreamRequest, next_display, no_display_list,
 };
-use crate::stats::StreamStats;
+use crate::stats::{StatsView, StreamInfo, StreamStats};
 
 use gpu::Gpu;
 use keys::MappedKey;
@@ -141,7 +141,10 @@ struct Streaming {
     /// The Host display picked with the next display Key combo; `None` leaves it to the Host.
     display: Option<String>,
     stats: Option<StreamStats>,
-    show_stats: bool,
+    /// The stats overlay's step: off, one line or full.
+    stats_view: StatsView,
+    /// The codec and bitrate the full stats overlay names.
+    stream_info: StreamInfo,
     engine: ComboEngine,
     keyboard: HostKeyboard,
     /// Since when the prefix (and nothing else) is held, for the cheat sheet.
@@ -434,6 +437,7 @@ impl LumenApp {
             proxy: self.proxy.clone(),
             slot: self.slot.clone(),
         });
+        s.stream_info.bitrate_kbps = request.bitrate_kbps;
         s.session = Some(Session::start(self.runtime.handle(), request, sink));
         s.generation = self.generation;
         s.size = size;
@@ -510,7 +514,8 @@ impl LumenApp {
             portrait: self.config.settings.portrait,
             display: None,
             stats: None,
-            show_stats: false,
+            stats_view: StatsView::Off,
+            stream_info: StreamInfo::default(),
             engine: ComboEngine::new(self.input.combos.clone()),
             keyboard: HostKeyboard::default(),
             prefix_since: None,
@@ -611,6 +616,7 @@ impl LumenApp {
             } => {
                 s.started = true;
                 s.status = format!("{width}x{height} {codec} ({decoder})");
+                s.stream_info.codec = codec.to_string();
                 // The first Stream ever names the Key combo prefix once. Phones skip it: their Streams are
                 // driven by touch, and the prefix needs a hardware keyboard.
                 if !soft_keys::PHONE && self.config.take_prefix_hint() {
@@ -724,7 +730,7 @@ impl LumenApp {
             }
             Action::ToggleStats => {
                 if let Screen::Stream(s) = &mut self.screen {
-                    s.show_stats = !s.show_stats;
+                    s.stats_view = s.stats_view.next();
                 }
             }
             Action::PasteAsTyping => {
@@ -1156,8 +1162,14 @@ impl LumenApp {
                 }
                 Screen::Stream(s) => {
                     let ctx = ui.ctx().clone();
-                    if s.show_stats || !s.started {
-                        overlay::stats::show(&ctx, s.stats.as_ref(), &s.status);
+                    if s.stats_view != StatsView::Off || !s.started {
+                        overlay::stats::show(
+                            &ctx,
+                            s.stats_view,
+                            s.stats.as_ref(),
+                            &s.stream_info,
+                            &s.status,
+                        );
                     }
                     if s.sheet_visible {
                         overlay::combo_sheet::show(&ctx, s.engine.bindings());

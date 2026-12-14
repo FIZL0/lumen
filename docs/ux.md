@@ -85,9 +85,11 @@ Built:
   follow the device and hide the row), Codec (no chroma choice yet), Bitrate (Auto or slider), fps, Virtual
   display, audio, clipboard sync and discovery sources.
 - Key combo cheat sheet, shown after the prefix is held for 0.5 s (`combo_sheet::HOLD`).
-- Stats overlay as one line (fps · ping · drops · decode ms · latency; it shows drops where the concept said
-  loss, and adds latency), toggled by a Key combo or a three-finger
-  swipe up.
+- Stats overlay in three steps: off, one line (fps · ping · loss · decode ms) and full (adds codec, bitrate,
+  Host ms and drops); the stats Key combo and a three-finger swipe up step through them. Loss is the share of
+  received frames dropped in the window (lumen has no packet-loss count of its own yet).
+- One-time hint at the first Stream that names the Key combo prefix (desktop only; phones skip it), remembered
+  in lumen.toml (`prefix_hint_shown`).
 - Phone toolbar with Esc, Tab, Ctrl, Alt, Super and the arrows, where the modifiers latch (`extra_keys.rs`,
   `mobile_keys.rs`).
 - Trackpad mode: two-finger tap = right click, three-finger tap = middle click, three-finger swipes = actions
@@ -95,8 +97,6 @@ Built:
 
 Still to build, with the follow-up task ids filed for them:
 
-- Stats overlay in three steps: off, one line, and full (adds codec, bitrate, Host ms and drops). F40
-- One-time hint at the first Stream that names the Key combo prefix. F41
 - Phone: a draggable keyboard handle, a three-finger tap that opens the keyboard (the default is a middle click
   today), and a ⋯ button on the toolbar with the person's own Key combo buttons and F-keys. F42
 - A swipe in from the left edge opens the action list (the edge menu). F43

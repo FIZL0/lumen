@@ -42,16 +42,80 @@ impl StreamStats {
         self.rtt / 2 + self.host_latency + self.decode_time
     }
 
-    /// The one-line form of the stats overlay: `fps · ping · loss · decode ms`.
+    /// Loss: the share of received frames that were dropped (after a lost packet the frames that refer to the
+    /// lost one are dropped until an IDR frame comes), in percent. 0 when no frame came.
+    pub fn loss_percent(&self) -> f64 {
+        if self.frames_received == 0 {
+            0.0
+        } else {
+            f64::from(self.frames_dropped.min(self.frames_received)) * 100.0
+                / f64::from(self.frames_received)
+        }
+    }
+
+    /// The one-line step of the stats overlay: `fps · ping · loss · decode ms`.
     pub fn one_line(&self) -> String {
         format!(
-            "{:.0} fps · {} ms ping · {} dropped · {:.1} ms decode · ~{} ms latency",
+            "{:.0} fps · {} ms ping · {:.1}% loss · {:.1} ms decode",
             self.decoded_fps(),
             self.rtt.as_millis(),
-            self.frames_dropped,
+            self.loss_percent(),
             self.decode_time.as_secs_f64() * 1000.0,
-            self.latency().as_millis()
         )
+    }
+
+    /// The full step of the stats overlay: the one line, and under it the codec, bitrate, Host ms (capture and
+    /// encode on the Host) and drops.
+    pub fn full(&self, stream: &StreamInfo) -> String {
+        format!(
+            "{}\n{} · {:.1} Mbps · {:.1} ms Host · {} dropped",
+            self.one_line(),
+            stream.codec,
+            f64::from(stream.bitrate_kbps) / 1000.0,
+            self.host_latency.as_secs_f64() * 1000.0,
+            self.frames_dropped,
+        )
+    }
+}
+
+/// What the full stats overlay names about the Stream itself.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StreamInfo {
+    /// The codec the Host sends, such as `HEVC`.
+    pub codec: String,
+    /// The bitrate asked of the Host.
+    pub bitrate_kbps: u32,
+}
+
+/// The steps of the stats overlay (docs/ux.md): off, one line, full. The stats Key combo and the three-finger
+/// swipe up go to the next step, and from full back to off.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StatsView {
+    #[default]
+    Off,
+    /// fps · ping · loss · decode ms.
+    OneLine,
+    /// The one line, plus codec, bitrate, Host ms and drops.
+    Full,
+}
+
+impl StatsView {
+    /// The step after this one.
+    pub fn next(self) -> StatsView {
+        match self {
+            StatsView::Off => StatsView::OneLine,
+            StatsView::OneLine => StatsView::Full,
+            StatsView::Full => StatsView::Off,
+        }
+    }
+
+    /// The overlay's text at this step; `None` when off.
+    pub fn text(self, stats: &StreamStats, stream: &StreamInfo) -> Option<String> {
+        match self {
+            StatsView::Off => None,
+            StatsView::OneLine => Some(stats.one_line()),
+            StatsView::Full => Some(stats.full(stream)),
+        }
     }
 }
 
