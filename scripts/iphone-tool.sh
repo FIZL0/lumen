@@ -29,7 +29,7 @@ missing() { echo "$1"; exit 69; }
 command -v ios >/dev/null 2>&1 || missing "go-ios (ios) is not on PATH"
 [ -d "$rig" ] || missing "no rig folder at $rig"
 
-# Busy (75) or not on USB (69): ui-15.sh's own state, so the lock and its 30-minute stale rule stay in one place.
+# Busy (75) or not on USB (69): ui-15.sh's own state (go-ios's `ios list` must name the phone's UDID), so the lock and its 30-minute stale rule stay in one place.
 out="$("$ui" state 2>&1)"
 r=$?
 case $r in
@@ -44,7 +44,7 @@ if curl -sf -m 3 "$wda/status" >/dev/null 2>&1; then
   exit 0
 fi
 # go-ios keeps its pairing identity in the current folder: run it from the rig.
-apps="$(cd "$rig" && timeout 20 ios apps --udid="$udid" 2>/dev/null)" ||
+apps="$(cd "$rig" && timeout 10 ios apps --udid="$udid" 2>/dev/null)" ||
   missing "go-ios could not list the phone's apps (locked with a passcode, or not trusted?)"
 printf '%s' "$apps" | grep -q "$wda_bundle" ||
   missing "WebDriverAgent ($wda_bundle) is not installed on the phone (iFizBox docs/iphone15.md)"

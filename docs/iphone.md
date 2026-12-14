@@ -46,8 +46,9 @@ lock.
 An agent that holds the phone runs `scripts/iphone-check.sh` with `IPHONE_ME=<its task id>`. Then the busy line
 names the task. The iPhone checks to run are listed in `docs/checks.md`.
 
-Settings: `IPHONE_UI`, `IFIZBOX_15_RIG` and `IFIZBOX_15_UDID` as for `iphone-check.sh`, plus `IPHONE_WDA`, the
-WebDriverAgent address (default `http://127.0.0.1:8100`).
+Settings: `IPHONE_UI`, `IFIZBOX_15_RIG` and `IFIZBOX_15_UDID` as for `iphone-check.sh`. `IPHONE_WDA` is the
+WebDriverAgent address that this check alone probes (default `http://127.0.0.1:8100`; `iphone-check.sh` always
+uses that one).
 
 ## Steps
 
