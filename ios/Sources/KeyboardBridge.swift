@@ -72,12 +72,9 @@ enum KeyboardBridge {
             lumen_soft_keyboard_visible(true)
         }
         center.addObserver(
-            forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main
+            // Did, not Will: a rotation or an undocked iPad keyboard can send a WillHide for a keyboard that stays.
+            forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main
         ) { _ in
-            // Resign too, so the next show's becomeFirstResponder brings the keyboard back.
-            if KeyboardBridge.field?.isFirstResponder == true {
-                KeyboardBridge.field?.resignFirstResponder()
-            }
             lumen_soft_keyboard_visible(false)
         }
     }
@@ -91,6 +88,10 @@ enum KeyboardBridge {
                 window.addSubview(field)
             }
             self.field = field
+            // The person hid the keyboard while the field kept focus: becomeFirstResponder alone does nothing.
+            if field.isFirstResponder {
+                field.resignFirstResponder()
+            }
             field.becomeFirstResponder()
         } else {
             field?.resignFirstResponder()

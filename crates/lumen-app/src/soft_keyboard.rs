@@ -117,7 +117,7 @@ pub extern "C" fn lumen_soft_key_backspace() {
     push(SoftKey::Backspace);
 }
 
-/// The Swift host saw its keyboard shown (true) or hidden (false): `keyboardDidShow` / `keyboardWillHide`.
+/// The Swift host saw its keyboard shown (true) or hidden (false): `keyboardDidShow` / `keyboardDidHide`.
 #[cfg(target_os = "ios")]
 #[unsafe(no_mangle)]
 pub extern "C" fn lumen_soft_keyboard_visible(shown: bool) {
