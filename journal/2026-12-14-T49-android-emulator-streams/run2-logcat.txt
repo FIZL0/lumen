@@ -1,0 +1,607 @@
+--------- beginning of system
+12-14 13:45:37.023 D/CompatibilityChangeReporter(  539): Compat change id reported: 161252188; UID 10143; state: DISABLED
+12-14 13:45:37.023 W/ActivityTaskManager(  539): callingPackage for (uid=2000, pid=2608) has no WPC
+12-14 13:45:37.024 D/CompatibilityChangeReporter(  539): Compat change id reported: 265464455; UID 10143; state: DISABLED
+12-14 13:45:37.024 D/CompatibilityChangeReporter(  539): Compat change id reported: 265452344; UID 10143; state: DISABLED
+12-14 13:45:37.024 D/CompatibilityChangeReporter(  539): Compat change id reported: 266124927; UID 10143; state: DISABLED
+12-14 13:45:37.024 D/CompatibilityChangeReporter(  539): Compat change id reported: 265451093; UID 10143; state: DISABLED
+12-14 13:45:37.024 D/CompatibilityChangeReporter(  539): Compat change id reported: 265456536; UID 10143; state: DISABLED
+12-14 13:45:37.025 D/CompatibilityChangeReporter(  539): Compat change id reported: 255940284; UID 10143; state: DISABLED
+12-14 13:45:37.025 D/CompatibilityChangeReporter(  539): Compat change id reported: 236283604; UID 10143; state: DISABLED
+12-14 13:45:37.025 D/CompatibilityChangeReporter(  539): Compat change id reported: 263959004; UID 10143; state: DISABLED
+12-14 13:45:37.025 D/CompatibilityChangeReporter(  539): Compat change id reported: 264304459; UID 10143; state: DISABLED
+12-14 13:45:37.025 D/CompatibilityChangeReporter(  539): Compat change id reported: 264301586; UID 10143; state: DISABLED
+12-14 13:45:37.025 D/CompatibilityChangeReporter(  539): Compat change id reported: 254631730; UID 10143; state: DISABLED
+12-14 13:45:37.025 D/CompatibilityChangeReporter(  539): Compat change id reported: 273509367; UID 10143; state: DISABLED
+12-14 13:45:37.025 D/CompatibilityChangeReporter(  539): Compat change id reported: 263259275; UID 10143; state: DISABLED
+12-14 13:45:37.025 D/CompatibilityChangeReporter(  539): Compat change id reported: 174042980; UID 10143; state: DISABLED
+12-14 13:45:37.025 D/CompatibilityChangeReporter(  539): Compat change id reported: 174042936; UID 10143; state: DISABLED
+12-14 13:45:37.025 D/CompatibilityChangeReporter(  539): Compat change id reported: 181136395; UID 10143; state: DISABLED
+12-14 13:45:37.025 D/CompatibilityChangeReporter(  539): Compat change id reported: 194480991; UID 10143; state: ENABLED
+12-14 13:45:37.031 D/CompatibilityChangeReporter(  539): Compat change id reported: 184838306; UID 10143; state: DISABLED
+12-14 13:45:37.031 D/CompatibilityChangeReporter(  539): Compat change id reported: 185004937; UID 10143; state: DISABLED
+12-14 13:45:37.032 D/CompatibilityChangeReporter(  539): Compat change id reported: 197654537; UID 10143; state: ENABLED
+12-14 13:45:37.032 D/CompatibilityChangeReporter(  539): Compat change id reported: 205907456; UID 10143; state: ENABLED
+12-14 13:45:37.033 I/ActivityTaskManager(  539): START u0 {flg=0x10000000 cmp=app.lumen/.MainActivity} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=0
+12-14 13:45:37.035 D/CompatibilityChangeReporter(  539): Compat change id reported: 135634846; UID 10143; state: DISABLED
+12-14 13:45:37.035 D/CompatibilityChangeReporter(  539): Compat change id reported: 143937733; UID 10143; state: ENABLED
+--------- beginning of main
+12-14 13:45:37.041 D/SplashScreenView(  759): Build android.window.SplashScreenView{792de41 V.E...... ......ID 0,0-0,0}
+12-14 13:45:37.041 D/SplashScreenView(  759): Icon: view: android.widget.ImageView{869fe6 V.ED..... ......I. 0,0-0,0 #10204f0 android:id/splashscreen_icon_view} drawable: com.android.wm.shell.startingsurface.SplashscreenIconDrawableFactory$ImmobileIconDrawable@fee5927 size: 420
+12-14 13:45:37.041 D/SplashScreenView(  759): Branding: view: android.view.View{2d007d4 G.ED..... ......I. 0,0-0,0 #10204ef android:id/splashscreen_branding_view} drawable: null size w: 0 h: 0
+12-14 13:45:37.043 V/WindowManagerShell(  759): Transition requested: android.os.BinderProxy@6ee1d7d TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=26 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=app.lumen/.MainActivity } baseActivity=ComponentInfo{app.lumen/app.lumen.MainActivity} topActivity=ComponentInfo{app.lumen/app.lumen.MainActivity} origActivity=null realActivity=ComponentInfo{app.lumen/app.lumen.MainActivity} numActivities=1 lastActiveTime=253157 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@c0cd472} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 128 - 0, 0) topActivityInfo=ActivityInfo{c5d60c3 app.lumen.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-14 13:45:37.047 D/CompatibilityChangeReporter(  539): Compat change id reported: 265195908; UID 10143; state: ENABLED
+12-14 13:45:37.048 D/CompatibilityChangeReporter(  539): Compat change id reported: 168419799; UID 10143; state: DISABLED
+12-14 13:45:37.048 D/CompatibilityChangeReporter(  539): Compat change id reported: 273564678; UID 10143; state: DISABLED
+12-14 13:45:37.052 D/Zygote  (  345): Forked child process 2611
+12-14 13:45:37.053 I/ActivityManager(  539): Start proc 2611:app.lumen/u0a143 for next-top-activity {app.lumen/app.lumen.MainActivity}
+12-14 13:45:37.063 D/CoreBackPreview(  539): Window{ae95b71 u0 Splash Screen app.lumen}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@355cac4, mPriority=0, mIsAnimationCallback=false}
+12-14 13:45:37.078 I/BpBinder(  389): onLastStrongRef automatically unlinking death recipients: 
+12-14 13:45:37.088 I/app.lumen( 2611): Late-enabling -Xcheck:jni
+12-14 13:45:37.090 D/EGL_emulation( 1020): app_time_stats: avg=1541.78ms min=57.40ms max=3026.17ms count=2
+12-14 13:45:37.105 V/WindowManagerShell(  759): onTransitionReady android.os.BinderProxy@6ee1d7d: {id=12 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{android.window.IWindowContainerToken$Stub$Proxy@2acce96} m=OPEN f=NONE leash=Surface(name=Task=26)/@0x1c8253b sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WCT{android.window.IWindowContainerToken$Stub$Proxy@889da17} m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x4320458 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0}]}
+12-14 13:45:37.106 V/WindowManagerShell(  759): Playing animation for (#12)android.os.BinderProxy@6ee1d7d@0
+12-14 13:45:37.106 V/WindowManagerShell(  759):  try handler com.android.wm.shell.transition.DefaultMixedHandler@9cf5a98
+12-14 13:45:37.106 V/WindowManagerShell(  759):  try handler com.android.wm.shell.keyguard.KeyguardTransitionHandler@a97aed6
+12-14 13:45:37.106 V/WindowManagerShell(  759):  try handler com.android.wm.shell.activityembedding.ActivityEmbeddingController@95ed557
+12-14 13:45:37.106 V/WindowManagerShell(  759):  try handler com.android.wm.shell.recents.RecentsTransitionHandler@aab8844
+12-14 13:45:37.106 V/ShellRecents(  759): RecentsTransitionHandler.startAnimation: no controller found
+12-14 13:45:37.106 V/WindowManagerShell(  759):  try handler com.android.wm.shell.pip.PipTransition@f577986
+12-14 13:45:37.107 V/WindowManagerShell(  759):  try handler com.android.wm.shell.splitscreen.StageCoordinator@2e9c247
+12-14 13:45:37.107 V/WindowManagerShell(  759):  try handler com.android.wm.shell.transition.RemoteTransitionHandler@dc6b33f
+12-14 13:45:37.107 V/WindowManagerShell(  759): Transition doesn't have explicit remote, search filters for match for {id=12 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{android.window.IWindowContainerToken$Stub$Proxy@2acce96} m=OPEN f=NONE leash=Surface(name=Task=26)/@0x1c8253b sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WCT{android.window.IWindowContainerToken$Stub$Proxy@889da17} m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x4320458 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0}]}
+12-14 13:45:37.107 V/WindowManagerShell(  759):  Checking filter Pair{{types=[] flags=0x0] notFlags=0x100 checks=[{atype=home independent=true modes=[OPEN,TO_FRONT] flags=NONE mustBeTask=false order=TOP topActivity=ComponentInfo{com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher}},{atype=standard independent=true modes=[CLOSE,TO_BACK] flags=NONE mustBeTask=false order=ANY topActivity=null}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@9082d31, appThread = android.app.IApplicationThread$Stub$Proxy@b265c16, debugName = QuickstepLaunchHome }}
+12-14 13:45:37.107 V/WindowManagerShell(  759):  Delegate animation for #12 to null
+12-14 13:45:37.107 V/WindowManagerShell(  759):  try handler com.android.wm.shell.transition.DefaultTransitionHandler@e0d8155
+12-14 13:45:37.107 V/WindowManagerShell(  759): start default transition animation, info = {id=12 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{android.window.IWindowContainerToken$Stub$Proxy@2acce96} m=OPEN f=NONE leash=Surface(name=Task=26)/@0x1c8253b sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WCT{android.window.IWindowContainerToken$Stub$Proxy@889da17} m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x4320458 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0}]}
+12-14 13:45:37.107 V/WindowManagerShell(  759): loadAnimation: anim=android.view.animation.AnimationSet@2265fed animAttr=0x13 type=OPEN isEntrance=false
+12-14 13:45:37.107 V/WindowManagerShell(  759): loadAnimation: anim=android.view.animation.AnimationSet@a160de9 animAttr=0x12 type=OPEN isEntrance=true
+12-14 13:45:37.108 V/WindowManagerShell(  759):  animated by com.android.wm.shell.transition.DefaultTransitionHandler@e0d8155
+12-14 13:45:37.122 V/WindowManager(  539): Sent Transition #12 createdAt=12-14 13:45:37.026 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=26 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=app.lumen/.MainActivity } baseActivity=ComponentInfo{app.lumen/app.lumen.MainActivity} topActivity=ComponentInfo{app.lumen/app.lumen.MainActivity} origActivity=null realActivity=ComponentInfo{app.lumen/app.lumen.MainActivity} numActivities=1 lastActiveTime=253157 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{6abe4cf Task{80a64f5 #26 type=standard A=10143:app.lumen}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 128 - 0, 0) topActivityInfo=ActivityInfo{e01ae5c app.lumen.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-14 13:45:37.122 V/WindowManager(  539):     startWCT=WindowContainerTransaction { changes = {} hops = [] errorCallbackToken=null taskFragmentOrganizer=null }
+12-14 13:45:37.122 V/WindowManager(  539):     info={id=12 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{6abe4cf Task{80a64f5 #26 type=standard A=10143:app.lumen}}} m=OPEN f=NONE leash=Surface(name=Task=26)/@0x6e73dad sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WCT{RemoteToken{ba0c0de Task{bc50741 #1 type=home}}} m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x6412ed4 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0}]}
+12-14 13:45:37.126 I/app.lumen( 2611): Using CollectorTypeCC GC.
+12-14 13:45:37.128 W/app.lumen( 2611): Unexpected CPU variant for x86: x86_64.
+12-14 13:45:37.128 W/app.lumen( 2611): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+12-14 13:45:37.145 W/ActivityTaskManager(  539): takeTaskSnapshot: taskId=9 not found or not visible
+12-14 13:45:37.146 I/adbd    (  419): jdwp connection from 2611
+12-14 13:45:37.151 W/ActivityTaskManager(  539): takeTaskSnapshot: taskId=19 not found or not visible
+12-14 13:45:37.210 D/CompatibilityChangeReporter( 2611): Compat change id reported: 171979766; UID 10143; state: ENABLED
+12-14 13:45:37.210 D/CompatibilityChangeReporter( 2611): Compat change id reported: 242716250; UID 10143; state: ENABLED
+12-14 13:45:37.217 D/CompatibilityChangeReporter(  539): Compat change id reported: 170503758; UID 10143; state: ENABLED
+12-14 13:45:37.222 W/ziparchive( 2611): Unable to open '/data/app/~~Yk3v1GWzsGAuKEcQZhrdGg==/app.lumen-avgQKi5A4WQqgxccCnoE2A==/base.dm': No such file or directory
+12-14 13:45:37.223 W/ziparchive( 2611): Unable to open '/data/app/~~Yk3v1GWzsGAuKEcQZhrdGg==/app.lumen-avgQKi5A4WQqgxccCnoE2A==/base.dm': No such file or directory
+12-14 13:45:37.272 D/nativeloader( 2611): Configuring clns-6 for other apk /data/app/~~Yk3v1GWzsGAuKEcQZhrdGg==/app.lumen-avgQKi5A4WQqgxccCnoE2A==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~Yk3v1GWzsGAuKEcQZhrdGg==/app.lumen-avgQKi5A4WQqgxccCnoE2A==/lib/x86_64:/data/app/~~Yk3v1GWzsGAuKEcQZhrdGg==/app.lumen-avgQKi5A4WQqgxccCnoE2A==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.lumen
+12-14 13:45:37.285 V/GraphicsEnvironment( 2611): Currently set values for:
+12-14 13:45:37.286 V/GraphicsEnvironment( 2611):   angle_gl_driver_selection_pkgs=[]
+12-14 13:45:37.288 V/GraphicsEnvironment( 2611):   angle_gl_driver_selection_values=[]
+12-14 13:45:37.288 V/GraphicsEnvironment( 2611): ANGLE GameManagerService for app.lumen: false
+12-14 13:45:37.288 V/GraphicsEnvironment( 2611): app.lumen is not listed in per-application setting
+12-14 13:45:37.288 V/GraphicsEnvironment( 2611): Neither updatable production driver nor prerelease driver is supported.
+12-14 13:45:37.310 I/ActivityManager(  539): Flag disabled. Ignoring finishAttachApplication from uid: 10143. pid: 2611
+12-14 13:45:37.319 D/libEGL  ( 2611): loaded /vendor/lib64/egl/libEGL_emulation.so
+12-14 13:45:37.321 D/libEGL  ( 2611): loaded /vendor/lib64/egl/libGLESv1_CM_emulation.so
+12-14 13:45:37.323 D/libEGL  ( 2611): loaded /vendor/lib64/egl/libGLESv2_emulation.so
+12-14 13:45:37.329 W/Looper  (  759): Slow dispatch took 32ms wmshell.anim h=android.view.Choreographer$FrameHandler c=android.view.Choreographer$FrameDisplayEventReceiver@221367 m=0
+12-14 13:45:37.357 D/AppCompatDelegate( 2611): Checking for metadata for AppLocalesMetadataHolderService : Service not found
+12-14 13:45:37.378 D/gti.InputConnection( 2611): InputConnection created
+12-14 13:45:37.388 D/gti.InputConnection( 2611): setEditorInfo
+12-14 13:45:37.393 W/app.lumen( 2611): Accessing hidden method Landroid/view/ViewGroup;->makeOptionalFitsSystemWindows()V (unsupported, reflection, allowed)
+12-14 13:45:37.395 I/GameActivity( 2611): Looking for library liblumen_app.so
+12-14 13:45:37.396 I/GameActivity( 2611): Found library liblumen_app.so. Loading...
+12-14 13:45:37.399 V/WindowManagerShell(  759): Transition animation finished (aborted=false), notifying core (#12)android.os.BinderProxy@6ee1d7d@0
+12-14 13:45:37.401 D/GameActivity( 2611): GameActivity_register
+12-14 13:45:37.402 V/GameActivity( 2611): Registering com/google/androidgamesdk/GameActivity's 24 native methods...
+12-14 13:45:37.402 D/GameActivity( 2611): SDK version: 34
+12-14 13:45:37.402 V/WindowManager(  539): Finish Transition #12: created at 12-14 13:45:37.026 collect-started=0.047ms request-sent=7.314ms started=28.726ms ready=73.08ms sent=78.703ms finished=373.218ms
+12-14 13:45:37.403 V/WindowManagerShell(  759): Track 0 became idle
+12-14 13:45:37.403 V/WindowManagerShell(  759): All active transition animations finished
+12-14 13:45:37.404 I/android-activity( 2611): Creating: Activity = 0x2c06, saved state size = 0
+12-14 13:45:37.404 V/threaded_app( 2611): Creating: 0x781d3534cb70
+12-14 13:45:37.404 V/threaded_app( 2611): Callbacks set: 0x781d3534cbc0
+12-14 13:45:37.404 V/threaded_app( 2611): Launching android_app_entry in a thread
+12-14 13:45:37.404 V/threaded_app( 2611): android_app_entry called
+12-14 13:45:37.404 V/threaded_app( 2611): android_app = 0x781c65356cd0
+12-14 13:45:37.404 V/threaded_app( 2611): config = 0x781d5536ef70
+12-14 13:45:37.404 V/threaded_app( 2611): activity = 0x781d3534cb70
+12-14 13:45:37.404 V/threaded_app( 2611): assetmanager = 0x781d35351990
+12-14 13:45:37.404 V/threaded_app( 2611): Config: mcc=310 mnc=260 lang=en cnt=US orien=1 touch=3 dens=420 keys=2 nav=1 keysHid=1 navHid=0 sdk=34 size=2 long=2 modetype=1 modenight=1
+12-14 13:45:37.438 D/lumen   ( 2611): lumen_proto::discover: no Tailscale peers error=tailscale status unavailable: CLI: Permission denied (os error 13); LocalAPI: No such file or directory (os error 2)
+12-14 13:45:37.446 V/GameActivity( 2611): onStart_native
+12-14 13:45:37.446 V/threaded_app( 2611): Start: 0x781d3534cb70
+12-14 13:45:37.447 V/threaded_app( 2611): activityState=11
+12-14 13:45:37.447 W/lumen   ( 2611): winit::platform_impl::android: TODO: forward onStart notification to application
+12-14 13:45:37.449 V/threaded_app( 2611): Resume: 0x781d3534cb70
+12-14 13:45:37.449 V/threaded_app( 2611): activityState=12
+12-14 13:45:37.449 D/lumen   ( 2611): winit::platform_impl::android: App Resumed - is running
+12-14 13:45:37.451 D/CompatibilityChangeReporter( 2611): Compat change id reported: 237531167; UID 10143; state: DISABLED
+12-14 13:45:37.452 W/OpenGLRenderer( 2611): Unknown dataspace 0
+12-14 13:45:37.459 V/GameActivity( 2611): onImeInsetsChanged from Text Listener
+12-14 13:45:37.459 V/threaded_app( 2611): WindowInsetsChanged: 0x781d3534cb70
+12-14 13:45:37.459 W/lumen   ( 2611): winit::platform_impl::android: TODO: handle Android InsetsChanged notification
+12-14 13:45:37.459 D/CoreBackPreview(  539): Window{bcb01de u0 app.lumen/app.lumen.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@3bb668c, mPriority=0, mIsAnimationCallback=false}
+12-14 13:45:37.466 V/threaded_app( 2611): ContentRectChanged: 0x781d3534cb70 -- (0 0) (1080 2400)
+12-14 13:45:37.466 W/lumen   ( 2611): winit::platform_impl::android: TODO: find a way to notify application of content rect change
+12-14 13:45:37.468 V/GameActivity( 2611): onSurfaceCreated_native
+12-14 13:45:37.468 V/threaded_app( 2611): NativeWindowCreated: 0x781d3534cb70 -- 0x781cd536df10
+12-14 13:45:37.468 V/threaded_app( 2611): android_app_set_window called
+12-14 13:45:37.468 V/threaded_app( 2611): APP_CMD_INIT_WINDOW
+12-14 13:45:37.469 V/threaded_app( 2611): NativeWindowResized: 0x781d3534cb70 -- 0x781cd536df10 ( 1080 x 2400 )
+12-14 13:45:37.470 V/threaded_app( 2611): NativeWindowRedrawNeeded: 0x781d3534cb70 -- 0x781cd536df10
+12-14 13:45:37.511 W/OpenGLRenderer( 2611): Failed to initialize 101010-2 format, error = EGL_SUCCESS
+12-14 13:45:37.512 E/platform( 2611): Failed to open rendernode: No such file or directory
+12-14 13:45:37.512 I/androidemu( 2611): HealthMonitor enabled. Returning monitor.
+12-14 13:45:37.514 D/vulkan  ( 2611): searching for layers in '/data/app/~~Yk3v1GWzsGAuKEcQZhrdGg==/app.lumen-avgQKi5A4WQqgxccCnoE2A==/lib/x86_64'
+12-14 13:45:37.514 D/vulkan  ( 2611): searching for layers in '/data/app/~~Yk3v1GWzsGAuKEcQZhrdGg==/app.lumen-avgQKi5A4WQqgxccCnoE2A==/base.apk!/lib/x86_64'
+--------- beginning of kernel
+12-14 13:45:37.619 I/servicemanager(    0): Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-14 13:45:37.531 I/hwservicemanager(  155): getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-14 13:45:37.531 I/Gralloc4( 2611): mapper 4.x is not supported
+12-14 13:45:37.570 I/RustStdoutStderr( 2611): s_glBindAttribLocation: bind attrib 0 name position
+12-14 13:45:37.570 I/RustStdoutStderr( 2611): s_glBindAttribLocation: bind attrib 1 name color
+12-14 13:45:37.623 I/RustStdoutStderr( 2611): s_glBindAttribLocation: bind attrib 0 name position
+12-14 13:45:37.623 I/RustStdoutStderr( 2611): s_glBindAttribLocation: bind attrib 1 name color
+12-14 13:45:37.662 D/goldfish_vulkan( 2611): ensureSyncDeviceFd: created sync device for current Vulkan process: 108
+12-14 13:45:37.709 D/GameActivity( 2611): ************** mainWorkCallback *********
+12-14 13:45:37.710 D/gti.InputConnection( 2611): setEditorInfo
+12-14 13:45:37.715 W/ziparchive(  539): Unable to open '/data/app/~~Yk3v1GWzsGAuKEcQZhrdGg==/app.lumen-avgQKi5A4WQqgxccCnoE2A==/base.dm': No such file or directory
+12-14 13:45:37.717 I/ActivityTaskManager(  539): Displayed app.lumen/.MainActivity for user 0: +690ms
+12-14 13:45:37.724 I/ImeTracker( 1020): com.android.launcher3:a2c941f4: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-14 13:45:37.725 I/ImeTracker(  539): com.android.launcher3:a2c941f4: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-14 13:45:37.732 V/threaded_app( 2611): WindowFocusChanged: 0x781d3534cb70 -- 1
+12-14 13:45:37.735 D/CompatibilityChangeReporter(  539): Compat change id reported: 214016041; UID 10143; state: ENABLED
+12-14 13:45:37.735 I/ImeTracker(  539): app.lumen:1b3c8493: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-14 13:45:37.735 I/ImeTracker(  539): app.lumen:1b3c8493: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-14 13:45:38.123 W/WindowOnBackDispatcher(  759): sendCancelIfRunning: isInProgress=falsecallback=android.view.ViewRootImpl$$ExternalSyntheticLambda17@74fc5be
+12-14 13:45:38.124 D/CoreBackPreview(  539): Window{ae95b71 u0 Splash Screen app.lumen EXITING}: Setting back callback null
+12-14 13:45:38.124 W/InputManager-JNI(  539): Input channel object 'ae95b71 Splash Screen app.lumen (client)' was disposed without first being removed with the input manager!
+12-14 13:45:38.176 W/FrameTracker(  759): Missed App frame:JANK_APP_DEADLINE_MISSED, 74231, 0, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+12-14 13:45:38.176 W/FrameTracker(  759): Missing HWUI jank callback for vsyncId: 74231, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+12-14 13:45:38.176 W/FrameTracker(  759): Missed SF frame:UNKNOWN: 66, 74260, 50693054, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+12-14 13:45:38.176 W/FrameTracker(  759): Missed App frame:UNKNOWN: 74, 74275, 0, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+12-14 13:45:38.176 W/FrameTracker(  759): Missed SF frame:UNKNOWN: 74, 74275, 0, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+12-14 13:45:38.176 W/FrameTracker(  759): Missing HWUI jank callback for vsyncId: 74275, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+12-14 13:45:38.176 W/FrameTracker(  759): Missed SF frame:UNKNOWN: 66, 74290, 0, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+12-14 13:45:38.176 W/FrameTracker(  759): Missing HWUI jank callback for vsyncId: 74290, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+12-14 13:45:38.176 W/FrameTracker(  759): Missed App frame:UNKNOWN: 74, 74300, 56953278, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+12-14 13:45:38.176 W/FrameTracker(  759): Missed SF frame:UNKNOWN: 74, 74300, 56953278, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+12-14 13:45:38.176 W/FrameTracker(  759): Missed App frame:UNKNOWN: 72, 74308, 63494738, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+12-14 13:45:38.176 W/FrameTracker(  759): Missed App frame:UNKNOWN: 74, 74315, 68355433, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+12-14 13:45:38.176 W/FrameTracker(  759): Missed SF frame:UNKNOWN: 74, 74315, 68355433, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+12-14 13:45:38.176 W/FrameTracker(  759): Missed App frame:UNKNOWN: 88, 74323, 84316153, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+12-14 13:45:38.176 W/FrameTracker(  759): Missed SF frame:UNKNOWN: 88, 74323, 84316153, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+12-14 13:45:38.176 W/FrameTracker(  759): Missed App frame:UNKNOWN: 88, 74331, 87794623, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+12-14 13:45:38.176 W/FrameTracker(  759): Missed SF frame:UNKNOWN: 88, 74331, 87794623, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+12-14 13:45:38.176 W/FrameTracker(  759): Missed SF frame:UNKNOWN: 66, 74339, 103616784, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+12-14 13:45:38.176 W/FrameTracker(  759): Missed SF frame:UNKNOWN: 66, 74347, 85986421, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+12-14 13:45:38.176 W/FrameTracker(  759): Missed App frame:UNKNOWN: 72, 74357, 66869535, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+12-14 13:45:38.176 W/FrameTracker(  759): Missed App frame:UNKNOWN: 72, 74365, 78747408, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+12-14 13:45:38.176 V/PerfettoTrigger(  759): Not triggering com.android.telemetry.interaction-jank-monitor-39 - not enough time since last trigger
+12-14 13:45:38.328 E/TaskPersister(  539): File error accessing recents directory (directory doesn't exist?).
+12-14 13:45:39.439 D/lumen   ( 2611): lumen_proto::http: host request path="/serverinfo" https=false
+12-14 13:45:39.439 D/lumen   ( 2611): hyper_util::client::legacy::connect::http: connecting to 192.168.0.118:47989
+12-14 13:45:39.440 D/lumen   ( 2611): lumen_proto::http: host request path="/serverinfo" https=false
+12-14 13:45:39.440 D/lumen   ( 2611): hyper_util::client::legacy::connect::http: connecting to 10.0.2.2:57989
+12-14 13:45:39.442 D/lumen   ( 2611): hyper_util::client::legacy::connect::http: connected to 10.0.2.2:57989
+12-14 13:45:39.442 D/lumen   ( 2611): hyper_util::client::legacy::connect::http: connected to 192.168.0.118:47989
+12-14 13:45:40.120 I/netd    (  344): tetherGetStats() -> {[]} <1.37ms>
+12-14 13:45:40.131 I/netd    (  344): bandwidthSetGlobalAlert(2097152) <0.26ms>
+12-14 13:45:40.133 I/netd    (  344): bandwidthRemoveInterfaceQuota(eth0) <0.79ms>
+12-14 13:45:40.134 I/netd    (  344): bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.55ms>
+12-14 13:45:40.136 D/NetworkStatsObservers(  539): Unregistering RequestInfo from pid/uid:539/1000(android) for DataUsageRequest [ requestId=9, networkTemplate=NetworkTemplate: matchRule=MOBILE, matchSubscriberIds=[310260...], matchWifiNetworkKeys=[], metered=YES, defaultNetwork=NO, thresholdInBytes=3393427 ] accessLevel:3
+12-14 13:45:40.136 D/NetworkStatsObservers(  539): Registering observer for RequestInfo from pid/uid:539/1000(android) for DataUsageRequest [ requestId=10, networkTemplate=NetworkTemplate: matchRule=MOBILE, matchSubscriberIds=[310260...], matchWifiNetworkKeys=[], metered=YES, defaultNetwork=NO, thresholdInBytes=3391948 ] accessLevel:3
+12-14 13:45:40.163 I/netd    (  344): tetherGetStats() -> {[]} <0.49ms>
+12-14 13:45:42.173 D/StatusBarIconController(  759): ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-14 13:45:42.856 D/ProfileInstaller( 2611): Installing profile for app.lumen
+12-14 13:45:44.700 D/StatusBarIconController(  759): ignoring old pipeline callback because the new wifi icon is enabled
+12-14 13:45:45.839 W/BpBinder( 2657): Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-14 13:45:45.839 W/ProcessState( 2657): Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-14 13:45:45.850 I/hwservicemanager(  155): getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-14 13:45:45.850 I/Gralloc4( 2657): mapper 4.x is not supported
+12-14 13:45:45.939 I/servicemanager(    0): Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-14 13:45:47.539 D/lumen   ( 2611): lumen_proto::http: host request path="/serverinfo" https=false
+12-14 13:45:47.539 D/lumen   ( 2611): hyper_util::client::legacy::connect::http: connecting to 10.0.2.2:57989
+12-14 13:45:47.546 D/lumen   ( 2611): hyper_util::client::legacy::connect::http: connected to 10.0.2.2:57989
+12-14 13:45:47.709 D/StatusBarIconController(  759): ignoring old pipeline callback because the new wifi icon is enabled
+12-14 13:45:48.044 D/lumen   ( 2611): lumen_proto::http: host request path="/serverinfo" https=true
+12-14 13:45:48.044 D/lumen   ( 2611): hyper_util::client::legacy::connect::http: connecting to 10.0.2.2:57984
+12-14 13:45:48.056 D/lumen   ( 2611): hyper_util::client::legacy::connect::http: connected to 10.0.2.2:57984
+12-14 13:45:48.311 D/ActivityManager(  539): freezing 937 com.android.settings
+12-14 13:45:48.312 D/ActivityManager(  539): freezing 1528 com.android.keychain
+12-14 13:45:48.313 D/ActivityManager(  539): freezing 2010 com.android.localtransport
+12-14 13:45:48.313 D/ActivityManager(  539): freezing 1785 com.android.dynsystem:dynsystem
+12-14 13:45:48.314 D/ActivityManager(  539): freezing 1758 com.android.dynsystem
+12-14 13:45:48.565 D/lumen   ( 2611): lumen_proto::http: host request path="/applist" https=true
+12-14 13:45:48.566 D/lumen   ( 2611): hyper_util::client::legacy::connect::http: connecting to 10.0.2.2:57984
+12-14 13:45:48.577 D/lumen   ( 2611): hyper_util::client::legacy::connect::http: connected to 10.0.2.2:57984
+12-14 13:45:49.092 I/lumen   ( 2611): lumen_app::shell: setting up the Stream width=2400 height=1080 rotation=Cw90
+12-14 13:45:49.093 D/lumen   ( 2611): lumen_proto::http: host request path="/serverinfo" https=true
+12-14 13:45:49.093 D/lumen   ( 2611): hyper_util::client::legacy::connect::http: connecting to 10.0.2.2:57984
+12-14 13:45:49.101 D/lumen   ( 2611): hyper_util::client::legacy::connect::http: connected to 10.0.2.2:57984
+12-14 13:45:49.599 D/lumen   ( 2611): lumen_proto::http: host request path="/resume" https=true
+12-14 13:45:49.599 D/lumen   ( 2611): hyper_util::client::legacy::connect::http: connecting to 10.0.2.2:57984
+12-14 13:45:49.600 D/lumen   ( 2611): hyper_util::client::legacy::connect::http: connected to 10.0.2.2:57984
+12-14 13:45:50.141 W/BpBinder( 2666): Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-14 13:45:50.141 W/ProcessState( 2666): Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-14 13:45:50.152 I/hwservicemanager(  155): getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-14 13:45:50.152 I/Gralloc4( 2666): mapper 4.x is not supported
+12-14 13:45:50.241 I/servicemanager(    0): Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-14 13:45:50.240 D/lumen   ( 2611): lumen_proto::rtsp: RTSP reply step="OPTIONS" code=200
+12-14 13:45:50.743 D/lumen   ( 2611): lumen_proto::rtsp: RTSP reply step="DESCRIBE" code=200
+12-14 13:45:51.245 D/lumen   ( 2611): lumen_proto::rtsp: RTSP reply step="SETUP audio" code=200
+12-14 13:45:51.753 D/lumen   ( 2611): lumen_proto::rtsp: RTSP reply step="SETUP video" code=200
+12-14 13:45:52.239 D/StatusBarIconController(  759): ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-14 13:45:52.257 D/lumen   ( 2611): lumen_proto::rtsp: RTSP reply step="SETUP control" code=200
+12-14 13:45:52.759 D/lumen   ( 2611): lumen_proto::rtsp: RTSP reply step="ANNOUNCE" code=200
+12-14 13:45:53.036 W/BpBinder( 2670): Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-14 13:45:53.037 W/ProcessState( 2670): Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-14 13:45:53.183 I/servicemanager(    0): Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-14 13:45:53.095 I/hwservicemanager(  155): getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-14 13:45:53.095 I/Gralloc4( 2670): mapper 4.x is not supported
+12-14 13:45:53.265 D/lumen   ( 2611): lumen_proto::rtsp: RTSP reply step="PLAY" code=200
+12-14 13:45:53.269 D/lumen   ( 2611): lumen_proto::control: control stream connected
+12-14 13:45:53.277 D/MediaCodecList( 2611): codecHandlesFormat: no format, so no extra checks
+12-14 13:45:53.277 D/MediaCodecList( 2611): codecHandlesFormat: no format, so no extra checks
+12-14 13:45:53.288 I/AAudio  ( 2611): AAudioStreamBuilder_openStream() called ----------------------------------------
+12-14 13:45:53.288 I/AudioStreamBuilder( 2611): rate   =  48000, channels  = 2, channelMask = 0x80000003, format   = 5, sharing = SH, dir = OUTPUT
+12-14 13:45:53.288 I/AudioStreamBuilder( 2611): device =      0, sessionId = -1, perfMode = 10, callback: ON with frames = 1088
+12-14 13:45:53.288 I/AudioStreamBuilder( 2611): usage  =      0, contentType = 0, inputPreset = 0, allowedCapturePolicy = 0
+12-14 13:45:53.288 I/AudioStreamBuilder( 2611): privacy sensitive = false, opPackageName = (null), attributionTag = (null)
+12-14 13:45:53.288 D/AudioStreamBuilder( 2611): build() MMAP not used because AAUDIO_PERFORMANCE_MODE_LOW_LATENCY not requested.
+12-14 13:45:53.289 D/app.lumen( 2611): PlayerBase::PlayerBase()
+12-14 13:45:53.290 D/AudioStreamTrack( 2611): open(), request notificationFrames = 0, frameCount = 2176
+12-14 13:45:53.293 D/CCodec  ( 2611): allocate(c2.goldfish.h264.decoder)
+12-14 13:45:53.294 I/Codec2Client( 2611): Available Codec2 services: "default" "software"
+12-14 13:45:53.297 D/AudioFlinger(  381): Client defaulted notificationFrames to 2180 for frameCount 4360
+12-14 13:45:53.299 I/CCodec  ( 2611): setting up 'default' as default (vendor) store
+12-14 13:45:53.300 I/GoldfishComponentStore(  357): in init
+12-14 13:45:53.300 I/GoldfishComponentStore(  357): loading dll of path libcodec2_goldfish_avcdec.so
+12-14 13:45:53.301 I/GoldfishComponentStore(  357): Create()
+12-14 13:45:53.302 I/GoldfishComponentStore(  357): created interface
+12-14 13:45:53.303 I/GoldfishComponentStore(  357): created component
+12-14 13:45:53.304 D/AF::TrackHandle(  381): OpPlayAudio: track:56 usage:1 not muted
+12-14 13:45:53.306 I/CCodec  ( 2611): Created component [c2.goldfish.h264.decoder]
+12-14 13:45:53.306 D/CCodecConfig( 2611): read media type: video/avc
+12-14 13:45:53.313 D/AAudioStream( 2611): setState(s#1) from 0 to 2
+12-14 13:45:53.315 D/ReflectedParamUpdater( 2611): extent() != 1 for single value type: algo.buffers.max-count.values
+12-14 13:45:53.316 I/AAudio  ( 2611): AAudioStreamBuilder_openStream() returns 0 = AAUDIO_OK for s#1 ----------------
+12-14 13:45:53.316 D/AAudio  ( 2611): AAudioStream_requestStart(s#1) called --------------
+12-14 13:45:53.316 D/AAudioStream( 2611): setState(s#1) from 2 to 3
+12-14 13:45:53.316 D/ReflectedParamUpdater( 2611): extent() != 1 for single value type: output.subscribed-indices.values
+12-14 13:45:53.316 D/ReflectedParamUpdater( 2611): extent() != 1 for single value type: input.buffers.allocator-ids.values
+12-14 13:45:53.316 D/ReflectedParamUpdater( 2611): extent() != 1 for single value type: output.buffers.allocator-ids.values
+12-14 13:45:53.316 D/ReflectedParamUpdater( 2611): extent() != 1 for single value type: algo.buffers.allocator-ids.values
+12-14 13:45:53.316 D/ReflectedParamUpdater( 2611): extent() != 1 for single value type: output.buffers.pool-ids.values
+12-14 13:45:53.316 D/ReflectedParamUpdater( 2611): extent() != 1 for single value type: algo.buffers.pool-ids.values
+12-14 13:45:53.317 D/audioserver(  381): FGS Logger Transaction failed
+12-14 13:45:53.317 D/audioserver(  381): -129
+12-14 13:45:53.318 D/AAudio  ( 2611): AAudioStream_requestStart(s#1) returned 0 ---------
+12-14 13:45:53.318 I/lumen   ( 2611): lumen_audio::output: audio output started channels=2 buffer_frames=Some(1088)
+12-14 13:45:53.318 D/AudioStreamLegacy( 2611): onAudioDeviceUpdate(deviceId = 2)
+12-14 13:45:53.319 D/ReflectedParamUpdater( 2611): ignored struct field coded.color-format.locations
+12-14 13:45:53.319 D/CCodecConfig( 2611): ignoring local param raw.size (0xd2001800) as it is already supported
+12-14 13:45:53.319 D/CCodecConfig( 2611): ignoring local param default.color (0x5200180b) as it is already supported
+12-14 13:45:53.319 D/ReflectedParamUpdater( 2611): ignored struct field raw.hdr-static-info.mastering
+12-14 13:45:53.320 I/CCodecConfig( 2611): query failed after returning 12 values (BAD_INDEX)
+12-14 13:45:53.320 D/CCodecConfig( 2611): c2 config diff is Dict {
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 coded.pl.level = 20496
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 coded.pl.profile = 20481
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 coded.vui.color.matrix = 0
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 coded.vui.color.primaries = 0
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 coded.vui.color.range = 2
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 coded.vui.color.transfer = 0
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 default.color.matrix = 0
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 default.color.primaries = 0
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 default.color.range = 0
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 default.color.transfer = 0
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 input.buffers.max-size.value = 6291456
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 input.delay.value = 0
+12-14 13:45:53.320 D/CCodecConfig( 2611):   string input.media-type.value = "video/avc"
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 output.delay.value = 8
+12-14 13:45:53.320 D/CCodecConfig( 2611):   string output.media-type.value = "video/raw"
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 raw.color.matrix = 0
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 raw.color.primaries = 0
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 raw.color.range = 2
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 raw.color.transfer = 0
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 raw.max-size.height = 240
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 raw.max-size.width = 320
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 raw.pixel-format.value = 35
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::i32 raw.rotation.flip = 0
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::i32 raw.rotation.value = 0
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 raw.sar.height = 1
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 raw.sar.width = 1
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 raw.size.height = 240
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2::u32 raw.size.width = 320
+12-14 13:45:53.320 D/CCodecConfig( 2611):   c2:
+12-14 13:45:53.323 W/ColorUtils( 2611): expected specified color aspects (2:0:0:0)
+12-14 13:45:53.326 D/MediaCodec( 2611): flushMediametrics
+12-14 13:45:53.327 D/CCodec  ( 2611): [c2.goldfish.h264.decoder] buffers are bound to CCodec for this session
+12-14 13:45:53.327 D/CCodecConfig( 2611): no c2 equivalents for color-format
+12-14 13:45:53.327 D/CCodecConfig( 2611): no c2 equivalents for flags
+12-14 13:45:53.327 D/CCodecConfig( 2611): c2 config diff is   c2::u32 raw.size.height = 1080
+12-14 13:45:53.327 D/CCodecConfig( 2611):   c2::u32 raw.size.width = 1920
+12-14 13:45:53.327 W/ColorUtils( 2611): expected specified color aspects (2:0:0:0)
+12-14 13:45:53.327 W/Codec2Client( 2611): query -- param skipped: index = 1107298332.
+12-14 13:45:53.327 D/CCodec  ( 2611): encoding statistics level = 0
+12-14 13:45:53.327 D/CCodec  ( 2611): setup formats input: AMessage(what = 0x00000000) = {
+12-14 13:45:53.327 D/CCodec  ( 2611):   int32_t height = 1080
+12-14 13:45:53.327 D/CCodec  ( 2611):   int32_t level = 65536
+12-14 13:45:53.327 D/CCodec  ( 2611):   int32_t max-input-size = 6291456
+12-14 13:45:53.327 D/CCodec  ( 2611):   string mime = "video/avc"
+12-14 13:45:53.327 D/CCodec  ( 2611):   int32_t profile = 65536
+12-14 13:45:53.327 D/CCodec  ( 2611):   int32_t width = 1920
+12-14 13:45:53.327 D/CCodec  ( 2611):   Rect crop(0, 0, 1919, 1079)
+12-14 13:45:53.327 D/CCodec  ( 2611): }
+12-14 13:45:53.328 D/CCodec  ( 2611): setup formats output: AMessage(what = 0x00000000) = {
+12-14 13:45:53.328 D/CCodec  ( 2611):   int32_t android._color-format = 2135033992
+12-14 13:45:53.328 D/CCodec  ( 2611):   int32_t android._video-scaling = 1
+12-14 13:45:53.328 D/CCodec  ( 2611):   int32_t rotation-degrees = 0
+12-14 13:45:53.328 D/CCodec  ( 2611):   int32_t color-standard = 0
+12-14 13:45:53.328 D/CCodec  ( 2611):   int32_t color-range = 2
+12-14 13:45:53.328 D/CCodec  ( 2611):   int32_t color-transfer = 0
+12-14 13:45:53.328 D/CCodec  ( 2611):   int32_t sar-height = 1
+12-14 13:45:53.328 D/CCodec  ( 2611):   int32_t sar-width = 1
+12-14 13:45:53.328 D/CCodec  ( 2611):   Rect crop(0, 0, 1919, 1079)
+12-14 13:45:53.328 D/CCodec  ( 2611):   int32_t width = 1920
+12-14 13:45:53.328 D/CCodec  ( 2611):   int32_t height = 1080
+12-14 13:45:53.328 D/CCodec  ( 2611):   int32_t max-height = 240
+12-14 13:45:53.328 D/CCodec  ( 2611):   int32_t max-width = 320
+12-14 13:45:53.328 D/CCodec  ( 2611):   string mime = "video/raw"
+12-14 13:45:53.328 D/CCodec  ( 2611):   int32_t android._dataspace = 268435456
+12-14 13:45:53.328 D/CCodec  ( 2611):   int32_t color-format = 21
+12-14 13:45:53.328 D/CCodec  ( 2611): }
+12-14 13:45:53.328 I/CCodecConfig( 2611): query failed after returning 12 values (BAD_INDEX)
+12-14 13:45:53.328 D/CCodecConfig( 2611): c2 config diff is   c2::u32 raw.max-size.height = 1080
+12-14 13:45:53.328 D/CCodecConfig( 2611):   c2::u32 raw.max-size.width = 1920
+12-14 13:45:53.328 W/ColorUtils( 2611): expected specified color aspects (2:0:0:0)
+12-14 13:45:53.329 D/C2GoldfishAvcDec(  357): calling onInit
+12-14 13:45:53.329 W/Codec2Client( 2611): query -- param skipped: index = 1342179345.
+12-14 13:45:53.329 W/Codec2Client( 2611): query -- param skipped: index = 2415921170.
+12-14 13:45:53.329 W/Codec2Client( 2611): query -- param skipped: index = 1610614798.
+12-14 13:45:53.329 W/Codec2Client( 2611): query -- param skipped: index = 2684356609.
+12-14 13:45:53.329 D/C2Store ( 2611): Using DMABUF Heaps
+12-14 13:45:53.330 D/CCodecBufferChannel( 2611): [c2.goldfish.h264.decoder#701] Created input block pool with allocatorID 16 => poolID 17 - OK (0)
+12-14 13:45:53.330 D/CCodecBufferChannel( 2611): [c2.goldfish.h264.decoder#701] Configured output block pool ids 1 => OK
+12-14 13:45:53.331 I/DMABUFHEAPS( 2611): Using DMA-BUF heap named: system
+12-14 13:45:53.351 D/AAudioStream( 2611): setState(s#1) from 3 to 4
+12-14 13:45:53.384 W/ResourceManagerService(  451): Ignoring request to add new resource entry with value <= 0
+12-14 13:45:53.392 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(31)
+12-14 13:45:53.393 I/lumen   ( 2611): lumen_decode::mediacodec::imp: MediaCodec decoder c2.goldfish.h264.decoder (hardware: false)
+12-14 13:45:53.537 D/SimpleC2Component(  357): Using output block pool with poolID 1 => got 1 - 0
+12-14 13:45:53.620 D/lumen   ( 2611): lumen_app::decode_feed: decode: still full; frame 5 dropped
+12-14 13:45:53.683 D/lumen   ( 2611): lumen_app::decode_feed: decode: decoder is full: receive frames first; resetting the decoder
+12-14 13:45:53.703 I/CCodecConfig( 2611): query failed after returning 12 values (BAD_INDEX)
+12-14 13:45:53.703 D/CCodecConfig( 2611): c2 config diff is   c2::u32 raw.max-size.width = 2400
+12-14 13:45:53.703 D/CCodecConfig( 2611):   c2::u32 raw.size.width = 2400
+12-14 13:45:53.703 W/ColorUtils( 2611): expected specified color aspects (2:0:0:0)
+12-14 13:45:53.724 D/CCodecBufferChannel( 2611): [c2.goldfish.h264.decoder#701] start: cannot allocate memory for all slots, only 3 buffers allocated
+12-14 13:45:53.724 W/Codec2Client( 2611): query -- param skipped: index = 1342179345.
+12-14 13:45:53.724 W/Codec2Client( 2611): query -- param skipped: index = 2415921170.
+12-14 13:45:53.724 W/Codec2Client( 2611): query -- param skipped: index = 1610614798.
+12-14 13:45:53.733 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(31)
+12-14 13:45:53.746 D/SimpleC2Component(  357): work form old generation: was 1 now 0
+12-14 13:45:53.746 D/CCodecBufferChannel( 2611): [c2.goldfish.h264.decoder#701] Ignoring stale input buffer done callback: last flush index = 4, frameIndex = 0
+12-14 13:45:53.755 D/CCodecConfig( 2611): c2 config diff is   c2::u32 raw.color.matrix = 1
+12-14 13:45:53.755 D/CCodecConfig( 2611):   c2::u32 raw.color.primaries = 1
+12-14 13:45:53.755 D/CCodecConfig( 2611):   c2::u32 raw.color.range = 1
+12-14 13:45:53.755 D/CCodecConfig( 2611):   c2::u32 raw.color.transfer = 3
+12-14 13:45:53.755 D/CCodecConfig( 2611):   c2::u32 raw.crop.height = 1080
+12-14 13:45:53.755 D/CCodecConfig( 2611):   c2::u32 raw.crop.left = 0
+12-14 13:45:53.755 D/CCodecConfig( 2611):   c2::u32 raw.crop.top = 0
+12-14 13:45:53.755 D/CCodecConfig( 2611):   c2::u32 raw.crop.width = 2400
+12-14 13:45:53.755 D/CCodecBufferChannel( 2611): [c2.goldfish.h264.decoder#701] flushed work; ignored.
+12-14 13:45:53.755 D/CCodecBufferChannel( 2611): [c2.goldfish.h264.decoder#701] Discard frames from previous generation.
+12-14 13:45:53.826 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(18)
+12-14 13:45:53.859 D/CCodecBuffers( 2611): [c2.goldfish.h264.decoder#701:2D-BB-Output] popFromStashAndRegister: at 7us, output format changed to AMessage(what = 0x00000000) = {
+12-14 13:45:53.859 D/CCodecBuffers( 2611):   int32_t android._color-format = 2135033992
+12-14 13:45:53.859 D/CCodecBuffers( 2611):   int32_t android._video-scaling = 1
+12-14 13:45:53.859 D/CCodecBuffers( 2611):   int32_t rotation-degrees = 0
+12-14 13:45:53.859 D/CCodecBuffers( 2611):   int32_t color-standard = 1
+12-14 13:45:53.859 D/CCodecBuffers( 2611):   int32_t color-range = 1
+12-14 13:45:53.859 D/CCodecBuffers( 2611):   int32_t color-transfer = 3
+12-14 13:45:53.859 D/CCodecBuffers( 2611):   int32_t sar-height = 1
+12-14 13:45:53.859 D/CCodecBuffers( 2611):   int32_t sar-width = 1
+12-14 13:45:53.859 D/CCodecBuffers( 2611):   Rect crop(0, 0, 2399, 1079)
+12-14 13:45:53.859 D/CCodecBuffers( 2611):   int32_t width = 2400
+12-14 13:45:53.859 D/CCodecBuffers( 2611):   int32_t height = 1080
+12-14 13:45:53.859 D/CCodecBuffers( 2611):   int32_t max-height = 1080
+12-14 13:45:53.859 D/CCodecBuffers( 2611):   int32_t max-width = 2400
+12-14 13:45:53.859 D/CCodecBuffers( 2611):   string mime = "video/raw"
+12-14 13:45:53.859 D/CCodecBuffers( 2611):   int32_t android._dataspace = 146866176
+12-14 13:45:53.859 D/CCodecBuffers( 2611):   int32_t color-format = 21
+12-14 13:45:53.859 D/CCodecBuffers( 2611): }
+12-14 13:45:53.862 D/lumen   ( 2611): lumen_app::decode_feed: decode: still full; frame 32 dropped
+12-14 13:45:53.875 D/CCodecBuffers( 2611): [c2.goldfish.h264.decoder#701:2D-BB-Output] updating image-data
+12-14 13:45:53.875 D/CCodecBuffers( 2611): [c2.goldfish.h264.decoder#701:2D-BB-Output] updating stride = 2400, width: 2400, height: 1080
+12-14 13:45:53.875 D/CCodecBuffers( 2611): [c2.goldfish.h264.decoder#701:2D-BB-Output] updating vstride = 1080
+12-14 13:45:53.898 D/lumen   ( 2611): lumen_decode::mediacodec::imp: MediaCodec output format: OutputLayout { layout: Nv12, format: FrameFormat { width: 2400, height: 1080, chroma: Yuv420, bit_depth: 8, color_space: Bt709, full_range: true }, stride: 2400, slice_height: 1080, crop_left: 0, crop_top: 0 }
+12-14 13:45:54.007 D/CCodecBuffers( 2611): [c2.goldfish.h264.decoder#701:Output[N]] updating image-data
+12-14 13:45:54.007 D/CCodecBuffers( 2611): [c2.goldfish.h264.decoder#701:Output[N]] updating stride = 2400, width: 2400, height: 1080
+12-14 13:45:54.007 D/CCodecBuffers( 2611): [c2.goldfish.h264.decoder#701:Output[N]] updating vstride = 1080
+12-14 13:45:54.013 D/lumen   ( 2611): lumen_decode::mediacodec::imp: MediaCodec output format: OutputLayout { layout: Nv12, format: FrameFormat { width: 2400, height: 1080, chroma: Yuv420, bit_depth: 8, color_space: Bt709, full_range: true }, stride: 2400, slice_height: 1080, crop_left: 0, crop_top: 0 }
+12-14 13:45:54.548 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(1)
+12-14 13:45:54.628 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(2)
+12-14 13:45:54.649 D/lumen   ( 2611): lumen_app::decode_feed: decode: still full; frame 95 dropped
+12-14 13:45:54.749 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(19)
+12-14 13:45:54.778 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(7)
+12-14 13:45:54.928 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(8)
+12-14 13:45:54.956 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(6)
+12-14 13:45:55.054 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(8)
+12-14 13:45:55.188 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(30)
+12-14 13:45:55.188 D/lumen   ( 2611): lumen_app::decode_feed: decode: still full; frame 130 dropped
+12-14 13:45:55.505 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(8)
+12-14 13:45:55.591 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(8)
+12-14 13:45:55.856 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(27)
+12-14 13:45:55.910 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(13)
+12-14 13:45:56.000 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(13)
+12-14 13:45:56.204 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(2)
+12-14 13:45:56.251 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(14)
+12-14 13:45:56.458 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(18)
+12-14 13:45:56.543 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(2)
+12-14 13:45:56.569 D/lumen   ( 2611): lumen_app::decode_feed: decode: still full; frame 236 dropped
+12-14 13:45:56.770 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(22)
+12-14 13:45:57.060 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(27)
+12-14 13:45:57.098 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(1)
+12-14 13:45:57.428 W/BpBinder( 2689): Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-14 13:45:57.428 W/ProcessState( 2689): Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-14 13:45:57.498 I/hwservicemanager(  155): getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-14 13:45:57.498 I/Gralloc4( 2689): mapper 4.x is not supported
+12-14 13:45:57.585 I/servicemanager(    0): Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-14 13:45:57.591 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(12)
+12-14 13:45:57.678 I/netd    (  344): tetherGetStats() -> {[]} <5.47ms>
+12-14 13:45:57.735 I/netd    (  344): bandwidthSetGlobalAlert(2097152) <0.37ms>
+12-14 13:45:57.737 I/netd    (  344): bandwidthRemoveInterfaceQuota(eth0) <0.99ms>
+12-14 13:45:57.737 I/netd    (  344): bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.45ms>
+12-14 13:45:58.346 D/BufferPoolAccessor2.0( 2611): bufferpool2 0x781d6536a928 : 4(25165824 size) total buffers - 4(25165824 size) used buffers - 0/4 (recycle/alloc) - 4/177 (fetch/transfer)
+12-14 13:45:58.346 D/BufferPoolAccessor2.0( 2611): evictor expired: 1, evicted: 1
+12-14 13:45:58.475 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(4)
+12-14 13:45:58.861 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(5)
+12-14 13:46:00.068 D/EGL_emulation(  759): app_time_stats: avg=37793.94ms min=37793.94ms max=37793.94ms count=1
+12-14 13:46:00.379 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(6)
+12-14 13:46:02.181 D/StatusBarIconController(  759): ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-14 13:46:02.737 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(4)
+12-14 13:46:03.463 D/BufferPoolAccessor2.0( 2611): bufferpool2 0x781d6536a928 : 4(25165824 size) total buffers - 4(25165824 size) used buffers - 0/4 (recycle/alloc) - 4/484 (fetch/transfer)
+12-14 13:46:03.869 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(1)
+12-14 13:46:04.256 I/netd    (  344): tetherGetStats() -> {[]} <0.26ms>
+12-14 13:46:04.261 I/netd    (  344): bandwidthSetGlobalAlert(2097152) <0.14ms>
+12-14 13:46:04.391 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(1)
+12-14 13:46:04.672 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(11)
+12-14 13:46:05.842 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(6)
+12-14 13:46:07.111 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(1)
+12-14 13:46:07.212 W/BpBinder( 2693): Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-14 13:46:07.212 W/ProcessState( 2693): Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-14 13:46:07.324 I/servicemanager(    0): Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-14 13:46:07.239 I/hwservicemanager(  155): getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-14 13:46:07.239 I/Gralloc4( 2693): mapper 4.x is not supported
+12-14 13:46:08.575 D/BufferPoolAccessor2.0( 2611): bufferpool2 0x781d6536a928 : 4(25165824 size) total buffers - 4(25165824 size) used buffers - 0/4 (recycle/alloc) - 4/788 (fetch/transfer)
+12-14 13:46:09.061 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(2)
+12-14 13:46:10.777 I/netd    (  344): tetherGetStats() -> {[]} <1.51ms>
+12-14 13:46:10.792 I/netd    (  344): bandwidthSetGlobalAlert(2097152) <0.29ms>
+12-14 13:46:10.795 I/netd    (  344): bandwidthRemoveInterfaceQuota(eth0) <1.03ms>
+12-14 13:46:10.796 I/netd    (  344): bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.44ms>
+12-14 13:46:11.871 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(4)
+12-14 13:46:12.183 D/StatusBarIconController(  759): ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-14 13:46:13.124 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(3)
+12-14 13:46:13.236 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(11)
+12-14 13:46:13.346 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(1)
+12-14 13:46:13.726 D/BufferPoolAccessor2.0( 2611): bufferpool2 0x781d6536a928 : 4(25165824 size) total buffers - 4(25165824 size) used buffers - 0/4 (recycle/alloc) - 4/1092 (fetch/transfer)
+12-14 13:46:14.345 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(6)
+12-14 13:46:14.778 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(21)
+12-14 13:46:15.488 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(8)
+12-14 13:46:16.677 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(1)
+12-14 13:46:17.333 I/netd    (  344): tetherGetStats() -> {[]} <0.36ms>
+12-14 13:46:17.367 I/netd    (  344): bandwidthSetGlobalAlert(2097152) <0.10ms>
+12-14 13:46:17.448 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(2)
+12-14 13:46:18.400 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(37)
+12-14 13:46:18.786 D/BufferPoolAccessor2.0( 2611): bufferpool2 0x781d6536a928 : 4(25165824 size) total buffers - 4(25165824 size) used buffers - 0/4 (recycle/alloc) - 4/1395 (fetch/transfer)
+12-14 13:46:21.165 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(6)
+12-14 13:46:21.859 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(27)
+12-14 13:46:21.899 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(4)
+12-14 13:46:22.069 D/lumen   ( 2611): lumen_app::decode_feed: decode: still full; frame 1780 dropped
+12-14 13:46:22.181 D/StatusBarIconController(  759): ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-14 13:46:22.192 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(69)
+12-14 13:46:22.283 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(9)
+12-14 13:46:22.328 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(6)
+12-14 13:46:22.963 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(1)
+12-14 13:46:22.985 D/PipelineWatcher( 2611): onInputBufferReleased: frameIndex not found (1621); ignored
+12-14 13:46:23.076 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(3)
+12-14 13:46:23.444 D/lumen   ( 2611): lumen_app::decode_feed: decode: still full; frame 1878 dropped
+12-14 13:46:23.519 I/netd    (  344): tetherGetStats() -> {[]} <10.07ms>
+12-14 13:46:23.529 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(9)
+12-14 13:46:23.551 I/netd    (  344): bandwidthSetGlobalAlert(2097152) <0.10ms>
+12-14 13:46:23.552 I/netd    (  344): bandwidthRemoveInterfaceQuota(eth0) <0.43ms>
+12-14 13:46:23.553 I/netd    (  344): bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.31ms>
+12-14 13:46:23.665 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(16)
+12-14 13:46:23.733 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(10)
+12-14 13:46:23.854 D/BufferPoolAccessor2.0( 2611): bufferpool2 0x781d6536a928 : 4(25165824 size) total buffers - 4(25165824 size) used buffers - 0/4 (recycle/alloc) - 4/1665 (fetch/transfer)
+12-14 13:46:24.437 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(7)
+12-14 13:46:24.870 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(9)
+12-14 13:46:25.003 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(3)
+12-14 13:46:25.242 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(3)
+12-14 13:46:26.000 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(5)
+12-14 13:46:26.771 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(2)
+12-14 13:46:27.513 W/BpBinder( 2697): Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-14 13:46:27.513 W/ProcessState( 2697): Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-14 13:46:27.529 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(2)
+12-14 13:46:27.549 I/hwservicemanager(  155): getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-14 13:46:27.549 I/Gralloc4( 2697): mapper 4.x is not supported
+12-14 13:46:27.628 I/servicemanager(    0): Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-14 13:46:27.700 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(24)
+12-14 13:46:28.042 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(12)
+12-14 13:46:28.743 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(8)
+12-14 13:46:28.994 D/BufferPoolAccessor2.0( 2611): bufferpool2 0x781d6536a928 : 4(25165824 size) total buffers - 4(25165824 size) used buffers - 0/4 (recycle/alloc) - 4/1965 (fetch/transfer)
+12-14 13:46:29.105 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(3)
+12-14 13:46:29.827 I/netd    (  344): tetherGetStats() -> {[]} <1.96ms>
+12-14 13:46:29.831 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(17)
+12-14 13:46:29.835 I/netd    (  344): bandwidthSetGlobalAlert(2097152) <0.30ms>
+12-14 13:46:29.889 D/PipelineWatcher( 2611): onInputBufferReleased: frameIndex not found (2015); ignored
+12-14 13:46:29.968 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(14)
+12-14 13:46:30.262 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(1)
+12-14 13:46:30.511 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(4)
+12-14 13:46:30.920 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(1)
+12-14 13:46:31.668 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(14)
+12-14 13:46:31.758 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(5)
+12-14 13:46:31.919 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(27)
+12-14 13:46:32.183 D/StatusBarIconController(  759): ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-14 13:46:32.574 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(8)
+12-14 13:46:32.807 W/healthd (    0): battery l=100 v=5000 t=25.0 h=2 st=2 c=900000 fc=3000000 cc=10 chg=a
+12-14 13:46:33.097 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(7)
+12-14 13:46:33.820 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(9)
+12-14 13:46:34.144 D/BufferPoolAccessor2.0( 2611): bufferpool2 0x781d6536a928 : 4(25165824 size) total buffers - 4(25165824 size) used buffers - 0/4 (recycle/alloc) - 4/2257 (fetch/transfer)
+12-14 13:46:34.433 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(9)
+12-14 13:46:34.840 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(21)
+12-14 13:46:35.503 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(7)
+12-14 13:46:35.564 I/netd    (  344): tetherGetStats() -> {[]} <0.35ms>
+12-14 13:46:35.599 I/netd    (  344): bandwidthRemoveInterfaceQuota(eth0) <0.90ms>
+12-14 13:46:35.600 I/netd    (  344): bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.42ms>
+12-14 13:46:35.604 I/netd    (  344): bandwidthSetGlobalAlert(2097152) <1.67ms>
+12-14 13:46:35.702 I/ResourceTimer(  539): GetResourceValue count=3099 pvalues=1000,5000,9000,66000
+12-14 13:46:35.702 I/ResourceTimer(  539): RetrieveAttributes count=1381 pvalues=1000,1000,2000,6000
+12-14 13:46:36.904 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(6)
+12-14 13:46:36.931 D/CCodecBuffers( 2611): [c2.goldfish.h264.decoder#701:1D-Input.Impl[N]] codec released a buffer owned by client (index 1)
+12-14 13:46:37.374 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(2)
+12-14 13:46:37.404 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(4)
+12-14 13:46:38.173 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(9)
+12-14 13:46:38.331 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(21)
+12-14 13:46:38.585 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(5)
+12-14 13:46:38.787 D/CCodecBuffers( 2611): [c2.goldfish.h264.decoder#701:1D-Input.Impl[N]] codec released a buffer owned by client (index 2)
+12-14 13:46:39.011 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(19)
+12-14 13:46:39.263 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(6)
+12-14 13:46:39.268 D/BufferPoolAccessor2.0( 2611): bufferpool2 0x781d6536a928 : 4(25165824 size) total buffers - 4(25165824 size) used buffers - 0/4 (recycle/alloc) - 4/2537 (fetch/transfer)
+12-14 13:46:39.378 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(1)
+12-14 13:46:39.648 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(36)
+12-14 13:46:39.836 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(14)
+12-14 13:46:39.838 E/WifiStaIfaceAidlImpl(  539): installApfPacketFilter failed with service-specific exception: android.os.ServiceSpecificException:  (code 4)
+12-14 13:46:39.986 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(5)
+12-14 13:46:40.099 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(7)
+12-14 13:46:41.087 I/netd    (  344): tetherGetStats() -> {[]} <0.54ms>
+12-14 13:46:41.111 I/netd    (  344): bandwidthSetGlobalAlert(2097152) <0.10ms>
+12-14 13:46:42.095 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(7)
+12-14 13:46:42.193 D/StatusBarIconController(  759): ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-14 13:46:42.207 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(4)
+12-14 13:46:42.313 I/DropBoxManagerService(  539): add tag=system_server_strictmode isTagEnabled=true flags=0x2
+12-14 13:46:42.314 I/DropBoxManagerService(  539): add tag=system_server_strictmode isTagEnabled=true flags=0x2
+12-14 13:46:42.315 I/DropBoxManagerService(  539): add tag=system_server_strictmode isTagEnabled=true flags=0x2
+12-14 13:46:42.315 I/DropBoxManagerService(  539): add tag=system_server_strictmode isTagEnabled=true flags=0x2
+12-14 13:46:42.315 I/DropBoxManagerService(  539): add tag=system_server_strictmode isTagEnabled=true flags=0x2
+12-14 13:46:42.315 I/DropBoxManagerService(  539): add tag=system_server_strictmode isTagEnabled=true flags=0x2
+12-14 13:46:42.315 I/DropBoxManagerService(  539): add tag=system_server_strictmode isTagEnabled=true flags=0x2
+12-14 13:46:42.315 I/DropBoxManagerService(  539): add tag=system_server_strictmode isTagEnabled=true flags=0x2
+12-14 13:46:42.316 I/DropBoxManagerService(  539): add tag=system_server_strictmode isTagEnabled=true flags=0x2
+12-14 13:46:42.456 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(1)
+12-14 13:46:43.703 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(12)
+12-14 13:46:44.362 D/BufferPoolAccessor2.0( 2611): bufferpool2 0x781d6536a928 : 4(25165824 size) total buffers - 4(25165824 size) used buffers - 0/4 (recycle/alloc) - 4/2828 (fetch/transfer)
+12-14 13:46:44.795 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(1)
+12-14 13:46:45.134 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(22)
+12-14 13:46:45.835 D/AudioFlinger(  381): mixer(0x7fd888d06930) throttle end: throttle time(7)
+12-14 13:46:46.297 I/GnssLocationProvider(  539): WakeLock acquired by handleDownloadPsdsData()
+12-14 13:46:46.298 E/GnssPsdsDownloader(  539): No Long-Term PSDS servers were specified in the GnssConfiguration
+12-14 13:46:47.415 W/BpBinder( 2703): Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-14 13:46:47.419 W/ProcessState( 2703): Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-14 13:46:47.463 I/hwservicemanager(  155): getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-14 13:46:47.463 I/Gralloc4( 2703): mapper 4.x is not supported
+12-14 13:46:47.548 I/servicemanager(    0): Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-14 13:46:47.610 I/netd    (  344): tetherGetStats() -> {[]} <7.39ms>
+12-14 13:46:47.621 I/netd    (  344): bandwidthSetGlobalAlert(2097152) <0.54ms>
+12-14 13:46:47.642 I/netd    (  344): bandwidthRemoveInterfaceQuota(eth0) <10.85ms>
+12-14 13:46:47.647 I/netd    (  344): bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.53ms>
