@@ -117,7 +117,7 @@ These checks were run by a later task, or no longer apply. Nobody needs to do th
 - Quick tap on Connect on the iPhone (B10): T4a's Connect started the Stream at once.
 - Soft keyboard on a real iPhone (T32), and on iOS through egui and winit (K1): T4a typed through the Keyboard toolbar.
 - Soft keyboard show and typing on an iPhone (F37): T4a.
-- Several Streams on the Android emulator with no repeated flush lines (B16), and lumen_app decode debug lines with the log level raised (F39): T49 ran 5 Streams; the picture showed about 7 s after Connect each time. Only the full-decoder lines came up; no decoder failed.
+- Several Streams on the Android emulator with no repeated flush lines (B16), and lumen_app decode debug lines with the log level raised (F39): T49 ran 5 Streams; the picture showed about 7 s after Connect each time. T53 then killed the emulator's codec service during a Stream, and the decoder-failure line came up (lumen did not recover: follow-up bug B20).
 
 B4 and B7 were the same check; it is one line under Ears. F37's Android check said "no APK until F31 lands"; F31
 has landed, so it is the Keyboard toolbar line under Android phone.
