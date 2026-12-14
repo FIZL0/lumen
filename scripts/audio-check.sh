@@ -183,10 +183,21 @@ busy_end=""
 if [ "$busy" -gt 0 ]; then
   cpu=$(($(nproc) - 1))
   all="0-$cpu"
+  # Pins every thread of lumen to the CPUs $1. Not `taskset -a`: it stops at the first thread that ends while it
+  # walks them ("failed to get pid N's affinity: No such process"). A thread that ends meanwhile is skipped; one
+  # made meanwhile takes its creator's CPUs. Only lumen itself ending fails.
+  pin_lumen() {
+    local task
+    for task in /proc/"$lumen_pid"/task/*; do
+      taskset -cp "$1" "${task##*/}" >/dev/null 2>&1 || true
+    done
+    kill -0 "$lumen_pid" 2>/dev/null || fail "lumen ended before its threads could be put on CPUs $1"
+    taskset -cp "$1" "$lumen_pid" >/dev/null || fail "could not put lumen on CPUs $1"
+  }
   if [ "$busy_target" = all ]; then
     say "CPU-busy stretch: ${busy} s, all of lumen on CPU $cpu with CPU weight 1 beside 20 busy loops"
     systemctl --user set-property --runtime "$tag-lumen.scope" CPUWeight=1
-    taskset -a -cp "$cpu" "$lumen_pid" >/dev/null
+    pin_lumen "$cpu"
   else
     # lumen's scope becomes a threaded cgroup root, and the audio threads move into a threaded child, so their
     # CPU weight can drop while the rest of lumen (network, video) runs on.
@@ -214,7 +225,7 @@ if [ "$busy" -gt 0 ]; then
   busy_pid=""
   busy_end="$(now)"
   if [ "$busy_target" = all ]; then
-    taskset -a -cp "$all" "$lumen_pid" >/dev/null
+    pin_lumen "$all"
     systemctl --user set-property --runtime "$tag-lumen.scope" CPUWeight=100
     say "lumen has CPU weight $(systemctl --user show -P CPUWeight "$tag-lumen.scope") and CPUs $(taskset -cp "$lumen_pid" | sed 's/.*: //') again"
   else
