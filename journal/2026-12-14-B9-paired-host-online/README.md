@@ -14,7 +14,7 @@ greyed out until the person tapped Refresh.
   shell (`crates/lumen-app`), so it is a separate bug that B2's fix made visible, not a repeat of B2.
 - Reproduced first: added `crates/lumen-app/src/shell/paired.rs` with `rows_after_pairing()` holding main's
   logic (upsert the Host, then `merge_hosts`), and the test `shell::paired::tests::host_paired_by_typed_address_is_online`.
-  `cargo test --locked -p lumen-app paired` failed with "the newly paired Host shows as offline" (paired.rs:39).
+  Before the fix, on main's logic: `cargo test --locked -p lumen-app paired` FAILED with "the newly paired Host shows as offline" (paired.rs:39).
 - Fix: `rows_after_pairing` marks the newly paired Host's row online, since it just answered every Pairing step.
   The `UserEvent::Paired` handler in `crates/lumen-app/src/shell/mod.rs` uses it, then starts a new look for Hosts.
   That look includes the saved address, so a later rebuild of the list keeps it online.
