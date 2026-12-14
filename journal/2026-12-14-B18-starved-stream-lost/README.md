@@ -17,6 +17,8 @@ control, video and audio paths were still main's.
   stretch. There was no `Ping Timeout` line. So the Host's ENet timed out the peer: lumen's ENet thread did not
   run, so it acknowledged nothing. ENet's default minimum timeout is 5 s. The Host does not tell the Client.
   It then ignores the Client's packets for the dead peer.
+- The burst of frames after the stretch (34 in T47, 12 here) is what the Host sent before it dropped lumen.
+  It waited in the video socket's buffer and is read once lumen runs again. After that, nothing comes.
 - lumen only notices through its own ENet timeout. That is 10 s after the first unacknowledged ping (as in
   Moonlight). Until then it waits with no picture. When the session finally ended, it ended with "the control
   stream disconnected". live-check ignored that error, because the Stream had already started.
@@ -76,10 +78,25 @@ after the stretch, with 0 gaps. lumen did not report a lost Stream.
 The Host has ended the session, so recovering means starting the Stream again (launch or resume), not reviving
 it. That is a feature of its own, filed as a follow-up. This task makes the end clear and quick instead.
 
+## Follow-ups filed
+
+- F54: start the Stream again by itself after the Host dropped it.
+- B19: after a stall, the per-second stats print absurd rates (for example "36710.7 fps received"), because the
+  stats ticker fires its missed ticks all at once.
+
+## Spec review
+
+- Nothing wrong was found, and no path that would end a healthy Stream.
+- Kept: the `live_check.rs` change, outside the brief's files. It is how lumen "reports the lost Stream" in the
+  brief's check. As a result, any error after a Stream started now fails live-check. Before, live-check printed
+  OK over a dead Stream.
+- Known: a network outage that overlaps 3 s or more of stalls ends the Stream with the "too busy" message.
+  The Host drops the Client after 5 s without acknowledgements in that case too.
+
 ## Not verified
 
 - The audio-only case noted on the task (run 4 of T47: video stalled about 6 s, and the sound came back 6.5 s
-  late) was not reproduced here. See the default run below. Nothing in this change targets it.
+  late) was not reproduced here. See the default run above. Nothing in this change targets it.
 - A Host with a longer ENet timeout: the newer Sunshine in `ref/sunshine` waits up to `ping_timeout`, 10 s. There,
   a 6 s stall does not drop the peer. The Host answers after the stall, and the watch then keeps the Stream
   (unit test `a_host_that_answers_after_the_stall_keeps_the_stream`). This was not run against such a Host.
