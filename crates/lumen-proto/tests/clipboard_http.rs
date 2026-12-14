@@ -22,6 +22,14 @@ use rustls::{DigitallySignedStruct, DistinguishedName, SignatureScheme};
 use tokio::net::TcpListener;
 use tokio_rustls::TlsAcceptor;
 
+/// Install the process-wide rustls provider, as the application does at start-up. Every test that builds a
+/// `HostClient` or a TLS config calls it itself: tests run in parallel in any order, so none may count on
+/// another having installed it first.
+fn install_crypto_provider() {
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
 /// (Client, Host) identities, RSA 2048, made once per test run on two threads.
 fn identities() -> &'static (ClientIdentity, ClientIdentity) {
     static IDS: OnceLock<(ClientIdentity, ClientIdentity)> = OnceLock::new();
@@ -55,8 +63,7 @@ struct MockApollo {
 
 impl MockApollo {
     async fn start() -> Self {
-        #[allow(deprecated)]
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        install_crypto_provider();
         let state = Arc::new(Mutex::new(State::default()));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let https_port = listener.local_addr().unwrap().port();
@@ -276,6 +283,7 @@ async fn read_only_permission_allows_get_but_not_set() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn unpinned_client_needs_pairing_first() {
+    install_crypto_provider();
     let client = HostClient::new("127.0.0.1", 1, UniqueId::random()).unwrap();
     assert!(matches!(client.clipboard_text().await, Err(HostError::NotPinned)));
     assert!(matches!(client.set_clipboard_text("x").await, Err(HostError::NotPinned)));
