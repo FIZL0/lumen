@@ -9,16 +9,52 @@
 //!
 //! Both are compiled only for their own platform; desktop builds have neither.
 
-/// The log level `LUMEN_LOG` asks for, or warn.
+/// The log level a `LUMEN_LOG` value names (`error`, `warn`, `info`, `debug`, `trace`, any case), or `None`
+/// for an empty or unknown value.
+#[cfg(any(target_os = "android", target_os = "ios", test))]
+fn parse_level(value: &str) -> Option<tracing::Level> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "error" => Some(tracing::Level::ERROR),
+        "warn" => Some(tracing::Level::WARN),
+        "info" => Some(tracing::Level::INFO),
+        "debug" => Some(tracing::Level::DEBUG),
+        "trace" => Some(tracing::Level::TRACE),
+        _ => None,
+    }
+}
+
+/// The log level to use: `LUMEN_LOG` from the process environment, else (Android only) the system property
+/// `debug.lumen.log`, else warn. An app cannot get an environment variable on a phone without root, but
+/// `adb shell setprop debug.lumen.log debug` needs none; the property is read once, at start.
 #[cfg(any(target_os = "android", target_os = "ios"))]
 fn log_level() -> tracing::Level {
-    match std::env::var("LUMEN_LOG").as_deref() {
-        Ok("error") => tracing::Level::ERROR,
-        Ok("info") => tracing::Level::INFO,
-        Ok("debug") => tracing::Level::DEBUG,
-        Ok("trace") => tracing::Level::TRACE,
-        _ => tracing::Level::WARN,
+    let from_env = std::env::var("LUMEN_LOG").ok();
+    #[cfg(target_os = "android")]
+    let from_prop = android_property(c"debug.lumen.log");
+    #[cfg(not(target_os = "android"))]
+    let from_prop: Option<String> = None;
+    [from_env, from_prop]
+        .iter()
+        .flatten()
+        .find_map(|v| parse_level(v))
+        .unwrap_or(tracing::Level::WARN)
+}
+
+/// An Android system property's value, or `None` when it is unset or empty. bionic's
+/// `__system_property_get` is in libc, which every Android process links.
+#[cfg(target_os = "android")]
+fn android_property(name: &std::ffi::CStr) -> Option<String> {
+    use std::ffi::{c_char, c_int};
+    // PROP_VALUE_MAX in <sys/system_properties.h>: the most a value holds, with its closing NUL.
+    const PROP_VALUE_MAX: usize = 92;
+    unsafe extern "C" {
+        fn __system_property_get(name: *const c_char, value: *mut c_char) -> c_int;
     }
+    let mut buf = [0u8; PROP_VALUE_MAX];
+    // SAFETY: `name` is NUL-terminated, and `buf` holds PROP_VALUE_MAX bytes, the most bionic writes.
+    let len = unsafe { __system_property_get(name.as_ptr(), buf.as_mut_ptr().cast()) };
+    let len = usize::try_from(len).ok().filter(|&n| n > 0)?.min(PROP_VALUE_MAX);
+    Some(String::from_utf8_lossy(&buf[..len]).into_owned())
 }
 
 /// Log lines to logcat (tag `lumen`): Android drops an app's stderr. The desktop binary sets up its own
@@ -81,5 +117,33 @@ pub extern "C" fn lumen_main() {
     crate::install_tls_provider();
     if let Err(e) = super::run(None) {
         tracing::error!("lumen: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_level;
+    use tracing::Level;
+
+    #[test]
+    fn each_level_name_parses() {
+        assert_eq!(parse_level("error"), Some(Level::ERROR));
+        assert_eq!(parse_level("warn"), Some(Level::WARN));
+        assert_eq!(parse_level("info"), Some(Level::INFO));
+        assert_eq!(parse_level("debug"), Some(Level::DEBUG));
+        assert_eq!(parse_level("trace"), Some(Level::TRACE));
+    }
+
+    #[test]
+    fn case_and_spaces_do_not_matter() {
+        assert_eq!(parse_level("DEBUG"), Some(Level::DEBUG));
+        assert_eq!(parse_level(" Info\n"), Some(Level::INFO));
+    }
+
+    #[test]
+    fn empty_or_unknown_gives_none() {
+        assert_eq!(parse_level(""), None);
+        assert_eq!(parse_level("verbose"), None);
+        assert_eq!(parse_level("lumen_app=debug"), None);
     }
 }
