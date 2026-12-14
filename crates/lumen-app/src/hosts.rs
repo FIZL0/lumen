@@ -4,6 +4,7 @@ use std::net::IpAddr;
 
 use lumen_proto::discover::{self, DiscoverConfig, DiscoveredHost, Source, TailscaleSource};
 use lumen_proto::http::App;
+use lumen_proto::wake::MacAddress;
 use lumen_proto::{HostClient, ServerInfo, UniqueId};
 use rand_core::{OsRng, RngCore};
 
@@ -28,7 +29,19 @@ pub struct HostRow {
     pub online: bool,
     /// Busy streaming to someone (from the last discovery).
     pub busy: bool,
+    /// The saved MAC address for Wake (saved while the Host was online and paired).
+    pub mac: Option<MacAddress>,
 }
+
+impl HostRow {
+    /// True when the row shows Wake: the Host is offline and its MAC is saved.
+    pub fn offers_wake(&self) -> bool {
+        !self.online && self.mac.is_some()
+    }
+}
+
+/// What an offline row says beside Wake.
+pub const WAKE_LAN_ONLY: &str = "Wake works on a LAN only";
 
 fn route_name(source: Source) -> &'static str {
     match source {
@@ -87,6 +100,7 @@ pub fn merge_hosts(config: &AppConfig, discovered: &[DiscoveredHost]) -> Vec<Hos
                 paired: h.paired,
                 online: d.is_some(),
                 busy: d.is_some_and(|d| d.info.busy()),
+                mac: h.mac.as_deref().and_then(|m| m.parse().ok()),
             }
         })
         .collect();
@@ -111,6 +125,7 @@ pub fn merge_hosts(config: &AppConfig, discovered: &[DiscoveredHost]) -> Vec<Hos
             paired: false,
             online: true,
             busy: d.info.busy(),
+            mac: None,
         });
     }
     rows
@@ -234,6 +249,8 @@ fn save_paired(
         unique_id,
         addresses: vec![join_address(host, port)],
         paired: true,
+        // Pairing reads serverinfo over plain HTTP, which hides the MAC: the first Connect saves it.
+        mac: None,
     })
 }
 
@@ -282,6 +299,30 @@ pub async fn connect(
         }
     }
     Err(last_error)
+}
+
+/// Sends Wake to the Host of `row`: the magic packet for its saved MAC, broadcast on the LAN and sent to
+/// every address the row knows (names are looked up; one that does not resolve is left out). Returns how
+/// many packets went out.
+pub async fn wake_host(row: &HostRow) -> Result<usize, String> {
+    let mac = row.mac.ok_or_else(|| {
+        format!(
+            "{} has no saved MAC address: Connect once while it is on",
+            row.name
+        )
+    })?;
+    let mut known = Vec::new();
+    for address in &row.addresses {
+        let Ok((name, port)) = discover::parse_address(address) else {
+            continue;
+        };
+        if let Ok(ip) = resolve(&name, port).await {
+            known.push(std::net::SocketAddr::new(ip, port));
+        }
+    }
+    lumen_proto::wake::wake(mac, &known)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// The app to stream: "Desktop" when the Host lists it, else the first app.

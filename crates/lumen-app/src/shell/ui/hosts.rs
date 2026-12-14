@@ -1,7 +1,7 @@
 //! The Host list screen: saved and discovered Hosts, adding an address, and the four settings up front.
 
 use crate::config::{ChromaChoice, CodecChoice, Settings};
-use crate::hosts::HostRow;
+use crate::hosts::{HostRow, WAKE_LAN_ONLY};
 use crate::more_settings::{GrabChoice, PrefixChoice, ScalingChoice, TouchChoice};
 use crate::portrait::PortraitChoice;
 use crate::resolution::ResolutionChoice;
@@ -17,6 +17,8 @@ pub enum HostsAction {
     Add(String),
     Connect(String),
     Forget(String),
+    /// Send Wake to the offline Host of this row (its `uniqueid`, else its first address).
+    Wake(String),
     SettingsChanged,
 }
 
@@ -76,7 +78,11 @@ impl HostsScreen {
                         row.route,
                         row.addresses.first().map(String::as_str).unwrap_or("?")
                     );
-                    if !row.online {
+                    // Wide, the Wake note ends the detail line; narrow, it gets a line of its own.
+                    if row.offers_wake() && !narrow {
+                        detail.push_str(" · offline · ");
+                        detail.push_str(WAKE_LAN_ONLY);
+                    } else if !row.online {
                         detail.push_str(" · offline");
                     } else if row.busy {
                         detail.push_str(" · streaming");
@@ -100,7 +106,12 @@ impl HostsScreen {
                             if row.saved && ui.small_button("Forget").clicked() {
                                 action = Some(HostsAction::Forget(key.clone()));
                             }
-                            if row.paired {
+                            if row.offers_wake() {
+                                // Offline, so Connect could not work: Wake takes its place.
+                                if ui.button("Wake").on_hover_text(WAKE_LAN_ONLY).clicked() {
+                                    action = Some(HostsAction::Wake(key));
+                                }
+                            } else if row.paired {
                                 if ui
                                     .add_enabled(row.online, egui::Button::new("Connect"))
                                     .clicked()
@@ -139,6 +150,15 @@ impl HostsScreen {
                                 egui::Label::new(egui::RichText::new(&detail).weak()).truncate(),
                             );
                         });
+                        if row.offers_wake() {
+                            ui.horizontal(|ui| {
+                                ui.add_space(ui.spacing().item_spacing.x + 10.0);
+                                ui.add(
+                                    egui::Label::new(egui::RichText::new(WAKE_LAN_ONLY).weak())
+                                        .truncate(),
+                                );
+                            });
+                        }
                     }
                     ui.separator();
                 }
@@ -415,6 +435,7 @@ mod tests {
             paired,
             online: true,
             busy: false,
+            mac: None,
         }
     }
 
@@ -466,6 +487,11 @@ mod tests {
         let rows = vec![
             row("a-desktop-with-a-very-long-hostname-indeed", false),
             row("laptop", true),
+            HostRow {
+                online: false,
+                mac: "16:00:18:77:44:06".parse().ok(),
+                ..row("sleeping-desktop", true)
+            },
         ];
         let mut settings = Settings::default();
         let (rects, safe) = lay_out(|ui| {
@@ -549,8 +575,23 @@ mod tests {
             ("desktop-more", egui::vec2(720.0, 520.0), false, true),
             ("phone-folded", PHONE, true, false),
             ("phone-more", PHONE, true, true),
+            // The Host list itself, with an offline Host that offers Wake.
+            ("hosts-desktop", egui::vec2(720.0, 360.0), false, false),
+            ("hosts-phone", PHONE, true, false),
         ];
         let hosts = [row("desktop", true)];
+        let list = [
+            row("desktop", true),
+            HostRow {
+                online: false,
+                mac: "16:00:18:77:44:06".parse().ok(),
+                ..row("sleeping-desktop", true)
+            },
+            HostRow {
+                online: false,
+                ..row("old-laptop", true)
+            },
+        ];
         for (name, size, narrow, more) in shots {
             let mut settings = Settings::default();
             let ctx = egui::Context::default();
@@ -566,6 +607,10 @@ mod tests {
                 let mut out = ctx.run_ui(input(), |ui| {
                     egui::CentralPanel::default().show(ui, |ui| {
                         crate::shell::safe_area::inside(ui, |ui| {
+                            if name.starts_with("hosts-") {
+                                HostsScreen::default().show(ui, &list, &mut settings);
+                                return;
+                            }
                             egui::Frame::new().inner_margin(12.0).show(ui, |ui| {
                                 settings_ui_more(ui, &mut settings, &hosts, narrow, Some(more));
                             });

@@ -146,7 +146,7 @@ impl Default for Settings {
 }
 
 /// A Host the person added or paired with.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct SavedHost {
     /// The name to show (the Host's hostname unless the person renamed it).
     pub name: String,
@@ -158,6 +158,10 @@ pub struct SavedHost {
     /// True once pairing finished and the Host certificate is saved.
     #[serde(default)]
     pub paired: bool,
+    /// The Host's MAC address for Wake (`16:00:18:77:44:06`), learnt from its HTTPS serverinfo while it was
+    /// online and paired; `None` until then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mac: Option<String>,
 }
 
 /// Everything in `lumen.toml`.
@@ -205,6 +209,9 @@ impl AppConfig {
                     saved.name = host.name;
                 }
                 saved.paired |= host.paired;
+                if host.mac.is_some() {
+                    saved.mac = host.mac;
+                }
                 for address in host.addresses {
                     if !saved.addresses.contains(&address) {
                         saved.addresses.push(address);
@@ -216,6 +223,27 @@ impl AppConfig {
                 self.hosts.push(host);
                 self.hosts.len() - 1
             }
+        }
+    }
+
+    /// Saves the MAC address the Host with this `uniqueid` gave in its HTTPS serverinfo, for Wake. A missing
+    /// or unreadable MAC (all zeroes, as over plain HTTP) keeps the one saved before. True when the saved
+    /// Host changed (save the config then).
+    pub fn remember_mac(&mut self, unique_id: &str, mac: Option<&str>) -> bool {
+        let Some(mac) = mac.and_then(|m| m.parse::<lumen_proto::wake::MacAddress>().ok()) else {
+            return false;
+        };
+        let mac = mac.to_string();
+        match self
+            .hosts
+            .iter_mut()
+            .find(|h| !h.unique_id.is_empty() && h.unique_id == unique_id)
+        {
+            Some(h) if h.mac.as_deref() != Some(mac.as_str()) => {
+                h.mac = Some(mac);
+                true
+            }
+            _ => false,
         }
     }
 
