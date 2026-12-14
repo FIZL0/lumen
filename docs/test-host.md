@@ -354,6 +354,28 @@ Cleanup, to leave the shared VM as found:
 - Delete `C:\Program Files\VB`.
 - Plus the Apollo cleanup above.
 
+## Checking that Apollo's audio carries sound (Live check, `audio_tone_live`, person-run only)
+
+`crates/lumen-proto/examples/audio_tone_live.rs` (written for the Test host tone check, above) also works against
+Apollo. It takes `<host> <http-port> <pairing-dir> <tone-hz> [<PIN>]`. Person-run only: agents never start the VM.
+It is not part of the test gate. Never run it against a person's own Host.
+
+1. Do the Apollo steps above and pair, as for the clipboard check.
+2. Give the VM a sound device with VB-CABLE, as in step 2 of the clipboard check, and restart `ApolloService`.
+3. In the VM, play a steady 1000 Hz tone on the default playback device for at least a minute. One way in PowerShell:
+   write a 60 s, 48 kHz, 16-bit stereo 1000 Hz sine WAV file and play it with
+   `(New-Object System.Media.SoundPlayer '<file>').PlayLooping()`. Keep the PowerShell window open.
+   Not tried yet: if a sound played from the ssh session does not reach Apollo, play it from the VM's console session
+   (the web viewer on port 8006) instead.
+4. Run `cargo run -p lumen-proto --example audio_tone_live -- <container-address> 47989 <pairing-dir> 1000`.
+5. It passes when 1 s in a row holds the tone on both channels (louder than -40 dBFS, at least 0.9 of the energy at
+   1000 Hz). It fails 30 s after the first audio packet otherwise. Negative control: run it again with `1500` as the
+   tone while the VM still plays 1000 Hz. It must fail.
+
+Cleanup: stop the tone, delete the WAV, then the VB-CABLE and Apollo cleanup above.
+
+Status: not yet run against Apollo (T38 left it for a person on 2026-12-14). The Test host passed the same check (T28).
+
 ## Stream setup check (Live check, `stream_live`)
 
 `crates/lumen-proto/examples/stream_live.rs` sets up a Stream with the Test host: `/launch`, the RTSP handshake and
