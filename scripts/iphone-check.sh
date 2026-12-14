@@ -319,13 +319,44 @@ PY
   say "what the Host decoded"
   # Sunshine's debug log: "--begin <kind> packet--", the fields one per line, "--end <kind> packet--".
   docker logs --since "$since" lumen-test-host 2>&1 |
-    sed -n '/--begin \(relative mouse move\|mouse button\|unicode\) packet--/,/--end .* packet--/p' \
+    sed -n '/--begin \(relative mouse move\|mouse button\|unicode\|keyboard\) packet--/,/--end .* packet--/p' \
       >"$out/host-input.log" || true
   local moves clicks text
   moves="$(grep -c -- "--begin relative mouse move packet--" "$out/host-input.log" || true)"
   clicks="$(grep -c -- "--begin mouse button packet--" "$out/host-input.log" || true)"
-  # Text arrives as one unicode packet per character or more; join them back up.
-  text="$(sed -n 's/^text \[\(.*\)\]$/\1/p' "$out/host-input.log" | tr -d '\n')"
+  # The soft keyboard sends ASCII as US-layout key presses (B11) and only other characters as unicode
+  # packets; join both back up in order. A key press is keyAction 3; its keyCode's low byte is the Windows
+  # virtual key, shifted by the Shift modifier (0x01) or a held Shift key.
+  text="$(awk '
+    BEGIN {
+      lo = "abcdefghijklmnopqrstuvwxyz"; up = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+      dig = "0123456789"; sdig = ")!@#$%^&*("; hex = "0123456789ABCDEF"
+      split("BA BB BC BD BE BF C0 DB DC DD DE", vk, " ")
+      split("; = , - . / ` [ \\ ] \x27", pl, " ")
+      split(": + < _ > ? ~ { | } \"", sh, " ")
+      for (i in vk) { plain[vk[i]] = pl[i]; shifted[vk[i]] = sh[i] }
+    }
+    /--begin keyboard packet--/ { kb = 1; act = ""; code = ""; mods = 0; next }
+    kb && /^keyAction \[/ { act = substr($2, 2, 8) + 0 }
+    kb && /^keyCode \[/ { code = toupper(substr($2, length($2) - 2, 2)) }
+    kb && /^modifiers \[/ { mods = substr($2, 2, 2) }
+    kb && /--end keyboard packet--/ {
+      kb = 0
+      if (code == "10" || code == "A0" || code == "A1") { held = (act == 3); next }
+      if (act != 3) next
+      s = (held || mods ~ /[13579BDF]$/)
+      if (code ~ /^(4[1-9A-F]|5[0-9A])$/) {
+        n = (index(hex, substr(code, 1, 1)) - 1) * 16 + index(hex, substr(code, 2, 1)) - 1 - 64
+        printf "%s", substr(s ? up : lo, n, 1)
+      } else if (code ~ /^3[0-9]$/) {
+        n = substr(code, 2, 1) + 1
+        printf "%s", substr(s ? sdig : dig, n, 1)
+      } else if (code == "20") printf " "
+      else if (code in plain) printf "%s", (s ? shifted[code] : plain[code])
+      next
+    }
+    /^text \[.*\]$/ { t = $0; sub(/^text \[/, "", t); sub(/\]$/, "", t); printf "%s", t }
+  ' "$out/host-input.log")"
   echo "   pointer moves $moves, button events $clicks, text \"$text\""
   [ "$moves" -gt 0 ] || fail "the Host saw no pointer move from the trackpad"
   [ "$clicks" -gt 0 ] || fail "the Host saw no click from the trackpad"
