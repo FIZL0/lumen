@@ -25,7 +25,8 @@ if [ -z "${ANDROID_SERIAL:-}" ]; then
     "$sdk/emulator/emulator" -avd "$avd" -read-only -no-window -no-audio -no-snapshot -no-boot-anim \
         -gpu swiftshader_indirect -port 5584 >/dev/null 2>&1 &
     emu_pid=$!
-    trap 'kill "$emu_pid" 2>/dev/null || true' EXIT
+    # Wait for it to exit, so a second run finds the port free.
+    trap 'kill "$emu_pid" 2>/dev/null; wait "$emu_pid" 2>/dev/null || true' EXIT
     export ANDROID_SERIAL=emulator-5584
     timeout 300 "$adb" wait-for-device shell \
         'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'

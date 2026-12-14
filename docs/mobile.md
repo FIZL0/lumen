@@ -11,10 +11,9 @@ landed) and from what this machine and `mba` have. Nothing here was built: comma
   audio, input) and `config` are shared with the phones.
 - `lumen-decode::open` already picks `videotoolbox::VideoToolboxDecoder` on Apple and
   `mediacodec::MediaCodecDecoder` on Android. The VideoToolbox one decodes H.264 and HEVC into
-  `CVPixelBuffer`s and downloads them to the CPU; VideoToolbox also decodes AV1 where the hardware has it (A17 Pro / M3 and later). MediaCodec is still a stub
-  that returns `Unsupported`. On iOS there is no FFmpeg fallback, by design.
+  `CVPixelBuffer`s and downloads them to the CPU; VideoToolbox also decodes AV1 where the hardware has it (A17 Pro / M3 and later). MediaCodec now decodes H.264, HEVC and AV1 through the NDK `AMediaCodec` (ndk crate 0.9, features `media` and `api-level-29`) with byte-buffer output copied into `CpuFrame`s (NV12, P010 or I420, whatever the codec writes; it asks for NV12 at configure). On iOS there is no FFmpeg fallback, by design.
 - `lumen-decode::annexb` now has the Annex B NAL splitter (`split_nals`) and parameter-set extraction
-  (`parameter_sets`, giving VPS/SPS/PPS). The VideoToolbox backend calls it; MediaCodec does not yet. The AVCC
+  (`parameter_sets`, giving VPS/SPS/PPS). The VideoToolbox backend calls it; MediaCodec does not need it, as it takes the Annex B access unit as it is. The AVCC
   length-prefix rewrite is in `lumen-decode::avcc`, and VideoToolbox's `send` uses it.
 - `lumen-app` leaves `rustls`' ring provider out on iOS (ring needs the Apple SDK); `install_tls_provider`
   returns false there.
@@ -79,6 +78,8 @@ The emulator (`x86_64` system image already here) runs the debug APK for UI and 
 need a real phone, as the emulator's MediaCodec is a software codec.
 
 ### MediaCodec into `lumen-decode`
+
+Status: step (1), the byte-buffer path, is done (F29), and `scripts/mediacodec-emulator-check.sh` runs its tests on an emulator. Zero copy (2) remains its own task.
 
 Use the NDK C API through the `ndk` crate (`ndk::media::media_codec`), not JNI: it is callable from the Rust
 decode thread without attaching to the JVM. In `mediacodec.rs`:

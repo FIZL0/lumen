@@ -100,6 +100,8 @@ impl OutputLayout {
             | COLOR_FORMAT_QCOM_SEMI_PLANAR
             | COLOR_FORMAT_QCOM_SEMI_PLANAR_32M => CpuLayout::Nv12,
             COLOR_FORMAT_YUV_P010 => CpuLayout::P010,
+            // The format keys do not give the bit depth, so a 10-bit stream answered with
+            // "flexible" would be read as 8 bit; decoders that write P010 say 54 instead.
             COLOR_FORMAT_YUV420_FLEXIBLE => asked,
             other => {
                 return Err(DecodeError::Unsupported(format!(
@@ -255,8 +257,10 @@ mod imp {
     /// How long the first `receive` after a `send` waits for the picture; later calls do not
     /// wait. A low-latency hardware decoder answers well inside this.
     const OUTPUT_TIMEOUT: Duration = Duration::from_millis(10);
-    /// How long `receive` waits for each picture while draining after `flush`.
-    const DRAIN_TIMEOUT: Duration = Duration::from_millis(100);
+    /// How long `receive` waits for each picture while draining after `flush`. Draining is only
+    /// done at the end of a stream, so it may be slow: the emulator's decoder, freshly reset,
+    /// took over 100 ms.
+    const DRAIN_TIMEOUT: Duration = Duration::from_secs(1);
     /// The size the codec is opened at; the stream's own size arrives with the first output
     /// format change, and byte-buffer output follows it.
     const OPEN_WIDTH: i32 = 1920;
@@ -359,8 +363,19 @@ mod imp {
                     .map_err(|e| backend_err("configure", e))?;
             }
             codec.start().map_err(|e| backend_err("start", e))?;
-            let name = codec.name().unwrap_or_default();
-            let hardware = !is_software_decoder_name(&name);
+            let (name, hardware) = match codec.name() {
+                Ok(name) => {
+                    let hw = !is_software_decoder_name(&name);
+                    (name, hw)
+                }
+                // No name to go by: a decoder opened by name is software, the platform's
+                // pick for a MIME type is usually hardware.
+                Err(e) => {
+                    tracing::debug!("MediaCodec name: {e}");
+                    let hw = config.acceleration != Acceleration::Software;
+                    ("an unnamed MediaCodec decoder".to_owned(), hw)
+                }
+            };
             if config.acceleration == Acceleration::Hardware && !hardware {
                 return Err(DecodeError::Unsupported(format!(
                     "{name} is a software decoder and hardware was asked for"
@@ -394,6 +409,13 @@ mod imp {
                     .dequeue_output_buffer(timeout)
                     .map_err(|e| backend_err("dequeue output", e))?;
                 match result {
+                    // After `flush`, `None` means drained, so running out of time is an error.
+                    DequeuedOutputBufferInfoResult::TryAgainLater if self.draining => {
+                        self.draining = false;
+                        return Err(DecodeError::Backend(
+                            "MediaCodec did not finish draining in time".into(),
+                        ));
+                    }
                     DequeuedOutputBufferInfoResult::TryAgainLater => return Ok(None),
                     DequeuedOutputBufferInfoResult::OutputFormatChanged => {
                         self.read_layout()?;
@@ -403,20 +425,31 @@ mod imp {
                         let info = *buffer.info();
                         let eos = info.flags() & FLAG_END_OF_STREAM != 0;
                         let size = info.size().max(0) as usize;
+                        // Every error below is held until the buffer is given back.
                         let frame = if size == 0 {
                             None
                         } else {
-                            if self.layout.is_none() {
+                            let layout = match self.layout {
+                                Some(l) => Ok(l),
                                 // Some codecs never announce the format before the first buffer.
-                                let f = self.codec.output_format();
-                                self.layout =
-                                    Some(OutputLayout::from_keys(&keys(&f), CpuLayout::Nv12)?);
-                            }
+                                None => OutputLayout::from_keys(
+                                    &keys(&self.codec.output_format()),
+                                    CpuLayout::Nv12,
+                                ),
+                            };
                             let offset = info.offset().max(0) as usize;
                             let data = buffer.buffer();
-                            let bytes = data.get(offset..offset + size).unwrap_or(data);
-                            let layout = self.layout.expect("layout read above");
-                            Some(layout.copy_frame(bytes, Some(info.presentation_time_us())))
+                            Some(layout.and_then(|layout| {
+                                self.layout = Some(layout);
+                                let bytes = data.get(offset..offset + size).ok_or_else(|| {
+                                    DecodeError::Backend(format!(
+                                        "MediaCodec output range {offset}+{size} outside its \
+                                         {}-byte buffer",
+                                        data.len()
+                                    ))
+                                })?;
+                                layout.copy_frame(bytes, Some(info.presentation_time_us()))
+                            }))
                         };
                         self.codec
                             .release_output_buffer(buffer, false)
