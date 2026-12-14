@@ -238,3 +238,17 @@ _Said_: soft keyboard toolbar button
 _On screen_: a keyboard picture button at the top right of the Stream screen, with the extra-keys row in front of it while the soft keyboard is shown
 _In code_: overlay::extra_keys, extra_keys::Tap, soft_keys::SoftKeys
 _Avoid_: accessory bar, key bar, IME bar
+
+**Keyboard handle**:
+The round button on the edge of the phone Stream screen, shown while the soft keyboard is hidden; a tap opens the keyboard and a drag moves it along or across the screen
+_Said_: keyboard handle
+_On screen_: ⌨ round button on the screen edge
+_In code_: KeyboardHandle, overlay::handle
+_Avoid_: keyboard button, floating button, FAB
+
+**More keys panel**:
+The panel the ⋯ button on the keyboard toolbar opens: a button for each of the person's Key combos and F1 to F12
+_Said_: the ⋯ button, combo buttons and F-keys
+_On screen_: ⋯
+_In code_: MoreKey, more_keys, Tap::More
+_Avoid_: accessory bar, function row
