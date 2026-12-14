@@ -1,10 +1,9 @@
 # lumen UX: screens and in-stream controls
 
 Status: concept K1. Options A, B and C are published as a page (https://claude.ai/artifact/HJ8YsFfqySDGGccP5x48Kf,
-source in `journal/2026-12-11-K1-ux-concept/concept.html`). The pick is pending. The UI build (F10) follows the
-option the person picks, and this file is updated with the choice.
-
-Nothing of this exists in code yet. The mock-ups are hand drawn.
+source in `journal/2026-12-11-K1-ux-concept/concept.html`). Option A, Quiet stream, was picked on 2026-12-14. The app
+(F10 and later tasks) builds A. The mock-ups on the page are hand drawn; code for part of A now exists (see
+"Built and still to build (option A)" below).
 
 ## Shared by every option
 
@@ -26,7 +25,9 @@ Nothing of this exists in code yet. The mock-ups are hand drawn.
 
 ## Options
 
-### A. Quiet stream (recommended)
+B and C were not picked and are kept for the record.
+
+### A. Quiet stream (chosen)
 
 Nothing is drawn over the desktop. Holding the prefix (Ctrl+Alt+Shift) for 0.5 s shows a cheat sheet of Key
 combos. Letting go hides it.
@@ -35,10 +36,11 @@ combos. Letting go hides it.
   A toolbar with Esc, Tab, Ctrl, Alt, Super and the arrows, where modifiers stick until the next key. ⋯ opens
   your own combo buttons and F-keys. A swipe in from the left edge opens the action list.
 - Files (build):
-  - `lumen-app/src/ui/{hosts,pair,settings}.rs`
-  - `lumen-app/src/overlay/{combo_sheet,stats}.rs`
-  - `lumen-app/src/touch/{toolbar,handle,edge_menu}.rs`
-  - Actions and gestures from `lumen-input` (F6)
+  - `crates/lumen-app/src/shell/ui/{hosts,pair}.rs` (the settings rows live inside hosts.rs)
+  - `crates/lumen-app/src/shell/overlay/{combo_sheet,stats,extra_keys}.rs`
+  - `crates/lumen-app/src/shell/touch.rs` and `crates/lumen-app/src/mobile_keys.rs`
+  - Actions and gestures from `lumen-input` (F6): `crates/lumen-input/src/gestures.rs`
+  - Not built yet: the keyboard handle and the edge menu
 - Trade-off: the least to build, and the desktop is never covered. A new user has to learn the prefix first. A
   one-time hint at the first Stream tells them.
 
@@ -72,3 +74,30 @@ A keeps the desktop pixel for pixel. The README already makes the prefix the cen
 exactly that. A needs only the cheat sheet, the stats line and the phone toolbar on top of F6, which keeps F10
 small. C can be added later behind prefix + Space once the action list grows past what one sheet holds, and
 nothing in A would be thrown away for it.
+
+## Built and still to build (option A)
+
+Built:
+
+- Host list with discovery over LAN (mDNS), Tailscale and added addresses.
+- Pairing screen with the PIN lumen chose shown big, and Cancel.
+- Settings rows for Resolution (follows window), Portrait (on/off), Codec, Bitrate (Auto or slider), fps, Virtual
+  display, audio, clipboard sync and discovery sources.
+- Key combo cheat sheet, shown after the prefix is held for 0.5 s (`combo_sheet::HOLD`).
+- Stats overlay as one line (fps · ping · drops · decode ms · latency), toggled by a Key combo or a three-finger
+  swipe up.
+- Phone toolbar with Esc, Tab, Ctrl, Alt, Super and the arrows, where the modifiers latch (`extra_keys.rs`,
+  `mobile_keys.rs`).
+- Trackpad mode: two-finger tap = right click, three-finger tap = middle click, three-finger swipes = actions
+  (`lumen-input` `gestures.rs`).
+
+Still to build, with the follow-up task ids filed for them:
+
+- Stats overlay in three steps: off, one line, and full (adds codec, bitrate, Host ms and drops). F40
+- One-time hint at the first Stream that names the Key combo prefix. F41
+- Phone: a draggable keyboard handle, a three-finger tap that opens the keyboard (the default is a middle click
+  today), and a ⋯ button on the toolbar with the person's own Key combo buttons and F-keys. F42
+- A swipe in from the left edge opens the action list (the edge menu). F43
+- Portrait as three choices (Follow device, Off, Always) instead of a checkbox, and the "More" grouping of settings. F44
+- Wake for an offline Host, from the host list. F45
+- Pairing with Apollo's one-time code (OTP) when nobody sits at the Host (shared by every option). F46
