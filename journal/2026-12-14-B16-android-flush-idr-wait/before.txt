@@ -1,0 +1,10 @@
+test frames_that_go_in_are_not_dropped ... ok
+test a_second_repeated_full_flushes_and_then_waits_for_an_idr_frame ... FAILED
+test a_decoder_error_flushes_and_waits_for_an_idr_frame ... FAILED
+test full_twice_asks_for_an_idr_frame_and_drops_predicted_frames_until_it_comes ... FAILED
+thread 'a_second_repeated_full_flushes_and_then_waits_for_an_idr_frame' (3023917) panicked at crates/lumen-app/tests/decode_feed.rs:100:5:
+assertion failed: !feed(&mut feeder, &mut decoder, 2, Predicted).reset
+thread 'a_decoder_error_flushes_and_waits_for_an_idr_frame' (3023916) panicked at crates/lumen-app/tests/decode_feed.rs:119:5:
+assertion failed: failed.reset && failed.dropped && failed.request_idr
+thread 'full_twice_asks_for_an_idr_frame_and_drops_predicted_frames_until_it_comes' (3023919) panicked at crates/lumen-app/tests/decode_feed.rs:77:5:
+test result: FAILED. 1 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

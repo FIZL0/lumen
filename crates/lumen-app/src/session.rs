@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, mpsc as std_mpsc};
 use std::time::{Duration, Instant};
 
 use lumen_crypto::AesKey;
-use lumen_decode::{Acceleration, Codec, CpuFrame, DecoderConfig, EncodedFrame};
+use lumen_decode::{Acceleration, Codec, CpuFrame, DecoderConfig};
 use lumen_proto::audio::{AudioDepacketizer, AudioEvent, AudioKey};
 use lumen_proto::control::{ControlConfig, ControlEvent, ControlStream};
 use lumen_proto::displays::HostDisplay;
@@ -26,6 +26,7 @@ use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 
 use crate::config::CodecChoice;
+use crate::decode_feed::DecodeFeed;
 use crate::hosts::Connected;
 use crate::stats::{StatsCounter, StreamStats};
 
@@ -296,12 +297,23 @@ async fn run(
     let (decode_tx, decode_rx) =
         std_mpsc::sync_channel::<lumen_proto::video::VideoFrame>(DECODE_QUEUE);
     let (decoder_name_tx, decoder_name_rx) = tokio::sync::oneshot::channel();
+    // The decode thread asks for an IDR frame when the decoder lost its reference frames.
+    let (decoder_idr_tx, mut decoder_idr_rx) = mpsc::unbounded_channel::<()>();
     let decode_thread = {
         let sink = sink.clone();
         let stats = stats.clone();
         std::thread::Builder::new()
             .name("lumen-decode".into())
-            .spawn(move || decode_loop(codec, decode_rx, sink, stats, decoder_name_tx))
+            .spawn(move || {
+                decode_loop(
+                    codec,
+                    decode_rx,
+                    sink,
+                    stats,
+                    decoder_name_tx,
+                    decoder_idr_tx,
+                )
+            })
             .map_err(|e| format!("decode thread: {e}"))?
     };
 
@@ -403,6 +415,11 @@ async fn run(
                 }
                 None => break Err("the video stream stopped".into()),
             },
+            // The decode thread drops predicted frames itself until the IDR frame comes.
+            Some(()) = decoder_idr_rx.recv() => {
+                stats.lock().unwrap().idr_requested();
+                let _ = control.request_idr();
+            },
             _ = ticker.tick() => {
                 let now = Instant::now();
                 let window = now - window_start;
@@ -437,6 +454,7 @@ fn decode_loop(
     sink: Arc<dyn SessionSink>,
     stats: Arc<Mutex<StatsCounter>>,
     ready: tokio::sync::oneshot::Sender<Result<String, String>>,
+    idr_requests: mpsc::UnboundedSender<()>,
 ) {
     let config = DecoderConfig {
         codec: decoder_codec(codec),
@@ -452,43 +470,19 @@ fn decode_loop(
             return;
         }
     };
-    let mut pts = 0i64;
+    let mut feeder = DecodeFeed::new();
     while let Ok(frame) = frames.recv() {
         let started = Instant::now();
-        pts += 1;
-        let encoded = EncodedFrame {
-            data: &frame.data,
-            pts,
-        };
-        let mut sent = decoder.send(&encoded);
-        if matches!(sent, Err(lumen_decode::DecodeError::Full)) {
-            // Take what the decoder holds, then hand the frame over again.
-            while let Ok(Some(f)) = decoder.receive() {
-                deliver(f, &sink);
-            }
-            sent = decoder.send(&encoded);
-        }
-        if let Err(e) = sent {
-            tracing::debug!("decode: {e}");
-            decoder.reset();
-            continue;
-        }
-        let mut got = false;
-        loop {
-            match decoder.receive() {
-                Ok(Some(f)) => {
-                    got = true;
-                    deliver(f, &sink);
-                }
-                Ok(None) => break,
-                Err(e) => {
-                    tracing::debug!("decode: {e}");
-                    break;
-                }
-            }
-        }
-        if got {
+        let fed = feeder.feed(decoder.as_mut(), &frame, &mut |f| deliver(f, &sink));
+        if fed.decoded {
             stats.lock().unwrap().frame_decoded(started.elapsed());
+        }
+        if fed.dropped {
+            stats.lock().unwrap().frame_dropped();
+        }
+        if fed.request_idr {
+            // The session asks the Host; it is gone when the Stream is ending.
+            let _ = idr_requests.send(());
         }
     }
 }
