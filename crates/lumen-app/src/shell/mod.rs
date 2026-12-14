@@ -11,6 +11,7 @@
 mod gpu;
 mod keys;
 pub mod mobile;
+pub(crate) mod safe_area;
 mod overlay {
     pub mod combo_sheet;
     pub mod stats;
@@ -768,7 +769,10 @@ impl LumenApp {
             tracing::warn!("present frame: {e}");
         }
 
-        let raw = win.egui.take_egui_input(&win.window);
+        let mut raw = win.egui.take_egui_input(&win.window);
+        if let Some(insets) = safe_area::platform_insets(&win.window) {
+            raw.safe_area_insets = Some(insets);
+        }
         let mut action = None;
         let mut cancel_pairing = false;
         let streaming = matches!(self.screen, Screen::Stream(_));
@@ -778,31 +782,34 @@ impl LumenApp {
                 .is_some_and(|t| t.elapsed() >= overlay::combo_sheet::HOLD);
         }
         let ctx = self.egui_ctx.clone();
-        let output = ctx.run_ui(raw, |ui| match &self.screen {
-            Screen::Hosts => {
-                action = self
-                    .hosts_screen
-                    .show(ui, &self.rows, &mut self.config.settings);
-            }
-            Screen::Pairing { host, pin, .. } => {
-                cancel_pairing = ui::pair::show(ui, host, pin);
-            }
-            Screen::Connecting { host } => {
-                ui.vertical_centered(|ui| {
-                    ui.add_space(ui.available_height() * 0.4);
-                    ui.spinner();
-                    ui.label(format!("Connecting to {host}…"));
-                });
-            }
-            Screen::Stream(s) => {
-                let ctx = ui.ctx().clone();
-                if s.show_stats || !s.started {
-                    overlay::stats::show(&ctx, s.stats.as_ref(), &s.status);
+        // Screens stay clear of the status bar, the Dynamic Island, cutouts and system bars.
+        let output = ctx.run_ui(raw, |ui| {
+            safe_area::inside(ui, |ui| match &self.screen {
+                Screen::Hosts => {
+                    action = self
+                        .hosts_screen
+                        .show(ui, &self.rows, &mut self.config.settings);
                 }
-                if s.sheet_visible {
-                    overlay::combo_sheet::show(&ctx, s.engine.bindings());
+                Screen::Pairing { host, pin, .. } => {
+                    cancel_pairing = ui::pair::show(ui, host, pin);
                 }
-            }
+                Screen::Connecting { host } => {
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(ui.available_height() * 0.4);
+                        ui.spinner();
+                        ui.label(format!("Connecting to {host}…"));
+                    });
+                }
+                Screen::Stream(s) => {
+                    let ctx = ui.ctx().clone();
+                    if s.show_stats || !s.started {
+                        overlay::stats::show(&ctx, s.stats.as_ref(), &s.status);
+                    }
+                    if s.sheet_visible {
+                        overlay::combo_sheet::show(&ctx, s.engine.bindings());
+                    }
+                }
+            })
         });
         win.egui
             .handle_platform_output(&win.window, output.platform_output.clone());
