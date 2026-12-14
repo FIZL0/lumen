@@ -1,0 +1,5 @@
+test a_decoder_error_flushes_and_waits_for_an_idr_frame ... ok
+test a_second_repeated_full_flushes_and_then_waits_for_an_idr_frame ... ok
+test full_twice_asks_for_an_idr_frame_and_drops_predicted_frames_until_it_comes ... ok
+test frames_that_go_in_are_not_dropped ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

@@ -17,6 +17,7 @@
 
 pub mod clipboard;
 pub mod config;
+pub mod decode_feed;
 pub mod grab;
 pub mod hosts;
 pub mod keymap;
