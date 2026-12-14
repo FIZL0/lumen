@@ -65,6 +65,11 @@ pub fn android_main(app: winit::platform::android::activity::AndroidApp) {
     if let Err(e) = super::run_in(builder, store, None) {
         tracing::error!("lumen: {e}");
     }
+    // The event loop has ended (it could not open a window, or it was asked to exit). winit cannot build a
+    // second one in this process, so the next activity Android starts here would stay black: end the process
+    // instead, and Android starts a fresh one the next time lumen is opened. (When Android destroys the
+    // activity, MainActivity.onDestroy ends the process the same way.)
+    std::process::exit(0);
 }
 
 /// The iOS entry point, called from the Swift host's `main`. Does not return while the app runs.
