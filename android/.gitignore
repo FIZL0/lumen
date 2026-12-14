@@ -1,5 +1,4 @@
 .gradle/
-.kotlin/
 build/
 local.properties
 # Built by scripts/build-android.sh (cargo-ndk); never committed.
