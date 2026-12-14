@@ -1,8 +1,8 @@
 # T18: per-OS key repeat through the Key combo engine
 
-Date: 2026-12-11. Status: parked (blocked). This is the check F6a skipped: real per-OS keyboard repeat run through the engine.
-It needs lumen-app's keyboard wiring, which is F10 (desktop milestone) and F13 (System-key grab). Neither is built:
-`crates/lumen-app` has only an empty `lib.rs` and `main.rs`. So the real check cannot run yet.
+Date: 2026-12-11. Status: reopened 2026-12-14 after F10 and F13 landed. The Linux part of the check is now run (Wayland and X11 pass); Windows and macOS are not run. This is the check F6a skipped: real per-OS keyboard repeat run through the engine.
+It needed lumen-app's keyboard wiring, which is F10 (desktop milestone) and F13 (System-key grab). On 2026-12-11 it was not there:
+`crates/lumen-app` had only an empty `lib.rs` and `main.rs`. So the real check could not run then.
 
 ## What changed
 
@@ -29,10 +29,20 @@ It needs lumen-app's keyboard wiring, which is F10 (desktop milestone) and F13 (
 The repeat shapes come from the OSes' documented behaviour (Windows WM_KEYDOWN repeat, macOS flagsChanged for modifiers
 with no repeat, xkb marking modifiers non-repeating). They were not recorded from real keyboards.
 
+## The real check on Linux (2026-12-14)
+
+- lumen-app's wiring (`crates/lumen-app/src/shell/mod.rs`, `stream_input` → `stream_key`) passes each winit `KeyboardInput` with state Pressed to `ComboEngine::key` as a key-down, whether `repeat` is set or not, after mapping the code with `shell/keys.rs`. winit turns on X11 detectable auto-repeat itself (noted in `crates/lumen-app/src/grab/x11.rs`).
+- A scratch probe (not committed; it lived in the session scratchpad): a winit 0.30.13 window (filled with softbuffer so Wayland maps it) that does the same thing as `stream_key`: winit key code → lumen-input `Key` → `ComboEngine::key` with the default Bindings. It prints every winit event and the engine's outputs.
+- Run in a headless sway (`WLR_BACKENDS=headless`, its own `XDG_RUNTIME_DIR`, keyboard `repeat_delay` 300, `repeat_rate` 20), so nothing touched the person's desktop. Keys came from a small Wayland virtual-keyboard client (`zwp_virtual_keyboard_v1`) that uploads the standard US keymap from `xkbcli compile-keymap`, so real evdev codes reach the window. Sequence: hold A 1.5 s; then hold Ctrl, Alt, Shift (Shift held 1.2 s), then X 1.5 s, release all.
+- Wayland (winit's own client-side repeat): A gave 1 key-down, 29 repeat key-downs at 50 ms after a 300 ms delay, then 1 key-up, all sent to the Host. Ctrl, Alt and Shift did not repeat. X pressed: the engine sent the prefix's key-ups (Shift, Alt, Ctrl) and ran ToggleFullscreen once; the 24 repeats of X and all later key-ups sent nothing to the Host. The Host ends balanced.
+- X11 (probe started through Xwayland with `WAYLAND_DISPLAY` unset; Xwayland's server-side repeat, winit's X11 backend): the same result, event for event. Repeats arrive as presses with no release between them, so detectable auto-repeat is on as lumen-app's grab docs say.
+
 ## Tried and dropped
 
 - Recording a real X11 repeat sequence in the Test host's Xvfb. The image has no xdotool. Injected input (XTEST or SendInput)
   would not show the platform layer lumen-app will use anyway.
+- `wtype` as the key source: it uploads its own keymap and numbers keys from 1 in the order used, so winit saw Escape/Digit1/Digit2 instead of Ctrl/Alt/Shift. It did show a modifier not repeating and a letter repeating.
+- A uinput device: not used, because it would type into the person's real desktop session.
 
 ## Verification
 
@@ -40,9 +50,10 @@ with no repeat, xkb marking modifiers non-repeating). They were not recorded fro
 
 ## Not verified
 
-- Real keyboard repeat per OS through lumen-app's wiring. That waits on F10 and F13.
-- Windows and macOS on real hardware. This machine is Linux and macOS is not available.
+- Windows and macOS key repeat through lumen-app. This machine is Linux; no Windows or macOS machine is reachable, and the windows-vm must not be started.
+- The real lumen-app binary's stream window was not driven. It needs a Host session to reach the Stream screen; the probe does the same steps as `stream_key` instead.
+- Physical keyboards were not used. Key repeat came from the compositor/X server timers with virtual-keyboard input.
 
 ## Next
 
-When F10 and F13 land, run the real check through lumen-app's keyboard wiring, and then close T18.
+A follow-up task can commit the probe as a re-runnable script. Windows and macOS repeat are left for a person.
