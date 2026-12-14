@@ -279,3 +279,10 @@ _Said_: edge menu
 _On screen_: panel on the left with End Stream, Next display, Stats, Paste as typing, Portrait
 _In code_: EdgeSwipe, shell::overlay::edge_menu, EdgeMenuTap
 _Avoid_: action drawer, side menu
+
+**Wake**:
+Turning on an offline Host from lumen by a network message to its saved hardware address; works on the Host's LAN only
+_Said_: wake
+_On screen_: Wake
+_In code_: wake::wake, magic_packet, MacAddress
+_Avoid_: WoL, power on

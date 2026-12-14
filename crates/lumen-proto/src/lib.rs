@@ -7,6 +7,7 @@
 //! * [`video`], [`audio`]: the Stream's RTP video and audio, put back together into encoded frames.
 //! * [`fec`]: the Host's Reed-Solomon FEC that both streams use.
 //! * [`rtsp`], [`control`]: setting up a Stream over RTSP, then its ENet control stream.
+//! * [`wake`]: waking an offline Host with a Wake-on-LAN magic packet (works on its LAN only).
 //! * [`input`]: keyboard, text, mouse, scroll, touch and pen packets sent over the control stream.
 
 pub mod audio;
@@ -19,6 +20,7 @@ pub mod input;
 pub mod pair;
 pub mod rtsp;
 pub mod video;
+pub mod wake;
 
 pub use http::{HostClient, HostError, ServerInfo, UniqueId};
 pub use pair::{PairError, Paired, cancel_pairing, pair};
