@@ -23,5 +23,6 @@
 
 ## Not verified
 
-- The failure path (more than 10 warnings) was not triggered against a real stream, because B7's fix keeps the output
+- The failure path (10 or more warnings; the spec review pointed out the brief's check wants 0-9 to pass, so the
+  bound is `-ge 10`, and the pattern now needs the `lumen_audio::` target) was not triggered against a real stream, because B7's fix keeps the output
   quiet. Only the pattern was checked, on sample lines.

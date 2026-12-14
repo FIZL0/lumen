@@ -19,7 +19,7 @@
 # --test-host needs no Host and no person: it starts the Test host (scripts/test-host/up.sh), pairs a fresh lumen
 # identity with it (the script picks the PIN and enters it with scripts/test-host/pin.sh), streams 1280x720 at
 # 60 fps for 10 s with --send-input and sound played here, saves a frame to target/live-check/test-host-frame.png, and fails below 30 fps,
-# on a blank frame, or when lumen logs more than 10 lumen_audio warnings (the audio output must reopen itself and
+# on a blank frame, or when lumen logs 10 or more lumen_audio warnings (the audio output must reopen itself and
 # keep its errors short). It checks that the Host's log shows the input packets, then removes the container
 # (scripts/test-host/down.sh; the Test host's state is kept). Options after --test-host go to the live check and
 # override these. See docs/test-host.md.
@@ -78,9 +78,9 @@ LUMEN_PAIR_PIN="$pin" target/release/lumen live-check "127.0.0.1:$port" --config
 # Let tee write the last lines before they are counted.
 wait $! 2>/dev/null || true
 
-audio_warnings="$(grep -c 'WARN.*lumen_audio' "$config/lumen.log" || true)"
-if [ "$audio_warnings" -gt 10 ]; then
-  echo "live-check: lumen logged $audio_warnings lumen_audio warnings (more than 10)" >&2
+audio_warnings="$(grep -c 'WARN.*lumen_audio::' "$config/lumen.log" || true)"
+if [ "$audio_warnings" -ge 10 ]; then
+  echo "live-check: lumen logged $audio_warnings lumen_audio warnings (10 or more)" >&2
   status=1
 else
   echo "lumen logged $audio_warnings lumen_audio warnings"

@@ -144,7 +144,7 @@ It exits 1 when:
 - The saved frame is blank: one flat colour, meaning a brightness spread (the standard deviation of luma, 0-255)
   below 2.0.
 - The Host logged no Input packets.
-- lumen logged more than 10 lumen_audio warnings.
+- lumen logged 10 or more lumen_audio warnings (0-9 pass).
 
 About the input round trip: the Test host has no `/dev/uinput` (on purpose), so input changes nothing on its screen,
 and an input-to-picture time cannot be measured there. Instead, lumen moves the pointer 8 px right and back every
@@ -152,7 +152,7 @@ and an input-to-picture time cannot be measured there. Instead, lumen moves the 
 acknowledge a packet on the path every Input packet takes. Delivery is checked separately, by counting the Host's
 debug log lines `--begin <kind> packet--`.
 
-Audio: the check plays the Test host's sound (silence) through this machine's audio output. It fails on more than 10
+Audio: the check plays the Test host's sound (silence) through this machine's audio output. It fails on 10 or more
 lumen_audio warnings, which would mean the output is flooding the log again (tasks B4, B7). `--no-audio` is still a
 live-check option for other runs. `scripts/test-host/audio-tone-live.sh` plays a tone, see below.
 
