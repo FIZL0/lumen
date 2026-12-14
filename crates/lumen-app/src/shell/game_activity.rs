@@ -77,7 +77,9 @@ fn native_activity() -> Option<*mut c_void> {
 pub fn keyboard_visible() -> Option<bool> {
     let activity = native_activity()?;
     // SAFETY: a non-zero handle is the live activity's GameActivity struct (GameActivity.java's own
-    // nativeHandle), which stays valid while the activity is up.
+    // nativeHandle; onDestroy sets it to 0 after `terminateNativeCode`). That call frees the struct only once
+    // android-activity's glue has seen `android_main`'s thread finish, and this runs on that thread, so the
+    // struct cannot be freed under it.
     Some(unsafe { GameActivity_isSoftwareKeyboardVisible(activity) })
 }
 
