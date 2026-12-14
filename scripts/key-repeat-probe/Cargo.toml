@@ -1,0 +1,22 @@
+# The key-repeat probe that scripts/key-repeat-check.sh runs. A workspace of its own: it is not part of the
+# test gate (`cargo test --workspace`) and is built only by that script.
+[package]
+name = "key-repeat-probe"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+lumen-input = { path = "../../crates/lumen-input" }
+# For lumen-app's own winit key map (`shell/keys.rs`, included by path), which names the Host's key codes.
+lumen-proto = { path = "../../crates/lumen-proto" }
+# The winit lumen-app uses (Cargo.lock pins the same release as the main workspace's).
+winit = "0.30"
+# Fills the window so Wayland maps it and gives it keyboard focus.
+softbuffer = "0.4"
+# The virtual keyboard (src/bin/vkbd.rs).
+wayland-client = "0.31"
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
+
+[workspace]
