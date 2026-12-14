@@ -64,7 +64,7 @@ use crate::resolution::{Limits, ResizeTracker, auto_bitrate_kbps, restart_needs_
 use crate::session::{
     Session, SessionEvent, SessionSink, StreamRequest, next_display, no_display_list,
 };
-use crate::stats::StreamStats;
+use crate::stats::{StatsLevel, StreamStats};
 
 use gpu::Gpu;
 use keys::MappedKey;
@@ -144,7 +144,10 @@ struct Streaming {
     /// The Host display picked with the next display Key combo; `None` leaves it to the Host.
     display: Option<String>,
     stats: Option<StreamStats>,
-    show_stats: bool,
+    /// How much the stats overlay shows; its Key combo steps it.
+    stats_level: StatsLevel,
+    /// The bitrate asked of the Host for this Stream, for the full stats overlay.
+    bitrate_kbps: u32,
     engine: ComboEngine,
     keyboard: HostKeyboard,
     /// Since when the prefix (and nothing else) is held, for the cheat sheet.
@@ -479,6 +482,7 @@ impl LumenApp {
             audio: settings.audio,
             display: s.display.clone(),
         };
+        s.bitrate_kbps = request.bitrate_kbps;
         let sink = Arc::new(Sink {
             generation: self.generation,
             proxy: self.proxy.clone(),
@@ -567,7 +571,8 @@ impl LumenApp {
             portrait: self.config.settings.portrait,
             display: None,
             stats: None,
-            show_stats: false,
+            stats_level: StatsLevel::Off,
+            bitrate_kbps: 0,
             engine: ComboEngine::new(more_settings::with_prefix(
                 &self.input.combos,
                 self.config.settings.combo_prefix,
@@ -819,7 +824,7 @@ impl LumenApp {
             }
             Action::ToggleStats => {
                 if let Screen::Stream(s) = &mut self.screen {
-                    s.show_stats = !s.show_stats;
+                    s.stats_level = s.stats_level.next();
                 }
             }
             Action::PasteAsTyping => {
@@ -1307,9 +1312,14 @@ impl LumenApp {
                 }
                 Screen::Stream(s) => {
                     let ctx = ui.ctx().clone();
-                    if s.show_stats || !s.started {
-                        overlay::stats::show(&ctx, s.stats.as_ref(), &s.status);
-                    }
+                    overlay::stats::show(
+                        &ctx,
+                        s.stats_level,
+                        s.stats.as_ref(),
+                        &s.status,
+                        s.bitrate_kbps,
+                        s.started,
+                    );
                     if s.sheet_visible {
                         overlay::combo_sheet::show(&ctx, s.engine.bindings());
                     }

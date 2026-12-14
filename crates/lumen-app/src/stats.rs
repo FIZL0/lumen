@@ -55,6 +55,75 @@ impl StreamStats {
     }
 }
 
+/// How much the stats overlay shows. Its Key combo (or the three-finger swipe up) steps Off → One line →
+/// Full → Off.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StatsLevel {
+    /// Nothing over the desktop (once the Stream has started).
+    #[default]
+    Off,
+    /// One line: fps · ping · drops · decode ms · latency, then the Stream's status.
+    OneLine,
+    /// The one line, then codec, size, decoder and bitrate, then Host ms, received fps, drops, IDR asks and
+    /// audio lost.
+    Full,
+}
+
+impl StatsLevel {
+    /// The next step, as the toggle steps through them.
+    pub fn next(self) -> StatsLevel {
+        match self {
+            StatsLevel::Off => StatsLevel::OneLine,
+            StatsLevel::OneLine => StatsLevel::Full,
+            StatsLevel::Full => StatsLevel::Off,
+        }
+    }
+}
+
+/// The lines the stats overlay draws; empty draws nothing.
+///
+/// `status` is the Stream's status line (size, codec and decoder once started, or what is happening now);
+/// `bitrate_kbps` is the bitrate asked of the Host (0 when unknown). Until the Stream has started the status
+/// shows whatever the level, so connecting is never silent.
+pub fn overlay_lines(
+    level: StatsLevel,
+    stats: Option<&StreamStats>,
+    status: &str,
+    bitrate_kbps: u32,
+    started: bool,
+) -> Vec<String> {
+    let Some(s) = stats else {
+        return if level != StatsLevel::Off || !started {
+            vec![status.to_string()]
+        } else {
+            Vec::new()
+        };
+    };
+    match level {
+        StatsLevel::Off if started => Vec::new(),
+        StatsLevel::Off => vec![status.to_string()],
+        StatsLevel::OneLine => vec![format!("{} · {status}", s.one_line())],
+        StatsLevel::Full => {
+            let mut second = status.to_string();
+            if bitrate_kbps > 0 {
+                second.push_str(&format!(" · {:.1} Mbps", f64::from(bitrate_kbps) / 1000.0));
+            }
+            vec![
+                s.one_line(),
+                second,
+                format!(
+                    "{:.1} ms Host · {:.0} fps received · {} dropped · {} IDR asked · {} audio lost",
+                    s.host_latency.as_secs_f64() * 1000.0,
+                    s.received_fps(),
+                    s.frames_dropped,
+                    s.idr_requests,
+                    s.audio_lost
+                ),
+            ]
+        }
+    }
+}
+
 fn per_second(count: u32, window: Duration) -> f64 {
     if window.is_zero() {
         0.0
