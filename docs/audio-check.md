@@ -80,7 +80,7 @@ or open it in Audacity as raw data.
 
 Measured on this desktop on 2026-12-14 (T47), Test host Sunshine 2026.1210, lumen from main at d86242c:
 
-- Three runs with the defaults passed. Each time the tone was at 999-1001 Hz, -9.0 dBFS on both channels, with 0.999
+- Four runs with the defaults passed. Each time the tone was at 999-1001 Hz, -9.0 dBFS on both channels, with 0.999
   or more of the energy at the tone and no gap at all (not even 10 ms) before or after the busy stretch. The 4 audio
   threads (`lumen-audio`, `lumen-audio-feeder`, `lumen-audio-output`, `cpal_alsa_out`) were starved: the sound
   stopped for about 6 s during the stretch and came back within the 2 s allowed. Video stayed at 30 fps. lumen

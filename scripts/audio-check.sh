@@ -270,6 +270,10 @@ busy = busy_at != "-"
 pcm = np.fromfile(path, dtype="<f4")
 pcm = pcm[: len(pcm) // 2 * 2].reshape(-1, 2)
 print(f"audio-check: recorded {len(pcm) / rate:.1f} s")
+if len(pcm) / rate < end_at:
+    # A recording that stops early would hide a gap at its end: fail rather than judge less than was planned.
+    print(f"audio-check: FAILED: the recording ends at {len(pcm) / rate:.1f} s, before the check's end at {end_at:.1f} s")
+    sys.exit(1)
 
 WIN = rate // 100  # 10 ms
 n_win = len(pcm) // WIN

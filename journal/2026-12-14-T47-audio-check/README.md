@@ -64,6 +64,9 @@ Measured on this desktop (PipeWire 1.6.12, 16 CPUs), Sunshine 2026.1210 Test hos
 - Run 4, the negative control `PLAY_HZ=1500`, failed as it should: pitch 1500 Hz, 0.000 of the energy at 1000 Hz.
   In that run the sound came back about 6.5 s after the busy stretch, and video stalled for about 6 s during the
   stretch, although only the audio threads were starved. This was seen once in four runs and is noted on B18.
+- Spec review fix: a recording that ends before the planned end of the check now fails, instead of hiding a gap
+  at its end. Run 7, with the final script and defaults, passed the same way as runs 3, 5 and 6 (1000.2 and
+  1000.8 Hz, -9.0 dBFS, no gaps).
 - Cleanup was checked after the runs. No `lumen-audio-check` units, cgroups, PulseAudio modules or containers were
   left.
 
