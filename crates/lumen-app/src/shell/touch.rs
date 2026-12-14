@@ -282,8 +282,9 @@ impl TouchTrackpad {
     /// still finger turns into a long press. None when no finger is down or that moment has passed.
     pub fn deadline(&self) -> Option<Instant> {
         if let Some(at) = self.edge.deadline_ms() {
+            // Held back: the trackpad has no finger yet. Past due, tick now.
             let at = self.origin + Duration::from_millis(at);
-            return (at > Instant::now()).then_some(at);
+            return Some(at.max(Instant::now()));
         }
         let start = self.session_start?;
         if self.down != 1 || self.pad.dragging() {
