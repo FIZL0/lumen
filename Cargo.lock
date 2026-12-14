@@ -1813,8 +1813,13 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
  "wgpu",
+ "windows-sys 0.52.0",
  "winit",
+ "x11-dl",
 ]
 
 [[package]]

@@ -5,6 +5,7 @@
 //! * [`portrait`]: Portrait mode: the turned Stream size, or a turned picture on Hosts that cannot.
 //! * [`hosts`]: the Host list, discovery, pairing and the pinned HTTPS client.
 //! * [`session`]: one Stream: launch, RTSP, control, video, audio and input.
+//! * [`grab`]: the system-key grab (Super, Alt+Tab, … go to the Host while input grab is on).
 //! * [`keymap`], [`stats`]: key packets with modifiers, and the Stream's statistics.
 //! * [`mobile_keys`]: the phone Stream screen's soft keyboard toggle and extra-keys row.
 //! * [`live_check`]: the headless check behind `scripts/live-check.sh`.
@@ -14,6 +15,7 @@
 //!   entry points (`android_main` for Android, `lumen_main` for iOS).
 
 pub mod config;
+pub mod grab;
 pub mod hosts;
 pub mod keymap;
 pub mod live_check;

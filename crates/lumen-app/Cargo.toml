@@ -62,6 +62,22 @@ winit = { version = "0.30", features = ["android-game-activity"] }
 paranoid-android = "0.2"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std", "registry"] }
 
+# System-key grab (`grab/`): Wayland keyboard-shortcuts-inhibit over winit's connection, X11 XGrabKeyboard
+# through Xlib (both crates winit already uses), and the Windows low-level keyboard hook. macOS declares
+# its few CoreGraphics calls itself.
+[target.'cfg(target_os = "linux")'.dependencies]
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
+x11-dl = "2.21"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.52", features = [
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 [dev-dependencies]
 tempfile = "3"
 
