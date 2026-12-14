@@ -35,8 +35,12 @@ That is one reset per frame, the loop T53 logged.
 - `session.rs` `decode_loop` passes `lumen_decode::open(config)` as the opener.
 - A decoder that keeps answering `Full` after a flush is flushed again, not remade: only an error marks it
   dead, so the slow-decoder case of R20/B16 keeps its behaviour.
-- `mediacodec.rs` was not changed: `reset` still logs the failed flush; the trait's `reset` has no result, and
-  the second failure is enough of a sign.
+- Only a Backend error after a reset makes a new decoder (as the brief says); `Unsupported` and `Full` keep
+  the old path.
+- `mediacodec.rs` was not changed. The brief's other trigger, "a reset that fails", is covered through the
+  same path: the trait's `reset` returns nothing (changing it would touch every backend), but a decoder whose
+  reset failed fails on the next frame it is given, right after the reset, and that is the trigger above. On
+  the emulator it came 53 ms after the failed flush.
 
 ## After the fix
 
@@ -62,11 +66,19 @@ logcat (`kill-excerpt.txt`):
 - 15:21:17.926 `MediaCodec decoder c2.goldfish.h264.decoder (hardware: false)`: the new decoder, 0.4 s later
   (its open waited for the codec service to come back).
 
-After that, no more decoder-error lines: 1 "making a new decoder" line and 4 "resetting the decoder" lines in the
-whole log (3 of them the usual full-decoder flushes at the start and right after the new decoder), against T53's
-~40 a second. Screenshots 3, 6, 10, 20 and 40 s after the kill all differ, and the clock's second hand moves in
-each (`before-kill-3s-10s-40s.jpg`: before the kill, then 3, 10 and 40 s after). The picture moved again within
-a second of the kill. The picture is drawn rotated, as T49 and T53 saw.
+After that, no more "decoder error" lines: 1 "making a new decoder" line and 4 "resetting the decoder" lines in
+the whole log, against T53's ~40 a second. The other 3 resets are "decoder is full" flushes (at the start, right
+after the new decoder, and one at 15:21:57), and "still full; frame N dropped" lines keep coming every few
+seconds as before the kill: that is the emulator's slow decoder (R20/B16), not this bug. Screenshots 3, 6, 10,
+20 and 40 s after the kill all differ, and the clock's second hand moves in each (`before-kill-3s-10s-40s.jpg`:
+before the kill, then 3, 10 and 40 s after). So the picture moved again by the first screenshot, 3 s after the
+kill; the log shows the new decoder 0.4 s after the error, but no screenshot was taken sooner than 3 s.
+The picture is drawn rotated, as T49 and T53 saw.
+
+The times: the kill command ran at 15:21:17.99 on this computer's clock, and the emulator's logcat clock reads
+about 0.5 s earlier (the app's first error is 15:21:17.440, the codec "died" line 17.449). init's own lines in
+`kill-excerpt.txt` (e.g. the SIGKILL of pid 360 at 17.785, the restart at 17.862) come from the kernel log on
+yet another clock, so they appear out of order; nothing else killed the service.
 
 Cleanup: app force-stopped, `debug.lumen.log` cleared, emulator killed, test host down (state kept).
 

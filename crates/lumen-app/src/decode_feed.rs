@@ -88,7 +88,7 @@ impl DecodeFeed {
                 return self.lost(fed);
             }
             // A slow decoder that stays full is flushed again, not remade (R20): only an error marks it dead.
-            Err(e) if self.after_reset && !matches!(e, DecodeError::Full) => {
+            Err(e @ DecodeError::Backend(_)) if self.after_reset => {
                 tracing::warn!("decode: {e} again after a reset; making a new decoder");
                 // `after_reset` stays set until a new decoder replaces this one: a dead decoder is never reset again.
                 self.stuck = false;
