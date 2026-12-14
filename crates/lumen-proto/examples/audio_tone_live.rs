@@ -340,7 +340,7 @@ async fn listen(
                         match opus.conceal() { Ok(s) => s, Err(_) => continue }
                     }
                 };
-                if first_audio.is_none() {
+                if first_audio.is_none() && packets > 0 {
                     first_audio = Some(Instant::now());
                     println!("first audio packet after {:?}", started.elapsed());
                 }
