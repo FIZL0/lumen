@@ -16,6 +16,7 @@ pub mod jitter;
 pub mod mix;
 #[cfg(feature = "playback")]
 mod output;
+pub mod recovery;
 mod resample;
 pub mod ring;
 mod stream;
