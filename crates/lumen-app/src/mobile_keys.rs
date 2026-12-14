@@ -10,10 +10,11 @@
 //! (modifiers down, key down, key up, modifiers up). A second tap on a latched modifier unlatches it. No key
 //! is ever left held on the Host between taps, so nothing can get stuck down when the phone loses focus.
 //!
-//! Text the soft keyboard commits with no modifier latched goes to the Host as UTF-8 text packets, so any
-//! language and emoji work. With a modifier latched, the first character is sent as its US-layout key instead
-//! (Ctrl + `c` is the C key with Ctrl), since the Host needs a key to make a shortcut; the rest of the commit
-//! is plain text again. A newline is always the Enter key and a tab the Tab key.
+//! Text the soft keyboard commits is sent as US-layout key presses wherever a character has a key, as
+//! Moonlight's clients do: Sunshine on Linux types UTF-8 text packets with Ctrl+Shift+U, hex, Enter, which
+//! many apps (an xterm) show as hex codes. Characters with no key (accents, emoji, other scripts) still go as
+//! UTF-8 text packets. With a modifier latched, the first character's key takes it (Ctrl + `c` is the C key
+//! with Ctrl); the rest of the commit is plain again. A newline is always the Enter key and a tab the Tab key.
 //!
 //! This module is plain logic with no platform or UI code: the shell draws [`ExtraKey::ROW`] as buttons
 //! (highlighting [`MobileKeys::is_latched`]) in `shell/overlay/extra_keys.rs`, and calls [`MobileKeys`] from
@@ -213,10 +214,11 @@ impl MobileKeys {
         self.tap(key, false, kb)
     }
 
-    /// Text the soft keyboard committed. It goes as UTF-8 text, except newlines (`\n`, `\r` or `\r\n`) as
-    /// Enter and tabs as Tab. With a modifier latched, the first character is sent as its US-layout key with
-    /// the modifiers (when it has one), the latch is released, and the rest goes as above: a latch covers
-    /// one key, even when the keyboard commits a whole word at once.
+    /// Text the soft keyboard committed. Each character with a US-layout key ([`char_key`]) is sent as that
+    /// key (with Shift when it needs it); newlines (`\n`, `\r` or `\r\n`) are Enter and tabs Tab. Runs of
+    /// other characters (accents, emoji, other scripts) go as UTF-8 text packets. With a modifier latched,
+    /// the first character takes the modifiers and the latch is released: a latch covers one key, even when
+    /// the keyboard commits a whole word at once.
     pub fn commit_text(&mut self, text: &str, kb: &mut HostKeyboard) -> Vec<InputPacket> {
         let mut packets = Vec::new();
         let mut run = String::new();
@@ -225,9 +227,7 @@ impl MobileKeys {
             if c == '\r' && chars.peek() == Some(&'\n') {
                 continue;
             }
-            let latched = !self.latched.is_empty();
-            let key = char_key(c).filter(|&(k, _)| latched || k == Key::Enter || k == Key::Tab);
-            match key {
+            match char_key(c) {
                 Some((k, shift)) => {
                     packets.extend(text_packets(&run));
                     run.clear();
@@ -375,14 +375,14 @@ mod tests {
     }
 
     #[test]
-    fn plain_text_goes_as_utf8_with_newline_as_enter() {
+    fn text_without_keys_goes_as_utf8_with_newline_as_enter() {
         let mut mk = MobileKeys::new();
         let mut kb = HostKeyboard::default();
-        let mut want = text_packets("héllo 👋");
+        let mut want = text_packets("é👋");
         want.push(down(HostKey::Enter, Modifiers::NONE));
         want.push(up(HostKey::Enter, Modifiers::NONE));
-        want.extend(text_packets("ok"));
-        assert_eq!(mk.commit_text("héllo 👋\nok", &mut kb), want);
+        want.extend(text_packets("ü"));
+        assert_eq!(mk.commit_text("é👋\nü", &mut kb), want);
         assert!(mk.commit_text("", &mut kb).is_empty());
     }
 
@@ -403,8 +403,14 @@ mod tests {
                 up(HostKey::LeftCtrl, Modifiers::NONE),
             ]
         );
-        // The latch is used up: the next text is plain UTF-8.
-        assert_eq!(mk.commit_text("c", &mut kb), text_packets("c"));
+        // The latch is used up: the next character is a plain key.
+        assert_eq!(
+            mk.commit_text("c", &mut kb),
+            [
+                down(HostKey::C, Modifiers::NONE),
+                up(HostKey::C, Modifiers::NONE)
+            ]
+        );
     }
 
     #[test]
@@ -428,7 +434,8 @@ mod tests {
             up(HostKey::A, Modifiers::CTRL),
             up(HostKey::LeftCtrl, Modifiers::NONE),
         ];
-        want.extend(text_packets("b"));
+        want.push(down(HostKey::B, Modifiers::NONE));
+        want.push(up(HostKey::B, Modifiers::NONE));
         assert_eq!(mk.commit_text("ab", &mut kb), want);
         assert!(!mk.is_latched(ExtraKey::Ctrl));
     }
@@ -445,11 +452,11 @@ mod tests {
             down(HostKey::Tab, Modifiers::NONE),
             up(HostKey::Tab, Modifiers::NONE),
         ];
-        let mut want = text_packets("a");
+        let mut want = text_packets("é");
         want.extend(enter.clone());
         want.extend(tab.clone());
         want.extend(enter.clone());
-        assert_eq!(mk.commit_text("a\r\n\t\r", &mut kb), want);
+        assert_eq!(mk.commit_text("é\r\n\t\r", &mut kb), want);
     }
 
     #[test]
@@ -473,6 +480,48 @@ mod tests {
                 up(HostKey::Backspace, Modifiers::NONE)
             ]
         );
+    }
+
+    fn tap(k: HostKey) -> [InputPacket; 2] {
+        [down(k, Modifiers::NONE), up(k, Modifiers::NONE)]
+    }
+
+    fn shifted_tap(k: HostKey) -> [InputPacket; 4] {
+        let s = Modifiers::SHIFT;
+        [
+            down(HostKey::LeftShift, s),
+            down(k, s),
+            up(k, s),
+            up(HostKey::LeftShift, Modifiers::NONE),
+        ]
+    }
+
+    // B11: Sunshine on Linux types text packets as Ctrl+Shift+U, hex, Enter, so a plain ASCII commit must
+    // reach the Host as key presses, not text.
+    #[test]
+    fn plain_ascii_commit_becomes_key_chords() {
+        let mut mk = MobileKeys::new();
+        let mut kb = HostKeyboard::default();
+        let mut want = Vec::new();
+        want.extend(tap(HostKey::L));
+        want.extend(tap(HostKey::U));
+        want.extend(tap(HostKey::Space));
+        want.extend(shifted_tap(HostKey::T));
+        want.extend(shifted_tap(HostKey::Digit1));
+        assert_eq!(mk.commit_text("lu T!", &mut kb), want);
+        assert_eq!(kb.modifiers(), Modifiers::NONE);
+    }
+
+    #[test]
+    fn emoji_and_accents_stay_text_packets_between_keys() {
+        let mut mk = MobileKeys::new();
+        let mut kb = HostKeyboard::default();
+        let mut want = Vec::new();
+        want.extend(tap(HostKey::A));
+        want.extend(text_packets("👋é"));
+        want.extend(tap(HostKey::B));
+        assert_eq!(mk.commit_text("a👋éb", &mut kb), want);
+        assert_eq!(mk.commit_text("👋", &mut kb), text_packets("👋"));
     }
 
     #[test]

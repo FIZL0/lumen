@@ -312,8 +312,8 @@ mod tests {
         let mut sk = SoftKeys::default();
         let mut kb = HostKeyboard::default();
         assert_eq!(
-            sk.typed(SoftKey::Text("hé".into()), &mut kb),
-            lumen_proto::input::text_packets("hé")
+            sk.typed(SoftKey::Text("é".into()), &mut kb),
+            lumen_proto::input::text_packets("é")
         );
         sk.keys.press(ExtraKey::Alt, &mut kb);
         assert_eq!(
