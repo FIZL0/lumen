@@ -22,7 +22,7 @@ Task F46 pairs lumen with a Host when nobody sits at the Host, using Apollo's on
 - Known small race, left as is: if the PIN pairing finishes in the same moment the person presses Pair on the one-time PIN form, the first result is shown and the one-time PIN pairing runs on unseen (its result is ignored once the screen is back on the Host list).
 - A new pairing waits for earlier background cancel requests; a cancel to a Host that does not answer holds the next pairing up to the 5 s request timeout.
 
- A screenshot of the egui pairing screen was not possible: this machine has no headless display (no Xvfb, weston or cage), and lumen has no egui screenshot harness.
+ There is no headless display here (no Xvfb, weston or cage), so `shell/ui/pair.rs` got an ignored test, `pair_screen_pictures`, that draws the screen offscreen with egui-wgpu and writes PNGs (`LUMEN_SHOT_DIR=<dir> cargo test -p lumen-app --lib pair_screen_pictures -- --ignored`). The first pictures showed the fold-out half open (no time between frames) and pinned to the left edge; the test now steps time and the section is a centred column of at most 440 points, and the spinners sit above their labels. Looked at desktop (1000×700) and phone (390×844) pictures of the PIN, the open one-time PIN form and the one-time PIN pairing state: all readable, nothing cut off.
 
 ## Checks run
 
@@ -35,5 +35,5 @@ Task F46 pairs lumen with a Host when nobody sits at the Host, using Apollo's on
 These need Apollo, a display or a person, so they are left for the by-hand check:
 
 - Pairing against a real Apollo Host with a one-time PIN. It needs Apollo, and the windows-vm container must not be started by agents, so a person checks it.
-- The look of the new form on the pairing screen, on desktop and on a phone. There is no headless display here.
+- The form on a real phone (the soft keyboard over the fields, safe areas): only offscreen pictures at phone size were checked.
 - Sunshine has no one-time PIN. A one-time PIN pairing to Sunshine waits like a normal PIN pairing until Cancel, because Sunshine ignores `otpauth`. This has not been tested live.
