@@ -1436,10 +1436,13 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                 match result {
                     Ok(host) => {
                         self.hosts_screen.message = Some(format!("Paired with {}", host.name));
-                        let rows =
+                        // Not save_config: it would rebuild the rows from discovery alone.
+                        self.rows =
                             paired::rows_after_pairing(&mut self.config, &self.discovered, host);
-                        self.save_config();
-                        self.rows = rows;
+                        if let Err(e) = self.store.save(&self.config) {
+                            self.hosts_screen.message =
+                                Some(format!("Could not save settings: {e}"));
+                        }
                         // Discovery now looks at the saved address too, so the row stays online.
                         self.refresh();
                     }

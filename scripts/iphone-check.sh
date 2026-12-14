@@ -279,7 +279,6 @@ phone() {
   "$here/test-host/pin.sh" "$pin" >/dev/null || fail "the test host refused the PIN"
   wait_word Paired >/dev/null  # "Paired with lumen-test-host"
   # The new Host's row is online right after Pairing, so its Connect is open without a Refresh.
-  sleep 1
   xy="$(wait_word Connect)"
   shot 04-paired
 
