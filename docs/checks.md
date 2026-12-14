@@ -85,8 +85,6 @@ Three queued tasks will let agents run whole groups without a person:
 ## Agents can run these now (no person needed)
 
 - Opening cost on the T490: copy the release test binary there and run `--ignored --nocapture opening_cost` (F24a).
-- On the Android emulator, start several Streams: the picture shows within seconds and logcat has no repeated flush lines; the log level can be raised since F39 (B16).
-- On the Android emulator, see lumen_app decode debug lines in a Stream when the decoder is full or fails (F39).
 
 ## Already covered
 
@@ -119,6 +117,7 @@ These checks were run by a later task, or no longer apply. Nobody needs to do th
 - Quick tap on Connect on the iPhone (B10): T4a's Connect started the Stream at once.
 - Soft keyboard on a real iPhone (T32), and on iOS through egui and winit (K1): T4a typed through the Keyboard toolbar.
 - Soft keyboard show and typing on an iPhone (F37): T4a.
+- Several Streams on the Android emulator with no repeated flush lines (B16), and lumen_app decode debug lines with the log level raised (F39): T49 ran 5 Streams; the picture showed about 7 s after Connect each time.
 
 B4 and B7 were the same check; it is one line under Ears. F37's Android check said "no APK until F31 lands"; F31
 has landed, so it is the Keyboard toolbar line under Android phone.
