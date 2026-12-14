@@ -22,7 +22,9 @@ use crate::config::{ConfigStore, SavedHost};
 use crate::hosts;
 use crate::portrait::{self, Orientation, Strategy};
 use crate::resolution::auto_bitrate_kbps;
-use crate::session::{Session, SessionEvent, SessionSink, StreamRequest};
+use crate::session::{
+    AfterStream, Session, SessionEvent, SessionSink, StreamRequest, StreamRestarts,
+};
 use crate::snapshot;
 use crate::stats::StreamStats;
 
@@ -113,6 +115,10 @@ struct Counts {
     frames: u64,
     seconds: Vec<StreamStats>,
     ended: Option<Result<(), String>>,
+    /// The Host dropped the Stream while this computer was too busy (for this long), not yet started again.
+    dropped: Option<Duration>,
+    /// The Streams started again after such a drop.
+    restarts: u32,
     /// The newest decoded frame (kept only for `--save-frame`).
     last_frame: Option<CpuFrame>,
     /// How many one-second windows had passed when input started.
@@ -134,6 +140,7 @@ impl SessionSink for Sink {
                 height,
                 codec,
                 decoder,
+                ..
             } => {
                 let line = format!("streaming {width}x{height} {codec}, decoder {decoder}");
                 println!("{line}");
@@ -154,6 +161,10 @@ impl SessionSink for Sink {
             }
             SessionEvent::Ended(r) => {
                 c.ended = Some(r);
+                self.notify.notify_one();
+            }
+            SessionEvent::Dropped { stalled } => {
+                c.dropped = Some(stalled);
                 self.notify.notify_one();
             }
         }
@@ -276,15 +287,41 @@ pub async fn run(args: LiveCheckArgs) -> Result<String, String> {
         notify: tokio::sync::Notify::new(),
         keep_frame: args.save_frame.is_some(),
     });
-    let session = Session::start(&tokio::runtime::Handle::current(), request, sink.clone());
+    let runtime = tokio::runtime::Handle::current();
+    let mut session = Session::start(&runtime, request.clone(), sink.clone());
     let started = Instant::now();
     let deadline = tokio::time::sleep(Duration::from_secs(args.seconds) + Duration::from_secs(15));
     tokio::pin!(deadline);
     let mut streaming_since = None;
     let mut input_sent = 0u32;
+    let mut restarts = StreamRestarts::new();
     loop {
         tokio::select! {
-            _ = sink.notify.notified() => break,
+            _ = sink.notify.notified() => {
+                // The Host dropped the Stream while this computer was too busy: start it again, as the app
+                // window does, so the check shows whether the Stream comes back.
+                let mut c = sink.counts.lock().unwrap();
+                let Some(stalled) = c.dropped.take() else { break };
+                let event = SessionEvent::Dropped { stalled };
+                match restarts.after(&event, Instant::now()) {
+                    Some(AfterStream::Restart) => {
+                        c.restarts += 1;
+                        println!(
+                            "the Host dropped the Stream: this computer was too busy to answer it for {:.1} s; \
+                             starting it again",
+                            stalled.as_secs_f32()
+                        );
+                        drop(c);
+                        session = Session::start(&runtime, request.clone(), sink.clone());
+                    }
+                    after => {
+                        if let Some(AfterStream::End(Some(why))) = after {
+                            c.ended = Some(Err(why));
+                        }
+                        break;
+                    }
+                }
+            }
             _ = &mut deadline => break,
             _ = tokio::time::sleep(Duration::from_millis(100)) => {
                 let mut c = sink.counts.lock().unwrap();
@@ -376,8 +413,12 @@ pub async fn run(args: LiveCheckArgs) -> Result<String, String> {
             summary.fps
         ));
     }
+    let restarted = match c.restarts {
+        0 => String::new(),
+        n => format!(", started again {n} time(s) after the Host dropped it"),
+    };
     Ok(format!(
-        "{} frames decoded in {streamed:.1} s: {:.1} fps average, latency ~{} ms average",
+        "{} frames decoded in {streamed:.1} s: {:.1} fps average, latency ~{} ms average{restarted}",
         c.frames,
         summary.fps,
         summary.latency.as_millis()

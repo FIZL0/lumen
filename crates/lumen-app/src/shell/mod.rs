@@ -62,7 +62,8 @@ use crate::more_settings;
 use crate::portrait::{self, Orientation, OrientationWatch, PortraitChoice, Strategy};
 use crate::resolution::{Limits, ResizeTracker, auto_bitrate_kbps, restart_needs_relaunch};
 use crate::session::{
-    Session, SessionEvent, SessionSink, StreamRequest, next_display, no_display_list,
+    AfterStream, Session, SessionEvent, SessionSink, StreamRequest, StreamRestarts, next_display,
+    no_display_list,
 };
 use crate::stats::{StatsLevel, StreamStats};
 
@@ -141,6 +142,8 @@ struct Streaming {
     started: bool,
     /// Set the Stream up again at this size once the running one has ended (after a window resize).
     restart_at: Option<(u32, u32)>,
+    /// The times the Host dropped this Stream for a busy computer and lumen started it again.
+    restarts: StreamRestarts,
     /// Portrait mode for this Stream (the setting at the start, then its Key combo).
     portrait: PortraitChoice,
     /// The Host display picked with the next display Key combo; `None` leaves it to the Host.
@@ -596,6 +599,7 @@ impl LumenApp {
             size: (0, 0),
             started: false,
             restart_at: None,
+            restarts: StreamRestarts::new(),
             portrait: self.config.settings.portrait,
             display: None,
             stats: None,
@@ -736,8 +740,16 @@ impl LumenApp {
                 height,
                 codec,
                 decoder,
+                pen_touch,
             } => {
                 s.started = true;
+                // Touch passthrough on a Host without pen and touch support is Direct touch.
+                let released = s.trackpad.host_takes_touch(pen_touch);
+                if let Some(session) = &s.session {
+                    for p in released {
+                        session.send_input(p);
+                    }
+                }
                 s.codec_text = format!("{width}x{height} {codec} ({decoder})");
                 s.status = s.codec_text.clone();
                 // The first Stream ever names the Key combo prefix once. Phones skip it: their Streams are
@@ -752,23 +764,45 @@ impl LumenApp {
                 self.send_local_clipboard();
             }
             SessionEvent::Stats(stats) => s.stats = Some(stats),
-            SessionEvent::Ended(result) => {
+            ended @ (SessionEvent::Ended(_) | SessionEvent::Dropped { .. }) => {
                 s.session = None;
-                if let Some(size) = s.restart_at.take() {
-                    let Screen::Stream(mut s) = std::mem::replace(&mut self.screen, Screen::Hosts)
-                    else {
-                        unreachable!()
-                    };
-                    self.launch_stream(&mut s, size);
-                    self.screen = Screen::Stream(s);
-                    return;
+                let after = s.restarts.after(&ended, Instant::now());
+                let size = match (s.restart_at.take(), after) {
+                    (Some(size), _) => Some(size),
+                    // The Host dropped the Stream while this computer was too busy: start it again (the app
+                    // still runs on the Host, so this is a `/resume`) at the size it had.
+                    (None, Some(AfterStream::Restart)) => None,
+                    (None, after) => {
+                        let name = s.host_name.clone();
+                        let why = match after {
+                            Some(AfterStream::End(why)) => why,
+                            _ => None,
+                        };
+                        self.end_stream(why.map(|e| format!("Stream with {name} ended: {e}")));
+                        return;
+                    }
+                };
+                let busy_drop = size.is_none();
+                let window = self.window_size();
+                let size = size.unwrap_or_else(|| {
+                    self.resize
+                        .current()
+                        .unwrap_or_else(|| self.resize.initial(window))
+                });
+                let Screen::Stream(mut s) = std::mem::replace(&mut self.screen, Screen::Hosts)
+                else {
+                    unreachable!()
+                };
+                self.launch_stream(&mut s, size);
+                if busy_drop {
+                    tracing::info!(
+                        "the Host dropped the Stream while this computer was busy; starting it again"
+                    );
+                    s.status = "This computer was too busy and the Host dropped the Stream: starting it again…".into();
                 }
-                let name = s.host_name.clone();
-                self.end_stream(
-                    result
-                        .err()
-                        .map(|e| format!("Stream with {name} ended: {e}")),
-                );
+                self.screen = Screen::Stream(s);
+                self.redraw();
+                return;
             }
         }
         self.redraw();
