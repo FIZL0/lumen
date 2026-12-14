@@ -74,10 +74,23 @@ fn full_adds_codec_bitrate_and_host_ms() {
         vec![
             s.one_line(),
             "1920x1080 HEVC (vaapi) · 20.0 Mbps · 4.5 ms Host".to_string(),
+            "61 fps received · 2 IDR asked · 3 audio lost".to_string(),
         ]
     );
     let drops = lines.iter().filter(|l| l.contains("dropped")).count();
     assert_eq!(drops, 1, "drops show once: {lines:?}");
+}
+
+#[test]
+fn full_adds_received_fps_idr_asked_and_audio_lost() {
+    let s = sample();
+    let lines = overlay_lines(StatsLevel::Full, Some(&s), STATUS, STATUS, 20_000, true);
+    assert_eq!(lines[2], "61 fps received · 2 IDR asked · 3 audio lost");
+    let one = overlay_lines(StatsLevel::OneLine, Some(&s), STATUS, STATUS, 20_000, true);
+    assert!(
+        !one[0].contains("IDR") && !one[0].contains("audio lost"),
+        "the extra line is for the full step: {one:?}"
+    );
 }
 
 #[test]
@@ -91,9 +104,9 @@ fn full_keeps_the_codec_when_the_status_says_something_else() {
         20_000,
         true,
     );
-    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert_eq!(lines.len(), 4, "{lines:?}");
     assert_eq!(lines[1], "1920x1080 HEVC (vaapi) · 20.0 Mbps · 4.5 ms Host");
-    assert_eq!(lines[2], "Ending the Stream…");
+    assert_eq!(lines[3], "Ending the Stream…");
 }
 
 #[test]

@@ -53,6 +53,16 @@ impl StreamStats {
             self.latency().as_millis()
         )
     }
+
+    /// The full step's extra line: `received fps · IDR frames asked · audio packets lost`.
+    pub fn recovery_line(&self) -> String {
+        format!(
+            "{:.0} fps received · {} IDR asked · {} audio lost",
+            self.received_fps(),
+            self.idr_requests,
+            self.audio_lost
+        )
+    }
 }
 
 /// How much the stats overlay shows. Its Key combo (or the three-finger swipe up) steps Off → One line →
@@ -64,8 +74,8 @@ pub enum StatsLevel {
     Off,
     /// One line: fps · ping · drops · decode ms · latency, then the Stream's status.
     OneLine,
-    /// The one line (with drops), then size, codec, decoder, bitrate and Host ms, then the status when it
-    /// says something else.
+    /// The one line (with drops), then size, codec, decoder, bitrate and Host ms, then received fps, IDR
+    /// frames asked and audio packets lost, then the status when it says something else.
     Full,
 }
 
@@ -122,6 +132,9 @@ pub fn overlay_lines(
             }
             if !parts.is_empty() {
                 lines.push(parts.join(" · "));
+            }
+            if let Some(s) = stats {
+                lines.push(s.recovery_line());
             }
             if !status.is_empty() && status != codec {
                 lines.push(status.to_string());
