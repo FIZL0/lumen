@@ -57,7 +57,7 @@ use crate::config::{AppConfig, ConfigStore, SavedHost};
 use crate::grab::{self, GrabBackend, SystemKeyGrab};
 use crate::hosts::{self, Connected, HostRow};
 use crate::keymap::HostKeyboard;
-use crate::portrait::{self, Orientation, OrientationWatch, Strategy};
+use crate::portrait::{self, Orientation, OrientationWatch, PortraitChoice, Strategy};
 use crate::resolution::{Limits, ResizeTracker, auto_bitrate_kbps, restart_needs_relaunch};
 use crate::session::{
     Session, SessionEvent, SessionSink, StreamRequest, next_display, no_display_list,
@@ -137,8 +137,8 @@ struct Streaming {
     started: bool,
     /// Set the Stream up again at this size once the running one has ended (after a window resize).
     restart_at: Option<(u32, u32)>,
-    /// Portrait mode is on for this Stream (the setting at the start, then its Key combo).
-    portrait: bool,
+    /// Portrait mode for this Stream (the setting at the start, then its Key combo).
+    portrait: PortraitChoice,
     /// The Host display picked with the next display Key combo; `None` leaves it to the Host.
     display: Option<String>,
     stats: Option<StreamStats>,
@@ -406,8 +406,7 @@ impl LumenApp {
     fn launch_stream(&mut self, s: &mut Streaming, base: (u32, u32)) {
         self.generation += 1;
         let settings = &self.config.settings;
-        let orientation =
-            Orientation::wanted(s.portrait, portrait::follows_device(), self.window_size());
+        let orientation = s.portrait.orientation(self.window_size());
         let strategy = Strategy::for_host(&s.connected.info, settings.virtual_display);
         let plan = portrait::plan(base, orientation, strategy);
         let size = plan.size;
@@ -454,7 +453,7 @@ impl LumenApp {
         };
         let plan = portrait::plan(
             base,
-            Orientation::wanted(s.portrait, portrait::follows_device(), window),
+            s.portrait.orientation(window),
             Strategy::for_host(&s.connected.info, self.config.settings.virtual_display),
         );
         if plan.size == s.size && s.session.is_some() && s.restart_at.is_none() {
@@ -745,8 +744,8 @@ impl LumenApp {
                     .current()
                     .unwrap_or_else(|| self.resize.initial(window));
                 if let Screen::Stream(s) = &mut self.screen {
-                    s.portrait = !s.portrait;
-                    let status = if s.portrait {
+                    s.portrait = s.portrait.toggled(self.config.settings.portrait, window);
+                    let status = if s.portrait.orientation(window) == Some(Orientation::Portrait) {
                         "Turning to portrait…"
                     } else {
                         "Turning to landscape…"
@@ -1360,7 +1359,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                     // A phone turned with a fixed resolution: the window-size tracker ignores it, so the
                     // Stream follows the device here (a following resolution restarts through the tracker).
                     if turned.is_some()
-                        && portrait::follows_device()
+                        && matches!(&self.screen, Screen::Stream(s) if s.portrait == PortraitChoice::FollowDevice)
                         && matches!(
                             self.config.settings.resolution,
                             crate::resolution::ResolutionChoice::Fixed { .. }

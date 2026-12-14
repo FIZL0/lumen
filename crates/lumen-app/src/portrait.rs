@@ -63,6 +63,122 @@ pub const fn follows_device() -> bool {
     cfg!(any(target_os = "ios", target_os = "android"))
 }
 
+/// The Portrait mode setting: three choices (docs/ux.md).
+///
+/// Saved in `lumen.toml` as `portrait = "follow-device"`, `"off"` or `"always"`. An older `lumen.toml` saved
+/// it as a bool: `true` reads as [`PortraitChoice::Always`], `false` as the default, Follow device (phones
+/// always followed the device whatever the bool said, and a computer's wide window stays wide).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PortraitChoice {
+    /// The device's (or window's) shape picks the orientation, so the Stream turns with the device. The
+    /// default.
+    FollowDevice,
+    /// Never portrait: always a wide Stream, however the device is held.
+    Off,
+    /// Always a tall Stream.
+    Always,
+}
+
+impl PortraitChoice {
+    /// Every choice, in the order the settings show them.
+    pub const ALL: [PortraitChoice; 3] = [
+        PortraitChoice::FollowDevice,
+        PortraitChoice::Off,
+        PortraitChoice::Always,
+    ];
+
+    /// The name saved in `lumen.toml`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PortraitChoice::FollowDevice => "follow-device",
+            PortraitChoice::Off => "off",
+            PortraitChoice::Always => "always",
+        }
+    }
+
+    /// The words the settings show.
+    pub fn label(self) -> &'static str {
+        match self {
+            PortraitChoice::FollowDevice => "Follow device",
+            PortraitChoice::Off => "Off",
+            PortraitChoice::Always => "Always",
+        }
+    }
+
+    /// The orientation the Stream should have in a window of this size, or `None` to keep the size's own
+    /// shape (only when following a zero-sized, hidden window).
+    pub fn orientation(self, window: (u32, u32)) -> Option<Orientation> {
+        match self {
+            PortraitChoice::FollowDevice if window.0 > 0 && window.1 > 0 => {
+                Some(Orientation::of(window))
+            }
+            PortraitChoice::FollowDevice => None,
+            PortraitChoice::Off => Some(Orientation::Landscape),
+            PortraitChoice::Always => Some(Orientation::Portrait),
+        }
+    }
+
+    /// The choice after the Portrait Key combo, for a Stream now at `self` whose saved setting is `setting`.
+    /// The combo flips between the setting and its opposite: away from the setting it goes back to the
+    /// setting (so following the device is never lost for the Stream); at the setting, a Stream that is
+    /// portrait now turns [`PortraitChoice::Off`] and any other [`PortraitChoice::Always`].
+    pub fn toggled(self, setting: PortraitChoice, window: (u32, u32)) -> PortraitChoice {
+        if self != setting {
+            setting
+        } else if self.orientation(window) == Some(Orientation::Portrait) {
+            PortraitChoice::Off
+        } else {
+            PortraitChoice::Always
+        }
+    }
+}
+
+impl Default for PortraitChoice {
+    /// Follow device: a phone turns the Stream as it turns, and a computer's (wide) window keeps it wide.
+    fn default() -> Self {
+        PortraitChoice::FollowDevice
+    }
+}
+
+impl std::fmt::Display for PortraitChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl std::str::FromStr for PortraitChoice {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        PortraitChoice::ALL
+            .into_iter()
+            .find(|c| c.as_str() == s)
+            .ok_or_else(|| format!("portrait must be follow-device, off or always, not {s:?}"))
+    }
+}
+
+impl serde::Serialize for PortraitChoice {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for PortraitChoice {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(serde::Deserialize)]
+        #[serde(untagged)]
+        enum Saved {
+            Old(bool),
+            Name(String),
+        }
+        match Saved::deserialize(d)? {
+            Saved::Old(true) => Ok(PortraitChoice::Always),
+            Saved::Old(false) => Ok(PortraitChoice::default()),
+            Saved::Name(name) => name.parse().map_err(serde::de::Error::custom),
+        }
+    }
+}
+
 /// How a portrait (or any turned) Stream is made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Strategy {

@@ -81,9 +81,9 @@ Built:
 
 - Host list with discovery over LAN (mDNS), Tailscale and added addresses.
 - Pairing screen with the PIN lumen chose shown big, and Cancel.
-- Settings rows for Resolution (follows window), Portrait (a checkbox on desktop; phones
-  follow the device and hide the row), Codec (no chroma choice yet), Bitrate (Auto or slider), fps, Virtual
-  display, audio, clipboard sync and discovery sources.
+- Settings rows for Resolution (follows window), Portrait (three choices: Follow device, Off, Always; shown on
+  phones too), Codec (no chroma choice yet) and Bitrate (Auto or slider) up front. Under a folded "More" section:
+  fps, Virtual display, audio, clipboard sync and discovery sources.
 - Key combo cheat sheet, shown after the prefix is held for 0.5 s (`combo_sheet::HOLD`).
 - Stats overlay as one line (fps · ping · drops · decode ms · latency; it shows drops where the concept said
   loss, and adds latency), toggled by a Key combo or a three-finger
@@ -103,8 +103,8 @@ Still to build, with the follow-up task ids filed for them:
 - Stats overlay in three steps: off, one line, and full (adds codec, bitrate, Host ms and drops). F40
 - One-time hint at the first Stream that names the Key combo prefix. F41
 - A swipe in from the left edge opens the action list (the edge menu). F43
-- Portrait as three choices (Follow device, Off, Always) instead of a checkbox, and the "More" grouping of settings. F44
 - Codec · chroma: Auto asks for 4:4:4 when the Host can, with 4:2:0 as the fallback. The app never asks for
   4:4:4 today. F47
 - Wake for an offline Host, from the host list. F45
 - Pairing with Apollo's one-time code (OTP) when nobody sits at the Host (shared by every option). F46
+- More settings still missing: Scaling mode, Virtual display per Host (one switch for all Hosts today), Input grab (Off, Fullscreen or Always), touch mode and the Key combo prefix. F48

@@ -259,3 +259,10 @@ _Said_: the ⋯ button, combo buttons and F-keys
 _On screen_: ⋯
 _In code_: MoreKey, more_keys, Tap::More
 _Avoid_: accessory bar, function row
+
+**More settings**:
+The settings kept folded away below the four up front (Resolution, Portrait, Codec, Bitrate): frame rate, Virtual display, audio, clipboard and finding Hosts.
+_Said_: More
+_On screen_: More
+_In code_: settings_ui's More section in lumen-app shell/ui/hosts.rs
+_Avoid_: advanced settings
