@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Live check of lumen on the iPhone 15 Pro, end to end over Tailscale. See docs/iphone.md.
+# Live check of lumen on the iPhone 15 Pro, end to end over Tailscale (or the LAN, with TEST_HOST_BIND).
+# See docs/iphone.md.
 # A person runs it (or an agent that holds the phone); it is never part of the test gate.
 #
 # Usage: scripts/iphone-check.sh [build|sign|host|phone|all]   (default: all)
@@ -104,10 +105,11 @@ host() {
   if ssh -o ConnectTimeout=10 "$mac" "curl -fs -m 8 -o /dev/null http://$bind:$port/serverinfo"; then
     say "$mac reaches the test host at $bind:$port"
   else
-    echo "WARNING: $mac cannot reach the test host at $bind:$port, so the phone likely cannot either." >&2
+    echo "$mac cannot reach the test host at $bind:$port, so the phone likely cannot either." >&2
     echo "  A firewall on this machine may drop it: ufw with ufw-docker drops new connections to" >&2
     echo "  containers from anything but private LAN ranges, Tailscale's 100.64.0.0/10 included." >&2
     echo "  docs/iphone.md says how to open the test host's ports to Tailscale." >&2
+    fail "the test host is not reachable at $bind:$port"
   fi
 }
 
@@ -304,6 +306,7 @@ PY
 
   say "trackpad: drag the pointer, tap to click"
   u swipe 400 1500 800 1300 0.6
+  # A short tap on purpose: the Trackpad mode recogniser takes it (not egui), and a long hold would be a drag.
   u tap 589 1300
   sleep 1
 
