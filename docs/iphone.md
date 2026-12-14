@@ -87,19 +87,21 @@ sudo ufw route allow in on tailscale0 proto tcp to any port 57984,57989,58010
 sudo ufw route allow in on tailscale0 proto udp to any port 57998:58000
 ```
 
-Until then, run the check over the LAN. The phone and the desktop must be on the same Wi-Fi or LAN:
+The LAN form is an alternative, for when those rules are missing. The phone and the desktop must be on the same Wi-Fi or LAN:
 
 ```
 TEST_HOST_BIND=<this desktop's LAN address> scripts/iphone-check.sh
 ```
 
-Task T4a runs it over Tailscale.
+The check passed over Tailscale on 2026-12-14 (T4a).
 
 ## What the Host shows
 
 The Test host has no `/dev/uinput`, on purpose. Input from the phone would otherwise reach this desktop. So typed
-text does not appear in the Host's xterm. The proof is Sunshine's debug log. It shows one unicode packet per
-character, and the check joins them back into the typed string.
+text does not appear in the Host's xterm. The proof is Sunshine's debug log. Since B11, the Soft keyboard sends
+ASCII characters as US-layout key presses (keyboard packets), and only characters with no key as unicode packets.
+The check decodes both, in order: key-down packets go through the US layout, Shift included, and unicode packets
+are taken as they are. Together they give back the typed string.
 
 ## Gotchas
 
