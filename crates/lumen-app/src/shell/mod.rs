@@ -130,7 +130,11 @@ struct Streaming {
     trackpad: touch::TouchTrackpad,
     /// Clipboard sync with an Apollo Host (none for Sunshine or with the setting off).
     clipboard: ClipboardSync,
+    /// Its Host clipboard requests, made in order by [`LumenApp::clipboard_worker`].
+    clipboard_queue: ClipboardQueue,
 }
+
+type ClipboardQueue = tokio::sync::mpsc::UnboundedSender<HostRequest>;
 
 /// Touch moves the Host's pointer like a trackpad only on phones; a desktop touchscreen is left alone.
 const TOUCH_AS_TRACKPAD: bool = cfg!(any(target_os = "ios", target_os = "android"));
@@ -435,6 +439,7 @@ impl LumenApp {
     fn begin_stream(&mut self, connected: Connected, app: App) {
         let host_name = connected.info.hostname.clone();
         let connected_kind = connected.info.kind();
+        let clipboard_queue = self.clipboard_worker(connected.client.clone());
         let mut s = Box::new(Streaming {
             host_name,
             connected,
@@ -460,6 +465,7 @@ impl LumenApp {
                 connected_kind,
                 self.config.settings.clipboard_sync,
             )),
+            clipboard_queue,
         });
         self.resize = ResizeTracker::new(self.config.settings.resolution, Limits::default());
         let size = self.resize.initial(self.window_size());
@@ -685,21 +691,30 @@ impl LumenApp {
     /// Clipboard sync: makes `request` of the Host clipboard; the reply comes back as a
     /// [`UserEvent::Clipboard`].
     fn host_clipboard(&self, request: HostRequest) {
-        let Screen::Stream(s) = &self.screen else {
-            return;
-        };
-        let client = s.connected.client.clone();
+        if let Screen::Stream(s) = &self.screen {
+            let _ = s.clipboard_queue.send(request);
+        }
+    }
+
+    /// Clipboard sync: the task that makes a Stream's Host clipboard requests one at a time, in order, so a
+    /// fetch never returns the Host's old text after a send that was asked for first. It ends with the Stream
+    /// (when the sender is dropped).
+    fn clipboard_worker(&self, client: lumen_proto::HostClient) -> ClipboardQueue {
+        let (queue, mut requests) = tokio::sync::mpsc::unbounded_channel::<HostRequest>();
         let proxy = self.proxy.clone();
         self.runtime.spawn(async move {
-            let reply = match request {
-                HostRequest::Fetch => ClipboardReply::Fetched(client.clipboard_text().await),
-                HostRequest::Send(text) => {
-                    let result = client.set_clipboard_text(&text).await;
-                    ClipboardReply::Sent(text, result)
-                }
-            };
-            let _ = proxy.send_event(UserEvent::Clipboard(reply));
+            while let Some(request) = requests.recv().await {
+                let reply = match request {
+                    HostRequest::Fetch => ClipboardReply::Fetched(client.clipboard_text().await),
+                    HostRequest::Send(text) => {
+                        let result = client.set_clipboard_text(&text).await;
+                        ClipboardReply::Sent(text, result)
+                    }
+                };
+                let _ = proxy.send_event(UserEvent::Clipboard(reply));
+            }
         });
+        queue
     }
 
     fn on_clipboard_reply(&mut self, reply: ClipboardReply) {
