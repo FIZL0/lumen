@@ -30,7 +30,17 @@ Keys are US-layout even if the Host's keyboard layout is not US. This is what Mo
 - `cargo test -p lumen-app --lib mobile_keys`: `test result: ok. 14 passed; 0 failed`.
 - `cargo test -p lumen-app`: passes.
 
+## Live check on the virtual test host
+
+- New live-check example `crates/lumen-app/examples/soft_keyboard_live.rs`. It is not a test; it is for lumen's virtual test host only. It pairs, launches Desktop, opens the control stream and sends the packets `MobileKeys::commit_text(<text>)` makes, then Enter.
+- Run the test host with `TEST_HOST_LOG_LEVEL=debug scripts/test-host/up.sh`, then run `cargo run -p lumen-app --example soft_keyboard_live -- 127.0.0.1 57989 <pairing-dir> "<text>" [<PIN>]`. The first time, run `scripts/test-host/pin.sh <PIN> lumen-live-check` beside it.
+- The screen was captured with `docker exec lumen-test-host sh -c 'DISPLAY=:99 xwd -root -silent'` and ImageMagick (`magick ... -crop`).
+- Before (main's logic: the old filter line put back for one build, then removed again): "lumen typed" went as 3 packets (text packets plus Enter). The Host's xterm showed one hex code per line: "6c", "75", "6d", "65", "6e", "20", "74", "79", "70", "65", "64", each run by sh as a command ("sh: 2: 6c: not found"), the same as T32 saw on the iOS Simulator. Picture: ![before-main.png](before-main.png)
+- After (the fix): "lumen typed" went as 24 packets (11 key taps and Enter) and the xterm showed "$ lumen typed" (then "sh: 1: lumen: not found", which is expected). Picture: ![after-fix-lumen-typed.png](after-fix-lumen-typed.png). Then "echo lumen typed: Hello, World! 1+1=2" (86 packets) printed "lumen typed: Hello, World! 1+1=2" exactly, so uppercase letters, punctuation and shifted symbols arrive right. Picture: ![after-fix.png](after-fix.png)
+- The test host was taken down afterwards with `scripts/test-host/down.sh`.
+
 ## Not verified
 
-- Typing on a real phone or on the iOS Simulator into an xterm on a Linux Sunshine Host. No Host or Simulator streaming setup was reachable from this run, and the Windows VM was not started. Apollo on Windows is not the Linux case anyway.
-- A person should type "lumen typed" with the phone's Soft keyboard into a terminal on a Linux Sunshine Host and see the words, not hex.
+- Typing on a real phone (or the iOS Simulator / Android emulator) through the app's actual Soft keyboard into a Linux Sunshine Host. The live check above drives the same `commit_text` path and the real Sunshine, but not the platform's keyboard glue. That glue is unchanged by this task, and T32 already checked it delivers text.
+- A Windows (Apollo) Host. Agents may not start the Windows VM.
+- A Host with a non-US keyboard layout, or Caps Lock on. Keys would type different characters there, the same as in Moonlight's clients.
