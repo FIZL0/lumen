@@ -41,8 +41,8 @@ pub const SCM_HEVC_REXT8_444: u32 = 0x8_0000;
 /// `ServerCodecModeSupport` bit for AV1 High 4:4:4 8-bit.
 pub const SCM_AV1_HIGH8_444: u32 = 0x20_0000;
 
-/// This platform's decoder takes 4:4:4 pictures: FFmpeg (Linux, Windows) does, in software (see
-/// [`decoder_acceleration`]). VideoToolbox (macOS, iOS) and MediaCodec (Android) are set up for 4:2:0 only.
+/// This platform's decoder takes 4:4:4 pictures: FFmpeg (Linux, Windows) does, in hardware where the device
+/// can and in software otherwise (see [`decoder_acceleration`]). VideoToolbox (macOS, iOS) and MediaCodec (Android) are set up for 4:2:0 only.
 pub const DECODER_TAKES_444: bool = cfg!(not(any(
     target_os = "macos",
     target_os = "ios",
@@ -165,14 +165,19 @@ pub fn choose_yuv444(
     chroma == ChromaChoice::Auto && decoder_takes_444 && codec_mode_support & bit != 0
 }
 
-/// The decoder for a Stream: a 4:4:4 one decodes in software, as FFmpeg's hardware decoders (VA-API, D3D11)
-/// hand 4:4:4 back in packed layouts lumen-decode does not download yet; a 4:2:0 one takes the best there is.
-pub fn decoder_acceleration(yuv444: bool) -> Acceleration {
-    if yuv444 {
-        Acceleration::Software
-    } else {
-        Acceleration::Auto
-    }
+/// The decoder for a Stream: the best there is, 4:4:4 or not. FFmpeg's hardware decoders (VA-API, D3D11) hand
+/// 4:4:4 back in packed layouts that lumen-decode unpacks into planar 4:4:4 (`lumen_decode::packed`), and a
+/// device that cannot decode 4:4:4 falls back to software by itself.
+pub fn decoder_acceleration(_yuv444: bool) -> Acceleration {
+    Acceleration::Auto
+}
+
+/// Why the Stream ended when the Host dropped it after lumen got no CPU time for `stalled`.
+pub fn lost_stream_message(stalled: Duration) -> String {
+    format!(
+        "the Host dropped the Stream: this computer was too busy to answer it for {:.1} s",
+        stalled.as_secs_f32()
+    )
 }
 
 fn decoder_codec(codec: VideoCodec) -> Codec {
@@ -440,6 +445,7 @@ async fn run(
             },
             event = control.next_event() => match event {
                 Some(ControlEvent::Terminated(reason)) => break Err(format!("the Host ended the Stream: {reason:?}")),
+                Some(ControlEvent::Lost { stalled }) => break Err(lost_stream_message(stalled)),
                 Some(ControlEvent::Disconnected) | None => break Err("the control stream disconnected".into()),
                 Some(ControlEvent::Message { .. }) => {}
             },

@@ -10,6 +10,7 @@ mod types;
 pub mod annexb;
 pub mod av1c;
 pub mod avcc;
+pub mod packed;
 
 #[cfg(all(feature = "ffmpeg", not(any(target_os = "ios", target_os = "android"))))]
 pub mod ffmpeg;

@@ -364,6 +364,10 @@ pub async fn run(args: LiveCheckArgs) -> Result<String, String> {
             ));
         }
     }
+    // A Stream that ended with an error once it was up (the Host dropped it, the decoder stopped) is lost.
+    if let Some(Err(e)) = &c.ended {
+        return Err(format!("the Stream was lost after {streamed:.1} s: {e}"));
+    }
     if let Some(min) = args.min_fps
         && summary.fps < min
     {

@@ -373,6 +373,7 @@ async fn listen(
             event = control.next_event() => match event {
                 Some(ControlEvent::Message { .. }) => {}
                 Some(ControlEvent::Terminated(reason)) => break Err(format!("the Host ended the Stream: {reason:?}")),
+                Some(ControlEvent::Lost { stalled }) => break Err(format!("the Host dropped the Stream after a {stalled:?} stall")),
                 Some(ControlEvent::Disconnected) | None => break Err("the control stream disconnected".into()),
             },
         }

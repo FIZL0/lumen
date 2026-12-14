@@ -189,6 +189,7 @@ async fn wait_watching(control: &mut ControlStream, time: Duration) -> Result<()
                     println!("control message {msg_type:#06x} ({} bytes)", payload.len());
                 }
                 Some(ControlEvent::Terminated(reason)) => return Err(format!("the Host ended the Stream: {reason:?}")),
+                Some(ControlEvent::Lost { stalled }) => return Err(format!("the Host dropped the Stream after a {stalled:?} stall")),
                 Some(ControlEvent::Disconnected) | None => return Err("the control stream disconnected".into()),
             },
         }
