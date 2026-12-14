@@ -7,6 +7,8 @@
 //! * Two fingers moving scroll, the natural way (content follows the fingers, as on a phone).
 //! * Two- and three-finger taps and three-finger swipes do what the gesture map says (a click or a local
 //!   action).
+//! * One finger swiping in from the left edge opens the edge menu ([`EdgeSwipe`]); nothing of it reaches the
+//!   Host.
 //!
 //! Time stamps are milliseconds since the trackpad was made, so tests can drive it with their own clock.
 
@@ -30,6 +32,130 @@ pub struct TouchResult {
     pub actions: Vec<Action>,
     /// A gesture asked to show the soft keyboard, or hide it when it is up.
     pub toggle_keyboard: bool,
+    /// A swipe in from the left edge asked to open the edge menu.
+    pub open_edge_menu: bool,
+}
+
+/// How wide the left edge is where a swipe can start, in points.
+pub const EDGE_POINTS: f64 = 20.0;
+/// How far right a finger from the edge must go to open the edge menu, in points.
+pub const EDGE_OPEN_POINTS: f64 = 40.0;
+/// How far a finger from the edge may go up, down or left before it is a plain trackpad touch, in points.
+pub const EDGE_SLOP_POINTS: f64 = 24.0;
+/// How long a finger from the edge is held back from the Host before it counts as a plain trackpad touch.
+pub const EDGE_WAIT_MS: u64 = 300;
+
+/// What [`EdgeSwipe`] did with one touch update.
+#[derive(Debug, Clone, PartialEq)]
+pub enum EdgeStep {
+    /// Not an edge swipe: give the update to the trackpad.
+    Pass(TouchEvent),
+    /// Held back while it may still become an edge swipe, or the rest of a swipe that opened the menu.
+    Held,
+    /// The finger swiped in from the left edge: open the edge menu.
+    Open,
+    /// It was not an edge swipe after all: give the trackpad these updates, held back until now, in order.
+    Release(Vec<TouchEvent>),
+}
+
+/// Tells a swipe in from the left edge from trackpad touches. A first finger that comes down within
+/// [`EDGE_POINTS`] of the left edge is held back from the trackpad: moving [`EDGE_OPEN_POINTS`] right (more
+/// sideways than up or down) opens the edge menu, and the rest of that finger's updates are dropped. Lifting
+/// it, moving it another way, a second finger, or [`EDGE_WAIT_MS`] passing hands everything held back to the
+/// trackpad, so a tap or a drag that starts at the edge still reaches the Host. Positions are physical pixels,
+/// as winit gives them, turned into points with the scale.
+#[derive(Debug, Default)]
+pub struct EdgeSwipe {
+    /// The finger held back and its updates so far, the first being its start.
+    pending: Vec<TouchEvent>,
+    /// The finger that opened the menu, whose updates are dropped until it lifts.
+    swallowed: Option<u64>,
+}
+
+impl EdgeSwipe {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// True while a finger is held back.
+    pub fn pending(&self) -> bool {
+        !self.pending.is_empty()
+    }
+
+    /// When a held-back finger turns into a plain trackpad touch if nothing else happens (ms).
+    pub fn deadline_ms(&self) -> Option<u64> {
+        self.pending.first().map(|e| e.time_ms + EDGE_WAIT_MS)
+    }
+
+    /// One touch update. `others_down` is how many other fingers the trackpad has down; `scale` is physical
+    /// pixels per point.
+    pub fn touch(&mut self, ev: TouchEvent, others_down: usize, scale: f64) -> EdgeStep {
+        let scale = if scale > 0.0 { scale } else { 1.0 };
+        if self.swallowed == Some(ev.id) {
+            if matches!(ev.phase, TouchPhase::Ended | TouchPhase::Cancelled) {
+                self.swallowed = None;
+            }
+            return EdgeStep::Held;
+        }
+        let Some(start) = self.pending.first().copied() else {
+            if ev.phase == TouchPhase::Started
+                && others_down == 0
+                && self.swallowed.is_none()
+                && ev.x / scale < EDGE_POINTS
+            {
+                self.pending.push(ev);
+                return EdgeStep::Held;
+            }
+            return EdgeStep::Pass(ev);
+        };
+        if ev.id != start.id {
+            // Another finger: a two-finger gesture, not an edge swipe.
+            self.pending.push(ev);
+            return EdgeStep::Release(std::mem::take(&mut self.pending));
+        }
+        match ev.phase {
+            TouchPhase::Started => {
+                // The same id starting again: the old one was lost; start over with this one.
+                self.pending.clear();
+                self.touch(ev, others_down, scale)
+            }
+            TouchPhase::Ended | TouchPhase::Cancelled => {
+                self.pending.push(ev);
+                EdgeStep::Release(std::mem::take(&mut self.pending))
+            }
+            TouchPhase::Moved => {
+                let dx = (ev.x - start.x) / scale;
+                let dy = (ev.y - start.y) / scale;
+                if dx >= EDGE_OPEN_POINTS && dx >= 2.0 * dy.abs() {
+                    self.pending.clear();
+                    self.swallowed = Some(ev.id);
+                    return EdgeStep::Open;
+                }
+                self.pending.push(ev);
+                let away = dy.abs() > EDGE_SLOP_POINTS || -dx > EDGE_SLOP_POINTS;
+                if away || ev.time_ms >= start.time_ms + EDGE_WAIT_MS {
+                    EdgeStep::Release(std::mem::take(&mut self.pending))
+                } else {
+                    EdgeStep::Held
+                }
+            }
+        }
+    }
+
+    /// The clock moved to `time_ms` with no touch update: a finger held still at the edge past
+    /// [`EDGE_WAIT_MS`] goes to the trackpad (it may be a long press), with what was held back.
+    pub fn tick(&mut self, time_ms: u64) -> Vec<TouchEvent> {
+        match self.deadline_ms() {
+            Some(at) if time_ms >= at => std::mem::take(&mut self.pending),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Forget every finger (the Stream lost the focus or ended).
+    pub fn reset(&mut self) {
+        self.pending.clear();
+        self.swallowed = None;
+    }
 }
 
 /// One Stream's Trackpad mode.
@@ -46,6 +172,8 @@ pub struct TouchTrackpad {
     session_start: Option<u64>,
     /// Scroll not yet sent, in wheel units (vertical, horizontal).
     scroll_rest: (f64, f64),
+    /// Tells a swipe in from the left edge (the edge menu) from touches for the Host.
+    edge: EdgeSwipe,
 }
 
 impl TouchTrackpad {
@@ -63,6 +191,7 @@ impl TouchTrackpad {
             down: 0,
             session_start: None,
             scroll_rest: (0.0, 0.0),
+            edge: EdgeSwipe::new(),
         }
     }
 
@@ -92,29 +221,43 @@ impl TouchTrackpad {
             winit::event::TouchPhase::Ended => TouchPhase::Ended,
             winit::event::TouchPhase::Cancelled => TouchPhase::Cancelled,
         };
-        match phase {
-            TouchPhase::Started => {
-                if self.down == 0 {
-                    self.session_start = Some(time_ms);
-                    self.scroll_rest = (0.0, 0.0);
-                }
-                self.down += 1;
+        let ev = TouchEvent::new(touch.id, phase, touch.location.x, touch.location.y, time_ms);
+        let events = match self.edge.touch(ev, self.down, self.scale) {
+            EdgeStep::Pass(ev) => vec![ev],
+            EdgeStep::Release(events) => events,
+            EdgeStep::Held => Vec::new(),
+            EdgeStep::Open => {
+                return TouchResult {
+                    open_edge_menu: true,
+                    ..TouchResult::default()
+                };
             }
-            TouchPhase::Ended | TouchPhase::Cancelled => {
-                self.down = self.down.saturating_sub(1);
-                if self.down == 0 {
-                    self.session_start = None;
+        };
+        self.feed(events)
+    }
+
+    /// Gives the trackpad these updates, counting the fingers down.
+    fn feed(&mut self, events: Vec<TouchEvent>) -> TouchResult {
+        let mut outputs = Vec::new();
+        for ev in events {
+            match ev.phase {
+                TouchPhase::Started => {
+                    if self.down == 0 {
+                        self.session_start = Some(ev.time_ms);
+                        self.scroll_rest = (0.0, 0.0);
+                    }
+                    self.down += 1;
                 }
+                TouchPhase::Ended | TouchPhase::Cancelled => {
+                    self.down = self.down.saturating_sub(1);
+                    if self.down == 0 {
+                        self.session_start = None;
+                    }
+                }
+                TouchPhase::Moved => {}
             }
-            TouchPhase::Moved => {}
+            outputs.extend(self.pad.touch(ev));
         }
-        let outputs = self.pad.touch(TouchEvent::new(
-            touch.id,
-            phase,
-            touch.location.x,
-            touch.location.y,
-            time_ms,
-        ));
         self.convert(outputs)
     }
 
@@ -125,13 +268,23 @@ impl TouchTrackpad {
     }
 
     pub fn tick_at(&mut self, time_ms: u64) -> TouchResult {
+        let held = self.edge.tick(time_ms);
+        let mut result = self.feed(held);
         let outputs = self.pad.tick(time_ms);
-        self.convert(outputs)
+        let more = self.convert(outputs);
+        result.packets.extend(more.packets);
+        result.actions.extend(more.actions);
+        result.toggle_keyboard ^= more.toggle_keyboard;
+        result
     }
 
-    /// When to call [`Self::tick`] next: the moment a still finger turns into a long press. None when no
-    /// finger is down or that moment has passed.
+    /// When to call [`Self::tick`] next: the moment a finger held at the left edge goes to the trackpad, or a
+    /// still finger turns into a long press. None when no finger is down or that moment has passed.
     pub fn deadline(&self) -> Option<Instant> {
+        if let Some(at) = self.edge.deadline_ms() {
+            let at = self.origin + Duration::from_millis(at);
+            return (at > Instant::now()).then_some(at);
+        }
         let start = self.session_start?;
         if self.down != 1 || self.pad.dragging() {
             return None;
@@ -148,6 +301,7 @@ impl TouchTrackpad {
         }
         // A new recogniser forgets the fingers.
         self.pad = Trackpad::new(*self.pad.config(), self.gestures.clone());
+        self.edge.reset();
         self.down = 0;
         self.session_start = None;
         self.scroll_rest = (0.0, 0.0);

@@ -18,6 +18,7 @@ pub(crate) mod safe_area;
 pub mod touch;
 mod overlay {
     pub mod combo_sheet;
+    pub mod edge_menu;
     pub mod extra_keys;
     pub mod handle;
     pub mod hint;
@@ -156,6 +157,8 @@ struct Streaming {
     status: String,
     /// Phones: touch as trackpad, moving the Host's pointer.
     trackpad: touch::TouchTrackpad,
+    /// Phones: the edge menu (a swipe in from the left edge) is open; touches are for it, not the Host.
+    edge_menu: bool,
     /// Clipboard sync with an Apollo Host (none for Sunshine or with the setting off).
     clipboard: ClipboardSync,
     /// Its Host clipboard requests, made in order by [`LumenApp::clipboard_worker`].
@@ -523,6 +526,7 @@ impl LumenApp {
                 self.input.gestures.clone(),
                 self.win.as_ref().map_or(1.0, |w| w.window.scale_factor()),
             ),
+            edge_menu: false,
             clipboard: ClipboardSync::new(ClipboardMode::for_host(
                 connected_kind,
                 self.config.settings.clipboard_sync,
@@ -979,6 +983,21 @@ impl LumenApp {
         self.redraw();
     }
 
+    /// A tap in the open edge menu: close it, and run the action picked, if any.
+    fn edge_menu_tap(&mut self, tap: overlay::edge_menu::EdgeMenuTap) {
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        s.edge_menu = false;
+        // Forget the finger that swiped the menu open; its updates never reached the trackpad after.
+        let packets = s.trackpad.release();
+        self.send(packets);
+        if let overlay::edge_menu::EdgeMenuTap::Run(action) = tap {
+            self.run_action(action);
+        }
+        self.redraw();
+    }
+
     /// Shows the phone's soft keyboard, or hides it when it is up (the toolbar's keyboard button, the
     /// keyboard handle, or a Touch gesture).
     fn toggle_soft_keyboard(&mut self) {
@@ -1114,7 +1133,17 @@ impl LumenApp {
             }
             WindowEvent::Touch(t) if TOUCH_AS_TRACKPAD => {
                 if let Screen::Stream(s) = &mut self.screen {
+                    if s.edge_menu {
+                        // The open edge menu has the touches (egui saw them before this).
+                        return true;
+                    }
                     let result = s.trackpad.touch(t, Instant::now());
+                    if result.open_edge_menu {
+                        // Only a lone finger opens it, so the Host has no button held down.
+                        s.edge_menu = true;
+                        self.redraw();
+                        return true;
+                    }
                     self.send(result.packets);
                     for action in result.actions {
                         self.run_action(action);
@@ -1155,6 +1184,7 @@ impl LumenApp {
         let mut action = None;
         let mut cancel_pairing = false;
         let mut extra_keys_tap = None;
+        let mut edge_menu_tap = None;
         let mut toolbar = None;
         let streaming = matches!(self.screen, Screen::Stream(_));
         if let Screen::Stream(s) = &mut self.screen {
@@ -1202,6 +1232,9 @@ impl LumenApp {
                             overlay::extra_keys::show(&ctx, &s.soft_keys.keys, s.engine.bindings());
                         extra_keys_tap = tap;
                         toolbar = Some(rect);
+                        if s.edge_menu {
+                            edge_menu_tap = overlay::edge_menu::show(&ctx);
+                        }
                     }
                 }
             })
@@ -1237,6 +1270,9 @@ impl LumenApp {
         }
         if let Some(tap) = extra_keys_tap {
             self.extra_keys_tap(tap);
+        }
+        if let Some(tap) = edge_menu_tap {
+            self.edge_menu_tap(tap);
         }
     }
 

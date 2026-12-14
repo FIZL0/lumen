@@ -259,3 +259,10 @@ _Said_: the ⋯ button, combo buttons and F-keys
 _On screen_: ⋯
 _In code_: MoreKey, more_keys, Tap::More
 _Avoid_: accessory bar, function row
+
+**Edge menu**:
+The list of lumen actions a swipe in from the left edge of the phone Stream screen opens
+_Said_: edge menu
+_On screen_: panel on the left with End Stream, Next display, Stats, Paste as typing, Portrait
+_In code_: EdgeSwipe, shell::overlay::edge_menu, EdgeMenuTap
+_Avoid_: action drawer, side menu
