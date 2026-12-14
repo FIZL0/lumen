@@ -176,6 +176,12 @@ type ClipboardQueue = tokio::sync::mpsc::UnboundedSender<HostRequest>;
 /// Touch moves the Host's pointer like a trackpad only on phones; a desktop touchscreen is left alone.
 const TOUCH_AS_TRACKPAD: bool = cfg!(any(target_os = "ios", target_os = "android"));
 
+/// Where the Stream's picture is in the window, for Direct touch and Touch passthrough; none before a frame.
+fn stream_view(win: Option<&Window_>) -> Option<touch::StreamView> {
+    let gpu = &win?.gpu;
+    gpu.presenter.placement(gpu.size()).map(Into::into)
+}
+
 enum Screen {
     Hosts,
     Pairing {
@@ -586,7 +592,8 @@ impl LumenApp {
             hint_until: None,
             soft_keys: soft_keys::SoftKeys::default(),
             status: String::new(),
-            trackpad: touch::TouchTrackpad::new(
+            trackpad: touch::TouchTrackpad::for_choice(
+                self.config.settings.touch,
                 self.input.gestures.clone(),
                 self.win.as_ref().map_or(1.0, |w| w.window.scale_factor()),
             ),
@@ -1236,6 +1243,7 @@ impl LumenApp {
                         // The open edge menu has the touches (egui saw them before this).
                         return true;
                     }
+                    s.trackpad.set_view(stream_view(self.win.as_ref()));
                     let result = s.trackpad.touch(t, Instant::now());
                     if result.open_edge_menu {
                         // Only a lone finger opens it, so the Host has no button held down.
@@ -1754,6 +1762,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
         }
         // A finger held still on the Stream: once it has been long enough, Trackpad mode starts a drag.
         if let Screen::Stream(s) = &mut self.screen {
+            s.trackpad.set_view(stream_view(self.win.as_ref()));
             let result = s.trackpad.tick(now);
             if let Some(at) = s.trackpad.deadline() {
                 deadline = Some(deadline.map_or(at, |d| d.min(at)));

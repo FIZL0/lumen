@@ -71,6 +71,12 @@ pub enum TrackpadOutput {
     Action(Action),
     /// A gesture mapped to showing or hiding the soft keyboard.
     ToggleKeyboard,
+    /// Put the Host's pointer under this point, in the touch events' physical pixels (Direct touch only;
+    /// Trackpad mode never sends it).
+    PointerAt {
+        x: f64,
+        y: f64,
+    },
 }
 
 /// Thresholds for telling taps, presses and moves apart.
@@ -335,22 +341,9 @@ impl Trackpad {
         if self.max_fingers != 3 {
             return;
         }
-        let (tx, ty) = self.multi_travel;
-        if tx.abs().max(ty.abs()) >= self.config.swipe_min_px {
-            let g = if tx.abs() > ty.abs() {
-                if tx > 0.0 {
-                    Gesture::ThreeFingerSwipeRight
-                } else {
-                    Gesture::ThreeFingerSwipeLeft
-                }
-            } else if ty > 0.0 {
-                Gesture::ThreeFingerSwipeDown
-            } else {
-                Gesture::ThreeFingerSwipeUp
-            };
+        let tap = !self.moved && held <= self.config.tap_max_ms;
+        if let Some(g) = three_finger_gesture(self.multi_travel, self.config.swipe_min_px, tap) {
             self.gesture(g, out);
-        } else if !self.moved && held <= self.config.tap_max_ms {
-            self.gesture(Gesture::ThreeFingerTap, out);
         }
     }
 
@@ -366,15 +359,7 @@ impl Trackpad {
     }
 
     fn gesture(&self, g: Gesture, out: &mut Vec<TrackpadOutput>) {
-        match self.map.resolve(g) {
-            Some(TouchCommand::Click(b)) => {
-                out.push(TrackpadOutput::ButtonDown(b));
-                out.push(TrackpadOutput::ButtonUp(b));
-            }
-            Some(TouchCommand::Action(a)) => out.push(TrackpadOutput::Action(a)),
-            Some(TouchCommand::ToggleKeyboard) => out.push(TrackpadOutput::ToggleKeyboard),
-            None => {}
-        }
+        push_gesture(&self.map, g, out);
     }
 
     fn pointer_move(&mut self, dx: f64, dy: f64, out: &mut Vec<TrackpadOutput>) {
@@ -419,11 +404,51 @@ impl Default for Trackpad {
     }
 }
 
-fn dist(a: (f64, f64), b: (f64, f64)) -> f64 {
+/// What the gesture map says for `g`, as outputs.
+pub(crate) fn push_gesture(map: &GestureMap, g: Gesture, out: &mut Vec<TrackpadOutput>) {
+    match map.resolve(g) {
+        Some(TouchCommand::Click(b)) => {
+            out.push(TrackpadOutput::ButtonDown(b));
+            out.push(TrackpadOutput::ButtonUp(b));
+        }
+        Some(TouchCommand::Action(a)) => out.push(TrackpadOutput::Action(a)),
+        Some(TouchCommand::ToggleKeyboard) => out.push(TrackpadOutput::ToggleKeyboard),
+        None => {}
+    }
+}
+
+/// The three-finger gesture for fingers whose centroid travelled `travel`: a swipe when it went at least
+/// `swipe_min_px`, else a tap when `tap` says the touch was quick and still.
+pub(crate) fn three_finger_gesture(
+    travel: (f64, f64),
+    swipe_min_px: f64,
+    tap: bool,
+) -> Option<Gesture> {
+    let (tx, ty) = travel;
+    if tx.abs().max(ty.abs()) >= swipe_min_px {
+        Some(if tx.abs() > ty.abs() {
+            if tx > 0.0 {
+                Gesture::ThreeFingerSwipeRight
+            } else {
+                Gesture::ThreeFingerSwipeLeft
+            }
+        } else if ty > 0.0 {
+            Gesture::ThreeFingerSwipeDown
+        } else {
+            Gesture::ThreeFingerSwipeUp
+        })
+    } else if tap {
+        Some(Gesture::ThreeFingerTap)
+    } else {
+        None
+    }
+}
+
+pub(crate) fn dist(a: (f64, f64), b: (f64, f64)) -> f64 {
     ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt()
 }
 
-fn mean(points: impl Iterator<Item = (f64, f64)>) -> (f64, f64) {
+pub(crate) fn mean(points: impl Iterator<Item = (f64, f64)>) -> (f64, f64) {
     let (mut sx, mut sy, mut n) = (0.0, 0.0, 0.0);
     for (x, y) in points {
         sx += x;

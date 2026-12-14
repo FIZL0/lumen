@@ -352,10 +352,7 @@ fn settings_ui_more(
 
                 settings_row(ui, narrow, "Touch", |ui| {
                     for choice in TouchChoice::ALL {
-                        ui.add_enabled_ui(choice.built(), |ui| {
-                            ui.selectable_value(&mut s.touch, choice, choice.label())
-                                .on_disabled_hover_text("Not built yet");
-                        });
+                        ui.selectable_value(&mut s.touch, choice, choice.label());
                     }
                 });
 

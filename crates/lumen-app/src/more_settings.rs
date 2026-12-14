@@ -85,9 +85,9 @@ pub enum TouchChoice {
     /// Trackpad mode: the screen moves the Host's pointer as a laptop trackpad does.
     #[default]
     Trackpad,
-    /// Direct touch: the pointer jumps to the finger. Not built yet; Streams use Trackpad mode meanwhile.
+    /// Direct touch: the pointer jumps to the finger; a tap clicks there and a long press right-clicks.
     Direct,
-    /// Touch passthrough: touches reach the Host as touches. Not built yet; Streams use Trackpad mode meanwhile.
+    /// Touch passthrough: touches reach the Host as touches, for touch apps on the Host.
     Passthrough,
 }
 
@@ -106,9 +106,9 @@ impl TouchChoice {
         }
     }
 
-    /// True for the modes a Stream can use today.
+    /// True for the modes a Stream can use today: all three.
     pub fn built(self) -> bool {
-        self == TouchChoice::Trackpad
+        true
     }
 }
 

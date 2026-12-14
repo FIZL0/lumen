@@ -1,24 +1,33 @@
-//! Touch as trackpad on the phone Stream screen: winit's touch points go through Trackpad mode
-//! ([`lumen_input::Trackpad`]) and come out as the relative mouse, button and scroll packets a laptop trackpad
-//! would send the Host.
+//! Touch on the phone Stream screen, in the Touch mode the settings pick:
 //!
-//! * One finger moving moves the Host's pointer; a quick tap left-clicks; a long press holds the left button
-//!   for a drag.
-//! * Two fingers moving scroll, the natural way (content follows the fingers, as on a phone).
-//! * Two- and three-finger taps and three-finger swipes do what the gesture map says (a click or a local
-//!   action).
-//! * One finger swiping in from the left edge opens the edge menu ([`EdgeSwipe`]); nothing of it reaches the
-//!   Host.
+//! * Trackpad mode ([`lumen_input::Trackpad`]): the relative mouse, button and scroll packets a laptop
+//!   trackpad would send the Host. One finger moving moves the Host's pointer; a quick tap left-clicks; a long
+//!   press holds the left button for a drag.
+//! * Direct touch ([`lumen_input::DirectTouch`]): the pointer jumps to the finger (absolute mouse packets);
+//!   a tap left-clicks there, moving drags, a long press right-clicks.
+//! * Touch passthrough ([`lumen_input::TouchPassthrough`]): every finger goes to the Host as a touch packet.
+//!
+//! In Trackpad mode and Direct touch, two fingers moving scroll, the natural way (content follows the fingers,
+//! as on a phone), and two- and three-finger taps and three-finger swipes do what the gesture map says (a
+//! click or a local action). In every mode, one finger swiping in from the left edge opens the edge menu
+//! ([`EdgeSwipe`]); nothing of it reaches the Host.
+//!
+//! Direct touch and Touch passthrough need to know where the picture is in the window ([`StreamView`]): until
+//! it is set, their positions are dropped.
 //!
 //! Time stamps are milliseconds since the trackpad was made, so tests can drive it with their own clock.
 
 use std::time::{Duration, Instant};
 
 use lumen_input::{
-    Action, GestureMap, MouseButton, TouchEvent, TouchPhase, Trackpad, TrackpadConfig,
-    TrackpadOutput,
+    Action, DirectConfig, DirectTouch, GestureMap, HostTouch, HostTouchPhase, MouseButton,
+    TouchEvent, TouchPassthrough, TouchPhase, Trackpad, TrackpadConfig, TrackpadOutput,
 };
 use lumen_proto::input::{self as proto_input, InputPacket, MouseButton as HostButton};
+use lumen_render::{Placement, Rotation};
+
+use crate::more_settings::TouchChoice;
+use crate::portrait;
 
 /// Wheel units per point of finger travel when scrolling: about 40 points per notch, as browsers scroll.
 const WHEEL_PER_POINT: f64 = 3.0;
@@ -158,11 +167,102 @@ impl EdgeSwipe {
     }
 }
 
-/// One Stream's Trackpad mode.
+/// Where the Stream's picture is in the window, in physical pixels, and how it is turned: what Direct touch
+/// and Touch passthrough need to put a finger on the Host's screen.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StreamView {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub rotation: Rotation,
+}
+
+impl StreamView {
+    /// A picture of `width x height` at `(x, y)`, not turned.
+    pub fn new(x: f64, y: f64, width: f64, height: f64) -> Self {
+        Self {
+            x,
+            y,
+            width,
+            height,
+            rotation: Rotation::None,
+        }
+    }
+
+    /// Where `point` (window pixels) is on the picture, in the Stream's own axes, and the picture's size in
+    /// those axes. A point off the picture is moved to its nearest edge.
+    pub fn map(&self, point: (f64, f64)) -> ((f64, f64), (f64, f64)) {
+        let (w, h) = (self.width.max(1.0), self.height.max(1.0));
+        let x = (point.0 - self.x).clamp(0.0, w - 1.0);
+        let y = (point.1 - self.y).clamp(0.0, h - 1.0);
+        portrait::unrotate((x, y), (w, h), self.rotation)
+    }
+}
+
+impl From<Placement> for StreamView {
+    fn from(p: Placement) -> Self {
+        Self {
+            x: f64::from(p.x),
+            y: f64::from(p.y),
+            width: f64::from(p.width),
+            height: f64::from(p.height),
+            rotation: p.rotation,
+        }
+    }
+}
+
+/// The recogniser for the Touch mode in use.
+enum Recogniser {
+    Trackpad(Trackpad),
+    Direct(DirectTouch),
+    Passthrough(TouchPassthrough),
+}
+
+impl Recogniser {
+    fn touch(&mut self, ev: TouchEvent) -> (Vec<TrackpadOutput>, Option<HostTouch>) {
+        match self {
+            Recogniser::Trackpad(p) => (p.touch(ev), None),
+            Recogniser::Direct(d) => (d.touch(ev), None),
+            Recogniser::Passthrough(p) => (Vec::new(), p.touch(ev)),
+        }
+    }
+
+    fn tick(&mut self, time_ms: u64) -> Vec<TrackpadOutput> {
+        match self {
+            Recogniser::Trackpad(p) => p.tick(time_ms),
+            Recogniser::Direct(d) => d.tick(time_ms),
+            Recogniser::Passthrough(_) => Vec::new(),
+        }
+    }
+
+    fn dragging(&self) -> bool {
+        match self {
+            Recogniser::Trackpad(p) => p.dragging(),
+            Recogniser::Direct(d) => d.dragging(),
+            Recogniser::Passthrough(_) => false,
+        }
+    }
+
+    /// The same recogniser with no finger down.
+    fn fresh(&self, map: &GestureMap) -> Self {
+        match self {
+            Recogniser::Trackpad(p) => {
+                Recogniser::Trackpad(Trackpad::new(*p.config(), map.clone()))
+            }
+            Recogniser::Direct(d) => Recogniser::Direct(DirectTouch::new(*d.config(), map.clone())),
+            Recogniser::Passthrough(_) => Recogniser::Passthrough(TouchPassthrough::new()),
+        }
+    }
+}
+
+/// One Stream's touch handling, in its Touch mode (Trackpad mode unless made with [`Self::for_choice`]).
 pub struct TouchTrackpad {
-    pad: Trackpad,
+    pad: Recogniser,
     /// The gesture map, kept to make the recogniser again after [`Self::release`].
     gestures: GestureMap,
+    /// Where the picture is in the window, for Direct touch and Touch passthrough.
+    view: Option<StreamView>,
     origin: Instant,
     /// Physical pixels per point, to scroll by points.
     scale: f64,
@@ -183,9 +283,47 @@ impl TouchTrackpad {
     }
 
     pub fn with_config(config: TrackpadConfig, map: GestureMap, scale: f64) -> Self {
+        Self::with_recogniser(
+            Recogniser::Trackpad(Trackpad::new(config, map.clone())),
+            map,
+            scale,
+        )
+    }
+
+    /// Touch handling in the Touch mode `choice`, with the default thresholds.
+    pub fn for_choice(choice: TouchChoice, map: GestureMap, scale: f64) -> Self {
+        let pad = match choice {
+            TouchChoice::Trackpad => {
+                Recogniser::Trackpad(Trackpad::new(TrackpadConfig::default(), map.clone()))
+            }
+            TouchChoice::Direct => {
+                Recogniser::Direct(DirectTouch::new(DirectConfig::default(), map.clone()))
+            }
+            TouchChoice::Passthrough => Recogniser::Passthrough(TouchPassthrough::new()),
+        };
+        Self::with_recogniser(pad, map, scale)
+    }
+
+    /// The Touch mode in use.
+    pub fn choice(&self) -> TouchChoice {
+        match self.pad {
+            Recogniser::Trackpad(_) => TouchChoice::Trackpad,
+            Recogniser::Direct(_) => TouchChoice::Direct,
+            Recogniser::Passthrough(_) => TouchChoice::Passthrough,
+        }
+    }
+
+    /// Where the picture is in the window now (it moves when the window or the Stream changes size). `None`
+    /// before the first frame: Direct touch and Touch passthrough then send no positions.
+    pub fn set_view(&mut self, view: Option<StreamView>) {
+        self.view = view;
+    }
+
+    fn with_recogniser(pad: Recogniser, map: GestureMap, scale: f64) -> Self {
         Self {
-            pad: Trackpad::new(config, map.clone()),
+            pad,
             gestures: map,
+            view: None,
             origin: Instant::now(),
             scale: if scale > 0.0 { scale } else { 1.0 },
             down: 0,
@@ -238,7 +376,7 @@ impl TouchTrackpad {
 
     /// Gives the trackpad these updates, counting the fingers down.
     fn feed(&mut self, events: Vec<TouchEvent>) -> TouchResult {
-        let mut outputs = Vec::new();
+        let mut result = TouchResult::default();
         for ev in events {
             match ev.phase {
                 TouchPhase::Started => {
@@ -256,9 +394,38 @@ impl TouchTrackpad {
                 }
                 TouchPhase::Moved => {}
             }
-            outputs.extend(self.pad.touch(ev));
+            let (outputs, host_touch) = self.pad.touch(ev);
+            let more = self.convert(outputs);
+            result.packets.extend(more.packets);
+            result.actions.extend(more.actions);
+            result.toggle_keyboard ^= more.toggle_keyboard;
+            if let Some(t) = host_touch {
+                result.packets.extend(self.host_touch_packet(t));
+            }
         }
-        self.convert(outputs)
+        result
+    }
+
+    /// The touch packet for a passed-through finger, on the picture. None before the view is known.
+    fn host_touch_packet(&self, t: HostTouch) -> Option<InputPacket> {
+        let ((x, y), (w, h)) = self.view?.map((t.x, t.y));
+        let phase = match t.phase {
+            HostTouchPhase::Down => proto_input::TouchPhase::Down,
+            HostTouchPhase::Move => proto_input::TouchPhase::Move,
+            HostTouchPhase::Up => proto_input::TouchPhase::Up,
+            HostTouchPhase::Cancel => proto_input::TouchPhase::Cancel,
+        };
+        Some(proto_input::touch_packet(&proto_input::TouchEvent {
+            phase,
+            pointer_id: t.pointer_id,
+            x: (x / w) as f32,
+            y: (y / h) as f32,
+            // winit gives no pressure or contact size the Host needs; it takes 0 as unknown.
+            pressure_or_distance: 0.0,
+            contact_area_major: 0.0,
+            contact_area_minor: 0.0,
+            rotation: proto_input::ROTATION_UNKNOWN,
+        }))
     }
 
     /// Call when [`Self::deadline`] comes: a finger held still that long starts a drag.
@@ -290,7 +457,12 @@ impl TouchTrackpad {
         if self.down != 1 || self.pad.dragging() {
             return None;
         }
-        let at = self.origin + Duration::from_millis(start + self.pad.config().long_press_ms);
+        let at_ms = match &self.pad {
+            Recogniser::Trackpad(p) => start + p.config().long_press_ms,
+            Recogniser::Direct(d) => d.long_press_at()?,
+            Recogniser::Passthrough(_) => return None,
+        };
+        let at = self.origin + Duration::from_millis(at_ms);
         (at > Instant::now()).then_some(at)
     }
 
@@ -300,8 +472,23 @@ impl TouchTrackpad {
         if self.pad.dragging() {
             packets.push(proto_input::mouse_button_packet(HostButton::Left, false));
         }
+        if let Recogniser::Passthrough(p) = &mut self.pad
+            && p.release()
+        {
+            // The Host lifts every finger it still has down.
+            packets.push(proto_input::touch_packet(&proto_input::TouchEvent {
+                phase: proto_input::TouchPhase::CancelAll,
+                pointer_id: 0,
+                x: 0.0,
+                y: 0.0,
+                pressure_or_distance: 0.0,
+                contact_area_major: 0.0,
+                contact_area_minor: 0.0,
+                rotation: proto_input::ROTATION_UNKNOWN,
+            }));
+        }
         // A new recogniser forgets the fingers.
-        self.pad = Trackpad::new(*self.pad.config(), self.gestures.clone());
+        self.pad = self.pad.fresh(&self.gestures);
         self.edge.reset();
         self.down = 0;
         self.session_start = None;
@@ -327,6 +514,19 @@ impl TouchTrackpad {
                 TrackpadOutput::Scroll { dx, dy } => self.scroll(dx, dy, &mut result.packets),
                 TrackpadOutput::Action(a) => result.actions.push(a),
                 TrackpadOutput::ToggleKeyboard => result.toggle_keyboard = !result.toggle_keyboard,
+                TrackpadOutput::PointerAt { x, y } => {
+                    // No picture yet: nowhere to put the pointer.
+                    if let Some(view) = self.view {
+                        let ((x, y), (w, h)) = view.map((x, y));
+                        let to16 = |v: f64| v.clamp(0.0, f64::from(i16::MAX)) as i16;
+                        result.packets.push(proto_input::mouse_position_packet(
+                            to16(x),
+                            to16(y),
+                            to16(w),
+                            to16(h),
+                        ));
+                    }
+                }
             }
         }
         result

@@ -6,6 +6,7 @@
 //! * [`bindings`]: default bindings and the TOML file that overrides them.
 //! * [`gestures`]: the touch gesture map for phones and tablets.
 //! * [`touch`]: Trackpad mode, which turns touch points into pointer moves, clicks, scrolls and gestures.
+//! * [`touch_modes`]: Direct touch (the pointer jumps to the finger) and Touch passthrough.
 
 pub mod action;
 pub mod bindings;
@@ -13,6 +14,7 @@ pub mod combos;
 pub mod gestures;
 pub mod keys;
 pub mod touch;
+pub mod touch_modes;
 
 pub use action::Action;
 pub use bindings::{Bindings, ConfigError, InputConfig};
@@ -20,6 +22,7 @@ pub use combos::{ComboEngine, Output};
 pub use gestures::{Gesture, GestureMap, MouseButton, TouchCommand};
 pub use keys::{Key, KeyEvent, Modifier};
 pub use touch::{TouchEvent, TouchPhase, Trackpad, TrackpadConfig, TrackpadOutput};
+pub use touch_modes::{DirectConfig, DirectTouch, HostTouch, HostTouchPhase, TouchPassthrough};
 
 #[cfg(test)]
 mod tests {
