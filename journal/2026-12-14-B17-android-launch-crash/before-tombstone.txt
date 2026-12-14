@@ -1,0 +1,36 @@
+--------- beginning of crash
+12-14 04:13:42.306  2952  2975 F libc    : Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x30 in tid 2975 (android_main), pid 2952 (app.lumen)
+12-14 04:13:42.410  2986  2986 F DEBUG   : *** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***
+12-14 04:13:42.410  2986  2986 F DEBUG   : Build fingerprint: 'Android/sdk_phone64_x86_64/emu64x:14/UE1A.230829.036.A1/11228894:userdebug/test-keys'
+12-14 04:13:42.410  2986  2986 F DEBUG   : Revision: '0'
+12-14 04:13:42.410  2986  2986 F DEBUG   : ABI: 'x86_64'
+12-14 04:13:42.410  2986  2986 F DEBUG   : Timestamp: 2026-12-14 04:13:42.329631107-0500
+12-14 04:13:42.410  2986  2986 F DEBUG   : Process uptime: 1s
+12-14 04:13:42.410  2986  2986 F DEBUG   : Cmdline: app.lumen
+12-14 04:13:42.410  2986  2986 F DEBUG   : pid: 2952, tid: 2975, name: android_main  >>> app.lumen <<<
+12-14 04:13:42.410  2986  2986 F DEBUG   : uid: 10143
+12-14 04:13:42.410  2986  2986 F DEBUG   : signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x0000000000000030
+12-14 04:13:42.410  2986  2986 F DEBUG   : Cause: null pointer dereference
+12-14 04:13:42.410  2986  2986 F DEBUG   :     rax 000077cfb783db50  rbx 000077ce3831b928  rcx 0000000000000001  rdx 000077ce3831b928
+12-14 04:13:42.410  2986  2986 F DEBUG   :     r8  000077ce3831b858  r9  0000000000000006  r10 000077ce31ef6697  r11 000077d12ecb3418
+12-14 04:13:42.410  2986  2986 F DEBUG   :     r12 0000000000000030  r13 000077ce3831d1e0  r14 000077ce32b57d00  r15 0000000000000000
+12-14 04:13:42.410  2986  2986 F DEBUG   :     rdi 0000000000000030  rsi 000077ce32b57d00
+12-14 04:13:42.410  2986  2986 F DEBUG   :     rbp 000077ce3831b8c0  rsp 000077ce3831b8b0  rip 000077d12ed5ed91
+12-14 04:13:42.410  2986  2986 F DEBUG   : 16 total frames
+12-14 04:13:42.410  2986  2986 F DEBUG   : backtrace:
+12-14 04:13:42.410  2986  2986 F DEBUG   :       #00 pc 00000000000cdd91  /apex/com.android.runtime/lib64/bionic/libc.so (pthread_mutex_lock+1) (BuildId: fa337969c798946280caa45e2d71a2e7)
+12-14 04:13:42.410  2986  2986 F DEBUG   :       #01 pc 000000000111ad08  /data/app/~~Z3buvNYnfLholg57pgyX9g==/app.lumen-MX4mXXV-QVW_gDz8NfldJA==/base.apk (offset 0x1a14000)
+12-14 04:13:42.410  2986  2986 F DEBUG   :       #02 pc 0000000000d504d3  /data/app/~~Z3buvNYnfLholg57pgyX9g==/app.lumen-MX4mXXV-QVW_gDz8NfldJA==/base.apk (offset 0x1a14000)
+12-14 04:13:42.410  2986  2986 F DEBUG   :       #03 pc 0000000000d44dd9  /data/app/~~Z3buvNYnfLholg57pgyX9g==/app.lumen-MX4mXXV-QVW_gDz8NfldJA==/base.apk (offset 0x1a14000)
+12-14 04:13:42.411  2986  2986 F DEBUG   :       #04 pc 0000000000d42ea0  /data/app/~~Z3buvNYnfLholg57pgyX9g==/app.lumen-MX4mXXV-QVW_gDz8NfldJA==/base.apk (offset 0x1a14000)
+12-14 04:13:42.411  2986  2986 F DEBUG   :       #05 pc 000000000054f61b  /data/app/~~Z3buvNYnfLholg57pgyX9g==/app.lumen-MX4mXXV-QVW_gDz8NfldJA==/base.apk (offset 0x1a14000)
+12-14 04:13:42.411  2986  2986 F DEBUG   :       #06 pc 000000000052cbf8  /data/app/~~Z3buvNYnfLholg57pgyX9g==/app.lumen-MX4mXXV-QVW_gDz8NfldJA==/base.apk (offset 0x1a14000)
+12-14 04:13:42.411  2986  2986 F DEBUG   :       #07 pc 00000000004e8a58  /data/app/~~Z3buvNYnfLholg57pgyX9g==/app.lumen-MX4mXXV-QVW_gDz8NfldJA==/base.apk (offset 0x1a14000)
+12-14 04:13:42.411  2986  2986 F DEBUG   :       #08 pc 00000000005323ac  /data/app/~~Z3buvNYnfLholg57pgyX9g==/app.lumen-MX4mXXV-QVW_gDz8NfldJA==/base.apk (offset 0x1a14000) (android_main+4860)
+12-14 04:13:42.411  2986  2986 F DEBUG   :       #09 pc 0000000000d33694  /data/app/~~Z3buvNYnfLholg57pgyX9g==/app.lumen-MX4mXXV-QVW_gDz8NfldJA==/base.apk (offset 0x1a14000)
+12-14 04:13:42.411  2986  2986 F DEBUG   :       #10 pc 0000000000d47d6e  /data/app/~~Z3buvNYnfLholg57pgyX9g==/app.lumen-MX4mXXV-QVW_gDz8NfldJA==/base.apk (offset 0x1a14000)
+12-14 04:13:42.411  2986  2986 F DEBUG   :       #11 pc 0000000000d3fff3  /data/app/~~Z3buvNYnfLholg57pgyX9g==/app.lumen-MX4mXXV-QVW_gDz8NfldJA==/base.apk (offset 0x1a14000)
+12-14 04:13:42.411  2986  2986 F DEBUG   :       #12 pc 0000000000d4765c  /data/app/~~Z3buvNYnfLholg57pgyX9g==/app.lumen-MX4mXXV-QVW_gDz8NfldJA==/base.apk (offset 0x1a14000) (_rust_glue_entry+12)
+12-14 04:13:42.411  2986  2986 F DEBUG   :       #13 pc 0000000000d524e3  /data/app/~~Z3buvNYnfLholg57pgyX9g==/app.lumen-MX4mXXV-QVW_gDz8NfldJA==/base.apk (offset 0x1a14000)
+12-14 04:13:42.411  2986  2986 F DEBUG   :       #14 pc 00000000000cd06a  /apex/com.android.runtime/lib64/bionic/libc.so (__pthread_start(void*)+58) (BuildId: fa337969c798946280caa45e2d71a2e7)
+12-14 04:13:42.411  2986  2986 F DEBUG   :       #15 pc 0000000000062d88  /apex/com.android.runtime/lib64/bionic/libc.so (__start_thread+56) (BuildId: fa337969c798946280caa45e2d71a2e7)

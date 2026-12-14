@@ -7,6 +7,7 @@
 
 use std::ffi::c_void;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use jni::JavaVM;
 use jni::objects::JObject;
@@ -31,6 +32,7 @@ unsafe extern "C" {
     // activity's UI thread keeps up to date from the window insets (which the back key's hide changes too).
     fn GameActivity_isSoftwareKeyboardVisible(activity: *mut c_void) -> bool;
     fn GameActivity_getWindowInsets(activity: *mut c_void, kind: u8, insets: *mut ARect);
+    fn GameActivity_getTextInput(activity: *const c_void) -> *mut c_void;
 }
 
 static APP: OnceLock<AndroidApp> = OnceLock::new();
@@ -81,6 +83,27 @@ pub fn keyboard_visible() -> Option<bool> {
     // android-activity's glue has seen `android_main`'s thread finish, and this runs on that thread, so the
     // struct cannot be freed under it.
     Some(unsafe { GameActivity_isSoftwareKeyboardVisible(activity) })
+}
+
+/// Whether GameActivity's editor (its `GameTextInput`) exists yet, so that `AndroidApp::text_input_state` may
+/// be called. GameActivity starts `android_main`'s thread from inside its native `onCreate` and creates the
+/// editor only after that returns; reading the editor state before then dereferences a null `GameTextInput`
+/// and crashes the app at launch (SIGSEGV at address 0x30, its mutex). The Java side publishes
+/// `nativeHandle` only after the whole native start, editor included, so a non-zero handle whose editor is
+/// set means the state can be read. Once true it stays true: the editor lives as long as the activity, and
+/// lumen's process ends with the activity.
+pub fn text_input_ready() -> bool {
+    static READY: AtomicBool = AtomicBool::new(false);
+    if READY.load(Ordering::Relaxed) {
+        return true;
+    }
+    let Some(activity) = native_activity() else {
+        return false;
+    };
+    // SAFETY: as in `keyboard_visible`; the call only reads a field of the struct.
+    let ready = !unsafe { GameActivity_getTextInput(activity) }.is_null();
+    READY.store(ready, Ordering::Relaxed);
+    ready
 }
 
 /// The insets the system bars and a camera cutout take from each side, in physical pixels: (`left`, `top`,

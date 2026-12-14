@@ -262,8 +262,9 @@ pub fn editor_keys(text: &str, composing: bool) -> Option<Vec<SoftKey>> {
 /// Everything typed on the soft keyboard since the last call, oldest first.
 pub fn take_typed(event_loop: &ActiveEventLoop) -> Vec<SoftKey> {
     let mut typed = Vec::new();
+    // Not before GameActivity has made its editor: reading it earlier crashes the app at launch.
     #[cfg(target_os = "android")]
-    {
+    if super::game_activity::text_input_ready() {
         use winit::platform::android::ActiveEventLoopExtAndroid;
         use winit::platform::android::activity::input::{TextInputState, TextSpan};
         let app = event_loop.android_app();
