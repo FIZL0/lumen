@@ -37,10 +37,9 @@ combos. Letting go hides it.
   your own combo buttons and F-keys. A swipe in from the left edge opens the action list.
 - Files (build):
   - `crates/lumen-app/src/shell/ui/{hosts,pair}.rs` (the settings rows live inside hosts.rs)
-  - `crates/lumen-app/src/shell/overlay/{combo_sheet,stats,extra_keys,handle}.rs`
+  - `crates/lumen-app/src/shell/overlay/{combo_sheet,stats,extra_keys,handle,edge_menu}.rs`
   - `crates/lumen-app/src/shell/touch.rs` and `crates/lumen-app/src/mobile_keys.rs`
   - Actions and gestures from `lumen-input` (F6): `crates/lumen-input/src/gestures.rs`
-  - Not built yet: the edge menu
 - Trade-off: the least to build, and the desktop is never covered. A new user has to learn the prefix first. A
   one-time hint at the first Stream tells them.
 
@@ -97,12 +96,19 @@ Built:
   (`mobile_keys.rs` `KeyboardHandle`, `shell/overlay/handle.rs`). The ⋯ button on the toolbar opens the More
   keys panel: a button for each of the person's Key combos, then F1 to F12, with the latched modifiers applied
   to the F-keys (`extra_keys.rs`).
+- Edge menu (F43): a swipe in from the left edge of the phone Stream screen opens a panel on the left with End
+  Stream, Next display, Stats, Paste as typing and Portrait, whether or not the person's bindings give each a Key
+  combo. A tap on a row runs it and closes the menu; a tap beside the panel closes it. Ctrl+Alt+Del is left out
+  until the shell can send it, and input grab and fullscreen are left out as on the ⋯ panel. The recogniser is
+  `EdgeSwipe` in `shell/touch.rs`: a finger that starts within 20 points of the edge is held back from the
+  trackpad until it moves 40 points right, and a tap or a drag or a second finger hands it on, so edge taps still
+  reach the Host (`crates/lumen-app/src/shell/overlay/edge_menu.rs`, tests in `crates/lumen-app/tests/edge_menu.rs`).
+  Not checked on a phone yet: iOS and Android may take the left-edge back swipe first on some setups.
 
 Still to build, with the follow-up task ids filed for them:
 
 - Stats overlay in three steps: off, one line, and full (adds codec, bitrate, Host ms and drops). F40
 - One-time hint at the first Stream that names the Key combo prefix. F41
-- A swipe in from the left edge opens the action list (the edge menu). F43
 - Codec · chroma: Auto asks for 4:4:4 when the Host can, with 4:2:0 as the fallback. The app never asks for
   4:4:4 today. F47
 - Wake for an offline Host, from the host list. F45

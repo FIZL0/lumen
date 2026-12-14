@@ -113,6 +113,8 @@ decode thread without attaching to the JVM. In `mediacodec.rs`:
   Rust, testable offline with synthetic touch sequences) turns it into trackpad-style mouse moves, tap = left
   click, two-finger tap = right click, two-finger drag = scroll, long press = drag, and the `Gesture` values
   already in `gestures.rs`.
+- Edge swipe (F43): a finger that comes down within 20 points of the left edge and moves 40 points right opens the
+  edge menu on the Stream screen; a tap or drag from the edge is handed back to the trackpad.
 - Soft keyboard: winit 0.30's `Window::set_ime_allowed(true/false)` shows/hides it on GameActivity. winit 0.30
   does not deliver `WindowEvent::Ime` on Android (it logs GameActivity's TextEvent as an unknown input event), so
   the shell reads `AndroidApp::text_input_state()` while the soft keyboard is shown and sends non-empty text that is not being composed through `MobileKeys::commit_text`. `WindowEvent::Ime(Commit)` still goes there for any platform that sends it. The keyboard handle in the Stream screen opens it, and the keyboard button on the Keyboard toolbar hides it. Key events

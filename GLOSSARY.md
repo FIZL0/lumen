@@ -272,3 +272,10 @@ A Live check that records the sound lumen plays from the Test host and checks th
 _Said_: check audio by recording, not listening
 _In code_: scripts/audio-check.sh
 _Avoid_: listening test, ears check
+
+**Edge menu**:
+The list of lumen actions a swipe in from the left edge of the phone Stream screen opens
+_Said_: edge menu
+_On screen_: panel on the left with End Stream, Next display, Stats, Paste as typing, Portrait
+_In code_: EdgeSwipe, shell::overlay::edge_menu, EdgeMenuTap
+_Avoid_: action drawer, side menu
