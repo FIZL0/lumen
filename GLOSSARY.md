@@ -231,3 +231,10 @@ _Said_: display
 _On screen_: Next Host display
 _In code_: HostDisplay, next_display, displays()
 _Avoid_: monitor, screen, output
+
+**Keyboard toolbar**:
+The phone Stream screen's top-right bar: one button that shows and hides the soft keyboard, and the extra-keys row while the keyboard is up
+_Said_: soft keyboard toolbar button
+_On screen_: a keyboard picture button at the top right of the Stream screen, with the extra-keys row in front of it while the soft keyboard is shown
+_In code_: overlay::extra_keys, extra_keys::Tap, soft_keys::SoftKeys
+_Avoid_: accessory bar, key bar, IME bar
