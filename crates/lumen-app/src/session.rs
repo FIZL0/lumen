@@ -515,7 +515,8 @@ fn start_audio(
     stop: Arc<AtomicBool>,
     stats: Arc<Mutex<StatsCounter>>,
 ) -> Audio {
-    let (stream_tx, stream_rx) = std_mpsc::channel::<Option<Arc<lumen_audio::AudioStream>>>();
+    let (stream_tx, mut stream_rx) =
+        tokio::sync::oneshot::channel::<Option<Arc<lumen_audio::AudioStream>>>();
     // The device: cpal's stream may not leave the thread that made it, so it lives on one of its own.
     let thread = std::thread::Builder::new()
         .name("lumen-audio".into())
@@ -552,11 +553,12 @@ fn start_audio(
 
     let task = tokio::spawn(async move {
         // With no output device the packets are dropped, but the socket still pings the Host: Sunshine ends a
-        // Stream whose audio port never hears from the Client ("Initial Ping Timeout").
-        let stream = tokio::task::spawn_blocking(move || stream_rx.recv().ok().flatten())
-            .await
-            .ok()
-            .flatten();
+        // Stream whose audio port never hears from the Client within 10 s ("Initial Ping Timeout"). So the
+        // pings start at once, before the output device has opened, which can take longer than that (B12: on iOS
+        // a system whose audio output does not run takes about 30 s to say so). Packets that arrive before then
+        // are dropped.
+        let mut stream: Option<Arc<lumen_audio::AudioStream>> = None;
+        let mut opening = true;
         let mut depacketizer = AudioDepacketizer::new(key);
         let mut buf = vec![0u8; 2048];
         let mut out = Vec::new();
@@ -564,6 +566,10 @@ fn start_audio(
         let mut count = 0u32;
         loop {
             tokio::select! {
+                opened = &mut stream_rx, if opening => {
+                    opening = false;
+                    stream = opened.ok().flatten();
+                }
                 _ = ping.tick() => {
                     count = count.wrapping_add(1);
                     if socket.send(&lumen_proto::video::ping_packet(ping_payload.as_ref(), count)).await.is_err() {

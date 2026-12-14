@@ -181,6 +181,8 @@ fn open_device(
     gate: &Arc<Mutex<ErrorGate>>,
     tx: &Sender<Msg>,
 ) -> Result<Opened, AudioError> {
+    // iOS: an output unit started without an active audio session can abort the app (B12).
+    crate::session::prepare()?;
     let host = cpal::default_host();
     let device = host.default_output_device().ok_or(AudioError::NoDevice)?;
     let ranges: Vec<SupportedStreamConfigRange> = device

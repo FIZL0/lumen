@@ -19,6 +19,8 @@ mod output;
 pub mod recovery;
 mod resample;
 pub mod ring;
+#[cfg(feature = "playback")]
+mod session;
 mod stream;
 
 pub use adaptive::AdaptiveConfig;
