@@ -8,6 +8,7 @@
 //! drawn over the desktop except the one-line stats overlay when turned on and the Key combo cheat sheet while
 //! the prefix is held.
 
+mod field_keys;
 mod gpu;
 mod keys;
 pub mod mobile;
@@ -198,6 +199,8 @@ struct LumenApp {
     system_grab: Option<SystemKeyGrab<Box<dyn GrabBackend>>>,
     /// A saved Host to connect to as soon as the window is open (`lumen connect <host>`).
     connect_on_start: Option<String>,
+    /// iOS: the soft keyboard for lumen's own text fields (the Address field), outside a Stream.
+    field_keys: field_keys::FieldKeyboard,
 }
 
 /// The modifier a key sets, for keys the system-key grab took outside winit.
@@ -274,6 +277,7 @@ fn run_in(
         grabbed: false,
         system_grab: None,
         connect_on_start: connect,
+        field_keys: field_keys::FieldKeyboard::default(),
     };
     app.refresh();
     event_loop
@@ -1083,6 +1087,7 @@ impl LumenApp {
         }
 
         let mut raw = win.egui.take_egui_input(&win.window);
+        raw.events.extend(self.field_keys.take_events());
         if let Some(insets) = safe_area::platform_insets(&win.window) {
             raw.safe_area_insets = Some(insets);
         }
@@ -1136,6 +1141,10 @@ impl LumenApp {
         }
         win.egui
             .handle_platform_output(&win.window, output.platform_output.clone());
+        if field_keys::NEEDED {
+            self.field_keys
+                .update(!streaming && output.platform_output.ime.is_some());
+        }
         let ppp = output.pixels_per_point;
         let repaint = output
             .viewport_output
@@ -1455,6 +1464,13 @@ impl ApplicationHandler<UserEvent> for LumenApp {
         {
             let typed = soft_keys::take_typed(event_loop);
             self.soft_key_typed(typed);
+        } else if self.field_keys.shown() {
+            // Typed into one of lumen's own text fields: egui takes it in the next frame.
+            let typed = crate::soft_keyboard::drain();
+            if !typed.is_empty() {
+                self.field_keys.typed(typed);
+                self.redraw();
+            }
         } else {
             // Typed while no Stream was up (or after the keyboard was hidden): not for any Host.
             crate::soft_keyboard::drain();

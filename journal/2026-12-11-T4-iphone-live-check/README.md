@@ -24,10 +24,58 @@ Found for when it reopens, so the next session does not redo it:
 - Test host reachability: the Test host publishes its ports on 127.0.0.1 only (`scripts/test-host/up.sh`), so the phone cannot reach it at this desktop's Tailscale address (100.90.204.78). The reopened session needs a bind address option for up.sh, for example `TEST_HOST_BIND`, using port base 57989.
 - Driving the UI: egui draws the UI itself, so WebDriverAgent likely sees no accessibility elements. The script will drive by coordinates and screenshots, which depend on the phone layout of F35 (open).
 
-Still not written: `scripts/iphone-check.sh` and `docs/iphone.md`, because the UI they drive does not exist yet.
+## 2026-12-14: reopened after F37 and F38 landed: passed over the LAN
+
+The Mac was online. The iOS build on `mba` worked first time (`scripts/iphone-check.sh build`), in about 2 minutes.
+Signing with the ad hoc profile and `cert.p12` through zsign worked. go-ios installed the app.
+
+Found and fixed: on iOS no lumen text field could be typed into. egui asks winit for the keyboard, and winit's iOS
+view does become first responder. But no keyboard showed. As F32 noted, only the Swift bridge's hidden field brings
+the Soft keyboard up, and only the Stream screen used that bridge.
+
+- New `crates/lumen-app/src/shell/field_keys.rs` (`FieldKeyboard`). While an egui text field has focus outside a
+  Stream, it shows the Swift host's Soft keyboard. It turns what is typed into egui events (text, Enter, Backspace).
+  Wired in `shell/mod.rs` (draw and about_to_wait). 4 unit tests.
+- Checked on the iPhone: the address typed through WebDriverAgent landed in the Address field.
+
+Added `TEST_HOST_BIND` to `scripts/test-host/up.sh`. Docker 29 failed with "address already in use" when a TCP port
+was published on 127.0.0.1 first and on a second address after. Publishing the second address first works.
+
+Tailscale failed. Pairing said "the Host did not answer within 5s". This desktop's ufw with ufw-docker drops new
+connections from 100.64.0.0/10 to containers, and the Mac could not reach the Test host either. There is no sudo
+here. Sunshine's standard ports are open on tailscale0, but the person's own Sunshine holds them. The T490
+(passwordless sudo) was offline. So the check ran over the LAN (192.168.0.118), which ufw-docker allows. Filed T4a
+for the Tailscale run, once a person opens the ports.
+
+Turned the phone's Tailscale VPN on. It was off ("VPN On Demand Enabled"). Turning it back off through
+WebDriverAgent did not work: the switch stayed on, even when clicked as an element. So it is left on.
+
+Result of `TEST_HOST_BIND=192.168.0.118 scripts/iphone-check.sh all`: exit 0.
+
+- PIN read: 5123.
+- Stream picture spread 95.9, and it changed between the two shots (the clock).
+- The Host decoded 24 relative pointer moves, 2 mouse button packets, and the text "lumen-iphone-012901".
+- The screenshots show the desktop (xterm, xclock) streamed, drawn a quarter turn on the upright phone. The
+  Keyboard toolbar with the Extra-keys row and the Soft keyboard showed.
+
+Problems on the way:
+
+- OCR missed text inside the Address field box. Fixed with a one-line crop.
+- The PIN was misread. Fixed with a scaled crop.
+- Taps held 80 ms were lost by egui. Filed B10. The script uses 250 ms taps.
+- A new Host row was offline until Refresh. Filed B9.
+- Stale pairing requests piled up after cancelled tries.
 
 ## Not verified
 
-- Everything in the live check: install, WebDriverAgent drive, Pairing with the Host, a 10 s Stream, typing and screenshots.
-- No iOS build exists yet.
-- The signing and build plan above are untested.
+Not verified, for the whole file:
+
+- The Stream over Tailscale (firewall, T4a).
+- The typed string shown on the Host's screen. The Test host has no uinput, so the proof is its decode log instead.
+- Audio. The Test host's PulseAudio refused Sunshine ("Couldn't connect to pulseaudio: Access denied"), so the Stream
+  had no audio.
+- Turning the phone, and landscape.
+- A real Apollo Host.
+- The field_keys fix on Android. It is iOS only by design: Android's text fields use set_ime_allowed.
+- The system hiding the Soft keyboard while a lumen text field keeps focus. The keyboard is not shown again until
+  focus changes.

@@ -25,6 +25,11 @@ the ports below is already in use on this machine.
 
 `down.sh --purge` also deletes the state folder (see below).
 
+To reach the Test host from another device, such as a phone, set `TEST_HOST_BIND=<address>`. `up.sh` then
+publishes the client ports on that address too, besides `127.0.0.1`. The web UI stays on `127.0.0.1` only. Docker 29
+needs the extra address published before `127.0.0.1` for a TCP port, and `up.sh` does that. The firewall needed for
+a Tailscale address is in `docs/iphone.md`.
+
 ## The image
 
 `scripts/test-host/Dockerfile` builds on LizardByte's `lizardbyte/sunshine:latest-ubuntu-24.04`, pinned by digest.
@@ -56,7 +61,7 @@ Change the base with `TEST_HOST_PORT` (between 1030 and 65500).
 | RTSP              | 58010             | TCP      |
 | Video, control, audio | 57998-58000   | UDP      |
 
-All ports are published on `127.0.0.1` only.
+All ports are published on `127.0.0.1` only, unless `TEST_HOST_BIND` is set (see Start and stop).
 
 Use host `127.0.0.1` and port **57989** for the check. Sunshine advertises `HttpsPort` 57984 in serverinfo.
 Do not use `http://127.0.0.1:47989/serverinfo` in a check: that is the person's real host.

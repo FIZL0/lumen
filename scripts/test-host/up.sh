@@ -10,6 +10,9 @@
 #   TEST_HOST_NAME   Container name (default lumen-test-host).
 #   TEST_HOST_LOG_LEVEL  Sunshine's min_log_level for this run (default: the config's, info).
 #                    input-live.sh needs debug, which logs every input packet the Host decodes.
+#   TEST_HOST_BIND   One more address to publish the client ports on, besides 127.0.0.1 (default:
+#                    none). scripts/iphone-check.sh sets it to this machine's Tailscale address so a
+#                    phone can reach the Host. The web UI stays on 127.0.0.1 only.
 #
 # Generated web UI credentials and Sunshine's state (its certificate, paired clients) live in
 # scripts/test-host/state/, which git ignores. down.sh --purge deletes it.
@@ -70,6 +73,16 @@ echo "Building $image ..."
 docker build -q -t "$image" "$here" >/dev/null
 
 publish=()
+bind="${TEST_HOST_BIND:-}"
+if [ -n "$bind" ]; then
+  # Every client port but the web UI (port+1), which keeps its credentials to this machine. These go
+  # before the 127.0.0.1 ones: Docker 29 fails with "address already in use" on a TCP port published
+  # on 127.0.0.1 first and on a second address after.
+  for p in "${tcp_ports[@]}"; do
+    [ "$p" = $((port + 1)) ] || publish+=(-p "$bind:$p:$p/tcp")
+  done
+  for p in "${udp_ports[@]}"; do publish+=(-p "$bind:$p:$p/udp"); done
+fi
 for p in "${tcp_ports[@]}"; do publish+=(-p "127.0.0.1:$p:$p/tcp"); done
 for p in "${udp_ports[@]}"; do publish+=(-p "127.0.0.1:$p:$p/udp"); done
 

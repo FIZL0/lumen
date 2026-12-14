@@ -1,0 +1,119 @@
+# iPhone live check
+
+`scripts/iphone-check.sh` is a Live check of lumen on an iPhone 15 Pro. It builds the iOS app on the Mac, signs it,
+starts the Test host, and drives the phone. Its header lists the steps and settings. The Test host is described in
+`docs/test-host.md`.
+
+## What it proves
+
+The check proves that lumen's iOS build:
+
+- installs on the iPhone 15 Pro,
+- adds the Test host by its address, and pairs with it,
+- streams the desktop for 10 s,
+- moves the pointer and clicks, in Trackpad mode,
+- opens the Soft keyboard from the Keyboard toolbar, and types a string that the Host decodes.
+
+Exit 0 means every step passed.
+
+Screenshots go to `target/iphone-check/shots/`, in this order: `01-hosts`, `02-address-typed`, `03-pin`,
+`04-paired`, `05-stream-start`, `06-stream-10s`, `07-keyboard` and `08-typed`. The Host's decoded input goes to
+`target/iphone-check/host-input.log`.
+
+## Who runs it
+
+A person runs it, or an agent that may use the phone. It is a Live check, so it is never part of the test gate.
+
+## Steps
+
+Run `scripts/iphone-check.sh [build|sign|host|phone|all]`. The default is `all`.
+
+- `build`: copies the source to the Mac (`ssh mba`, folder `~/lumen-iphone-check`, kept between runs), runs xcodegen and
+  xcodebuild (Release, iphoneos, `CODE_SIGNING_ALLOWED=NO`) under caffeinate, and zips `Payload/Lumen.app` into
+  `target/iphone-check/Lumen.ipa`. The bundle id is overridden to `com.ryha.lumen`, because no profile covers
+  `app.lumen`. A build in a new folder took about 2 minutes on the Mac, and so did one after a small change.
+- `sign`: signs the IPA with zsign, using the team's ad hoc profile `~/sync/default/signing/adhoc.mobileprovision`
+  (App ID `S8NFX3A2LT.com.ryha.*`, lists the iPhone 15 Pro, valid to 2027-10-29) and the distribution certificate
+  `cert.p12` next to it. The development profile in `signing/dev/` cannot be used: it lists only a revoked
+  certificate. The rig's own `sign/` certificate does not match that profile either. The entitlements are written
+  for `com.ryha.lumen` (application-identifier, team id, keychain group, `get-task-allow` false). The key is
+  extracted to a private temp folder, and deleted at once.
+- `host`: starts the Test host with debug logging, bound to `TEST_HOST_BIND` (default: this desktop's Tailscale
+  IPv4). Its client ports are published on that address too, and the web UI stays on 127.0.0.1. Then the Mac fetches
+  serverinfo at that address, and the step warns if it cannot.
+- `phone`: takes the phone's lock through iFizBox's `tools/ui-15.sh` (read only; it starts go-ios's tunnel, the disk
+  image and WebDriverAgent). It uninstalls and installs lumen fresh, and accepts the Local Network prompt. It finds
+  words on screenshots with tesseract, because egui draws its own UI and WebDriverAgent sees no elements. It types
+  the address, taps Pair, reads the PIN off the screen, and enters it with `scripts/test-host/pin.sh`. It taps Refresh,
+  then Connect, and compares two Stream screenshots 10 s apart (the xclock moves). It drags and taps for Trackpad
+  mode, taps the Keyboard toolbar's button (top right), and types. Then it reads the Host's debug log. On exit it
+  releases the phone's lock (`ui-15.sh unlock` closes apps and locks the screen).
+- `all`: runs the four steps in order, then stops the Test host. `KEEP_HOST=1` keeps it running.
+
+## Settings
+
+Set these in the environment:
+
+- `LUMEN_MAC`: the ssh name of the Mac with Xcode (default `mba`).
+- `LUMEN_MAC_DIR`: the build folder on the Mac (default `lumen-iphone-check`).
+- `IPHONE_UI`: the phone driver, iFizBox's `tools/ui-15.sh` (default `~/repos/iFizBox/tools/ui-15.sh`).
+- `IPHONE_ME`: the name the phone's lock is held under (default `lumen-iphone-check`).
+- `SIGNING_DIR`: the folder with `adhoc.mobileprovision`, `cert.p12` and `p12-password.txt` (default `~/sync/default/signing`).
+- `ZSIGN`: the zsign binary (default `~/.local/share/ifizbox-rig/zsign`).
+- `TEST_HOST_BIND`: the address the phone reaches the Host at (default: this machine's Tailscale IPv4).
+- `KEEP_HOST=1`: leave the Test host running after `all`.
+- `IFIZBOX_15_RIG`: the iFizBox rig folder (default `~/.local/share/ifizbox-rig`).
+- `IFIZBOX_15_UDID`: the phone's UDID (default is the iPhone 15 Pro on this desktop).
+
+## Needs
+
+- The Mac reachable as `mba`, with Xcode at `/Applications/Xcode.app` and xcodegen at `~/xcodegen`.
+- go-ios (`ios`), and the rig in `~/.local/share/ifizbox-rig` (zsign, and the go-ios pairing identity).
+- tesseract, and Python with Pillow.
+- Docker.
+- The phone on this desktop's USB, unlocked-able (no passcode), with Developer Mode on.
+- The phone's Tailscale VPN on, for the Tailscale address.
+
+## Over Tailscale: the firewall
+
+On this desktop, ufw with ufw-docker drops new connections to Docker containers from anything but 10/8, 172.16/12
+and 192.168/16. So Tailscale's 100.64.0.0/10 cannot reach the Test host, and the Mac's check fails.
+
+Sunshine's standard ports (47984, 47989, 48010, and UDP 47998-48000) are open on `tailscale0`. They belong to the
+person's own Sunshine, which the Test host must never stand in for. A person opens the Test host's ports once:
+
+```
+sudo ufw route allow in on tailscale0 proto tcp to any port 57984,57989,58010
+sudo ufw route allow in on tailscale0 proto udp to any port 57998:58000
+```
+
+Until then, run the check over the LAN. The phone and the desktop must be on the same Wi-Fi or LAN:
+
+```
+TEST_HOST_BIND=<this desktop's LAN address> scripts/iphone-check.sh
+```
+
+Task T4a runs it over Tailscale.
+
+## What the Host shows
+
+The Test host has no `/dev/uinput`, on purpose. Input from the phone would otherwise reach this desktop. So typed
+text does not appear in the Host's xterm. The proof is Sunshine's debug log. It shows one unicode packet per
+character, and the check joins them back into the typed string.
+
+## Gotchas
+
+Found on the phone:
+
+- A tap on an egui button held only 80 ms (the tap in `ui-15.sh`) is sometimes lost. The button lights up but is not
+  pressed. The script sends its own 250 ms taps through WebDriverAgent. Filed as B10.
+- A newly paired Host's row says offline, with Connect greyed out, until Refresh. The script taps Refresh. Filed as B9.
+- A button tapped while the Soft keyboard is up may not be pressed. The script first taps empty space to end editing.
+- Stale pairing requests pile up on the Test host after cancelled tries. Then `pin.sh` refuses: "More than one
+  pairing request is waiting". The host step starts a fresh Test host, which clears them.
+- Sunshine streams a wide desktop. On an upright phone, lumen turns the picture a quarter turn (Portrait mode, by
+  design for Sunshine).
+- The first Soft keyboard of a launch takes a moment to show. The script waits 2 s, and retries typing up to 3 times,
+  clearing the field first.
+- The PIN is read with tesseract from a black-on-white crop of the tallest text band, scaled to about 100 px high.
+  Full-size digits were misread (7469 as 7409).
