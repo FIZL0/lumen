@@ -3,7 +3,7 @@
 Date: 2026-12-14. Branch `task/T27`.
 
 F10 only ran `cargo check` for Windows and macOS. This task runs the desktop app on a real macOS machine, and adds a CI job that runs it on Windows.
-macOS now runs: the window opens and the Stream surface is made. Windows has not run yet. Its CI job is written but has not been dispatched.
+macOS now builds natively and runs: the window opens and its wgpu (Metal) surface is made, but no frame was presented (the Mac's screen was locked, so the surface was occluded) and no Stream ran. Windows has not run yet. Its CI job is written but has not been dispatched.
 
 ## What changed
 
