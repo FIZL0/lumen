@@ -150,6 +150,7 @@ pub fn discover_config(config: &AppConfig) -> DiscoverConfig {
         } else {
             TailscaleSource::Off
         },
+        tailnet_names: config.hosts.iter().map(|h| h.name.clone()).collect(),
         ..defaults
     }
 }

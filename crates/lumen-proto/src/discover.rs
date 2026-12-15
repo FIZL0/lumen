@@ -89,6 +89,10 @@ pub enum TailscaleSource {
     Auto,
     /// A `tailscale status --json` document already read (tests, or an app that reads it its own way).
     StatusJson(String),
+    /// Probe [`DiscoverConfig::tailnet_names`] at their MagicDNS names. For iOS and Android, where the
+    /// Tailscale app gives no CLI or LocalAPI to list peers but its DNS still resolves a peer's name.
+    /// `Auto` falls back to this when the tailnet's status cannot be read.
+    MagicDns,
 }
 
 /// What to search.
@@ -101,6 +105,10 @@ pub struct DiscoverConfig {
     pub tailscale_port: u16,
     /// Addresses added by the person: `host`, `host:port`, `[v6]:port` or a bare IPv6 address.
     pub manual: Vec<String>,
+    /// Host names (as the Host reports them) of Hosts the person saved or paired. When the tailnet's peers
+    /// cannot be listed ([`TailscaleSource::MagicDns`], or `Auto` with no CLI or LocalAPI), each is probed on
+    /// `tailscale_port` at its MagicDNS name, so a Host paired at home is found again over Tailscale.
+    pub tailnet_names: Vec<String>,
     pub probe_timeout: Duration,
 }
 
@@ -108,12 +116,46 @@ impl Default for DiscoverConfig {
     fn default() -> Self {
         Self {
             mdns: Some(DEFAULT_MDNS_WAIT),
-            tailscale: TailscaleSource::Auto,
+            tailscale: default_tailscale_source(),
             tailscale_port: DEFAULT_HTTP_PORT,
             manual: Vec::new(),
+            tailnet_names: Vec::new(),
             probe_timeout: DEFAULT_PROBE_TIMEOUT,
         }
     }
+}
+
+/// `MagicDns` on iOS and Android (no tailscale CLI or LocalAPI there), else `Auto`.
+fn default_tailscale_source() -> TailscaleSource {
+    if cfg!(any(target_os = "ios", target_os = "android")) { TailscaleSource::MagicDns } else { TailscaleSource::Auto }
+}
+
+/// The MagicDNS label Tailscale gives a machine called `hostname`: its first DNS label, lowercased, with
+/// anything but `a-z`, `0-9` and `-` turned into `-`, no `-` at either end, at most 63 bytes. `None` when
+/// nothing is left. (Tailscale adds a `-1` suffix to a name already taken; that case is not guessed.)
+pub fn magicdns_label(hostname: &str) -> Option<String> {
+    let first = hostname.trim().split('.').next().unwrap_or_default();
+    let label: String = first
+        .chars()
+        .map(|c| c.to_ascii_lowercase())
+        .map(|c| if c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' { c } else { '-' })
+        .collect();
+    let mut label = label.trim_matches('-').to_string();
+    label.truncate(63);
+    let label = label.trim_end_matches('-').to_string();
+    (!label.is_empty()).then_some(label)
+}
+
+/// One Tailscale candidate per distinct MagicDNS label of `names` (see [`magicdns_label`]), in the order
+/// given. The address is the bare label, which the tailnet's DNS search domain resolves to the peer.
+pub fn magicdns_candidates(names: &[String], port: u16) -> Vec<Candidate> {
+    let mut seen = HashSet::new();
+    names
+        .iter()
+        .filter_map(|n| magicdns_label(n))
+        .filter(|l| seen.insert(l.clone()))
+        .map(|l| Candidate { address: l.clone(), port, source: Source::Tailscale, label: Some(l) })
+        .collect()
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -373,10 +415,18 @@ pub async fn discover(config: &DiscoverConfig) -> Vec<DiscoveredHost> {
         }
     };
     let tailscale = async {
+        let names = || magicdns_candidates(&config.tailnet_names, config.tailscale_port);
         let json = match &config.tailscale {
             TailscaleSource::Off => return Vec::new(),
+            TailscaleSource::MagicDns => return names(),
             TailscaleSource::StatusJson(json) => Ok(json.clone()),
-            TailscaleSource::Auto => read_tailscale_status().await,
+            TailscaleSource::Auto => match read_tailscale_status().await {
+                Ok(json) => Ok(json),
+                Err(e) => {
+                    tracing::debug!(error = %e, "no Tailscale status; trying MagicDNS names");
+                    return names();
+                }
+            },
         };
         match json.and_then(|j| tailscale_candidates(&j, config.tailscale_port)) {
             Ok(c) => c,
