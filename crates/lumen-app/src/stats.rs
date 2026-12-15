@@ -28,12 +28,9 @@ impl StatusNotice {
         &self.text
     }
 
-    /// The Stream's picture is back at `now`: the notice says so and stays for [`NOTICE_FOR`].
+    /// The Stream's picture is back at `now`: the notice stays for [`NOTICE_FOR`] more.
     pub fn picture_back(&mut self, now: Instant) {
         if self.until.is_none() {
-            self.text =
-                "This computer was too busy and the Host dropped the Stream: it started again"
-                    .into();
             self.until = Some(now + NOTICE_FOR);
         }
     }
