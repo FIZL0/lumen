@@ -311,6 +311,6 @@ _Avoid_: OTP, one-time password
 **Busy-restart notice**:
 The line over the Stream saying the Host dropped it while this computer was too busy and lumen started it again; it stays a few seconds after the picture is back
 _Said_: the 'starting it again' status
-_On screen_: This computer was too busy and the Host dropped the Stream: starting it again… / it started again
+_On screen_: This computer was too busy and the Host dropped the Stream: starting it again…
 _In code_: StatusNotice, NOTICE_FOR, with_notice
 _Avoid_: toast, banner

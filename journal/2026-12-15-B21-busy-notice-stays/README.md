@@ -22,7 +22,7 @@ T57 found that the Busy-restart notice in the App shell went away too fast to re
 
 - stats.rs: a `StatusNotice` with `busy_restart()`, `picture_back(now)`, `showing(now)` and `until()`. `NOTICE_FOR` is 6 s. `with_notice(lines, notice)` puts a showing notice on top of the Stats overlay's lines, whatever the stats level, once.
 - shell/mod.rs: a busy drop sets the notice and the status to its text. The Stream's start ("the Stream started", a new info log line) starts its 6 s. Each frame drops the notice once its time is up. The event loop wakes for a redraw at that time, as the one-time prefix hint does with `hint_until`.
-- Once the picture is back, the line reads "This computer was too busy and the Host dropped the Stream: it started again". "Starting it again…" would be stale by then.
+- The words stay the same ("…starting it again…"). A first version changed them to "…it started again" once the picture was back; the spec review flagged that as not asked, so it was taken out and the window check run again.
 - overlay/stats.rs: `show()` takes the notice.
 - Unit tests in crates/lumen-app/tests/stream_restart.rs:
   - shows until the picture is back, as one line, not two;
@@ -33,9 +33,10 @@ T57 found that the Busy-restart notice in the App shell went away too fast to re
 
 ## After (this branch, same script)
 
-- lumen log: restart at 16:59:29.567. "the Stream started" at 16:59:29.718.
-- The status is in every screenshot from 16:59:29.660 to 16:59:35.734 (42 screenshots). It is gone at 16:59:35.881, about 6.0 s after the picture is back. PASSES (at least 2 s).
-- [after-1-2.5s-after-start.png](after-1-2.5s-after-start.png): fully drawn and readable.
+- lumen log: restart at 17:04:14.923. "the Stream started" at 17:04:15.055.
+- The status is in every screenshot from 17:04:15.243 to 17:04:21.100 (38 screenshots). It is gone at 17:04:21.272, about 6.0 s after the picture is back. PASSES (at least 2 s).
+- The first after-run (with the reworded line, 16:59) gave the same timing: shown from 0.06 s before to 6.0 s after "the Stream started".
+- [after-1-2.7s-after-start.png](after-1-2.7s-after-start.png): fully drawn and readable.
 - [after-2-6.0s-after-start.png](after-2-6.0s-after-start.png): the last one with the status.
 - [after-3-gone.png](after-3-gone.png): the status is gone.
 - The picture is live meanwhile. Screenshots 30, 45 and 60 are different files (the xclock ticks).
