@@ -1,4 +1,4 @@
-last read: 2026-12-11T20:45Z (control messages of 19:37Z-19:52Z logged)
+last read: 2026-12-15T05:02Z (control messages and answers up to 2026-12-14T17:21Z logged)
 
 # Person ledger: lumen
 
@@ -54,6 +54,30 @@ last read: 2026-12-11T20:45Z (control messages of 19:37Z-19:52Z logged)
 - Runner did: answered in the control session (see its reply); no task queued by this watcher.
 - Needs-you answers: none.
 
+### 2026-12-14T12:18Z (local 12:18) — Needs-you answers T4a, T11, K1
+- Answered: T4a "Done" (the `sudo ufw` commands), T11 "Done" (MacBook Air awake), K1 pick "A · Quiet stream" (recommended).
+- Asked of the runner: carry on with each.
+- Runner did: T4a and T11 reopened within seconds; T11 ran GPU tests on the MacBook Air (9/9) and merged 2 min later. K1 approved.
+- Note: the run sat idle from 04:49 to 12:17 local waiting on these; T11 was "wake the MacBook", something a retry could have done.
+
+### 2026-12-14T17:11Z (12:11 local) — control session
+- Said: "what stopped it, what should we fix in agent runner. why are there 14 needs me, are they actually necessary?"
+- Asked of the runner: why the run is idle, what to fix in agent-runner, whether the 14 cards are needed.
+- Runner did: answered (about 5 real: GitHub billing, two `sudo ufw` commands, screens pick, MacBook wake, by-hand list; 9 should not be cards) and offered a cut.
+
+### 2026-12-14T17:14Z — Needs-you answer on "cut 14 to 5"
+- Answered: "Yes, cut it to the 5 real ones".
+- Runner did: confirmed six "Left behind" notes and the macOS CI check, shelved T38 and T39 (Windows VM checks), queued seven agent-runner tasks on rycs (F791-F795, B1142, B1143 and the offline-machine retry). Needs you went 14 to 5.
+
+### 2026-12-14T17:19Z — control session
+- Said: "i also dont like how theres 77 checks to run by hand, thats overwhelming. should we do something different like use X feature or try Y i dont know"
+- Runner did: read all 77, grouped them (iPhone ~20, Apollo ~15, audio ~6, stale ~10, Android ~13), recommended prune, register the iPhone rig, Apollo on the T490, audio by recording.
+
+### 2026-12-14T17:20Z — control session
+- Said: "yes and how will this be prevented again by the agent-runner"
+- Runner did: queued T44 (prune), T45 (iPhone tool), T46 (Apollo on T490), T47 (audio by recording) in lumen, plus agent-runner F794, F798 (setup task when 3+ checks skip for one missing thing) and F799 (stale checks drop after a merge).
+- Needs-you answers: none other.
+
 ## Needs you, still open (no answer yet)
 - None. (R1 and R2 were parked on 2026-12-10 for touching docs/*.md; since C1 their work is merged.)
 
@@ -80,4 +104,7 @@ last read: 2026-12-11T20:45Z (control messages of 19:37Z-19:52Z logged)
 20. (new, person asked) An agent with an obvious recommended fix should apply it instead of asking: T12 asked a DECIDE whose answer was the fix it had itself suggested (move the ledger into the repo).
 21. (new, person asked) A Choose card's title should be one short line ("Pick the in-stream controls for lumen"), not the whole task text; the same text then repeats in grey below it. Show it once, and cap it at about two lines.
 22. (new, person asked) Option rows are cut to one line ("Nothing is drawn over the desktop. On a desktop, hold the prefix for half ..."), so the choice cannot be made from the card. Give each option a plain one-sentence summary written to fit, and put the long text behind "Press for details".
+24. (new) 14 Needs-you cards and 77 by-hand checks built up with no one told: the person found out only by looking, then had to ask twice. The runner should push a line when Needs you passes about 5 or by-hand passes about 15, with the cause. Covered by agent-runner F793, F794, F798, F799 (queued 2026-12-14); watch that they land.
+25. (new) The run idled 04:49 to 12:17 local waiting for "Done" on two sudo/wake cards. Where only a retry is needed (MacBook asleep), the runner should retry by itself (agent-runner offline-retry task queued 2026-12-14).
+26. (new) A person-run `sudo` ask (T4a) cannot be removed by the runner but can be grouped: one card with the exact two commands, plus a push, so it is not left for hours.
 23. (new, person asked) A person's "stop doing X" (the Windows VM) reached the runner only as a rule after a task had already used the VM. The control session should write the rule to AGENTS.md at once, and the runner should refuse a queued task whose check names a stopped resource.
