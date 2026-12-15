@@ -11,7 +11,7 @@ Task F55 built concept K3 option B for the phone screens: the Host list as a gro
 - A row shows the name and one plain line: Local network, Tailscale, Added by address, Offline, "Offline · can be woken", or "… · streaming to someone". No IP or port is shown.
 - A tap on a row does what the row offers: Connect a paired online Host, Pair an unpaired online one, or Wake an offline one with a saved MAC. Otherwise the tap opens Host details.
 - Host details opens from the ⋯ button, a long press or a right click. It shows Found by, the addresses (selectable), the Host's own Virtual display choice, a Connect, Pair or Wake button, Forget and Close.
-- Add a computer (or Add by address) is a sheet with the Address field, focused at once so the phone keyboard shows. It has a note that a port is only needed if the Host does not use 47989. It has Pair and Save without pairing. A tap beside it or Escape closes it. The old address field at the top of the Host list is gone.
+- Add a computer (or Add by address) is a sheet with the Address field, focused at once so the phone keyboard shows. It has a note that a port is only needed if the Host does not use 47989. It has Pair, "Pair with Apollo's one-time PIN" and Save without pairing. The one-time PIN button starts pairing with the typed address and opens the pairing sheet straight on the one-time PIN form (`HostsAction::PairOneTimePin`, `pair::open_one_time_pin_form`). A tap beside it or Escape closes it. The old address field at the top of the Host list is gone.
 - Pairing sheet (`shell/ui/pair.rs`): it slides over the Host list, which is drawn behind it. Four PIN digits sit in boxes. Step 1 says to open the Host's web page (Sunshine or Apollo) at https://localhost:47990, with a Copy button. Step 2 says to go to PIN and type the four digits. A "Waiting for the computer…" spinner shows, with Cancel. "Nobody there? Use Apollo's one-time PIN" swaps the PIN and steps for the one-time PIN form: One-time PIN, Passphrase, "Pair with the one-time PIN", and Cancel.
 - Settings screen (`shell/ui/settings.rs`, new file): its own screen with a back button. Its groups are:
   - Display: Resolution, Portrait, Frame rate, Scaling, Virtual display switch.
@@ -45,6 +45,20 @@ Task F55 built concept K3 option B for the phone screens: the Host list as a gro
 - Selectable labels took taps from the rows. Row text is no longer selectable.
 - The centred column added stray item spacing and overflowed a phone's width.
 
+## Spec review
+
+Fixed:
+
+- The Add a computer sheet has a third button, "Pair with Apollo's one-time PIN" (see What was done).
+- The note that the Android Back button does not work was stale. It is now under Not verified.
+
+Kept on purpose:
+
+- No ping in rows. lumen measures none before a Stream, and the concept page said pings were sample content.
+- "Offline" rather than the mockup's "Asleep". lumen cannot tell asleep from switched off or unreachable.
+- The Wake pill on the row and tap-to-wake. The concept's own mock rows have them.
+- The new files `shell/ui/look.rs` and `shell/ui/shots.rs`, and the glossary, docs and script edits. The change needs them.
+
 ## Checks run
 
 - `cargo test -p lumen-app`: all pass.
@@ -70,5 +84,5 @@ Task F55 built concept K3 option B for the phone screens: the Host list as a gro
 
 - The iPhone live check (`scripts/iphone-check.sh phone`) was not run. `scripts/iphone-tool.sh` exited 69: "the iPhone 15 isn't on USB, or isn't trusted". So the updated script steps are untested on the phone: the tap offsets, the OCR of "lumen-test-host", and the 38-point field offset.
 - The Android cross-compile (`cargo check --target aarch64-linux-android -p lumen-app`) failed in ring's build script. This machine has no Android C compiler. The failure is not in lumen code.
-- The Android back button does not leave the Settings screen or close a sheet. Only the on-screen Back, a tap beside a sheet, or Escape does.
+- Android's Back button is handled as the browser Back key, but it was not checked on an Android phone that GameActivity hands that key to lumen instead of closing the app.
 - The soft keyboard over a sheet on a real phone was not seen.

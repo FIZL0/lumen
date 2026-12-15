@@ -76,7 +76,7 @@ nothing in A would be thrown away for it.
 Built:
 
 - Host list with discovery over LAN (mDNS), Tailscale and added addresses (F55, concept K3 option B): a grouped
-  list of My computers, Found nearby and Add by address, with Add a computer behind +. Each row has its name and
+  list of My computers, Found nearby and Add by address, with Add a computer behind + (it offers Pair, Pair with Apollo's one-time PIN, and Save without pairing). Each row has its name and
   one plain line. ⋯ or a long press opens Host details: Found by, the addresses, the Host's own Virtual display
   choice, Connect, Pair or Wake, Forget and Close. A tap on a row connects, pairs or wakes, as the row offers.
 - Pairing sheet with the PIN lumen chose shown in four boxes, the steps for Apollo's or Sunshine's web page, and
