@@ -69,7 +69,7 @@ use crate::session::{
     AfterStream, Session, SessionEvent, SessionSink, StreamRequest, StreamRestarts, next_display,
     no_display_list,
 };
-use crate::stats::{StatsLevel, StreamStats};
+use crate::stats::{StatsLevel, StatusNotice, StreamStats};
 
 use gpu::Gpu;
 use keys::MappedKey;
@@ -167,6 +167,8 @@ struct Streaming {
     sheet_visible: bool,
     /// Until when the one-time hint naming the prefix shows (the first Stream only; `overlay::hint`).
     hint_until: Option<Instant>,
+    /// Why the Stream started again (a busy-computer drop), kept on screen a while after the picture is back.
+    notice: Option<StatusNotice>,
     /// Phones: the soft keyboard toggle and the extra-keys row.
     soft_keys: soft_keys::SoftKeys,
     status: String,
@@ -618,6 +620,7 @@ impl LumenApp {
             prefix_since: None,
             sheet_visible: false,
             hint_until: None,
+            notice: None,
             soft_keys: soft_keys::SoftKeys::default(),
             status: String::new(),
             trackpad: touch::TouchTrackpad::for_choice(
@@ -756,6 +759,11 @@ impl LumenApp {
                 }
                 s.codec_text = format!("{width}x{height} {codec} ({decoder})");
                 s.status = s.codec_text.clone();
+                tracing::info!("the Stream started");
+                // A Stream started again after a busy drop: say why the picture froze for a while longer.
+                if let Some(notice) = &mut s.notice {
+                    notice.picture_back(Instant::now());
+                }
                 // The first Stream ever names the Key combo prefix once. Phones skip it: their Streams are
                 // driven by touch, and the prefix needs a hardware keyboard.
                 if !soft_keys::PHONE && self.config.take_prefix_hint() {
@@ -802,7 +810,9 @@ impl LumenApp {
                     tracing::info!(
                         "the Host dropped the Stream while this computer was busy; starting it again"
                     );
-                    s.status = "This computer was too busy and the Host dropped the Stream: starting it again…".into();
+                    let notice = StatusNotice::busy_restart();
+                    s.status = notice.text().to_string();
+                    s.notice = Some(notice);
                 }
                 self.screen = Screen::Stream(s);
                 self.redraw();
@@ -1360,6 +1370,12 @@ impl LumenApp {
             if s.prefix_since.is_some() || s.hint_until.is_some_and(|t| Instant::now() >= t) {
                 s.hint_until = None;
             }
+            if s.notice
+                .as_ref()
+                .is_some_and(|n| !n.showing(Instant::now()))
+            {
+                s.notice = None;
+            }
         }
         let ctx = self.egui_ctx.clone();
         // Screens stay clear of the status bar, the Dynamic Island, cutouts and system bars.
@@ -1392,6 +1408,7 @@ impl LumenApp {
                         &s.codec_text,
                         s.bitrate_kbps,
                         s.started,
+                        s.notice.as_ref().map(StatusNotice::text),
                     );
                     if s.sheet_visible {
                         overlay::combo_sheet::show(&ctx, s.engine.bindings());
@@ -1842,6 +1859,16 @@ impl ApplicationHandler<UserEvent> for LumenApp {
         // The one-time prefix hint: redraw when its time is up, so it goes.
         if let Screen::Stream(s) = &self.screen
             && let Some(t) = s.hint_until
+        {
+            if t > now {
+                deadline = Some(deadline.map_or(t, |d| d.min(t)));
+            } else {
+                self.redraw();
+            }
+        }
+        // The busy-restart notice: redraw when its time is up, so it goes.
+        if let Screen::Stream(s) = &self.screen
+            && let Some(t) = s.notice.as_ref().and_then(StatusNotice::until)
         {
             if t > now {
                 deadline = Some(deadline.map_or(t, |d| d.min(t)));
