@@ -28,6 +28,7 @@ Three queued tasks will let agents run whole groups without a person:
 - An AV1 Stream decoded through VideoToolbox on the iPhone 15 Pro (A17 Pro): picture and colours right (F36).
 - Clipboard sync on the iPhone (UIPasteboard) with a Host that allows it (F12).
 - Discovery on the iPhone: a Host on the same LAN shows in the Host list (F14).
+- Discovery over Tailscale on the iPhone: with Tailscale on and Wi-Fi off (mobile data), open Hosts; a saved Host shows up over Tailscale. If the rig cannot turn Wi-Fi off, mark it needs-a-person (F22).
 - Type "lumen typed" with the Soft keyboard into a terminal on a Linux Host with working input, and see the words, not hex. T4a showed the Host gets the right key presses, but the Test host has no screen input to show them on (B11).
 - Phone keyboard: drag the keyboard handle with a finger, a three-finger tap opens the Soft keyboard, and the ⋯ panel sits above it (F42).
 - Edge menu: swipe in from the left edge; the menu opens, a row runs its action, a tap beside it closes it, and the system back swipe does not take the edge first (F43).
@@ -51,6 +52,7 @@ Three queued tasks will let agents run whole groups without a person:
 - Clipboard sync on the phone with a Host that allows it (F12).
 - Turning the phone during a Stream follows the device in Portrait mode (F11).
 - Discovery on the phone: a Host on the same LAN shows in the Host list (F14).
+- Discovery over Tailscale on the phone: with Tailscale on and the phone off the home Wi-Fi (mobile data), open Hosts; a saved Host shows up over Tailscale (F22).
 - Hear the Host's sound on the phone (F9).
 
 ## Apollo (a Windows Host running Apollo; never the windows-vm on this desktop)
@@ -62,6 +64,7 @@ Three queued tasks will let agents run whole groups without a person:
 - Text typed with a phone's Soft keyboard arrives on the Windows Host (T32; needs the iPhone rig as well as Apollo).
 - Pair with Apollo's one-time PIN (T52 queued, after T46).
 - A Host's own Virtual display setting (F48).
+- The busy-computer restart against Apollo: the "too busy" message shows and the Stream comes back (B21; the Test host run is T57's, see below).
 
 ## Mac (the MacBook Air, at the Mac with the screen unlocked)
 
@@ -129,6 +132,9 @@ left off where an agent can run the check once its tool is back.
 8. Wake a sleeping Host on the same LAN with the Wake button in the Host list (Wake-on-LAN group).
 9. A Host with two or more displays: switch displays with the next display Key combo (two Host displays group).
 10. A Host that offers 4:4:4: the Stream shows sharp coloured text in the right colours (4:4:4 group).
+
+T60 (2026-12-15) cut the list back to these ten: F22's Tailscale check went into the iPhone and Android phone
+groups (T56 runs the iPhone one with the rig), and B21's Apollo check went into the Apollo group (T58 runs it).
 
 ## Already covered
 
