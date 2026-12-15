@@ -9,7 +9,7 @@ detail. (Format after mattpocock/skills domain-modeling, MIT.)
 **Host**:
 A computer running Sunshine or Apollo that lumen connects to and streams.
 _Said_: the computer, the PC
-_On screen_: Host
+_On screen_: computer (My computers, Found nearby, Add a computer)
 _In code_: lumen-proto http.rs, discover.rs
 _Avoid_: server, PC
 
@@ -150,9 +150,9 @@ _In code_: HostClient::clipboard_text, HostClient::set_clipboard_text, Clipboard
 _Avoid_: remote clipboard, server clipboard
 
 **Host list**:
-The first screen: every saved and discovered Host, with Pair, Connect and Forget, and the address field.
+The first screen: the paired Hosts under My computers, the other Hosts found under Found nearby, and Add by address.
 _Said_: host list
-_On screen_: lumen (the first screen)
+_On screen_: lumen (the first screen): My computers, Found nearby, Add by address
 _In code_: HostRow, merge_hosts, HostsScreen
 _Avoid_: server list, machine list
 
@@ -214,7 +214,7 @@ _Avoid_: keyboard hook, shortcut inhibit
 **Clipboard sync**:
 Copied text going both ways between this device and an Apollo Host during a Stream: what you copy here reaches the Host when you come back to the Stream window, and what you copied on the Host lands here when you leave it
 _Said_: clipboard sync, shared clipboard
-_On screen_: Clipboard: Sync copied text with Apollo
+_On screen_: Clipboard sync (Settings, Sound and clipboard)
 _In code_: ClipboardSync, ClipboardMode, Settings::clipboard_sync, lumen-app clipboard.rs
 _Avoid_: clipboard sharing, clipboard forwarding
 
@@ -260,13 +260,6 @@ _On screen_: ⋯
 _In code_: MoreKey, more_keys, Tap::More
 _Avoid_: accessory bar, function row
 
-**More settings**:
-The settings kept folded away below the four up front (Resolution, Portrait, Codec, Bitrate): frame rate, Virtual display, audio, clipboard and finding Hosts.
-_Said_: More
-_On screen_: More
-_In code_: settings_ui's More section in lumen-app shell/ui/hosts.rs
-_Avoid_: advanced settings
-
 **Audio check**:
 A Live check that records the sound lumen plays from the Test host and checks the tone's pitch, level and gaps, before and after a CPU-busy stretch, so nobody has to listen.
 _Said_: check audio by recording, not listening
@@ -283,7 +276,7 @@ _Avoid_: mouse mode
 **Chroma**:
 How much colour detail the Stream carries: 4:4:4 keeps coloured text sharp, 4:2:0 halves colour detail for less bitrate
 _Said_: chroma, 4:4:4
-_On screen_: Codec · chroma: 4:4:4 when able, 4:2:0 only
+_On screen_: Colour: 4:4:4 when able, 4:2:0 only
 _In code_: ChromaChoice, Settings::chroma, choose_yuv444
 _Avoid_: colour mode, YUV mode
 
@@ -304,6 +297,20 @@ _Avoid_: WoL, power on
 **One-time PIN**:
 A 4-digit PIN that Apollo's web page makes, together with a passphrase, so a Client can pair within 3 minutes without anyone typing a PIN at the Host.
 _Said_: OTP, one-time code
-_On screen_: Nobody at the Host? Use Apollo's one-time PIN; One-time PIN; Passphrase
+_On screen_: Nobody there? Use Apollo's one-time PIN; One-time PIN; Passphrase; Pair with the one-time PIN
 _In code_: lumen_proto::pair_otp, pair_otp, otp_auth, ui::pair::Action::UseOneTimePin
 _Avoid_: OTP, one-time password
+
+**Settings screen**:
+The screen with every setting, in groups (Display, Quality, Input, Sound and clipboard, Finding computers), opened with the gear on the Host list.
+_Said_: settings
+_On screen_: Settings
+_In code_: shell/ui/settings.rs, SettingsOutcome
+_Avoid_: preferences, options, More
+
+**Host details**:
+A sheet with one Host's addresses, how it was found, its own Virtual display choice, and Connect, Pair, Wake and Forget; opened with the dots on its row or a long press.
+_Said_: details
+_On screen_: the ⋯ button on a row
+_In code_: Sheet::Details, details_sheet
+_Avoid_: info, properties

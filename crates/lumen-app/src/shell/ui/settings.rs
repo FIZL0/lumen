@@ -206,9 +206,12 @@ fn groups(ui: &mut egui::Ui, s: &mut Settings) -> bool {
     look::section(ui, "Sound and clipboard");
     look::group(ui, |g| {
         g.toggle("Play sound", &mut s.audio);
-        g.toggle("Share clipboard", &mut s.clipboard_sync);
+        g.toggle("Clipboard sync", &mut s.clipboard_sync);
     });
-    look::note(ui, "Shared clipboard works with Apollo; Sunshine has none.");
+    look::note(
+        ui,
+        "Clipboard sync keeps copied text the same here and on an Apollo Host; Sunshine has no clipboard.",
+    );
 
     look::section(ui, "Finding computers");
     look::group(ui, |g| {

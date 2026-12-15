@@ -1745,7 +1745,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             UserEvent::Woke(name, result) => {
                 self.hosts_screen.message = Some(match result {
                     Ok(_) => format!(
-                        "Wake sent to {name} ({}). Refresh once it has started.",
+                        "Wake sent to {name} ({}). Tap Look again once it has started.",
                         hosts::WAKE_LAN_ONLY
                     ),
                     Err(e) => format!("Could not wake {name}: {e}"),
