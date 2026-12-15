@@ -9,6 +9,10 @@ one line per group, so each group holds everything one device needs; each of tho
 later tasks already covered are listed at the end under **Already covered**, with the task that covered them, so
 every one of the 77 is accounted for.
 
+T55 (2026-12-15) added the checks that landed since (F35 and F39 to F54a, T49, T53, B20) to these groups. The
+runner's own Try these by hand list now holds only the ten under **On the runner's list** at the end; everything
+else is here, and a task that unlocks a group (an iPhone rig, an Apollo Host) runs the group from this file.
+
 Three queued tasks will let agents run whole groups without a person:
 
 - T45 registers the iPhone 15 Pro rig, so agents can run the **iPhone** checks with `scripts/iphone-check.sh`.
@@ -25,11 +29,17 @@ Three queued tasks will let agents run whole groups without a person:
 - Clipboard sync on the iPhone (UIPasteboard) with a Host that allows it (F12).
 - Discovery on the iPhone: a Host on the same LAN shows in the Host list (F14).
 - Type "lumen typed" with the Soft keyboard into a terminal on a Linux Host with working input, and see the words, not hex. T4a showed the Host gets the right key presses, but the Test host has no screen input to show them on (B11).
+- Phone keyboard: drag the keyboard handle with a finger, a three-finger tap opens the Soft keyboard, and the ⋯ panel sits above it (F42).
+- Edge menu: swipe in from the left edge; the menu opens, a row runs its action, a tap beside it closes it, and the system back swipe does not take the edge first (F43).
+- Settings and the Portrait Key combo while streaming (F44), and the one-time PIN form with the Soft keyboard (F46).
+- Each Touch mode against a Host: tap, long press, drag, two-finger scroll, and Touch passthrough (F49); against an older Sunshine Host, Touch passthrough falls back to Direct touch (F53).
 
 ## Android phone (none is attached to this machine yet)
 
 - Install the APK and use it; press Home and come back during a Stream, and the Stream goes on (F31, T31).
-- Hardware decode on the phone: H.264, HEVC, AV1 and 10-bit pictures look right, and a new Stream shows its picture within seconds (F29, F28, R20).
+- Hardware decode on the phone: H.264, HEVC, AV1 and 10-bit pictures look right, and a new Stream shows its picture within seconds (F29, F28, R20, T49).
+- When the decoder is reclaimed or the media service restarts during a Stream, the decoder-failure line shows and the picture keeps moving (B20, T53).
+- Phone keyboard, Edge menu, Settings, one-time PIN form and Touch modes as in the iPhone group (F42, F43, F44, F46, F49).
 - Trackpad mode: a finger moves the Host's pointer, taps click, two fingers scroll (F27, F38).
 - Keyboard toolbar and Soft keyboard in a Stream: show, hide, type, and tap the Extra-keys row (F37, F33, K1).
 - The keyboard button sits top right under the status bar; in landscape with a camera cutout nothing sits under the cutout (B14).
@@ -50,6 +60,8 @@ Three queued tasks will let agents run whole groups without a person:
 - Clipboard sync from lumen-app both ways during a Stream (F12).
 - A Stream with video encryption on (F24a).
 - Text typed with a phone's Soft keyboard arrives on the Windows Host (T32).
+- Pair with Apollo's one-time PIN (T52 queued, after T46).
+- A Host's own Virtual display setting (F48).
 
 ## Mac (the MacBook Air, at the Mac with the screen unlocked)
 
@@ -71,6 +83,10 @@ Three queued tasks will let agents run whole groups without a person:
 
 - Keyboard and mouse reach the Host in a Stream, and the Cheat sheet and Stats overlay show (F10).
 - Input grab on Wayland and on X11: Super, Alt+Tab and Ctrl+Esc act on the Host, not on this desktop (F13).
+- The one-time hint naming the Key combo prefix shows in the first Stream and not in the second (F41).
+- The stats Key combo pressed three times: one line, the Full overlay (with received fps, IDR frames asked and audio packets lost), then nothing (F40a, F52).
+- Each new Settings row in a real Stream: Sharp and Whole steps scaling, Input grab Fullscreen and Always, a Ctrl+Alt prefix (F48).
+- Load this computer for about 6 s during a Stream: lumen says it is starting the Stream again, then the picture is back (F54a).
 
 ## Ears (speakers on this desktop)
 
@@ -82,9 +98,37 @@ Three queued tasks will let agents run whole groups without a person:
 
 - Switch Host displays during a Stream with the next_display Key combo, from a Foundation-Sunshine Host (F25).
 
+## A Host on the same LAN that sleeps with Wake-on-LAN on
+
+- Wake it from the Wake button on its offline row in the Host list (F45, F50).
+
+## A Host whose encoder offers 4:4:4
+
+- A 4:4:4 Stream: sharp coloured text, right colours, and the CPU use of software decoding on the T490 (F47).
+- Hardware 4:4:4 HEVC decode on a GPU that has a 4:4:4 decoder (Intel Gen11 or later, or Windows D3D11). This desktop's AMD GPU and the T490's UHD 620 have none (F51).
+
 ## Agents can run these now (no person needed)
 
-- Opening cost on the T490: copy the release test binary there and run `--ignored --nocapture opening_cost` (F24a).
+- Opening cost on the T490: copy the release test binary there and run `--ignored --nocapture opening_cost` (F24a; T48 queued, waits for the T490).
+- The iPhone group above, with the iPhone 15 Pro rig, once it is on USB again (T56).
+- The Apollo group above, once T46's Apollo Host on the T490 is up (T58).
+- The busy-computer restart (F54a) against the virtual test host (T57).
+
+## On the runner's list
+
+The runner's Try these by hand list holds only these ten, for a person with the device; each names the lines above
+it stands for. Phones and the Apollo Host are left off where an agent can run the check once its tool is back.
+
+1. Android phone: install the APK, connect to a Host, and see the picture within seconds; a finger moves the pointer, the Soft keyboard types and deletes, and sound plays.
+2. Android phone: during a Stream press Home and come back, and open lumen 20 times with Force stop in between; it opens and the Stream goes on.
+3. Android phone: the keyboard button, Edge menu, Settings and Touch modes look and work right, also in landscape by a camera cutout.
+4. MacBook Air, unlocked: use lumen; the Host list shows, typing works, a Stream shows, and after the Accessibility prompt Super and Cmd+Tab reach the Host.
+5. A real Windows computer with a GPU: a Stream decodes in hardware, and Win, Alt+Tab and held keys reach the Host.
+6. This desktop at the keyboard: in a Stream, keyboard and mouse reach the Host, input grab keeps Super and Alt+Tab, the stats Key combo cycles three steps, and the first-Stream hint shows once.
+7. This desktop's speakers: a Stream's sound plays and keeps playing after the desktop was busy; the test tone; is a 0.5 % speed change on music heard?
+8. Wake a sleeping Host on the same LAN with the Wake button in the Host list.
+9. A Host with two or more displays: switch displays with the next display Key combo.
+10. A Host that offers 4:4:4: the Stream shows sharp coloured text in the right colours.
 
 ## Already covered
 
@@ -110,7 +154,7 @@ These checks were run by a later task, or no longer apply. Nobody needs to do th
 - Run the documented mobile build commands (R3): F31 and F32 built both apps.
 - VideoToolbox decoding on an iPhone (F30), and Annex B output accepted by VideoToolbox (F28): T4a streamed 10 s on the iPhone, which decodes with VideoToolbox.
 - iOS build and run on the iPhone (F32): T4a.
-- Safe area in the iOS Simulator (F35): T34 passed.
+- Safe area in the iOS Simulator (F35, and its retry over ssh mba): T34 passed.
 - Moving the Host's pointer by touch on an iPhone (F38): T4a (24 pointer moves, 2 button events).
 - Stream from the iPhone over Tailscale (T4): T4a passed.
 - Newly paired Host online without Refresh (B9): scripts/iphone-check.sh taps Connect without Refresh, and passed in T4a.
