@@ -10,7 +10,7 @@ F54a checked the restart only with `lumen live-check`, which has no window. This
 - It pairs a fresh identity with `lumen live-check --config` in a scratch XDG_CONFIG_HOME. The PIN was not printed.
 - It runs `lumen connect 127.0.0.1:62989` (release build, `LUMEN_LOG=info`) in a headless sway. The sway output is 1280x720, with its own XDG_RUNTIME_DIR and Wayland socket, so this desktop was not touched. lumen runs in a systemd user scope.
 - After 10 s it loads the computer for 6 s, the way the Audio check does with `BUSY_TARGET=all` (T51, F54a). Every lumen thread is pinned to the last CPU, and the scope's CPU weight is 1. Twenty busy loops at CPU weight 10000 run on that CPU beside it. Then lumen gets its CPUs and weight back.
-- grim takes screenshots before the busy stretch. After it, grim takes them as fast as it can, about 0.1 to 0.2 s apart, for 8 s. Then one more 6 s later.
+- grim takes screenshots before the busy stretch. After it, grim takes 80 of them as fast as it can, about 0.1 to 0.25 s apart (14 s in run 2). Then one more 6 s later.
 - At the end everything stopped: lumen, sway, and the Test host through `down.sh`, which kept the container state.
 
 ## Runs
@@ -27,14 +27,23 @@ F54a checked the restart only with `lumen live-check`, which has no window. This
 2026-12-15T16:42:57.661702Z  INFO lumen_app::session: asking the Host for the video codec=H.264 chroma="4:4:4"
 ```
 
-- Run 1 had the same lines. The stall was 5.99 s. The restart came at 16:40:43.32, 2 s after the busy stretch ended. The first new picture was decoded about 0.5 s later.
+- Run 1 had the same lines:
+
+```
+2026-12-15T16:40:41.319988Z  WARN lumen_proto::control: the control stream was not served (lumen got no CPU time) seconds=5.990823268890381
+2026-12-15T16:40:43.320951Z  WARN lumen_proto::control: the Host stopped answering after lumen got no CPU time: the Stream is lost stalled_seconds=5.990823268890381
+2026-12-15T16:40:43.324351Z  INFO lumen_app::shell: setting up the Stream width=1280 height=720 rotation=None
+2026-12-15T16:40:43.324534Z  INFO lumen_app::shell: the Host dropped the Stream while this computer was busy; starting it again
+```
+
+  The stall was 5.99 s. The restart came at 16:40:43.32, 2 s after the busy stretch ended. The first new picture was decoded about 0.5 s later.
 
 ## Screenshots
 
 - [1-before.png](1-before.png): the Test host's xterm and xclock, before the busy stretch.
 - [2-restarting.png](2-restarting.png): 16:42:57.77, 0.16 s after the restart. The status box at the top left reads "This computer was too busy and the Host dropped the Stream: starting it again…". It is still fading in, faint, and wrapped to about 170 px. The top-left corner at 3x is [2-restarting-zoom.png](2-restarting-zoom.png).
 - The next screenshot, at 57.91, no longer has the status. It is replaced once the new Stream starts, so it was on screen for about 0.3 s.
-- [3-back.png](3-back.png): 19 s after the busy stretch. The picture is back. The xclock's second hand has moved, and every screenshot after the restart differs from the one before, so the picture is live. lumen is still running, at the same 1280x720 size.
+- [3-back.png](3-back.png): 20.5 s after the busy stretch. The picture is back. The xclock's second hand has moved: the 81 screenshots after the busy stretch hold 29 different pictures, changing about once a second as the clock ticks, so the picture is live (only this last one is kept here). lumen is still running, at the same 1280x720 size.
 
 ## Result
 
@@ -43,7 +52,7 @@ F54a checked the restart only with `lumen live-check`, which has no window. This
 
 ## What failed along the way
 
-- The script appended `resolution`, `fps` and `audio = false` to the end of lumen.toml. They landed inside the last `[[hosts]]` table, so lumen ignored them. The Stream followed the 1280x720 window anyway and asked for 60 fps.
+- The script as run appended `resolution`, `fps` and `audio = false` to the end of lumen.toml. They landed inside the last `[[hosts]]` table, so lumen ignored them. That line was taken out of the kept script afterwards. The Stream followed the 1280x720 window anyway and asked for 60 fps.
 - Audio was on and failed to open: ALSA said "Host is down", because the scratch XDG_RUNTIME_DIR hides PipeWire. No sound played. This did no harm to the check.
 
 ## Not verified

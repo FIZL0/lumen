@@ -35,8 +35,8 @@ pair_pid=$!
 "$repo/scripts/test-host/pin.sh" "$pin" lumen >/dev/null
 wait "$pair_pid"
 say "paired; live-check: $(tail -1 "$work/pair.out")"
-# Fixed Stream size and no sound, so the window's look is the same each run and nothing plays here.
-printf 'resolution = "1280x720"\nfps = 30\naudio = false\n' >>"$work/xdg/lumen/lumen.toml"
+# The Stream follows the window (1280x720, the sway output below). Settings appended here would land in the
+# last [[hosts]] table and be ignored, so none are set.
 
 # A headless sway on its own Wayland socket: nothing shows on this desktop.
 printf 'output HEADLESS-1 resolution 1280x720\ndefault_border none\n' >"$work/sway.conf"
@@ -79,7 +79,7 @@ wait "$busy_pid" 2>/dev/null || true
 pin_lumen "0-$cpu"
 systemctl --user set-property --runtime "$tag-lumen.scope" CPUWeight=100
 say "busy stretch over"
-# Screenshots as fast as grim goes for about 8 s: the "starting it again" status shows only until the new
+# 80 screenshots as fast as grim goes (about 14 s): the "starting it again" status shows only until the new
 # Stream's first picture, about half a second.
 for i in $(seq -w 1 80); do
   shot "2-after-$i"
