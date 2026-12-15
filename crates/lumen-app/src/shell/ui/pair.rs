@@ -1,7 +1,10 @@
-//! The pairing screen: the PIN lumen chose, shown big, for the person to type on the Host. When nobody sits at
-//! the Host, Apollo's one-time PIN can be typed here instead (docs/ux.md, "Pairing").
+//! The pairing sheet: the PIN lumen chose, four big digits in boxes, with where to type them on the Host and
+//! the Host's web page address to copy. When nobody sits at the Host, Apollo's one-time PIN can be typed here
+//! instead (docs/ux.md, "Pairing"; concept K3, option B). It slides over the Host list.
 
-/// What the person did on the pairing screen.
+use super::look;
+
+/// What the person did on the pairing sheet.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Action {
     None,
@@ -13,9 +16,13 @@ pub enum Action {
     },
 }
 
-/// The one-time PIN form, kept in egui's memory while the screen shows. Never logged.
+/// The address of Sunshine's and Apollo's web page, as typed on the Host itself.
+pub const WEB_PAGE: &str = "https://localhost:47990";
+
+/// The one-time PIN form, kept in egui's memory while the sheet shows. Never logged.
 #[derive(Clone, Default)]
 struct OneTimePinForm {
+    open: bool,
     pin: String,
     passphrase: String,
     error: Option<&'static str>,
@@ -32,102 +39,206 @@ fn check_one_time_pin(pin: &str, passphrase: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// Draws the screen. `pin` is the PIN lumen chose; `None` while pairing with a one-time PIN.
+/// Draws the sheet over `ui` (the safe area). `pin` is the PIN lumen chose; `None` while pairing with a
+/// one-time PIN. A tap beside the sheet does nothing: only Cancel (or Escape) gives a pairing up.
 pub fn show(ui: &mut egui::Ui, host: &str, pin: Option<&str>) -> Action {
+    let safe = ui.max_rect();
     let mut action = Action::None;
-    ui.vertical_centered(|ui| {
-        ui.add_space(ui.available_height() * 0.15);
-        ui.heading(format!("Pairing with {host}"));
-        ui.add_space(12.0);
+    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        action = Action::Cancel;
+    }
+    let id = egui::Id::unique("pair-sheet");
+    let (inner, _outside) = look::sheet(ui, id, safe, |ui| {
+        ui.vertical_centered(|ui| {
+            ui.label(
+                egui::RichText::new(format!("Pair with {host}"))
+                    .size(20.0)
+                    .strong(),
+            );
+            ui.add_space(12.0);
+        });
         let Some(pin) = pin else {
-            ui.spinner();
-            ui.label("Pairing with the one-time PIN…");
-            ui.add_space(16.0);
-            if ui.button("Cancel").clicked() {
-                action = Action::Cancel;
-            }
-            return;
+            ui.vertical_centered(|ui| {
+                look::spinner(ui);
+                ui.label("Pairing with the one-time PIN…");
+                ui.add_space(16.0);
+            });
+            return look::secondary(ui, "Cancel", false)
+                .clicked()
+                .then_some(Action::Cancel);
         };
-        ui.label("On the Host, open its web page (Sunshine or Apollo), go to PIN and type:");
-        ui.add_space(16.0);
-        ui.label(egui::RichText::new(pin).size(96.0).monospace().strong());
-        ui.add_space(16.0);
-        ui.spinner();
-        ui.label("Waiting for the Host…");
-        ui.add_space(16.0);
-        if ui.button("Cancel").clicked() {
-            action = Action::Cancel;
+        // With the one-time PIN form open, the PIN and its steps step aside: the sheet must stay short enough
+        // for the soft keyboard.
+        let form_open = ui
+            .data(|d| d.get_temp::<OneTimePinForm>(form_id(pin)))
+            .is_some_and(|f| f.open);
+        let mut action = None;
+        if !form_open {
+            pin_boxes(ui, pin);
+            ui.add_space(14.0);
+            steps(ui, host);
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                look::spinner(ui);
+                ui.label(
+                    egui::RichText::new("Waiting for the computer…")
+                        .color(ui.visuals().weak_text_color()),
+                );
+            });
+            ui.add_space(14.0);
+            if look::secondary(ui, "Cancel", false).clicked() {
+                action = Some(Action::Cancel);
+            }
+            ui.add_space(8.0);
         }
-        ui.add_space(24.0);
-        // The one-time PIN section: a column of at most 440 points, centred like the rest.
-        let width = ui.available_width().min(440.0);
-        ui.allocate_ui_with_layout(
-            egui::vec2(width, 0.0),
-            egui::Layout::top_down(egui::Align::Min),
-            |ui| {
-                ui.set_width(width);
-                egui::CollapsingHeader::new("Nobody at the Host? Use Apollo's one-time PIN")
-                    .id_salt("one-time-pin")
-                    .show(ui, |ui| {
-                        if let Some(a) = one_time_pin_form(ui) {
-                            action = a;
-                        }
-                    });
-            },
-        );
+        if let Some(a) = one_time_pin(ui, pin) {
+            action = Some(a);
+        }
+        if form_open {
+            ui.add_space(8.0);
+            if look::secondary(ui, "Cancel", false).clicked() {
+                action = Some(Action::Cancel);
+            }
+        }
+        action
     });
+    inner.unwrap_or(action)
+}
+
+/// The four digits, each in a box of its own. The boxes are dimmer than any text, so the digits stay the
+/// tallest bright thing on the screen (scripts/iphone-check.sh reads them off a screenshot).
+fn pin_boxes(ui: &mut egui::Ui, pin: &str) {
+    let digits: Vec<char> = pin.chars().collect();
+    let (w, h, gap) = (60.0, 72.0, 10.0);
+    let total = digits.len() as f32 * w + (digits.len().saturating_sub(1)) as f32 * gap;
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), h), egui::Sense::hover());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Label,
+            true,
+            format!(
+                "PIN {}",
+                digits
+                    .iter()
+                    .map(|d| format!("{d} "))
+                    .collect::<String>()
+                    .trim_end()
+            ),
+        )
+    });
+    let box_fill = if ui.visuals().dark_mode {
+        egui::Color32::from_gray(52)
+    } else {
+        egui::Color32::from_gray(228)
+    };
+    let mut x = rect.center().x - total / 2.0;
+    for d in digits {
+        let cell = egui::Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(w, h));
+        ui.painter().rect_filled(cell, 12.0, box_fill);
+        ui.painter().text(
+            cell.center(),
+            egui::Align2::CENTER_CENTER,
+            d,
+            egui::FontId::monospace(46.0),
+            ui.visuals().strong_text_color(),
+        );
+        x += w + gap;
+    }
+}
+
+/// Where to type the PIN: the Host's web page, with its address to copy, then its PIN page.
+fn steps(ui: &mut egui::Ui, host: &str) {
+    ui.add(
+        egui::Label::new(format!(
+            "1. On {host}, open its web page (Sunshine or Apollo):"
+        ))
+        .wrap(),
+    );
+    ui.horizontal(|ui| {
+        ui.add_space(18.0);
+        ui.label(egui::RichText::new(WEB_PAGE).monospace().strong());
+        if ui.button("Copy").clicked() {
+            ui.ctx().copy_text(WEB_PAGE.to_string());
+        }
+    });
+    ui.add(egui::Label::new("2. Go to PIN and type the four digits.").wrap());
+}
+
+/// Where the one-time PIN form is kept: one per pairing (its PIN is new each time), so a new pairing starts
+/// with the form closed and empty.
+fn form_id(pin: &str) -> egui::Id {
+    egui::Id::unique(("one-time-pin-form", pin))
+}
+
+/// "Use Apollo's one-time PIN": a button that opens the form in the sheet.
+fn one_time_pin(ui: &mut egui::Ui, pin: &str) -> Option<Action> {
+    let id = form_id(pin);
+    let mut form: OneTimePinForm = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
+    let mut action = None;
+    if !form.open {
+        if look::secondary(ui, "Nobody there? Use Apollo's one-time PIN", false).clicked() {
+            form.open = true;
+        }
+    } else {
+        action = one_time_pin_form(ui, &mut form);
+    }
+    ui.data_mut(|d| d.insert_temp(id, form));
     action
 }
 
-fn one_time_pin_form(ui: &mut egui::Ui) -> Option<Action> {
-    let id = ui.scope_id().with("one-time-pin-form");
-    let mut form: OneTimePinForm = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
-    ui.label(
-        "On Apollo's web page, open PIN, then OTP Pairing: type a passphrase and press Generate PIN. \
-         Type both here within 3 minutes.",
+fn one_time_pin_form(ui: &mut egui::Ui, form: &mut OneTimePinForm) -> Option<Action> {
+    ui.add_space(6.0);
+    ui.label(egui::RichText::new("Apollo's one-time PIN").strong());
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(
+                "On Apollo's web page, open PIN, then OTP Pairing: type a passphrase and press Generate PIN. \
+                 Type both here within 3 minutes.",
+            )
+            .color(ui.visuals().weak_text_color()),
+        )
+        .wrap(),
     );
     ui.add_space(8.0);
-    egui::Grid::new("one-time-pin-grid")
-        .num_columns(2)
-        .show(ui, |ui| {
-            ui.label("One-time PIN");
-            ui.add(
-                egui::TextEdit::singleline(&mut form.pin)
-                    .char_limit(4)
-                    .desired_width(80.0),
-            );
-            ui.end_row();
-            ui.label("Passphrase");
-            ui.add(
-                egui::TextEdit::singleline(&mut form.passphrase)
-                    .password(true)
-                    .desired_width(160.0),
-            );
-            ui.end_row();
-        });
+    ui.label("One-time PIN");
+    ui.add(
+        egui::TextEdit::singleline(&mut form.pin)
+            .char_limit(4)
+            .min_size(egui::vec2(0.0, look::TARGET))
+            .desired_width(f32::INFINITY),
+    );
+    ui.label("Passphrase");
+    ui.add(
+        egui::TextEdit::singleline(&mut form.passphrase)
+            .password(true)
+            .min_size(egui::vec2(0.0, look::TARGET))
+            .desired_width(f32::INFINITY),
+    );
     if let Some(error) = form.error {
         ui.colored_label(ui.visuals().error_fg_color, error);
     }
+    ui.add_space(8.0);
     let mut action = None;
-    if ui.button("Pair").clicked() {
+    if look::primary(ui, "Pair with the one-time PIN", true).clicked() {
         match check_one_time_pin(form.pin.trim(), &form.passphrase) {
             Ok(()) => {
                 action = Some(Action::UseOneTimePin {
                     pin: form.pin.trim().to_string(),
                     passphrase: std::mem::take(&mut form.passphrase),
                 });
-                form = OneTimePinForm::default();
+                *form = OneTimePinForm::default();
             }
             Err(e) => form.error = Some(e),
         }
     }
-    ui.data_mut(|d| d.insert_temp(id, form));
     action
 }
 
 #[cfg(test)]
 mod tests {
-    use super::check_one_time_pin;
+    use super::*;
+    use crate::shell::ui::shots::{PHONE, assert_inside, lay_out};
 
     #[test]
     fn one_time_pin_is_four_digits_and_passphrase_four_characters() {
@@ -137,203 +248,60 @@ mod tests {
         assert!(check_one_time_pin("48210", "abcd").is_err());
         assert!(check_one_time_pin("4821", "abc").is_err());
     }
+
+    #[test]
+    fn pairing_sheet_fits_a_portrait_phone() {
+        let (rects, safe) = lay_out(PHONE, |ui| {
+            assert_eq!(
+                show(
+                    ui,
+                    "a-desktop-with-a-very-long-hostname-indeed",
+                    Some("4821")
+                ),
+                Action::None
+            );
+        });
+        assert_inside(&rects, safe);
+    }
 }
 
-/// Pictures of the pairing screen, drawn offscreen with egui-wgpu, for a look check by eye:
+/// Pictures of the pairing sheet, drawn offscreen with egui-wgpu, for a look check by eye:
 /// `LUMEN_SHOT_DIR=<dir> cargo test -p lumen-app --lib pair_screen_pictures -- --ignored`.
 /// Ignored in the gate: it needs a GPU.
 #[cfg(test)]
 mod shot {
-    use super::{Action, show};
-    use crate::snapshot::{RgbPicture, is_blank, write_png};
-
-    const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
-
-    struct Gpu {
-        device: wgpu::Device,
-        queue: wgpu::Queue,
-    }
-
-    fn gpu() -> Gpu {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter =
-            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
-                .expect("a wgpu adapter");
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
-                .expect("a wgpu device");
-        Gpu { device, queue }
-    }
-
-    /// Runs the screen for `frames` inputs (one frame each) and draws the last one.
-    fn draw(
-        gpu: &Gpu,
-        (w, h): (u32, u32),
-        pin: Option<&str>,
-        frames: &[Vec<egui::Event>],
-    ) -> RgbPicture {
-        let ctx = egui::Context::default();
-        let mut output: Option<egui::FullOutput> = None;
-        let mut textures = Vec::new();
-        for (i, events) in frames.iter().enumerate() {
-            let raw = egui::RawInput {
-                // A second a frame, so the fold-out's opening animation is over by the last one.
-                time: Some(i as f64),
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(w as f32, h as f32),
-                )),
-                events: events.clone(),
-                ..Default::default()
-            };
-            let mut out = ctx.run_ui(raw, |ui| {
-                assert_eq!(show(ui, "Desk PC", pin), Action::None);
-            });
-            textures.push(std::mem::take(&mut out.textures_delta));
-            output = Some(out);
-        }
-        let output = output.expect("one frame at least");
-        let mut renderer =
-            egui_wgpu::Renderer::new(&gpu.device, FORMAT, egui_wgpu::RendererOptions::default());
-        for mut frame in textures {
-            for (id, deltas) in frame.set.drain() {
-                for delta in &deltas {
-                    renderer.update_texture(&gpu.device, &gpu.queue, id, delta);
-                }
-            }
-            frame.clear();
-        }
-        let jobs = ctx.tessellate(output.shapes, 1.0);
-        let screen = egui_wgpu::ScreenDescriptor {
-            size_in_pixels: [w, h],
-            pixels_per_point: 1.0,
-        };
-        let target = gpu.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("pair shot"),
-            size: wgpu::Extent3d {
-                width: w,
-                height: h,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
-        let view = target.create_view(&Default::default());
-        let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-        let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("pair shot readback"),
-            size: u64::from(row * h),
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let mut encoder = gpu.device.create_command_encoder(&Default::default());
-        let extra = renderer.update_buffers(&gpu.device, &gpu.queue, &mut encoder, &jobs, &screen);
-        {
-            let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("egui"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: 0.07,
-                            g: 0.07,
-                            b: 0.08,
-                            a: 1.0,
-                        }),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            let mut pass = pass.forget_lifetime();
-            renderer.render(&mut pass, &jobs, &screen);
-        }
-        encoder.copy_texture_to_buffer(
-            target.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(row),
-                    rows_per_image: None,
-                },
-            },
-            wgpu::Extent3d {
-                width: w,
-                height: h,
-                depth_or_array_layers: 1,
-            },
-        );
-        gpu.queue
-            .submit(extra.into_iter().chain(std::iter::once(encoder.finish())));
-        let slice = buffer.slice(..);
-        slice.map_async(wgpu::MapMode::Read, |r| r.expect("map readback"));
-        gpu.device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .expect("poll");
-        let bytes = slice.get_mapped_range().expect("mapped readback");
-        let mut data = Vec::with_capacity((w * h * 3) as usize);
-        for y in 0..h {
-            for x in 0..w {
-                let o = (y * row + x * 4) as usize;
-                data.extend_from_slice(&bytes[o..o + 3]);
-            }
-        }
-        RgbPicture {
-            width: w,
-            height: h,
-            data,
-        }
-    }
-
-    fn key(key: egui::Key) -> Vec<egui::Event> {
-        let press = |pressed| egui::Event::Key {
-            key,
-            physical_key: None,
-            pressed,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        };
-        vec![press(true), press(false)]
-    }
+    use super::{Action, OneTimePinForm, form_id, show};
+    use crate::shell::ui::shots::{PHONE, draw, gpu, shot_dir};
+    use crate::snapshot::{is_blank, write_png};
 
     #[test]
     #[ignore = "needs a GPU; a look check by eye"]
     fn pair_screen_pictures() {
-        let dir = std::path::PathBuf::from(
-            std::env::var_os("LUMEN_SHOT_DIR").unwrap_or_else(|| "target/pair-shots".into()),
-        );
+        let dir = shot_dir();
         let gpu = gpu();
-        // Tab to Cancel, Tab to the one-time PIN header, Enter opens it.
-        let open = [
-            vec![],
-            key(egui::Key::Tab),
-            key(egui::Key::Tab),
-            key(egui::Key::Enter),
-            vec![],
-            vec![],
-        ];
-        for (name, size) in [("desktop", (1000, 700)), ("phone", (390, 844))] {
+        for (name, size) in [("desktop", egui::vec2(1000.0, 700.0)), ("phone", PHONE)] {
+            let host = "omarchy-desktop";
             let shots = [
-                ("pin", draw(&gpu, size, Some("4821"), &[vec![], vec![]])),
-                ("one-time-pin-form", draw(&gpu, size, Some("4821"), &open)),
-                (
-                    "one-time-pin-pairing",
-                    draw(&gpu, size, None, &[vec![], vec![]]),
-                ),
+                ("pin", Some("4821"), false),
+                ("one-time-pin-form", Some("4821"), true),
+                ("one-time-pin-pairing", None, false),
             ];
-            for (what, picture) in shots {
+            for (what, pin, form_open) in shots {
+                let frames = [vec![], vec![], vec![], vec![]];
+                let picture = draw(&gpu, size, &frames, |ui| {
+                    if form_open && let Some(pin) = pin {
+                        // As if "Nobody there? Use Apollo's one-time PIN" had been tapped.
+                        ui.data_mut(|d| {
+                            d.get_temp_mut_or_insert_with(form_id(pin), || OneTimePinForm {
+                                open: true,
+                                ..Default::default()
+                            });
+                        });
+                    }
+                    assert_eq!(show(ui, host, pin), Action::None);
+                });
                 assert!(!is_blank(&picture), "{name} {what} is blank");
-                let path = dir.join(format!("{name}-{what}.png"));
+                let path = dir.join(format!("pair-{name}-{what}.png"));
                 write_png(&picture, &path).unwrap();
                 eprintln!("wrote {}", path.display());
             }

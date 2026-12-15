@@ -29,7 +29,11 @@ pub mod redraw;
 mod soft_keys;
 mod ui {
     pub mod hosts;
+    pub mod look;
     pub mod pair;
+    pub mod settings;
+    #[cfg(test)]
+    pub mod shots;
 }
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -1367,6 +1371,8 @@ impl LumenApp {
                         .show(ui, &self.rows, &mut self.config.settings);
                 }
                 Screen::Pairing { host, pin, .. } => {
+                    // The pairing sheet slides over the Host list.
+                    self.hosts_screen.show_behind(ui, &self.rows);
                     pair_action = ui::pair::show(ui, host, pin.as_deref());
                 }
                 Screen::Connecting { host } => {
