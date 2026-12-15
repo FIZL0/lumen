@@ -29,7 +29,11 @@ pub mod redraw;
 mod soft_keys;
 mod ui {
     pub mod hosts;
+    pub mod look;
     pub mod pair;
+    pub mod settings;
+    #[cfg(test)]
+    pub mod shots;
 }
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -1367,6 +1371,8 @@ impl LumenApp {
                         .show(ui, &self.rows, &mut self.config.settings);
                 }
                 Screen::Pairing { host, pin, .. } => {
+                    // The pairing sheet slides over the Host list.
+                    self.hosts_screen.show_behind(ui, &self.rows);
                     pair_action = ui::pair::show(ui, host, pin.as_deref());
                 }
                 Screen::Connecting { host } => {
@@ -1456,6 +1462,13 @@ impl LumenApp {
         match action {
             HostsAction::Refresh => self.refresh(),
             HostsAction::Pair(address) => self.start_pairing(address),
+            HostsAction::PairOneTimePin(address) => {
+                self.start_pairing(address);
+                // The pairing sheet opens on Apollo's one-time PIN form instead of the PIN.
+                if let Screen::Pairing { pin: Some(pin), .. } = &self.screen {
+                    ui::pair::open_one_time_pin_form(&self.egui_ctx, pin);
+                }
+            }
             HostsAction::Add(address) => match lumen_proto::discover::parse_address(&address) {
                 Ok((host, port)) => {
                     let joined = hosts::join_address(&host, port);
@@ -1739,7 +1752,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             UserEvent::Woke(name, result) => {
                 self.hosts_screen.message = Some(match result {
                     Ok(_) => format!(
-                        "Wake sent to {name} ({}). Refresh once it has started.",
+                        "Wake sent to {name} ({}). Tap Look again once it has started.",
                         hosts::WAKE_LAN_ONLY
                     ),
                     Err(e) => format!("Could not wake {name}: {e}"),

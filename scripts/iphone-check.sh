@@ -242,16 +242,21 @@ phone() {
 
   say "adding the Host at $addr:$port"
   local xy y i
+  # "Add by address" at the end of the Host list opens the Add a computer sheet, its field already
+  # holding the keyboard; while it does, the sheet sits at the top of the screen.
+  xy="$(wait_word Add)"
+  tap ${xy% *} ${xy#* }
+  sleep 2                # the first soft keyboard of a launch takes a moment
   xy="$(wait_word Address)"; y="${xy#* }"
   for i in 1 2 3; do
-    tap 588 $((y + 63))  # the Address field, under its label
-    sleep 2                # the first soft keyboard of a launch takes a moment
+    # The Address field, 38 points under its label's middle. Taken already on the first try.
+    [ $i = 1 ] || { tap 588 $((y + 114)); sleep 1; }
     # Backspaces first: what an earlier try left in the field.
     [ $i = 1 ] || u type "$(printf '\b%.0s' $(seq 1 60))"
     u type "$addr:$port"
     sleep 1
     shot _typed
-    [ "$(ocr "$shots/_typed.png" line $((y + 63)) | tr -d ' |')" = "$addr:$port" ] && break
+    [ "$(ocr "$shots/_typed.png" line $((y + 114)) | tr -d ' |')" = "$addr:$port" ] && break
     [ $i -lt 3 ] || fail "the Address field did not take the typed address ($shots/_typed.png)"
   done
   shot 02-address-typed
@@ -259,10 +264,8 @@ phone() {
   say "pairing"
   local since pin=
   since="$(date +%s)"
-  # A tap on empty space ends the field's editing and hides the soft keyboard: a button tapped while it
-  # is up can take focus without being pressed.
-  tap 589 1100
-  sleep 1.5
+  # The sheet's Pair button, under the field. (A tap beside the sheet would close it.) A row's dimmed Pair
+  # behind the sheet, if the Host was found nearby, is lower on the screen: the first Pair is the button.
   xy="$(wait_word Pair)"
   for i in $(seq 1 12); do
     # (again) when the Hosts screen is still up after 6 s
@@ -278,15 +281,16 @@ phone() {
   echo "   PIN on the phone: $pin"
   "$here/test-host/pin.sh" "$pin" >/dev/null || fail "the test host refused the PIN"
   wait_word Paired >/dev/null  # "Paired with lumen-test-host"
-  # The new Host's row is online right after Pairing, so its Connect is open without a Refresh.
-  xy="$(wait_word Connect)"
+  # The new Host's row is online right after Pairing, under My computers: a tap on its name connects.
+  # The second "lumen-test-host": the first is in the "Paired with lumen-test-host" message above the list.
+  xy="$(wait_word lumen-test-host 2)"
   shot 04-paired
 
   say "streaming the desktop for 10 s"
   tap ${xy% *} ${xy#* }
   sleep 4
   shot _find
-  [ -z "$(ocr "$shots/_find.png" find Address)" ] || fail "Connect did not start a Stream ($shots/_find.png)"
+  [ -z "$(ocr "$shots/_find.png" find computers)" ] || fail "Connect did not start a Stream ($shots/_find.png)"
   shot 05-stream-start
   sleep 10
   shot 06-stream-10s
