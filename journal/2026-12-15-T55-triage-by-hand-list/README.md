@@ -25,6 +25,13 @@
 - I wrote the journal and docs/checks.md myself, not through the docs subagent: the triage is the deliverable, as in
   T44.
 
+- Spec review: each list item in the doc now names the group it stands for. The third Android item now covers the
+  rest of the Android group (back key, quick taps, decoder recovery, clipboard and the rest), so none of it is
+  left on no list. The phone-to-Apollo typing line says it needs the iPhone rig as well. I kept T56 to T58, which
+  carry out "run what a shared tool here can run". F54a was filed as T57, not run here: it needs the virtual test
+  host and a full Stream run, which is a task of its own and not a shared tool. F53's wording ("falls back to
+  Direct touch") is F53's own title.
+
 ## Not verified
 
 - No check on the list was run: the iPhone and the T490 were both offline, and the rest need a person or a device

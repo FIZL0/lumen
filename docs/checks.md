@@ -59,7 +59,7 @@ Three queued tasks will let agents run whole groups without a person:
 - Apollo's Virtual display follows the lumen window when it is resized (F10).
 - Clipboard sync from lumen-app both ways during a Stream (F12).
 - A Stream with video encryption on (F24a).
-- Text typed with a phone's Soft keyboard arrives on the Windows Host (T32).
+- Text typed with a phone's Soft keyboard arrives on the Windows Host (T32; needs the iPhone rig as well as Apollo).
 - Pair with Apollo's one-time PIN (T52 queued, after T46).
 - A Host's own Virtual display setting (F48).
 
@@ -116,19 +116,20 @@ Three queued tasks will let agents run whole groups without a person:
 
 ## On the runner's list
 
-The runner's Try these by hand list holds only these ten, for a person with the device; each names the lines above
-it stands for. Phones and the Apollo Host are left off where an agent can run the check once its tool is back.
+The runner's Try these by hand list holds only these ten, for a person with the device. Each stands for a whole
+group above (named after it), so whoever has the device works through that group. Phones and the Apollo Host are
+left off where an agent can run the check once its tool is back.
 
-1. Android phone: install the APK, connect to a Host, and see the picture within seconds; a finger moves the pointer, the Soft keyboard types and deletes, and sound plays.
-2. Android phone: during a Stream press Home and come back, and open lumen 20 times with Force stop in between; it opens and the Stream goes on.
-3. Android phone: the keyboard button, Edge menu, Settings and Touch modes look and work right, also in landscape by a camera cutout.
-4. MacBook Air, unlocked: use lumen; the Host list shows, typing works, a Stream shows, and after the Accessibility prompt Super and Cmd+Tab reach the Host.
-5. A real Windows computer with a GPU: a Stream decodes in hardware, and Win, Alt+Tab and held keys reach the Host.
-6. This desktop at the keyboard: in a Stream, keyboard and mouse reach the Host, input grab keeps Super and Alt+Tab, the stats Key combo cycles three steps, and the first-Stream hint shows once.
-7. This desktop's speakers: a Stream's sound plays and keeps playing after the desktop was busy; the test tone; is a 0.5 % speed change on music heard?
-8. Wake a sleeping Host on the same LAN with the Wake button in the Host list.
-9. A Host with two or more displays: switch displays with the next display Key combo.
-10. A Host that offers 4:4:4: the Stream shows sharp coloured text in the right colours.
+1. Android phone: install the APK, connect to a Host, and see the picture within seconds; a finger moves the pointer, the Soft keyboard types and deletes, and sound plays (Android phone group: install, decode, Trackpad, delete, sound).
+2. Android phone: during a Stream press Home and come back, and open lumen 20 times with Force stop in between; it opens and the Stream goes on (Android phone group: Home, Don't keep activities, Force stop, decoder recovery).
+3. Android phone: the rest of the Android phone group: keyboard button and cutout, back key with Ctrl latched, quick taps, Edge menu, Settings, Touch modes, clipboard, turning, discovery.
+4. MacBook Air, unlocked: use lumen; the Host list shows, typing works, a Stream shows, and after the Accessibility prompt Super and Cmd+Tab reach the Host (Mac group).
+5. A real Windows computer with a GPU: a Stream decodes in hardware, and Win, Alt+Tab and held keys reach the Host (Windows computer group).
+6. This desktop at the keyboard: in a Stream, keyboard and mouse reach the Host, input grab keeps Super and Alt+Tab, the stats Key combo cycles three steps, and the first-Stream hint shows once (this desktop group).
+7. This desktop's speakers: a Stream's sound plays and keeps playing after the desktop was busy; the test tone; is a 0.5 % speed change on music heard? (Ears group).
+8. Wake a sleeping Host on the same LAN with the Wake button in the Host list (Wake-on-LAN group).
+9. A Host with two or more displays: switch displays with the next display Key combo (two Host displays group).
+10. A Host that offers 4:4:4: the Stream shows sharp coloured text in the right colours (4:4:4 group).
 
 ## Already covered
 
