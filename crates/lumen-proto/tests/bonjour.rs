@@ -114,3 +114,21 @@ async fn bonjour_candidates_come_from_the_browser() {
     let failed = bonjour_candidates(FakeBrowser(Err("no Bonjour".into())), Duration::from_millis(5)).await;
     assert_eq!(failed, Err("no Bonjour".to_string()));
 }
+
+/// Live, by hand, on a Mac or iPhone on a LAN where a Host announces `_nvstream._tcp`: the real DNS-SD
+/// browser finds it. Only browses (multicast DNS through mDNSResponder); it sends the Host nothing.
+/// `cargo test -p lumen-proto --test bonjour -- --ignored --nocapture`
+#[cfg(target_vendor = "apple")]
+#[test]
+#[ignore = "needs a Host announcing on this machine's LAN"]
+fn dns_sd_finds_hosts_on_the_lan() {
+    let wait = Duration::from_secs(
+        std::env::var("LUMEN_BONJOUR_WAIT").ok().and_then(|s| s.parse().ok()).unwrap_or(3),
+    );
+    let services = lumen_proto::bonjour::DnsSd.browse(BONJOUR_SERVICE, wait).unwrap();
+    for s in &services {
+        println!("{} at {} port {}: {:?}", s.instance, s.host_target, s.port, s.addresses);
+    }
+    assert!(!services.is_empty(), "no Host found in {wait:?}");
+    assert!(!candidates(&services).is_empty(), "Hosts found, but no usable address");
+}

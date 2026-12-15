@@ -1,0 +1,50 @@
+# B22a iOS finds no Hosts on the LAN: the rest of B22
+
+B22 moved iOS LAN discovery from mdns-sd (raw multicast sockets, which iOS 14+ blocks without Apple's
+multicast entitlement) to the system's Bonjour (`DNSServiceBrowse`/`Resolve`/`GetAddrInfo`, crate
+`lumen-proto`, `bonjour.rs`). It landed as part: its journal left as unverified (1) that the dns_sd symbols
+link, (2) that the `DnsSd` poll loop works against real Bonjour, (3) the phone run. B22a is that rest.
+
+## What I did
+
+- Added an opt-in live test, `dns_sd_finds_hosts_on_the_lan` in `crates/lumen-proto/tests/bonjour.rs`
+  (Apple only, `#[ignore]`, so the gate stays offline). It browses with the real `DnsSd` and asserts a Host
+  is found with a usable address. It only browses through mDNSResponder; it sends the Hosts nothing.
+- Ran the same browse on the Mac (`ssh mba`, macOS 15, on the home LAN 192.168.0.x). The test file itself
+  could not build there (see below), so a throwaway crate in the session scratchpad that depends only on
+  `lumen-proto` called `DnsSd.browse("_nvstream._tcp", wait)`:
+
+      service "omarchy-desktop" at omarchy-desktop.local. port 47989: [fe80::7c14:569d:5f06:1a99, 192.168.0.118]
+      service "omarchy-corsairai" at omarchy-corsairai.local. port 47989: [fe80::ee2c:cea7:24b1:a49, 192.168.0.8]
+      candidate 192.168.0.118:47989 Some("omarchy-desktop")
+      candidate 192.168.0.8:47989 Some("omarchy-corsairai")
+      2 services in 3s
+
+  Same two services with a 2 s wait (the app's `DEFAULT_MDNS_WAIT`) and with 1 s. `avahi-browse` on the
+  desktop lists the same two Hosts. So the Bonjour code links against libSystem, browses, resolves, looks up
+  addresses and maps them to candidates (link-local IPv6 dropped) on a real Apple system. macOS and iOS share
+  this API and mDNSResponder; what differs on iOS is only the permission (NSBonjourServices +
+  Local Network), which ios/project.yml already has.
+- Built the iOS app from this branch (main's code plus the test above) with `scripts/iphone-check.sh build`
+  on the Mac: it builds and links. The binary imports `_DNSServiceBrowse`, `_DNSServiceResolve` and
+  `_DNSServiceGetAddrInfo` and has no `mdns_sd` in it; its Info.plist has `NSBonjourServices =
+  [_nvstream._tcp]` and a `NSLocalNetworkUsageDescription`.
+
+## Reproduce
+
+The bug is on an iPhone: lumen built before B22 lists no Hosts on the home Wi-Fi. The check that shows it is the
+phone run: install lumen from before B22 (5cbe063) and from main on the iPhone 15 Pro, tap Refresh, and look
+for "omarchy-desktop" / "omarchy-corsairai" under Found nearby. The iPhone 15 Pro was not on USB this session
+(`scripts/iphone-tool.sh`: "the iPhone 15 (…) isn't on USB, or isn't trusted", exit 69), so neither the before
+nor the after phone run was done.
+
+## Tried that failed
+
+- `cargo test -p lumen-proto --test bonjour -- --ignored` on the Mac: lumen-proto's dev-dependencies
+  (lumen-decode) need FFmpeg, which the Mac does not have. I did not install it there; the scratch crate above
+  ran the same code instead.
+
+## Not verified
+
+- The phone run (before and after), on the iPhone 15 Pro or the person's iphone192: the iPhone 15 Pro was not
+  on USB. Needs the phone.
