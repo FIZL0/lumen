@@ -91,7 +91,7 @@ pub enum TailscaleSource {
     StatusJson(String),
     /// Probe [`DiscoverConfig::tailnet_names`] at their MagicDNS names. For iOS and Android, where the
     /// Tailscale app gives no CLI or LocalAPI to list peers but its DNS still resolves a peer's name.
-    /// `Auto` falls back to this when the tailnet's status cannot be read.
+    /// A bare name may also resolve through the LAN's own DNS; such an answer is still marked Tailscale.
     MagicDns,
 }
 
@@ -106,7 +106,7 @@ pub struct DiscoverConfig {
     /// Addresses added by the person: `host`, `host:port`, `[v6]:port` or a bare IPv6 address.
     pub manual: Vec<String>,
     /// Host names (as the Host reports them) of Hosts the person saved or paired. When the tailnet's peers
-    /// cannot be listed ([`TailscaleSource::MagicDns`], or `Auto` with no CLI or LocalAPI), each is probed on
+    /// cannot be listed ([`TailscaleSource::MagicDns`], the default on iOS and Android), each is probed on
     /// `tailscale_port` at its MagicDNS name, so a Host paired at home is found again over Tailscale.
     pub tailnet_names: Vec<String>,
     pub probe_timeout: Duration,
@@ -420,13 +420,7 @@ pub async fn discover(config: &DiscoverConfig) -> Vec<DiscoveredHost> {
             TailscaleSource::Off => return Vec::new(),
             TailscaleSource::MagicDns => return names(),
             TailscaleSource::StatusJson(json) => Ok(json.clone()),
-            TailscaleSource::Auto => match read_tailscale_status().await {
-                Ok(json) => Ok(json),
-                Err(e) => {
-                    tracing::debug!(error = %e, "no Tailscale status; trying MagicDNS names");
-                    return names();
-                }
-            },
+            TailscaleSource::Auto => read_tailscale_status().await,
         };
         match json.and_then(|j| tailscale_candidates(&j, config.tailscale_port)) {
             Ok(c) => c,
