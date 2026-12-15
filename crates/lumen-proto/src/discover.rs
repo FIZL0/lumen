@@ -302,8 +302,17 @@ async fn tailscale_socket_status() -> Result<String, String> {
     Err("no LocalAPI socket on this platform".into())
 }
 
-/// Listen for `_nvstream._tcp` announcements for `wait`; one candidate per announced address.
+/// Listen for `_nvstream._tcp` announcements for `wait`; one candidate per announced address. On iOS
+/// through the system's Bonjour ([`crate::bonjour`]), elsewhere with mdns-sd.
 pub async fn mdns_candidates(wait: Duration) -> Result<Vec<Candidate>, String> {
+    #[cfg(target_os = "ios")]
+    return crate::bonjour::bonjour_candidates(crate::bonjour::DnsSd, wait).await;
+    #[cfg(not(target_os = "ios"))]
+    return mdns_sd_candidates(wait).await;
+}
+
+#[cfg(not(target_os = "ios"))]
+async fn mdns_sd_candidates(wait: Duration) -> Result<Vec<Candidate>, String> {
     tokio::task::spawn_blocking(move || {
         let daemon = mdns_sd::ServiceDaemon::new().map_err(|e| e.to_string())?;
         let events = daemon.browse(MDNS_SERVICE).map_err(|e| e.to_string())?;

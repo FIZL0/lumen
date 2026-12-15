@@ -19,13 +19,17 @@ tokio = { version = "1", features = ["rt", "time", "process", "net", "io-util", 
 aes = "0.8"
 # Discovery (discover.rs): mDNS browsing and `tailscale status --json`. Cargo.lock holds socket2 at 0.6.5:
 # 0.6.6 with its "all" feature (mdns-sd asks for it) does not build for Windows.
-mdns-sd = "0.19"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Stream setup (rtsp.rs, control.rs): AES-128-GCM for encrypted RTSP and the control stream, and ENet
 # (a pure-Rust port of ENet 1.3.17, the version the Host's ENet is built from) for the control stream.
 aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
 rusty_enet = "0.4"
+
+# Not on iOS: its raw multicast sockets need Apple's restricted multicast entitlement, so iOS browses
+# through the system's Bonjour instead (bonjour.rs).
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+mdns-sd = "0.19"
 
 [dev-dependencies]
 # Tests and examples install ring as the provider.
