@@ -184,6 +184,7 @@ async fn discover_merges_by_unique_id_and_drops_silent_hosts() {
             format!("127.0.0.1:{closed}"),
             "a:b:c".to_string(),
         ],
+        tailnet_names: Vec::new(),
         probe_timeout: ANSWER_TIMEOUT,
     };
 
@@ -232,6 +233,7 @@ async fn tailscale_peer_found_only_by_tailscale() {
         tailscale: TailscaleSource::StatusJson(status),
         tailscale_port: port,
         manual: Vec::new(),
+        tailnet_names: Vec::new(),
         probe_timeout: ANSWER_TIMEOUT,
     };
     let hosts = discover(&config).await;
@@ -284,4 +286,59 @@ async fn nothing_to_probe_finds_nothing() {
         ..DiscoverConfig::default()
     };
     assert!(discover(&config).await.is_empty());
+}
+
+#[test]
+fn magicdns_labels_follow_tailscale_naming() {
+    use lumen_proto::discover::magicdns_label;
+    assert_eq!(magicdns_label("DESKTOP-AB12").as_deref(), Some("desktop-ab12"));
+    assert_eq!(magicdns_label("desk.local").as_deref(), Some("desk"));
+    assert_eq!(magicdns_label(" Ryan's PC ").as_deref(), Some("ryan-s-pc"));
+    assert_eq!(magicdns_label("-box-").as_deref(), Some("box"));
+    assert_eq!(magicdns_label(&"a".repeat(80)).map(|l| l.len()), Some(63));
+    for none in ["", "  ", "---", ".local", "!!"] {
+        assert_eq!(magicdns_label(none), None, "{none:?}");
+    }
+}
+
+#[test]
+fn magicdns_candidates_are_one_per_label() {
+    use lumen_proto::discover::magicdns_candidates;
+    let names = ["Desk".to_string(), "desk.local".into(), String::new(), "Box".into()];
+    let c = magicdns_candidates(&names, 47989);
+    let got: Vec<_> = c.iter().map(|c| (c.address.as_str(), c.port, c.source, c.label.as_deref())).collect();
+    assert_eq!(
+        got,
+        vec![
+            ("desk", 47989, Source::Tailscale, Some("desk")),
+            ("box", 47989, Source::Tailscale, Some("box")),
+        ]
+    );
+}
+
+/// iOS and Android: no tailscale CLI or LocalAPI, so a saved Host is probed at its MagicDNS name.
+/// `localhost` stands in for the peer's name: it resolves offline, as MagicDNS resolves a peer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn magicdns_finds_a_saved_host_by_name() {
+    install_provider();
+    let (port, hits) = responder(serverinfo("localhost", UNIQUE_A)).await;
+    let config = DiscoverConfig {
+        mdns: None,
+        tailscale: TailscaleSource::MagicDns,
+        tailscale_port: port,
+        tailnet_names: vec!["localhost".into(), "LocalHost.lan".into(), " ".into()],
+        probe_timeout: ANSWER_TIMEOUT,
+        ..DiscoverConfig::default()
+    };
+    let hosts = discover(&config).await;
+    assert_eq!(hosts.len(), 1, "{hosts:?}");
+    assert_eq!(hosts[0].unique_id, UNIQUE_A);
+    let a = &hosts[0].addresses;
+    assert_eq!(a.len(), 1, "{a:?}");
+    assert_eq!((a[0].address.as_str(), a[0].port, a[0].source), ("localhost", port, Source::Tailscale));
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+
+    // Off skips the names.
+    let off = DiscoverConfig { tailscale: TailscaleSource::Off, ..config };
+    assert!(discover(&off).await.is_empty());
 }
