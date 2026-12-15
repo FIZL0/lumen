@@ -86,7 +86,6 @@ Three queued tasks will let agents run whole groups without a person:
 - The one-time hint naming the Key combo prefix shows in the first Stream and not in the second (F41).
 - The stats Key combo pressed three times: one line, the Full overlay (with received fps, IDR frames asked and audio packets lost), then nothing (F40a, F52).
 - Each new Settings row in a real Stream: Sharp and Whole steps scaling, Input grab Fullscreen and Always, a Ctrl+Alt prefix (F48).
-- Load this computer for about 6 s during a Stream: lumen says it is starting the Stream again, then the picture is back (F54a).
 
 ## Ears (speakers on this desktop)
 
@@ -112,7 +111,7 @@ Three queued tasks will let agents run whole groups without a person:
 - Opening cost on the T490: copy the release test binary there and run `--ignored --nocapture opening_cost` (F24a; T48 queued, waits for the T490).
 - The iPhone group above, with the iPhone 15 Pro rig, once it is on USB again (T56).
 - The Apollo group above, once T46's Apollo Host on the T490 is up (T58).
-- The busy-computer restart (F54a) against the virtual test host (T57).
+- Done (T57, 2026-12-15): the busy-computer restart (F54a) in the app window against the Test host passes; the message shows only about 0.3 s (B21).
 
 ## On the runner's list
 
