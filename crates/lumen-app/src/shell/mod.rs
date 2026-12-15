@@ -1462,6 +1462,13 @@ impl LumenApp {
         match action {
             HostsAction::Refresh => self.refresh(),
             HostsAction::Pair(address) => self.start_pairing(address),
+            HostsAction::PairOneTimePin(address) => {
+                self.start_pairing(address);
+                // The pairing sheet opens on Apollo's one-time PIN form instead of the PIN.
+                if let Screen::Pairing { pin: Some(pin), .. } = &self.screen {
+                    ui::pair::open_one_time_pin_form(&self.egui_ctx, pin);
+                }
+            }
             HostsAction::Add(address) => match lumen_proto::discover::parse_address(&address) {
                 Ok((host, port)) => {
                     let joined = hosts::join_address(&host, port);

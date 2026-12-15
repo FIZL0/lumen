@@ -15,6 +15,8 @@ pub enum HostsAction {
     Refresh,
     /// Pair with the Host at this address (a row's first address or a typed one).
     Pair(String),
+    /// Pair with the Host at this typed address, the pairing sheet opening on Apollo's one-time PIN form.
+    PairOneTimePin(String),
     /// Save a typed address without pairing yet.
     Add(String),
     Connect(String),
@@ -277,7 +279,8 @@ impl HostsScreen {
         if response.clicked() { tap } else { None }
     }
 
-    /// The Add a computer sheet: an address field, Pair, and Save without pairing.
+    /// The Add a computer sheet: an address field, Pair, Pair with Apollo's one-time PIN, and Save without
+    /// pairing.
     fn add_sheet(&mut self, ui: &egui::Ui, safe: egui::Rect, focused: bool) -> Option<HostsAction> {
         let id = egui::Id::unique("add-sheet");
         let (action, dismiss) = look::sheet(ui, id, safe, |ui| {
@@ -309,15 +312,15 @@ impl HostsScreen {
                 action = Some(HostsAction::Pair(self.address.trim().to_string()));
             }
             ui.add_space(8.0);
-            if ui
-                .add_enabled_ui(typed, |ui| {
-                    look::secondary(ui, "Save without pairing", false)
-                })
-                .inner
-                .clicked()
-            {
-                action = Some(HostsAction::Add(self.address.trim().to_string()));
-            }
+            ui.add_enabled_ui(typed, |ui| {
+                if look::secondary(ui, "Pair with Apollo's one-time PIN", false).clicked() {
+                    action = Some(HostsAction::PairOneTimePin(self.address.trim().to_string()));
+                }
+                ui.add_space(8.0);
+                if look::secondary(ui, "Save without pairing", false).clicked() {
+                    action = Some(HostsAction::Add(self.address.trim().to_string()));
+                }
+            });
             action
         });
         if action.is_some() || dismiss == look::Dismiss::Outside {

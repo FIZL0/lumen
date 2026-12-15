@@ -171,6 +171,15 @@ fn form_id(pin: &str) -> egui::Id {
     egui::Id::unique(("one-time-pin-form", pin))
 }
 
+/// Opens the one-time PIN form of the pairing with this `pin` before it shows (Add a computer's "Pair with
+/// Apollo's one-time PIN").
+pub fn open_one_time_pin_form(ctx: &egui::Context, pin: &str) {
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_insert_with(form_id(pin), OneTimePinForm::default)
+            .open = true;
+    });
+}
+
 /// "Use Apollo's one-time PIN": a button that opens the form in the sheet.
 fn one_time_pin(ui: &mut egui::Ui, pin: &str) -> Option<Action> {
     let id = form_id(pin);
@@ -247,6 +256,19 @@ mod tests {
         assert!(check_one_time_pin("48a1", "abcd").is_err());
         assert!(check_one_time_pin("48210", "abcd").is_err());
         assert!(check_one_time_pin("4821", "abc").is_err());
+    }
+
+    #[test]
+    fn the_form_opens_for_its_own_pairing_only() {
+        let ctx = egui::Context::default();
+        open_one_time_pin_form(&ctx, "4821");
+        let open = |pin| {
+            ctx.data(|d| d.get_temp::<OneTimePinForm>(form_id(pin)))
+                .is_some_and(|f| f.open)
+        };
+        assert!(open("4821"));
+        // A new pairing has a new PIN, and starts with the form closed.
+        assert!(!open("1234"));
     }
 
     #[test]
