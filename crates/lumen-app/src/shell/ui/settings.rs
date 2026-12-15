@@ -67,7 +67,7 @@ fn pick<T: Copy + PartialEq>(
 pub fn show(ui: &mut egui::Ui, s: &mut Settings) -> SettingsOutcome {
     let mut out = SettingsOutcome::default();
     look::apply(ui);
-    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+    if look::back_pressed(ui.ctx()) {
         out.back = true;
     }
     let narrow = ui.available_width() < look::NARROW_WIDTH;

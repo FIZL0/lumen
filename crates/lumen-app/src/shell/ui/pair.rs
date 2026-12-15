@@ -44,7 +44,7 @@ fn check_one_time_pin(pin: &str, passphrase: &str) -> Result<(), &'static str> {
 pub fn show(ui: &mut egui::Ui, host: &str, pin: Option<&str>) -> Action {
     let safe = ui.max_rect();
     let mut action = Action::None;
-    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+    if look::back_pressed(ui.ctx()) {
         action = Action::Cancel;
     }
     let id = egui::Id::unique("pair-sheet");

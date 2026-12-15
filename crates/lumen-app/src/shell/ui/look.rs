@@ -492,6 +492,11 @@ pub fn back_bar(ui: &mut Ui, title: &str) -> bool {
     back
 }
 
+/// Escape, or a Back key (Android's Back button comes through winit as the browser Back key).
+pub fn back_pressed(ctx: &egui::Context) -> bool {
+    ctx.input(|i| i.key_pressed(egui::Key::Escape) || i.key_pressed(egui::Key::BrowserBack))
+}
+
 /// How a sheet was left this frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dismiss {
@@ -523,7 +528,7 @@ pub fn sheet<R>(ui: &Ui, id: Id, safe: Rect, body: impl FnOnce(&mut Ui) -> R) ->
                 dismiss = Dismiss::Outside;
             }
         });
-    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+    if back_pressed(&ctx) {
         dismiss = Dismiss::Outside;
     }
     let narrow = safe.width() < NARROW_WIDTH;
