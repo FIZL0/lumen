@@ -34,6 +34,7 @@ Three queued tasks will let agents run whole groups without a person:
 - Edge menu: swipe in from the left edge; the menu opens, a row runs its action, a tap beside it closes it, and the system back swipe does not take the edge first (F43).
 - Settings and the Portrait Key combo while streaming (F44), and the one-time PIN form with the Soft keyboard (F46).
 - Each Touch mode against a Host: tap, long press, drag, two-finger scroll, and Touch passthrough (F49); against an older Sunshine Host, Touch passthrough falls back to Direct touch (F53).
+- The new phone UI: the Host list as a grouped list, the Add a computer sheet and the pairing sheet look right and work (`scripts/iphone-check.sh phone`) (F55).
 
 ## Android phone (none is attached to this machine yet)
 
@@ -54,6 +55,7 @@ Three queued tasks will let agents run whole groups without a person:
 - Discovery on the phone: a Host on the same LAN shows in the Host list (F14).
 - Discovery over Tailscale on the phone: with Tailscale on and the phone off the home Wi-Fi (mobile data), open Hosts; a saved Host shows up over Tailscale (F22).
 - Hear the Host's sound on the phone (F9).
+- The new phone UI: the Host list, Add a computer sheet, pairing sheet and Settings screen look right, and Back leaves Settings and closes a sheet (F55).
 
 ## Apollo (a Windows Host running Apollo; never the windows-vm on this desktop)
 
@@ -124,7 +126,7 @@ left off where an agent can run the check once its tool is back.
 
 1. Android phone: install the APK, connect to a Host, and see the picture within seconds; a finger moves the pointer, the Soft keyboard types and deletes, and sound plays (Android phone group: install, decode, Trackpad, delete, sound).
 2. Android phone: during a Stream press Home and come back, and open lumen 20 times with Force stop in between; it opens and the Stream goes on (Android phone group: Home, Don't keep activities, Force stop, decoder recovery).
-3. Android phone: the rest of the Android phone group: keyboard button and cutout, back key with Ctrl latched, quick taps, Edge menu, Settings, Touch modes, clipboard, turning, discovery.
+3. Android phone: the rest of the Android phone group: keyboard button and cutout, back key with Ctrl latched, quick taps, Edge menu, Settings, Touch modes, clipboard, turning, discovery, the new Host list and sheets, Back leaving Settings and closing sheets.
 4. MacBook Air, unlocked: use lumen; the Host list shows, typing works, a Stream shows, and after the Accessibility prompt Super and Cmd+Tab reach the Host (Mac group).
 5. A real Windows computer with a GPU: a Stream decodes in hardware, and Win, Alt+Tab and held keys reach the Host (Windows computer group).
 6. This desktop at the keyboard: in a Stream, keyboard and mouse reach the Host, input grab keeps Super and Alt+Tab, the stats Key combo cycles three steps, and the first-Stream hint shows once (this desktop group).
@@ -135,6 +137,8 @@ left off where an agent can run the check once its tool is back.
 
 T60 (2026-12-15) cut the list back to these ten: F22's Tailscale check went into the iPhone and Android phone
 groups (T56 runs the iPhone one with the rig), and B21's Apollo check went into the Apollo group (T58 runs it).
+
+T61 (2026-12-15) cut it to ten again: F55's iPhone check went into the iPhone group (T56 runs it with the rig) and its Android check into the Android phone group (item 3 above).
 
 ## Already covered
 
