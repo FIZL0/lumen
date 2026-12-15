@@ -5,6 +5,7 @@ test = "cargo test --locked --workspace"
 build = "scripts/check-targets.sh"
 rules = "AGENTS.md"
 slots = 2
+gates_max = 3   # merge health: up to 3 test gates at once (merges had waited up to 55 h behind one gate)
 notes = ".runner"   # the runner's own files here: git-ignored
 # Files a research task (R1, R2, R3) may change: its findings are docs/*.md and research notes.
 findings = ["docs/*.md", "docs/research/**", "research/**"]
