@@ -47,5 +47,7 @@ Those were reverted.
 
 ## Not verified
 
-- A GPU that decodes 4:4:4 in hardware (none here). There the summary should say `by ffmpeg-vaapi`. Only the unit test's fallback case covers this (`decoded_by` None, so the opened name).
+- A GPU that decodes 4:4:4 in hardware (none here). The hardware case was checked another way: the Test host
+  with `chroma = "yuv420"` in a scratch config (`scripts/live-check.sh --test-host --config DIR`) decodes on
+  VA-API, and the summary read `live-check OK: 604 frames decoded by ffmpeg-vaapi in 10.0 s`.
 - Windows D3D11, macOS and Android were not run. The change is platform-free code.
