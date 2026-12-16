@@ -74,6 +74,19 @@ Other findings:
 The phone's lock passed to another project's task (T194) after the `phone` step's exit freed it, so the run
 paused with `agent-runner wait-for iphone15`.
 
+## 2026-12-16, later
+
+- Resumed in another worktree. The phone was held by F592 at once, so waited again.
+- Resumed once more and took the lock. `iphone-check.sh all` failed at its first step: the Mac (`ssh mba`) timed
+  out. The app built at 12:03 today from this branch (no app change since) was copied from the other worktree.
+  The host step started the Test host but failed its probe, which runs from the Mac. In the meantime the phone's lock
+  went to T198, so the `phone` step could not run.
+- Filed B27 (paired Host also under Found nearby), B28 (web page port), B29 ("too busy" after a Host restart),
+  B30 (Portrait does nothing visible) and R32 (long press then drag under the rig).
+- docs/checks.md: passed lines moved to Already covered. The lines still open say why. Clipboard, Touch
+  passthrough's packets and the one-time PIN pairing went to the Apollo group. docs/iphone.md: the handle tap, and
+  how to source the script.
+
 ## Not verified
 
 - Hearing the Host's sound on the phone (B12): nobody listened, and the Test host's sound is silent.
