@@ -190,10 +190,13 @@ type ClipboardQueue = tokio::sync::mpsc::UnboundedSender<HostRequest>;
 /// Touch moves the Host's pointer like a trackpad only on phones; a desktop touchscreen is left alone.
 const TOUCH_AS_TRACKPAD: bool = cfg!(any(target_os = "ios", target_os = "android"));
 
-/// Where the Stream's picture is in the window, for Direct touch and Touch passthrough; none before a frame.
-fn stream_view(win: Option<&Window_>) -> Option<touch::StreamView> {
-    let gpu = &win?.gpu;
-    gpu.presenter.placement(gpu.size()).map(Into::into)
+/// Tells the Stream's touch handling where the picture is fitted in the window (none before a frame), for
+/// pinch to zoom, Direct touch and Touch passthrough.
+fn set_picture(trackpad: &mut touch::TouchTrackpad, win: Option<&Window_>) {
+    match win {
+        Some(w) => trackpad.set_picture(w.gpu.presenter.fit_placement(w.gpu.size()), w.gpu.size()),
+        None => trackpad.set_picture(None, (0, 0)),
+    }
 }
 
 enum Screen {
@@ -508,6 +511,8 @@ impl LumenApp {
         if let Some(w) = &mut self.win {
             w.gpu.presenter.rotation = plan.rotation;
             w.gpu.presenter.scaling = settings.scaling.mode();
+            // A new Stream starts fitted; the same Stream started again keeps its picture zoom.
+            w.gpu.presenter.zoom = s.trackpad.zoom();
         }
         let request = StreamRequest {
             connected: s.connected.clone(),
@@ -940,6 +945,15 @@ impl LumenApp {
                     self.follow_stream(base, status.into());
                 }
             }
+            Action::FitPicture => {
+                if let Screen::Stream(s) = &mut self.screen {
+                    s.trackpad.fit_picture();
+                }
+                if let Some(w) = &mut self.win {
+                    w.gpu.presenter.zoom = lumen_render::Zoom::FIT;
+                }
+                self.redraw();
+            }
             Action::NextDisplay => {
                 if let Screen::Stream(s) = &mut self.screen {
                     // Ask the Host for its display list; `switch_display` picks the next one when it comes.
@@ -1319,13 +1333,21 @@ impl LumenApp {
                         // The open edge menu has the touches (egui saw them before this).
                         return true;
                     }
-                    s.trackpad.set_view(stream_view(self.win.as_ref()));
+                    set_picture(&mut s.trackpad, self.win.as_ref());
                     let result = s.trackpad.touch(t, Instant::now());
+                    let zoom = s.trackpad.zoom();
                     if result.open_edge_menu {
                         // Only a lone finger opens it, so the Host has no button held down.
                         s.edge_menu = true;
                         self.redraw();
                         return true;
+                    }
+                    if result.zoomed {
+                        // A pinch zoomed or panned the picture.
+                        if let Some(w) = &mut self.win {
+                            w.gpu.presenter.zoom = zoom;
+                        }
+                        self.redraw();
                     }
                     self.send(result.packets);
                     for action in result.actions {
@@ -1886,7 +1908,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
         }
         // A finger held still on the Stream: once it has been long enough, Trackpad mode starts a drag.
         if let Screen::Stream(s) = &mut self.screen {
-            s.trackpad.set_view(stream_view(self.win.as_ref()));
+            set_picture(&mut s.trackpad, self.win.as_ref());
             let result = s.trackpad.tick(now);
             if let Some(at) = s.trackpad.deadline() {
                 deadline = Some(deadline.map_or(at, |d| d.min(at)));

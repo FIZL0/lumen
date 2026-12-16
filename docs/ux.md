@@ -97,13 +97,15 @@ Built:
   `mobile_keys.rs`).
 - Trackpad mode: two-finger tap = right click, three-finger tap = show or hide the soft keyboard (it was the
   middle click; `three_finger_tap = "middle_click"` in the bindings file's `[gestures]` section brings that
-  back), three-finger swipes = actions (`lumen-input` `gestures.rs`).
+  back), three-finger swipes = actions (`lumen-input` `gestures.rs`). Pinching zooms the picture and moving the
+  pinching fingers pans it (Trackpad mode and Direct touch); Fit picture, or pinching back in, shows the whole
+  picture again.
 - Phone keyboard (F42): a draggable keyboard handle on the Stream screen while the soft keyboard is hidden
   (`mobile_keys.rs` `KeyboardHandle`, `shell/overlay/handle.rs`). The ⋯ button on the toolbar opens the More
   keys panel: a button for each of the person's Key combos, then F1 to F12, with the latched modifiers applied
   to the F-keys (`extra_keys.rs`).
 - Edge menu (F43): a swipe in from the left edge of the phone Stream screen opens a panel on the left with End
-  Stream, Next display, Stats, Paste as typing and Portrait, whether or not the person's bindings give each a Key
+  Stream, Next display, Stats, Paste as typing, Portrait and Fit picture, whether or not the person's bindings give each a Key
   combo. A tap on a row runs it and closes the menu; a tap beside the panel closes it. Ctrl+Alt+Del is left out
   until the shell can send it, and input grab and fullscreen are left out as on the ⋯ panel. The recogniser is
   `EdgeSwipe` in `shell/touch.rs`: a finger that starts within 20 points of the edge is held back from the

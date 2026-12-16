@@ -62,9 +62,36 @@ pub enum Filter {
     Linear,
 }
 
+/// The part of the picture drawn in a [`Placement`]'s rectangle, as fractions of the picture's width and
+/// height as it shows on screen (after rotation): all of it unless the picture is zoomed in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Crop {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl Crop {
+    /// The whole picture.
+    pub const FULL: Crop = Crop {
+        x: 0.0,
+        y: 0.0,
+        width: 1.0,
+        height: 1.0,
+    };
+}
+
+impl Default for Crop {
+    fn default() -> Self {
+        Crop::FULL
+    }
+}
+
 /// The picture's rectangle in the window, in pixels, and how to sample it. The rest of the window is
-/// black (letterbox or pillarbox).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// black (letterbox or pillarbox). Zoomed in ([`Zoom`]), the rectangle is the part of the window the picture
+/// covers and [`Placement::crop`] the part of the picture shown there.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Placement {
     pub x: u32,
     pub y: u32,
@@ -72,6 +99,180 @@ pub struct Placement {
     pub height: u32,
     pub rotation: Rotation,
     pub filter: Filter,
+    /// The part of the picture drawn in the rectangle; [`Crop::FULL`] unless zoomed in.
+    pub crop: Crop,
+}
+
+/// The most a picture can be zoomed in, over its fit.
+pub const MAX_ZOOM: f64 = 8.0;
+
+/// Picture zoom: how far the picture is zoomed in over its fit in the window, and which part of it is
+/// shown. [`Zoom::FIT`] (the default) is the plain fit. The factor stays between 1 (the fit) and
+/// [`MAX_ZOOM`]; the picture is never panned off the window: a zoomed picture larger than the window
+/// always covers it along that axis, and one still smaller is centred.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Zoom {
+    factor: f64,
+    /// The point of the picture (fractions of its on-screen width and height) at the window's centre.
+    centre: (f64, f64),
+}
+
+impl Default for Zoom {
+    fn default() -> Self {
+        Zoom::FIT
+    }
+}
+
+impl Zoom {
+    /// No zoom: the picture fitted in the window.
+    pub const FIT: Zoom = Zoom {
+        factor: 1.0,
+        centre: (0.5, 0.5),
+    };
+
+    /// A zoom of `factor` over the fit, with the picture point `centre` (fractions of its width and height)
+    /// at the window's centre. The factor is clamped to 1..=[`MAX_ZOOM`]; a factor of 1 is [`Zoom::FIT`].
+    pub fn new(factor: f64, centre: (f64, f64)) -> Zoom {
+        let factor = if factor.is_finite() {
+            factor.clamp(1.0, MAX_ZOOM)
+        } else {
+            1.0
+        };
+        // Within a hair of the fit is the fit, so pinching back in lands exactly on it.
+        if factor <= 1.0 + 1e-6 {
+            return Zoom::FIT;
+        }
+        let c = |v: f64| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.5 };
+        Zoom {
+            factor,
+            centre: (c(centre.0), c(centre.1)),
+        }
+    }
+
+    pub fn factor(self) -> f64 {
+        self.factor
+    }
+
+    /// The picture point (fractions of its width and height) at the window's centre, as asked; the shown
+    /// part may be held back from the picture's edges ([`Zoom::rect`]).
+    pub fn centre(self) -> (f64, f64) {
+        self.centre
+    }
+
+    /// True for the plain fit.
+    pub fn is_fit(self) -> bool {
+        self.factor <= 1.0
+    }
+
+    /// The zoomed picture's rectangle (x, y, width, height) in window pixels, for the picture `fit` placed
+    /// in a `window` (width, height). It may stick out of the window; it never leaves a gap at an edge the
+    /// picture could cover.
+    pub fn rect(self, fit: &Placement, window: (u32, u32)) -> (f64, f64, f64, f64) {
+        let (fx, fy) = (f64::from(fit.x), f64::from(fit.y));
+        let (fw, fh) = (f64::from(fit.width), f64::from(fit.height));
+        if self.is_fit() {
+            return (fx, fy, fw, fh);
+        }
+        let (w, h) = (fw * self.factor, fh * self.factor);
+        let axis = |start: f64, fitted: f64, size: f64, window: f64, centre: f64| {
+            if size <= window {
+                // Still smaller than the window: centred where the fit was.
+                start + (fitted - size) / 2.0
+            } else {
+                (window / 2.0 - centre * size).clamp(window - size, 0.0)
+            }
+        };
+        (
+            axis(fx, fw, w, f64::from(window.0), self.centre.0),
+            axis(fy, fh, h, f64::from(window.1), self.centre.1),
+            w,
+            h,
+        )
+    }
+
+    /// The same zoom, its centre moved to where [`Zoom::rect`] really shows it (held back from the edges).
+    fn settled(self, fit: &Placement, window: (u32, u32)) -> Zoom {
+        if self.is_fit() {
+            return Zoom::FIT;
+        }
+        let (x, y, w, h) = self.rect(fit, window);
+        let centre = |start: f64, size: f64, window: u32| {
+            ((f64::from(window) / 2.0 - start) / size).clamp(0.0, 1.0)
+        };
+        Zoom::new(
+            self.factor,
+            (centre(x, w, window.0), centre(y, h, window.1)),
+        )
+    }
+
+    /// Zooms by `ratio` (2 doubles the size) keeping the picture point under `point` (window pixels) where
+    /// it is, as far as the clamps allow.
+    pub fn zoom_at(
+        self,
+        fit: &Placement,
+        window: (u32, u32),
+        point: (f64, f64),
+        ratio: f64,
+    ) -> Zoom {
+        if fit.width == 0 || fit.height == 0 || !ratio.is_finite() || ratio <= 0.0 {
+            return self;
+        }
+        let (x, y, w, h) = self.rect(fit, window);
+        // The picture point under the fingers, as fractions of the picture.
+        let (u, v) = ((point.0 - x) / w, (point.1 - y) / h);
+        let factor = (self.factor * ratio).clamp(1.0, MAX_ZOOM);
+        let (nw, nh) = (f64::from(fit.width) * factor, f64::from(fit.height) * factor);
+        let (nx, ny) = (point.0 - u * nw, point.1 - v * nh);
+        let centre = (
+            (f64::from(window.0) / 2.0 - nx) / nw,
+            (f64::from(window.1) / 2.0 - ny) / nh,
+        );
+        Zoom::new(factor, centre).settled(fit, window)
+    }
+
+    /// Moves the zoomed picture by `delta` window pixels (the picture follows a finger moving by it), as far
+    /// as its edges allow. The fit does not move.
+    pub fn pan(self, fit: &Placement, window: (u32, u32), delta: (f64, f64)) -> Zoom {
+        if self.is_fit() {
+            return self;
+        }
+        let (_, _, w, h) = self.rect(fit, window);
+        // Start from where the picture really is, so panning past an edge is not stored up.
+        let from = self.settled(fit, window);
+        Zoom::new(
+            self.factor,
+            (from.centre.0 - delta.0 / w, from.centre.1 - delta.1 / h),
+        )
+        .settled(fit, window)
+    }
+
+    /// The placement of the zoomed picture: the part of the window it covers, and the part of the picture
+    /// shown there. The fit comes back as it is.
+    pub fn apply(self, fit: Placement, window: (u32, u32)) -> Placement {
+        if self.is_fit() || fit.width == 0 || fit.height == 0 {
+            return fit;
+        }
+        let (x, y, w, h) = self.rect(&fit, window);
+        let (ww, wh) = (f64::from(window.0), f64::from(window.1));
+        let x0 = x.max(0.0).round();
+        let y0 = y.max(0.0).round();
+        let x1 = (x + w).min(ww).round().max(x0);
+        let y1 = (y + h).min(wh).round().max(y0);
+        Placement {
+            x: x0 as u32,
+            y: y0 as u32,
+            width: (x1 - x0) as u32,
+            height: (y1 - y0) as u32,
+            rotation: fit.rotation,
+            filter: fit.filter,
+            crop: Crop {
+                x: ((x0 - x) / w) as f32,
+                y: ((y0 - y) / h) as f32,
+                width: ((x1 - x0) / w) as f32,
+                height: ((y1 - y0) / h) as f32,
+            },
+        }
+    }
 }
 
 impl Placement {
@@ -98,6 +299,7 @@ impl Placement {
             height: h.min(wh),
             rotation,
             filter,
+            crop: Crop::FULL,
         };
         if sw == 0 || sh == 0 || ww == 0 || wh == 0 {
             return Placement {
@@ -107,6 +309,7 @@ impl Placement {
                 height: 0,
                 rotation,
                 filter: Filter::Nearest,
+                crop: Crop::FULL,
             };
         }
         if (sw, sh) == (ww, wh) {
@@ -239,6 +442,120 @@ mod tests {
         assert_eq!(Rotation::to_fit((1080, 1920), (1920, 1080)), Rotation::Cw90);
         assert_eq!(Rotation::to_fit((1920, 1080), (2560, 1440)), Rotation::None);
         assert_eq!(Rotation::to_fit((1000, 1000), (1080, 1920)), Rotation::None);
+    }
+
+    /// A 1920x1080 picture fitted in a phone window held upright (1179x2556).
+    fn phone_fit() -> (Placement, (u32, u32)) {
+        let window = (1179, 2556);
+        let fit = Placement::compute(
+            (1920, 1080),
+            window,
+            ScalingMode::Linear,
+            Rotation::None,
+        );
+        assert_eq!((fit.x, fit.y, fit.width, fit.height), (0, 946, 1179, 663));
+        (fit, window)
+    }
+
+    fn close(a: f64, b: f64) -> bool {
+        (a - b).abs() < 1e-6
+    }
+
+    #[test]
+    fn zoom_clamps_between_fit_and_max() {
+        assert_eq!(Zoom::new(0.3, (0.1, 0.1)), Zoom::FIT);
+        assert_eq!(Zoom::new(f64::NAN, (0.5, 0.5)), Zoom::FIT);
+        assert_eq!(Zoom::new(100.0, (0.5, 0.5)).factor(), MAX_ZOOM);
+        let (fit, window) = phone_fit();
+        let centre = (589.5, 1278.0);
+        let z = Zoom::FIT.zoom_at(&fit, window, centre, 50.0);
+        assert_eq!(z.factor(), MAX_ZOOM);
+        // Pinching in past the fit lands exactly on the fit.
+        let back = z.zoom_at(&fit, window, centre, 0.01);
+        assert_eq!(back, Zoom::FIT);
+        assert_eq!(back.apply(fit, window), fit);
+    }
+
+    #[test]
+    fn fit_is_the_default_and_draws_the_whole_picture() {
+        let (fit, window) = phone_fit();
+        assert_eq!(Zoom::default(), Zoom::FIT);
+        assert_eq!(fit.crop, Crop::FULL);
+        assert_eq!(Zoom::FIT.apply(fit, window), fit);
+        // The fit does not pan.
+        assert_eq!(Zoom::FIT.pan(&fit, window, (300.0, 0.0)), Zoom::FIT);
+    }
+
+    #[test]
+    fn zoom_keeps_the_point_under_the_fingers() {
+        let (fit, window) = phone_fit();
+        let point = (800.0, 1200.0);
+        let z = Zoom::FIT.zoom_at(&fit, window, point, 2.0);
+        let (x0, y0, w0, h0) = Zoom::FIT.rect(&fit, window);
+        let (x1, y1, w1, h1) = z.rect(&fit, window);
+        let before = ((point.0 - x0) / w0, (point.1 - y0) / h0);
+        let after = ((point.0 - x1) / w1, (point.1 - y1) / h1);
+        // Across, the picture now overflows the window: the point stays under the fingers.
+        assert!(close(before.0, after.0), "{before:?} {after:?}");
+        assert!(close(w1, 2358.0) && close(h1, 1326.0));
+        // Up and down it is still shorter than the window: centred where the fit was.
+        assert!(close(y1, 946.0 - 663.0 / 2.0), "{y1}");
+        // Zoomed far enough to fill the height too, the point stays on both axes.
+        let z = Zoom::FIT.zoom_at(&fit, window, point, 6.0);
+        let (x2, y2, w2, h2) = z.rect(&fit, window);
+        let after = ((point.0 - x2) / w2, (point.1 - y2) / h2);
+        assert!(close(before.0, after.0) && close(before.1, after.1), "{before:?} {after:?}");
+    }
+
+    #[test]
+    fn pan_stays_inside_the_picture() {
+        let (fit, window) = phone_fit();
+        let z = Zoom::new(3.0, (0.5, 0.5));
+        // Far right and down: the picture's left and top edge stop at the window's.
+        let z = z.pan(&fit, window, (10_000.0, 10_000.0));
+        let (x, y, w, h) = z.rect(&fit, window);
+        assert!(close(x, 0.0), "{x}");
+        // 3 x 663 = 1989 is still shorter than the window: centred up and down, whatever the pan.
+        assert!(close(h, 1989.0) && close(y, 946.0 - 663.0), "{y}");
+        // Back the other way: the right edge stops at the window's right edge, at once (nothing stored up).
+        let z = z.pan(&fit, window, (-100_000.0, 0.0));
+        let (x, _, w2, _) = z.rect(&fit, window);
+        assert!(close(x + w2, 1179.0), "{x}");
+        assert!(close(w, w2));
+        let z = z.pan(&fit, window, (100.0, 0.0));
+        let (x2, _, _, _) = z.rect(&fit, window);
+        assert!(close(x2, x + 100.0), "{x2}");
+        // Taller zoom: up and down are held in too.
+        let z = Zoom::new(5.0, (0.5, 0.5)).pan(&fit, window, (0.0, -100_000.0));
+        let (_, y, _, h) = z.rect(&fit, window);
+        assert!(close(y + h, 2556.0), "{y} {h}");
+    }
+
+    #[test]
+    fn zoomed_placement_crops_to_the_window() {
+        let (fit, window) = phone_fit();
+        let p = Zoom::new(3.0, (0.5, 0.5)).apply(fit, window);
+        // 3537 wide: covers the whole width; 1989 high, centred.
+        assert_eq!((p.x, p.width), (0, 1179));
+        assert_eq!((p.y, p.height), (283, 1989));
+        assert!((p.crop.x - 1.0 / 3.0).abs() < 1e-4, "{:?}", p.crop);
+        assert!((p.crop.width - 1.0 / 3.0).abs() < 1e-4, "{:?}", p.crop);
+        assert_eq!((p.crop.y, p.crop.height), (0.0, 1.0));
+        assert_eq!((p.rotation, p.filter), (fit.rotation, fit.filter));
+    }
+
+    #[test]
+    fn a_window_resize_reclamps_the_pan() {
+        let (fit, window) = phone_fit();
+        let z = Zoom::new(3.0, (0.0, 0.5));
+        let (x, ..) = z.rect(&fit, window);
+        assert!(close(x, 0.0));
+        // Turned sideways: the same zoom in a landscape window still leaves no gap.
+        let window = (2556, 1179);
+        let fit = Placement::compute((1920, 1080), window, ScalingMode::Linear, Rotation::None);
+        let (x, y, w, h) = z.rect(&fit, window);
+        assert!(close(x, 0.0) && w > 2556.0);
+        assert!(y <= 0.0 && y + h >= 1179.0);
     }
 
     #[test]

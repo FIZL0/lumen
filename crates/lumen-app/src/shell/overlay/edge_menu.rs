@@ -134,6 +134,7 @@ mod tests {
                 Action::ToggleStats,
                 Action::PasteAsTyping,
                 Action::TogglePortrait,
+                Action::FitPicture,
             ]
         );
         assert_eq!(label(Action::Quit), "End Stream");

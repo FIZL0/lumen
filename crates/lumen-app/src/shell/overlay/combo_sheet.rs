@@ -18,6 +18,7 @@ fn describe(action: Action) -> &'static str {
         Action::PasteAsTyping => "Type the clipboard",
         Action::SendCtrlAltDel => "Send Ctrl+Alt+Del",
         Action::TogglePortrait => "Portrait mode",
+        Action::FitPicture => "Fit picture (undo zoom)",
     }
 }
 
