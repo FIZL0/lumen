@@ -36,6 +36,9 @@ Three queued tasks will let agents run whole groups without a person:
 - Each Touch mode against a Host: tap, long press, drag, two-finger scroll, and Touch passthrough (F49); against an older Sunshine Host, Touch passthrough falls back to Direct touch (F53).
 - The new phone UI: the Host list as a grouped list, the Add a computer sheet and the pairing sheet look right and work (`scripts/iphone-check.sh phone`) (F55).
 - Follow device held upright: stream from Sunshine (or Apollo with its Virtual display off) with Portrait at Follow device, hold the phone upright; the Host's wide desktop is upright and fitted, not sideways (B25).
+- Home indicator during a Stream, once F57 lands: it fades while the Stream is up, comes back on the Host list, and the first swipe up from the bottom edge is deferred; the picture held sideways stays edge to edge (F57, R31, R28).
+- Moving between Wi-Fi and mobile data during a Stream with a Host reached over Tailscale: does the Stream reconnect without picking the Host again? T67's offline test runs first; if the rig cannot turn Wi-Fi off, mark it needs-a-person (T67).
+- Pinch to zoom, pan and Fit picture during a Stream: how it feels, whether the 30-point pinch threshold is right, and that two-finger scrolling does not feel late. Needs a person: the rig cannot make a two-finger pinch (F56; on the runner's list).
 
 ## Android phone (none is attached to this machine yet)
 
@@ -145,6 +148,13 @@ T65 (2026-12-16) cut it from 11 to 8: B25's iPhone check went into the iPhone gr
 B21's came back although the Apollo group already holds it (now "long enough to read"), and B23's hardware 4:4:4
 decode check was already in the 4:4:4 group (F51). The runner's list also keeps the three Android phone checks
 as one item (T62), so it holds items 1 to 3 as one and 4 to 10 as they are.
+
+T68 (2026-12-16) cut it from 13 to 9. Items 1 to 3 (one item) and 4 to 10 stay, and one more joins them:
+F56's pinch to zoom on a real phone (iPhone or Android), which needs two real fingers that the rig cannot make.
+These went into the iPhone group: R31's and F57's home indicator checks (the same check, merged; F57 is not
+built yet), and T67's Wi-Fi to mobile data check (T67 is still open). R28's "whether the sideways viewer is
+fixed on the phone" was dropped: it is too vague to run, and R31 settled the sideways question (the picture
+stays edge to edge and F57 hides the indicator), so the home indicator line covers it.
 
 ## Already covered
 
