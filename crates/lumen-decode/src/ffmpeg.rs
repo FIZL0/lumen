@@ -69,7 +69,9 @@ unsafe extern "C" fn get_format(
             }
             p = p.add(1);
         }
-        tracing::warn!("hardware pixel format not offered; decoding in software");
+        // Expected, not a fault: the device has no profile for this stream (VA-API on AMD GPUs decodes no
+        // 4:4:4, for one). `receive` says so once at info, with the stream's format.
+        tracing::debug!("hardware pixel format not offered; decoding in software");
         ffi::avcodec_default_get_format(ctx, formats)
     }
 }
@@ -227,8 +229,9 @@ impl VideoDecoder for FfmpegDecoder {
                 if let Some(api) = self.hw {
                     let on_gpu = frame.format() == ff::format::Pixel::from(api.pixel);
                     if !on_gpu && !self.fell_back {
+                        let format = frame.format().descriptor().map_or("unknown", |d| d.name());
                         tracing::info!(
-                            "{}: the device cannot decode this stream; decoding in software",
+                            "{}: the device cannot decode this stream ({format}); decoding in software",
                             api.name
                         );
                     }
