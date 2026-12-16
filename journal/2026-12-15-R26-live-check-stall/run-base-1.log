@@ -1,0 +1,32 @@
+load1=72.08
+    Finished `release` profile [optimized] target(s) in 0.07s
+Building lumen-test-host:latest ...
+Waiting for Sunshine on 127.0.0.1:58989 ...
+Test host is up.
+  serverinfo: http://127.0.0.1:58989/serverinfo
+  web UI:     https://127.0.0.1:58990  (credentials in /home/ryha/runs/lumen/s2/scripts/test-host/state/credentials.env)
+  pair:       scripts/test-host/pin.sh <PIN>  while the client waits for its PIN
+Host lumen-test-host (Sunshine, AppVersion([7, 1, 431, -1]))
+Not paired yet: pairing as "lumen" with the PIN from LUMEN_PAIR_PIN
+paired
+launching "Desktop"
+streaming 1280x720 H.264, decoder ffmpeg-vaapi
+ 61.0 fps received,  61.0 fps decoded, latency ~5 ms (rtt 1 ms, host 4.4 ms, decode 0.6 ms), 0 dropped
+ 60.0 fps received,  60.0 fps decoded, latency ~5 ms (rtt 1 ms, host 4.0 ms, decode 0.5 ms), 0 dropped
+ 60.0 fps received,  60.0 fps decoded, latency ~4 ms (rtt 1 ms, host 3.7 ms, decode 0.5 ms), 0 dropped
+ 60.0 fps received,  60.0 fps decoded, latency ~4 ms (rtt 1 ms, host 3.8 ms, decode 0.5 ms), 0 dropped
+ 60.0 fps received,  60.0 fps decoded, latency ~4 ms (rtt 1 ms, host 4.0 ms, decode 0.5 ms), 0 dropped
+ 60.0 fps received,  60.0 fps decoded, latency ~4 ms (rtt 1 ms, host 3.8 ms, decode 0.5 ms), 0 dropped
+ 60.0 fps received,  60.0 fps decoded, latency ~4 ms (rtt 1 ms, host 3.9 ms, decode 0.5 ms), 0 dropped
+ 60.0 fps received,  60.0 fps decoded, latency ~4 ms (rtt 1 ms, host 3.7 ms, decode 0.5 ms), 0 dropped
+ 60.0 fps received,  60.0 fps decoded, latency ~4 ms (rtt 1 ms, host 4.0 ms, decode 0.4 ms), 0 dropped
+ 60.0 fps received,  60.0 fps decoded, latency ~5 ms (rtt 1 ms, host 5.0 ms, decode 0.5 ms), 0 dropped
+decode time 0.5 ms average, latency ~4 ms average
+input round trip 1.0 ms average (100 pointer moves sent; the time for the Host to acknowledge a packet on the control stream)
+frame saved to target/live-check/test-host-frame.png (1280x720, brightness spread 93.7)
+live-check OK: 604 frames decoded in 10.0 s: 60.0 fps average, latency ~4 ms average
+lumen logged 0 lumen_audio warnings
+the Test host decoded 99 input packets
+live-check --test-host: OK (frame in target/live-check/test-host-frame.png)
+Removed container lumen-test-host-r26.
+exit=0
