@@ -53,7 +53,10 @@ fn android_property(name: &std::ffi::CStr) -> Option<String> {
     let mut buf = [0u8; PROP_VALUE_MAX];
     // SAFETY: `name` is NUL-terminated, and `buf` holds PROP_VALUE_MAX bytes, the most bionic writes.
     let len = unsafe { __system_property_get(name.as_ptr(), buf.as_mut_ptr().cast()) };
-    let len = usize::try_from(len).ok().filter(|&n| n > 0)?.min(PROP_VALUE_MAX);
+    let len = usize::try_from(len)
+        .ok()
+        .filter(|&n| n > 0)?
+        .min(PROP_VALUE_MAX);
     Some(String::from_utf8_lossy(&buf[..len]).into_owned())
 }
 

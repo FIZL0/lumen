@@ -112,6 +112,10 @@ impl LiveCheckArgs {
 #[derive(Default)]
 struct Counts {
     started: Option<String>,
+    /// The decoder the Stream opened, before any frame.
+    opened: Option<String>,
+    /// The decoder that decoded the frames (it can fall back to software after the first frame).
+    decoded_by: Option<&'static str>,
     frames: u64,
     seconds: Vec<StreamStats>,
     ended: Option<Result<(), String>>,
@@ -145,6 +149,7 @@ impl SessionSink for Sink {
                 let line = format!("streaming {width}x{height} {codec}, decoder {decoder}");
                 println!("{line}");
                 c.started = Some(line);
+                c.opened = Some(decoder);
             }
             SessionEvent::Stats(s) => {
                 println!(
@@ -168,6 +173,14 @@ impl SessionSink for Sink {
                 self.notify.notify_one();
             }
         }
+    }
+
+    fn decoded_by(&self, decoder: &'static str) {
+        let mut c = self.counts.lock().unwrap();
+        if c.opened.as_deref() != Some(decoder) {
+            println!("{}", decoder_changed(c.opened.as_deref(), decoder));
+        }
+        c.decoded_by = Some(decoder);
     }
 
     fn frame(&self, frame: CpuFrame) {
@@ -418,11 +431,28 @@ pub async fn run(args: LiveCheckArgs) -> Result<String, String> {
         n => format!(", started again {n} time(s) after the Host dropped it"),
     };
     Ok(format!(
-        "{} frames decoded in {streamed:.1} s: {:.1} fps average, latency ~{} ms average{restarted}",
+        "{} frames decoded{} in {streamed:.1} s: {:.1} fps average, latency ~{} ms average{restarted}",
         c.frames,
+        decoded_by(c.decoded_by, c.opened.as_deref()),
         summary.fps,
         summary.latency.as_millis()
     ))
+}
+
+/// The line printed when frames come out of another decoder than the one the Stream opened.
+fn decoder_changed(opened: Option<&str>, decoder: &str) -> String {
+    match opened {
+        Some(opened) => format!("decoding with {decoder}, not {opened}"),
+        None => format!("decoding with {decoder}"),
+    }
+}
+
+/// The summary's " by DECODER": the decoder that decoded the frames, else (no frame reported it) the one opened.
+fn decoded_by(decoded_by: Option<&str>, opened: Option<&str>) -> String {
+    decoded_by
+        .or(opened)
+        .map(|d| format!(" by {d}"))
+        .unwrap_or_default()
 }
 
 /// The averages of a live check's one-second windows.
@@ -509,6 +539,35 @@ mod tests {
             rtt: Duration::from_millis(rtt_ms),
             ..StreamStats::default()
         }
+    }
+
+    #[test]
+    fn names_the_decoder_that_decoded_not_the_one_opened() {
+        let sink = Sink {
+            counts: Mutex::new(Counts::default()),
+            notify: tokio::sync::Notify::new(),
+            keep_frame: false,
+        };
+        // VA-API opens, then falls back to software on the first (4:4:4) frame.
+        sink.event(SessionEvent::Started {
+            width: 1280,
+            height: 720,
+            codec: lumen_proto::rtsp::VideoCodec::H264,
+            decoder: "ffmpeg-vaapi".into(),
+            pen_touch: false,
+        });
+        sink.decoded_by("ffmpeg-software");
+        let c = sink.counts.lock().unwrap();
+        assert_eq!(
+            decoded_by(c.decoded_by, c.opened.as_deref()),
+            " by ffmpeg-software"
+        );
+        assert_eq!(
+            decoder_changed(c.opened.as_deref(), "ffmpeg-software"),
+            "decoding with ffmpeg-software, not ffmpeg-vaapi"
+        );
+        // No frame reported its decoder: the one opened.
+        assert_eq!(decoded_by(None, Some("ffmpeg-vaapi")), " by ffmpeg-vaapi");
     }
 
     #[test]

@@ -154,6 +154,10 @@ pub trait SessionSink: Send + Sync + 'static {
     fn event(&self, event: SessionEvent);
     /// A decoded frame, in CPU memory.
     fn frame(&self, frame: CpuFrame);
+    /// The decoder that decoded frames: sent after the first decoded frame and again whenever it changes. It
+    /// can differ from [`SessionEvent::Started`]'s, which names the decoder before any frame (a hardware
+    /// decoder falls back to software on a stream the device cannot decode, such as 4:4:4).
+    fn decoded_by(&self, _decoder: &'static str) {}
 }
 
 enum Command {
@@ -600,6 +604,7 @@ fn decode_loop(
         }
     };
     let mut feeder = DecodeFeed::new();
+    let mut decoded_by = None;
     while let Ok(frame) = frames.recv() {
         let started = Instant::now();
         // A decoder that fails again after its reset (its codec service died) is replaced by a new one.
@@ -607,6 +612,11 @@ fn decode_loop(
             feeder.feed_reopening(&mut decoder, &mut open, &frame, &mut |f| deliver(f, &sink));
         if fed.decoded {
             stats.lock().unwrap().frame_decoded(started.elapsed());
+            let backend = decoder.backend();
+            if decoded_by != Some(backend) {
+                decoded_by = Some(backend);
+                sink.decoded_by(backend);
+            }
         }
         if fed.dropped {
             stats.lock().unwrap().frame_dropped();
@@ -743,7 +753,8 @@ impl StatsWindows {
     fn new() -> Self {
         let start = tokio::time::Instant::now();
         // The first window closes a second from now (a bare `interval` ticks at once, an empty window).
-        let mut ticker = tokio::time::interval_at(start + Duration::from_secs(1), Duration::from_secs(1));
+        let mut ticker =
+            tokio::time::interval_at(start + Duration::from_secs(1), Duration::from_secs(1));
         // After lumen was starved of CPU, the missed ticks would all fire at once (the default `Burst`), each
         // closing a window a few microseconds long with an absurd rate. `Delay` fires one tick, closing the window
         // that spans the stall, and the next a full second after it.
@@ -775,7 +786,10 @@ mod tests {
         tokio::time::advance(Duration::from_millis(5500)).await;
         // The window that spans the stall is long; every window after it is about a second again.
         let stalled = windows.next().await;
-        assert!(stalled >= Duration::from_millis(5500), "stalled window {stalled:?}");
+        assert!(
+            stalled >= Duration::from_millis(5500),
+            "stalled window {stalled:?}"
+        );
         for _ in 0..5 {
             let mut counter = StatsCounter::default();
             // 30 fps of frames arrive within each window.
@@ -789,7 +803,11 @@ mod tests {
                 "a window of {window:?} gives {:.1} fps received",
                 stats.received_fps()
             );
-            assert!(stats.received_fps() <= 60.0, "{:.1} fps received", stats.received_fps());
+            assert!(
+                stats.received_fps() <= 60.0,
+                "{:.1} fps received",
+                stats.received_fps()
+            );
         }
     }
 }
