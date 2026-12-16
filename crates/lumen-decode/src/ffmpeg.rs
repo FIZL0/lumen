@@ -229,11 +229,21 @@ impl VideoDecoder for FfmpegDecoder {
                 if let Some(api) = self.hw {
                     let on_gpu = frame.format() == ff::format::Pixel::from(api.pixel);
                     if !on_gpu && !self.fell_back {
-                        let format = frame.format().descriptor().map_or("unknown", |d| d.name());
-                        tracing::info!(
-                            "{}: the device cannot decode this stream ({format}); decoding in software",
-                            api.name
-                        );
+                        let desc = frame.format().descriptor();
+                        let format = desc.map_or("unknown", |d| d.name());
+                        // Few devices decode 4:4:4, so that fallback is expected; a 4:2:0 one means the
+                        // driver or FFmpeg build lost a profile it should have.
+                        if desc.is_some_and(|d| d.log2_chroma_w() == 0 && d.log2_chroma_h() == 0) {
+                            tracing::info!(
+                                "{}: the device cannot decode this 4:4:4 stream ({format}); decoding in software",
+                                api.name
+                            );
+                        } else {
+                            tracing::warn!(
+                                "{}: the device cannot decode this stream ({format}); decoding in software",
+                                api.name
+                            );
+                        }
                     }
                     self.fell_back = !on_gpu;
                 }

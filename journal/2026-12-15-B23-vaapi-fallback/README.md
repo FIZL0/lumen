@@ -27,8 +27,10 @@ is load on the machine from other agents' test gates during the 12-15 run. This 
 ## What changed
 
 - `crates/lumen-decode/src/ffmpeg.rs`: `get_format` logs the fallback at debug instead of warn, because it is
-  expected and not a fault. The one info line in `receive` now names the stream's pixel format, e.g.
-  "ffmpeg-vaapi: the device cannot decode this stream (yuv444p); decoding in software".
+  expected and not a fault. The one line in `receive` now names the stream's pixel format, e.g.
+  "ffmpeg-vaapi: the device cannot decode this 4:4:4 stream (yuv444p); decoding in software". It is info for a
+  4:4:4 stream (few devices decode 4:4:4) and still a warning for any other (4:2:0 falling back means the
+  driver or FFmpeg build lost a profile): a spec-review fix, so a real driver regression still shows.
 - `crates/lumen-decode/tests/fallback_log.rs` (new): decodes the HEVC 4:4:4 fixture with
   `Acceleration::Auto` under a tracing subscriber that records WARN events. It asserts that no warning is
   logged.
@@ -39,13 +41,17 @@ is load on the machine from other agents' test gates during the 12-15 run. This 
   not offered; decoding in software"]` (decoded by ffmpeg-software). After the fix it passes.
 - Live check on main, before: the WARN line was printed, 60.0 fps average.
 - Live check after the fix: no "decoding in software" warning, 609 frames in 10.1 s, 60.0 fps average, exit
-  0. This meets the Check (no warning, above 55 fps).
+  0. This meets the Check (no warning, above 55 fps). Again after the review fix: 610 frames in 10.1 s,
+  60.0 fps, 0 dropped in every second, no warning.
+- The test uses the HEVC 4:4:4 fixture, while the Test host sends H.264 4:4:4; both take the same fallback
+  path (no VAAPI format in `get_format`), and the live check covers H.264.
 
 ## Follow-up
 
 - The live check prints "streaming 1280x720 H.264, decoder ffmpeg-vaapi" at the start, before the first
   frame. So it names VA-API even when the decoder falls back to software. Filed as B24 (low) with
   `agent-runner plan add`.
+- The 12-15 stalls: filed as R26 (low), to run the live check under load and record them.
 
 ## Not verified
 
