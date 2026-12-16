@@ -21,24 +21,19 @@ Three queued tasks will let agents run whole groups without a person:
 
 ## iPhone (the iPhone 15 Pro rig, docs/iphone.md)
 
-- Extra-keys row in a Stream: tap Esc, Tab, Ctrl+key, Alt+key, Super and the arrows, and see the Host get each key and chord (F33).
-- Keyboard toolbar after the system hides the Soft keyboard: show it, latch Ctrl, swipe the keyboard down; one tap brings it back with Ctrl not latched (B8).
-- Turning the phone: the Host list in landscape, and turning the phone during a Stream follows the device in Portrait mode (T40, F11).
-- Hear the Host's sound on the iPhone for 30 s of a Stream (B12).
-- An AV1 Stream decoded through VideoToolbox on the iPhone 15 Pro (A17 Pro): picture and colours right (F36).
-- Clipboard sync on the iPhone (UIPasteboard) with a Host that allows it (F12).
-- Discovery on the iPhone: a Host on the same LAN shows in the Host list (F14).
-- Discovery over Tailscale on the iPhone: with Tailscale on and Wi-Fi off (mobile data), open Hosts; a saved Host shows up over Tailscale. If the rig cannot turn Wi-Fi off, mark it needs-a-person (F22).
-- Type "lumen typed" with the Soft keyboard into a terminal on a Linux Host with working input, and see the words, not hex. T4a showed the Host gets the right key presses, but the Test host has no screen input to show them on (B11).
-- Phone keyboard: drag the keyboard handle with a finger, a three-finger tap opens the Soft keyboard, and the ⋯ panel sits above it (F42).
-- Edge menu: swipe in from the left edge; the menu opens, a row runs its action, a tap beside it closes it, and the system back swipe does not take the edge first (F43).
-- Settings and the Portrait Key combo while streaming (F44), and the one-time PIN form with the Soft keyboard (F46).
-- Each Touch mode against a Host: tap, long press, drag, two-finger scroll, and Touch passthrough (F49); against an older Sunshine Host, Touch passthrough falls back to Direct touch (F53).
-- The new phone UI: the Host list as a grouped list, the Add a computer sheet and the pairing sheet look right and work (`scripts/iphone-check.sh phone`) (F55).
-- Follow device held upright: stream from Sunshine (or Apollo with its Virtual display off) with Portrait at Follow device, hold the phone upright; the Host's wide desktop is upright and fitted, not sideways (B25).
-- Home indicator during a Stream, once F57 lands: it fades while the Stream is up, comes back on the Host list, and the first swipe up from the bottom edge is deferred; the picture held sideways stays edge to edge (F57, R31, R28).
-- Moving between Wi-Fi and mobile data during a Stream with a Host reached over Tailscale: does the Stream reconnect without picking the Host again? T67's offline test runs first; if the rig cannot turn Wi-Fi off, mark it needs-a-person (T67).
-- Pinch to zoom, pan and Fit picture during a Stream: how it feels, whether the 30-point pinch threshold is right, and that two-finger scrolling does not feel late. Needs a person: the rig cannot make a two-finger pinch (F56; on the runner's list).
+T56 (2026-12-16) ran this group on the rig against the Test host. The lines that passed are under **Already
+covered**. Each line left here says why the rig could not finish it, or names the bug it found.
+
+- Needs a person: hear the Host's sound on the iPhone for 30 s of a Stream. T56 saw in iOS's log that lumen's audio session played for the whole 30 s. Nobody listened, and the Test host's sound is silent (B12).
+- Needs a Host that encodes AV1: an AV1 Stream decoded through VideoToolbox on the iPhone 15 Pro (A17 Pro), with the picture and colours right. The Test host's software encoder has no AV1; T56 tried `av1_mode = 2` and Sunshine refused it (F36).
+- Needs a person: discovery over Tailscale on the iPhone. With Tailscale on and Wi-Fi off (mobile data), open Hosts; a saved Host shows up over Tailscale. The rig's phone has no mobile service (the status bar shows SOS) (F22).
+- Needs a Linux Host with working input: type "lumen typed" with the Soft keyboard into a terminal and see the words, not hex. T4a and T56 showed the Host gets the right key presses, but the Test host has no input device to show them with (B11).
+- Needs a person: the home indicator during a Stream. It fades while the Stream is up, comes back on the Host list, and the first swipe up from the bottom edge is deferred; held sideways, the picture stays edge to edge. Screenshots do not show the indicator, and the rig's synthetic swipe up went straight to the app switcher, so it cannot tell whether a real finger's first swipe is deferred (F57, R31, R28).
+- Needs a person: move between Wi-Fi and mobile data during a Stream with a Host reached over Tailscale. Does the Stream reconnect without picking the Host again? T67's offline test runs first. The rig's phone has no mobile service (T67).
+- Needs a person: pinch to zoom, pan and Fit picture during a Stream. How it feels, whether the 30-point pinch threshold is right, and that two-finger scrolling does not feel late. The rig cannot make a two-finger pinch (F56; on the runner's list).
+- Failed, bug B30: Portrait while streaming (⋯ panel or Edge menu). It runs, but with the phone upright and a Sunshine Host nothing visibly changes, because it toggles Follow device to Off, which looks the same since B25 (F44).
+- Not settled, R32: in Trackpad mode, a long press then a drag in one gesture got no button press under the rig's synthetic touch, while a still long press did. R32 finds out whether lumen or the rig is at fault (F49).
+- Other bugs T56 found here: B27 (a paired Host also listed under Found nearby), B28 (the pairing sheet names web page port 47990 for a Host on another port), and B29 (a Host restart is reported as "This computer was too busy").
 
 ## Android phone (none is attached to this machine yet)
 
@@ -68,6 +63,9 @@ Three queued tasks will let agents run whole groups without a person:
 - Clipboard sync from lumen-app both ways during a Stream (F12).
 - A Stream with video encryption on (F24a).
 - Text typed with a phone's Soft keyboard arrives on the Windows Host (T32; needs the iPhone rig as well as Apollo).
+- Clipboard sync on the iPhone (UIPasteboard) during a Stream, both ways (F12; needs the iPhone rig as well as Apollo. Sunshine has no clipboard, so T56 could not run it).
+- Touch passthrough from the iPhone: the Host gets touch packets, not mouse packets (F49; needs the iPhone rig as well as a Host that takes touch. The Test host takes none, so T56 saw it fall back to Direct touch).
+- One-time PIN pairing from the iPhone: T56 checked the form with the Soft keyboard; the pairing itself needs Apollo. Against Sunshine, the form waits with no end (F46).
 - Pair with Apollo's one-time PIN (T52 queued, after T46).
 - A Host's own Virtual display setting (F48).
 - The busy-computer restart against Apollo: the "too busy" message shows long enough to read and the Stream comes back (B21; the Test host run is T57's, see below).
@@ -118,7 +116,7 @@ Three queued tasks will let agents run whole groups without a person:
 ## Agents can run these now (no person needed)
 
 - Opening cost on the T490: copy the release test binary there and run `--ignored --nocapture opening_cost` (F24a; T48 queued, waits for the T490).
-- The iPhone group above, with the iPhone 15 Pro rig, once it is on USB again (T56).
+- Done (T56, 2026-12-16): the iPhone group above, with the iPhone 15 Pro rig. What it could not run is still listed there, with the reason.
 - The Apollo group above, once T46's Apollo Host on the T490 is up (T58).
 - Done (T57, 2026-12-15): the busy-computer restart (F54a) in the app window against the Test host passes; the message shows only about 0.3 s (B21).
 
@@ -189,6 +187,20 @@ These checks were run by a later task, or no longer apply. Nobody needs to do th
 - Soft keyboard show and typing on an iPhone (F37): T4a.
 - Several Streams on the Android emulator with no repeated flush lines (B16), and lumen_app decode debug lines with the log level raised (F39): T49 ran 5 Streams; the picture showed about 7 s after Connect each time. T53 then killed the emulator's codec service during a Stream, and the decoder-failure line came up (lumen did not recover: follow-up bug B20).
 - Phone layout by picture (T66): `cargo test -p lumen-app --test phone_layout` draws the Stream view (a 1920x1080 Stream from a Host that cannot make a tall display, Portrait at Follow device, in the iPhone 15 Pro's 1179x2556 screen upright and 2556x1179 sideways), the Host list and the Edge menu offscreen with wgpu, writes PNGs (target/tmp/phone-layout), and checks the pixels: the desktop upright with its bright corner top left, the black bars where Scaling mode puts them, the picture clear of the status bar and Dynamic Island, and the Host list and Edge menu inside the Safe area. It fails if the picture is turned a quarter, as B25's was. The upright B25 check on the real iPhone above stays: this checks lumen's drawing, not the phone.
+
+T56 (2026-12-16) ran these on the iPhone 15 Pro rig against the Test host. It read the Host's input from Sunshine's debug log, and the screen from screenshots. The journal (journal/2026-12-15-T56-iphone-checks) has the details.
+
+- Extra-keys row in a Stream (F33): the Host got Esc, Tab, Ctrl+c, Alt+x, Super+e and the four arrows, each with the right modifiers, and the typed text as key presses.
+- Keyboard toolbar after the Soft keyboard is hidden (B8): with Ctrl latched, hiding the keyboard and one tap on the handle bring it back with Ctrl not latched. An iPhone has no swipe-down hide: a swipe on the keyboard is swipe-typing. Going Home and back, iOS shows the keyboard again by itself, with Ctrl still latched.
+- Turning the phone (T40, F11): the Host list fits in landscape, and during a Stream the picture follows the turn, upright and fitted.
+- Discovery on the iPhone (F14): a fresh install listed two Hosts on the same LAN, marked Local network.
+- Phone keyboard (F42): the handle drags along the edge and snaps to the nearer side; a three-finger tap opens the Soft keyboard; the ⋯ panel sits above it.
+- Edge menu (F43): a swipe in from the left edge opens it, a row (Stats) runs its action and closes it, and a tap beside it closes it. iOS has no system back swipe to compete with it.
+- Settings (F44): open from the Host list and scroll through every group. The Portrait part failed: bug B30 above.
+- One-time PIN form with the Soft keyboard (F46): both fields take typing, the passphrase is masked, and the sheet moves above the keyboard. The pairing itself is in the Apollo group.
+- Touch modes (F49, F53): Trackpad (tap, still long press, two-finger scroll, two-finger tap) and Direct touch (tap, long press for the right button, drag with the button held, two-finger scroll) sent the right packets. Touch passthrough fell back to Direct touch on a Host that takes no touch. Passthrough's own packets are in the Apollo group, and a long press then a drag is R32.
+- The new phone UI (F55): the grouped Host list, the Add a computer sheet and the pairing sheet show and work. `scripts/iphone-check.sh phone` now reads the pairing PIN from its new digit boxes, and taps the keyboard handle instead of the old top-right button.
+- Follow device held upright (B25): from Sunshine, the wide desktop is upright and fitted, with black bars above and below.
 
 B4 and B7 were the same check; it is one line under Ears. F37's Android check said "no APK until F31 lands"; F31
 has landed, so it is the Keyboard toolbar line under Android phone.

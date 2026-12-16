@@ -75,9 +75,14 @@ Run `scripts/iphone-check.sh [build|sign|host|phone|all]`. The default is `all`.
   `scripts/test-host/pin.sh`. It then taps the Host's name in My computers (the second "lumen-test-host" on screen; the
   first is the "Paired with lumen-test-host" message), and compares two Stream screenshots 10 s apart (the xclock
   moves). The Stream has started when the "computers" heading (My computers) is gone. It drags and taps for Trackpad
-  mode, taps the Keyboard toolbar's button (top right), and types. Then it reads the Host's debug log. On exit it
-  releases the phone's lock (`ui-15.sh unlock` closes apps and locks the screen).
+  mode, taps the keyboard handle (the round button on the right edge, about halfway down), and types. Then it reads
+  the Host's debug log. On exit it releases the phone's lock (`ui-15.sh unlock` closes apps and locks the screen).
 - `all`: runs the four steps in order, then stops the Test host. `KEEP_HOST=1` keeps it running.
+
+To drive the phone by hand with the same helpers (`tap`, `shot`, `ocr`, `wait_word`, and `u` for `ui-15.sh`),
+take the lock with `ui-15.sh lock <task id>`, set `IPHONE_ME` to that id, and source the script in bash:
+`. scripts/iphone-check.sh`. Sourced, it runs no step and leaves the lock alone. T56 ran the iPhone group of
+`docs/checks.md` this way.
 
 ## Settings
 
