@@ -9,8 +9,11 @@
   `summary_leaves_out_the_windows_after_the_stop` (R26's run 1 shape: was 54.1, now 60.0).
 - The brief named only `scripts/live-check.sh`, but the average is computed in the binary, so the fix had to go
   there; computing a second average in the script from the printed lines would have duplicated it.
-- `scripts/live-check.sh --test-host`: warns (does not fail) when the 1-minute load average is at or above
-  `nproc`.
+- `scripts/live-check.sh --test-host`: warns (does not fail) when the 1-minute load average exceeds `nproc`.
+- Review: it noted that a normal run now drops the last full streamed second as well as the teardown windows.
+  Kept on purpose: in R26 the 0 fps tick closed *before* the (late) stop, so only dropping the last streamed
+  window catches it; teardown ticks after the stop are a separate case. One good second less in a 10 s average
+  costs nothing. The plain (non --test-host) live check gets the same averaging.
 
 ## Check
 

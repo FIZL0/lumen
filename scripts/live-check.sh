@@ -76,7 +76,7 @@ pin_pid=$!
 # dropped frames are read with that in mind. It only warns.
 load1="$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || true)"
 cores="$(nproc 2>/dev/null || echo 0)"
-if [ -n "$load1" ] && [ "$cores" -gt 0 ] && [ "${load1%%.*}" -ge "$cores" ]; then
+if [ -n "$load1" ] && awk -v l="$load1" -v c="$cores" 'BEGIN { exit !(c > 0 && l > c) }'; then
   echo "live-check: warning: 1-minute load average $load1 is above the $cores cores; fps may drop from starvation" >&2
 fi
 
