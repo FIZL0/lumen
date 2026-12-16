@@ -12,7 +12,7 @@
 
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -30,6 +30,8 @@ const SLACK: Duration = Duration::from_secs(5);
 /// until stopped, then closes its socket.
 struct MockControl {
     stop: Arc<AtomicBool>,
+    /// Control messages received from the Client (START A, START B, pings).
+    received: Arc<AtomicUsize>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -38,7 +40,9 @@ impl MockControl {
     fn serve(socket: UdpSocket) -> (MockControl, SocketAddr) {
         let addr = socket.local_addr().unwrap();
         let stop = Arc::new(AtomicBool::new(false));
+        let received = Arc::new(AtomicUsize::new(0));
         let flag = stop.clone();
+        let count = received.clone();
         let thread = thread::spawn(move || {
             let settings = HostSettings {
                 peer_limit: 4,
@@ -48,9 +52,10 @@ impl MockControl {
             let mut host = Host::new(socket, settings).unwrap();
             while !flag.load(Ordering::Relaxed) {
                 match host.service() {
-                    Ok(Some(
-                        Event::Connect { .. } | Event::Receive { .. } | Event::Disconnect { .. },
-                    )) => {}
+                    Ok(Some(Event::Receive { .. })) => {
+                        count.fetch_add(1, Ordering::Relaxed);
+                    }
+                    Ok(Some(Event::Connect { .. } | Event::Disconnect { .. })) => {}
                     Ok(None) => thread::sleep(Duration::from_millis(1)),
                     Err(_) => break,
                 }
@@ -60,6 +65,7 @@ impl MockControl {
         (
             MockControl {
                 stop,
+                received,
                 thread: Some(thread),
             },
             addr,
@@ -110,9 +116,10 @@ async fn link_change() -> (Option<ControlEvent>, Duration) {
     stream.video_seen();
     // The Stream runs: pings go out every 100 ms and the Host acknowledges them.
     tokio::time::sleep(Duration::from_millis(500)).await;
+    let received = mock.received.load(Ordering::Relaxed);
     assert!(
-        stream.stats().round_trip_time < Duration::from_secs(1),
-        "the mock Host answers before the link changes"
+        received >= 3,
+        "the mock Host gets START A, START B and pings before the link changes, got {received} messages"
     );
 
     let dropped = Instant::now();
