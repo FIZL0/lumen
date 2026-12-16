@@ -662,6 +662,51 @@ mod tests {
         run(&mut screen, &rows, &[vec![], tap(back), vec![]]);
         assert_eq!(screen.page, Page::List);
     }
+
+    /// B27: a Host added by one typed address and paired by another is saved twice: the added entry has no
+    /// `uniqueid` yet, the paired one has it. Discovery answers on both addresses with that `uniqueid`. The list
+    /// shows it once, under My computers, with Connect (not again under Found nearby with Pair).
+    #[test]
+    fn a_host_saved_twice_shows_once_under_my_computers() {
+        use crate::config::{AppConfig, SavedHost};
+        use lumen_proto::ServerInfo;
+        use lumen_proto::discover::{DiscoveredHost, HostAddress, Source};
+
+        let mut config = AppConfig::default();
+        config.hosts.push(SavedHost {
+            addresses: vec!["lumen-test-host:57989".into()],
+            ..Default::default()
+        });
+        config.hosts.push(SavedHost {
+            name: "lumen-test-host".into(),
+            unique_id: "ID-TEST".into(),
+            addresses: vec!["192.168.1.20:57989".into()],
+            paired: true,
+            mac: None,
+        });
+        let address = |a: &str| HostAddress {
+            address: a.into(),
+            port: 57989,
+            source: Source::Manual,
+            label: None,
+        };
+        let discovered = [DiscoveredHost {
+            unique_id: "ID-TEST".into(),
+            info: ServerInfo {
+                hostname: "lumen-test-host".into(),
+                unique_id: "ID-TEST".into(),
+                ..Default::default()
+            },
+            addresses: vec![address("lumen-test-host"), address("192.168.1.20")],
+        }];
+        let rows = crate::hosts::merge_hosts(&config, &discovered);
+        let rects = row_rects(&rows);
+        assert_eq!(rects.len(), 1, "the Host shows {} times", rects.len());
+        let left = egui::pos2(rects[0].left() + 80.0, rects[0].center().y);
+        let mut screen = HostsScreen::default();
+        let actions = run(&mut screen, &rows, &[vec![], tap(left)]);
+        assert_eq!(actions[1], Some(HostsAction::Connect("ID-TEST".into())));
+    }
 }
 
 /// Pictures of the Host list, its sheets and the Settings screen, drawn offscreen with egui-wgpu, for a look

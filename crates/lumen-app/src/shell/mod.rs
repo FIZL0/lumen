@@ -1774,18 +1774,8 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                         .iter()
                         .map(|a| hosts::join_address(&a.address, a.port))
                         .collect();
-                    if self.config.hosts.iter().any(|h| {
-                        h.unique_id == d.unique_id
-                            || h.addresses.iter().any(|a| addresses.contains(a))
-                    }) {
-                        self.config.upsert_host(SavedHost {
-                            name: d.info.hostname.clone(),
-                            unique_id: d.unique_id.clone(),
-                            addresses: Vec::new(),
-                            paired: false,
-                            mac: None,
-                        });
-                    }
+                    self.config
+                        .learn_host(&d.unique_id, &d.info.hostname, &addresses);
                 }
                 self.discovered = found;
                 self.save_config();

@@ -104,6 +104,7 @@ pub fn merge_hosts(config: &AppConfig, discovered: &[DiscoveredHost]) -> Vec<Hos
             }
         })
         .collect();
+    fold_same_host(&mut rows, config);
     for d in discovered {
         if rows.iter().any(|r| r.unique_id == d.unique_id) {
             continue;
@@ -129,6 +130,41 @@ pub fn merge_hosts(config: &AppConfig, discovered: &[DiscoveredHost]) -> Vec<Hos
         });
     }
     rows
+}
+
+/// Folds saved rows with the same `uniqueid` into the first of them (B27): a Host added by one typed address and
+/// paired by another is saved twice until discovery tells lumen they are one Host. The row is paired when either
+/// is, keeps every address, and takes the name of an entry that has one. `rows` are in `config.hosts` order.
+fn fold_same_host(rows: &mut Vec<HostRow>, config: &AppConfig) {
+    let mut named: Vec<bool> = config.hosts.iter().map(|h| !h.name.is_empty()).collect();
+    let mut i = 0;
+    while i < rows.len() {
+        let first = rows[..i]
+            .iter()
+            .position(|r| !r.unique_id.is_empty() && r.unique_id == rows[i].unique_id);
+        let Some(first) = first else {
+            i += 1;
+            continue;
+        };
+        let row = rows.remove(i);
+        let row_named = named.remove(i);
+        let into = &mut rows[first];
+        if !named[first] && row_named {
+            into.name = row.name;
+            named[first] = true;
+        }
+        for a in row.addresses {
+            if !into.addresses.contains(&a) {
+                into.addresses.push(a);
+            }
+        }
+        into.paired |= row.paired;
+        into.online |= row.online;
+        into.busy |= row.busy;
+        if into.mac.is_none() {
+            into.mac = row.mac;
+        }
+    }
 }
 
 /// What to search: every saved address, plus mDNS and Tailscale peers unless the settings turn them off.

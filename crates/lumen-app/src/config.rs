@@ -226,6 +226,48 @@ impl AppConfig {
         }
     }
 
+    /// What discovery learned about a Host: it answered with this `uniqueid` and `name` on these `addresses`
+    /// (`host:port`). Every saved entry with that `uniqueid`, or with none yet and one of those addresses, takes
+    /// both, and entries that turn out to be one Host merge into the first (B27: a Host added by one typed
+    /// address and paired by another was saved twice). Saves no new address. True when the saved Hosts changed.
+    pub fn learn_host(&mut self, unique_id: &str, name: &str, addresses: &[String]) -> bool {
+        if unique_id.is_empty() {
+            return false;
+        }
+        let before = self.hosts.clone();
+        for h in &mut self.hosts {
+            let same = h.unique_id == unique_id
+                || (h.unique_id.is_empty() && h.addresses.iter().any(|a| addresses.contains(a)));
+            if same {
+                h.unique_id = unique_id.to_string();
+                if !name.is_empty() {
+                    h.name = name.to_string();
+                }
+            }
+        }
+        if let Some(first) = self.hosts.iter().position(|h| h.unique_id == unique_id) {
+            let mut i = first + 1;
+            while i < self.hosts.len() {
+                if self.hosts[i].unique_id != unique_id {
+                    i += 1;
+                    continue;
+                }
+                let other = self.hosts.remove(i);
+                let into = &mut self.hosts[first];
+                into.paired |= other.paired;
+                if into.mac.is_none() {
+                    into.mac = other.mac;
+                }
+                for a in other.addresses {
+                    if !into.addresses.contains(&a) {
+                        into.addresses.push(a);
+                    }
+                }
+            }
+        }
+        self.hosts != before
+    }
+
     /// Saves the MAC address the Host with this `uniqueid` gave in its HTTPS serverinfo, for Wake. A missing
     /// or unreadable MAC (all zeroes, as over plain HTTP) keeps the one saved before. True when the saved
     /// Host changed (save the config then).
