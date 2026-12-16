@@ -700,6 +700,8 @@ mod tests {
             addresses: vec![address("lumen-test-host"), address("192.168.1.20")],
         }];
         let rows = crate::hosts::merge_hosts(&config, &discovered);
+        // The list puts paired rows under My computers and the rest under Found nearby.
+        assert!(rows.iter().all(|r| r.paired), "a row under Found nearby: {rows:?}");
         let rects = row_rects(&rows);
         assert_eq!(rects.len(), 1, "the Host shows {} times", rects.len());
         let left = egui::pos2(rects[0].left() + 80.0, rects[0].center().y);
