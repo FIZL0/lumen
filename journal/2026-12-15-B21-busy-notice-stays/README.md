@@ -41,6 +41,12 @@ T57 found that the Busy-restart notice in the App shell went away too fast to re
 - [after-3-gone.png](after-3-gone.png): the status is gone.
 - The picture is live meanwhile. Screenshots 30, 45 and 60 are different files (the xclock ticks).
 
+## Second landing
+
+- The first `done` did not merge: the merge's gate ran out of memory (the linker was killed while building `stats_overlay`), not a code fault. It was parked as wip/B21.
+- Its two code commits were cherry-picked onto the new main. GLOSSARY.md clashed with F55's new entries; both were kept.
+- `cargo test -p lumen-app --test stream_restart --test stats_overlay` passed again (9 and 9). The window check was not run again: the code is the same.
+
 ## Not verified
 
 - Apollo. Agents must not start windows-vm, and the Test host is Sunshine.
