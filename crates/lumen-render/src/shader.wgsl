@@ -72,6 +72,9 @@ fn fs_convert(in: VsOut) -> @location(0) vec4<f32> {
 struct PresentParams {
     // x: rotation (0 none, 1 cw90, 2 half, 3 ccw90), y: 1 when the target is an sRGB format.
     flags: vec4<u32>,
+    // The part of the picture drawn (x, y, width, height), as fractions of its on-screen size: all of it
+    // (0, 0, 1, 1) unless zoomed in.
+    crop: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> pp: PresentParams;
@@ -86,7 +89,8 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
 
 @fragment
 fn fs_present(in: VsOut) -> @location(0) vec4<f32> {
-    let o = in.uv;
+    // On-screen picture coordinates first (zoom crop), then turned back to the picture's own axes.
+    let o = pp.crop.xy + in.uv * pp.crop.zw;
     var uv = o;
     switch pp.flags.x {
         case 1u: { uv = vec2<f32>(o.y, 1.0 - o.x); }

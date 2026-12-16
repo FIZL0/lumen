@@ -118,6 +118,29 @@ impl PortraitChoice {
         }
     }
 
+    /// The plan for a Stream of `base` in a window of this size, on a Host with `strategy`.
+    ///
+    /// `phone` is whether the Stream follows the device ([`follows_device`]). On a phone, Follow device with a
+    /// Host that cannot make a tall display ([`Strategy::RotateLocally`]) keeps the wide desktop upright and
+    /// fits it in the window: the phone is held upright, its screen is not a turned monitor, so turning the
+    /// picture would only show the desktop sideways. Always still turns the picture.
+    pub fn plan(
+        self,
+        base: (u32, u32),
+        window: (u32, u32),
+        phone: bool,
+        strategy: Strategy,
+    ) -> StreamPlan {
+        let orientation =
+            if self == PortraitChoice::FollowDevice && phone && strategy == Strategy::RotateLocally
+            {
+                Some(Orientation::Landscape)
+            } else {
+                self.orientation(window)
+            };
+        plan(base, orientation, strategy)
+    }
+
     /// The choice after the Portrait Key combo, for a Stream now at `self` whose saved setting is `setting`.
     /// The combo flips between the setting and its opposite: away from the setting it goes back to the
     /// setting (so following the device is never lost for the Stream); at the setting, a Stream that is

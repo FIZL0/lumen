@@ -152,6 +152,7 @@ fn combo_label(action: Action) -> &'static str {
         Action::PasteAsTyping => "Paste as typing",
         Action::SendCtrlAltDel => "Ctrl+Alt+Del",
         Action::TogglePortrait => "Portrait",
+        Action::FitPicture => "Fit picture",
     }
 }
 

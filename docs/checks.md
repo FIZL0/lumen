@@ -28,11 +28,17 @@ Three queued tasks will let agents run whole groups without a person:
 - An AV1 Stream decoded through VideoToolbox on the iPhone 15 Pro (A17 Pro): picture and colours right (F36).
 - Clipboard sync on the iPhone (UIPasteboard) with a Host that allows it (F12).
 - Discovery on the iPhone: a Host on the same LAN shows in the Host list (F14).
+- Discovery over Tailscale on the iPhone: with Tailscale on and Wi-Fi off (mobile data), open Hosts; a saved Host shows up over Tailscale. If the rig cannot turn Wi-Fi off, mark it needs-a-person (F22).
 - Type "lumen typed" with the Soft keyboard into a terminal on a Linux Host with working input, and see the words, not hex. T4a showed the Host gets the right key presses, but the Test host has no screen input to show them on (B11).
 - Phone keyboard: drag the keyboard handle with a finger, a three-finger tap opens the Soft keyboard, and the ⋯ panel sits above it (F42).
 - Edge menu: swipe in from the left edge; the menu opens, a row runs its action, a tap beside it closes it, and the system back swipe does not take the edge first (F43).
 - Settings and the Portrait Key combo while streaming (F44), and the one-time PIN form with the Soft keyboard (F46).
 - Each Touch mode against a Host: tap, long press, drag, two-finger scroll, and Touch passthrough (F49); against an older Sunshine Host, Touch passthrough falls back to Direct touch (F53).
+- The new phone UI: the Host list as a grouped list, the Add a computer sheet and the pairing sheet look right and work (`scripts/iphone-check.sh phone`) (F55).
+- Follow device held upright: stream from Sunshine (or Apollo with its Virtual display off) with Portrait at Follow device, hold the phone upright; the Host's wide desktop is upright and fitted, not sideways (B25).
+- Home indicator during a Stream, once F57 lands: it fades while the Stream is up, comes back on the Host list, and the first swipe up from the bottom edge is deferred; the picture held sideways stays edge to edge (F57, R31, R28).
+- Moving between Wi-Fi and mobile data during a Stream with a Host reached over Tailscale: does the Stream reconnect without picking the Host again? T67's offline test runs first; if the rig cannot turn Wi-Fi off, mark it needs-a-person (T67).
+- Pinch to zoom, pan and Fit picture during a Stream: how it feels, whether the 30-point pinch threshold is right, and that two-finger scrolling does not feel late. Needs a person: the rig cannot make a two-finger pinch (F56; on the runner's list).
 
 ## Android phone (none is attached to this machine yet)
 
@@ -51,7 +57,9 @@ Three queued tasks will let agents run whole groups without a person:
 - Clipboard sync on the phone with a Host that allows it (F12).
 - Turning the phone during a Stream follows the device in Portrait mode (F11).
 - Discovery on the phone: a Host on the same LAN shows in the Host list (F14).
+- Discovery over Tailscale on the phone: with Tailscale on and the phone off the home Wi-Fi (mobile data), open Hosts; a saved Host shows up over Tailscale (F22).
 - Hear the Host's sound on the phone (F9).
+- The new phone UI: the Host list, Add a computer sheet, pairing sheet and Settings screen look right, and Back leaves Settings and closes a sheet (F55).
 
 ## Apollo (a Windows Host running Apollo; never the windows-vm on this desktop)
 
@@ -62,6 +70,7 @@ Three queued tasks will let agents run whole groups without a person:
 - Text typed with a phone's Soft keyboard arrives on the Windows Host (T32; needs the iPhone rig as well as Apollo).
 - Pair with Apollo's one-time PIN (T52 queued, after T46).
 - A Host's own Virtual display setting (F48).
+- The busy-computer restart against Apollo: the "too busy" message shows long enough to read and the Stream comes back (B21; the Test host run is T57's, see below).
 
 ## Mac (the MacBook Air, at the Mac with the screen unlocked)
 
@@ -86,7 +95,6 @@ Three queued tasks will let agents run whole groups without a person:
 - The one-time hint naming the Key combo prefix shows in the first Stream and not in the second (F41).
 - The stats Key combo pressed three times: one line, the Full overlay (with received fps, IDR frames asked and audio packets lost), then nothing (F40a, F52).
 - Each new Settings row in a real Stream: Sharp and Whole steps scaling, Input grab Fullscreen and Always, a Ctrl+Alt prefix (F48).
-- Load this computer for about 6 s during a Stream: lumen says it is starting the Stream again, then the picture is back (F54a).
 
 ## Ears (speakers on this desktop)
 
@@ -105,14 +113,14 @@ Three queued tasks will let agents run whole groups without a person:
 ## A Host whose encoder offers 4:4:4
 
 - A 4:4:4 Stream: sharp coloured text, right colours, and the CPU use of software decoding on the T490 (F47).
-- Hardware 4:4:4 HEVC decode on a GPU that has a 4:4:4 decoder (Intel Gen11 or later, or Windows D3D11). This desktop's AMD GPU and the T490's UHD 620 have none (F51).
+- Hardware 4:4:4 HEVC decode on a GPU that has a 4:4:4 decoder (Intel Gen11 or later, or Windows D3D11). This desktop's AMD GPU and the T490's UHD 620 have none (F51, B23).
 
 ## Agents can run these now (no person needed)
 
 - Opening cost on the T490: copy the release test binary there and run `--ignored --nocapture opening_cost` (F24a; T48 queued, waits for the T490).
 - The iPhone group above, with the iPhone 15 Pro rig, once it is on USB again (T56).
 - The Apollo group above, once T46's Apollo Host on the T490 is up (T58).
-- The busy-computer restart (F54a) against the virtual test host (T57).
+- Done (T57, 2026-12-15): the busy-computer restart (F54a) in the app window against the Test host passes; the message shows only about 0.3 s (B21).
 
 ## On the runner's list
 
@@ -122,7 +130,7 @@ left off where an agent can run the check once its tool is back.
 
 1. Android phone: install the APK, connect to a Host, and see the picture within seconds; a finger moves the pointer, the Soft keyboard types and deletes, and sound plays (Android phone group: install, decode, Trackpad, delete, sound).
 2. Android phone: during a Stream press Home and come back, and open lumen 20 times with Force stop in between; it opens and the Stream goes on (Android phone group: Home, Don't keep activities, Force stop, decoder recovery).
-3. Android phone: the rest of the Android phone group: keyboard button and cutout, back key with Ctrl latched, quick taps, Edge menu, Settings, Touch modes, clipboard, turning, discovery.
+3. Android phone: the rest of the Android phone group: keyboard button and cutout, back key with Ctrl latched, quick taps, Edge menu, Settings, Touch modes, clipboard, turning, discovery, the new Host list and sheets, Back leaving Settings and closing sheets.
 4. MacBook Air, unlocked: use lumen; the Host list shows, typing works, a Stream shows, and after the Accessibility prompt Super and Cmd+Tab reach the Host (Mac group).
 5. A real Windows computer with a GPU: a Stream decodes in hardware, and Win, Alt+Tab and held keys reach the Host (Windows computer group).
 6. This desktop at the keyboard: in a Stream, keyboard and mouse reach the Host, input grab keeps Super and Alt+Tab, the stats Key combo cycles three steps, and the first-Stream hint shows once (this desktop group).
@@ -130,6 +138,23 @@ left off where an agent can run the check once its tool is back.
 8. Wake a sleeping Host on the same LAN with the Wake button in the Host list (Wake-on-LAN group).
 9. A Host with two or more displays: switch displays with the next display Key combo (two Host displays group).
 10. A Host that offers 4:4:4: the Stream shows sharp coloured text in the right colours (4:4:4 group).
+
+T60 (2026-12-15) cut the list back to these ten: F22's Tailscale check went into the iPhone and Android phone
+groups (T56 runs the iPhone one with the rig), and B21's Apollo check went into the Apollo group (T58 runs it).
+
+T61 (2026-12-15) cut it to ten again: F55's iPhone check went into the iPhone group (T56 runs it with the rig) and its Android check into the Android phone group (item 3 above).
+
+T65 (2026-12-16) cut it from 11 to 8: B25's iPhone check went into the iPhone group (T56 runs it with the rig),
+B21's came back although the Apollo group already holds it (now "long enough to read"), and B23's hardware 4:4:4
+decode check was already in the 4:4:4 group (F51). The runner's list also keeps the three Android phone checks
+as one item (T62), so it holds items 1 to 3 as one and 4 to 10 as they are.
+
+T68 (2026-12-16) cut it from 13 to 9. Items 1 to 3 (one item) and 4 to 10 stay, and one more joins them:
+F56's pinch to zoom on a real phone (iPhone or Android), which needs two real fingers that the rig cannot make.
+These went into the iPhone group: R31's and F57's home indicator checks (the same check, merged; F57 is not
+built yet), and T67's Wi-Fi to mobile data check (T67 is still open). R28's "whether the sideways viewer is
+fixed on the phone" was dropped: it is too vague to run, and R31 settled the sideways question (the picture
+stays edge to edge and F57 hides the indicator), so the home indicator line covers it.
 
 ## Already covered
 
@@ -163,6 +188,7 @@ These checks were run by a later task, or no longer apply. Nobody needs to do th
 - Soft keyboard on a real iPhone (T32), and on iOS through egui and winit (K1): T4a typed through the Keyboard toolbar.
 - Soft keyboard show and typing on an iPhone (F37): T4a.
 - Several Streams on the Android emulator with no repeated flush lines (B16), and lumen_app decode debug lines with the log level raised (F39): T49 ran 5 Streams; the picture showed about 7 s after Connect each time. T53 then killed the emulator's codec service during a Stream, and the decoder-failure line came up (lumen did not recover: follow-up bug B20).
+- Phone layout by picture (T66): `cargo test -p lumen-app --test phone_layout` draws the Stream view (a 1920x1080 Stream from a Host that cannot make a tall display, Portrait at Follow device, in the iPhone 15 Pro's 1179x2556 screen upright and 2556x1179 sideways), the Host list and the Edge menu offscreen with wgpu, writes PNGs (target/tmp/phone-layout), and checks the pixels: the desktop upright with its bright corner top left, the black bars where Scaling mode puts them, the picture clear of the status bar and Dynamic Island, and the Host list and Edge menu inside the Safe area. It fails if the picture is turned a quarter, as B25's was. The upright B25 check on the real iPhone above stays: this checks lumen's drawing, not the phone.
 
 B4 and B7 were the same check; it is one line under Ears. F37's Android check said "no APK until F31 lands"; F31
 has landed, so it is the Keyboard toolbar line under Android phone.

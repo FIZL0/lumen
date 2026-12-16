@@ -154,12 +154,8 @@ fn phones_follow_the_device_rotation() {
     assert_eq!(held_up.size, (1080, 1920));
     let turned = picks(FULL_HD, (2400, 1080), true, true, Strategy::HostDisplay);
     assert_eq!(turned.size, (1920, 1080));
-    // The same on Sunshine: a wide Stream, turned here while the phone is held up.
-    let held_up = picks(FULL_HD, (1080, 2400), false, true, Strategy::RotateLocally);
-    assert_eq!(
-        (held_up.size, held_up.rotation),
-        ((1920, 1080), Rotation::Cw90)
-    );
+    // On Sunshine a wide Stream, shown upright while the phone is held up (B25; see
+    // `follow_device_on_a_phone_shows_a_wide_host_upright`).
     let turned = picks(FULL_HD, (2400, 1080), false, true, Strategy::RotateLocally);
     assert_eq!(
         (turned.size, turned.rotation),
@@ -253,5 +249,49 @@ fn mouse_on_a_turned_picture_lands_in_the_stream_axes() {
     assert_eq!(
         unrotate((0.0, 0.0), shown, Rotation::Ccw90),
         ((960.0, 0.0), (960.0, 540.0))
+    );
+}
+
+#[test]
+fn follow_device_on_a_phone_shows_a_wide_host_upright() {
+    use lumen_app::portrait::PortraitChoice;
+    // B25: an iPhone held upright on Sunshine (no tall Host display): the wide desktop stays upright and is
+    // fitted in the window, not turned a quarter turn.
+    let window = (1179, 2556);
+    let base = stream_size(FULL_HD, window, Limits::DEFAULT);
+    let upright = PortraitChoice::FollowDevice.plan(base, window, true, Strategy::RotateLocally);
+    assert_eq!(
+        upright,
+        StreamPlan {
+            size: (1920, 1080),
+            rotation: Rotation::None
+        }
+    );
+    // The same with the Stream size following the (tall) window: the Host still gets a wide size.
+    let follow = stream_size(ResolutionChoice::FollowWindow, window, Limits::DEFAULT);
+    let upright = PortraitChoice::FollowDevice.plan(follow, window, true, Strategy::RotateLocally);
+    assert_eq!(upright.rotation, Rotation::None);
+    assert!(upright.size.0 > upright.size.1);
+    // Always still turns the picture on such a Host.
+    assert_eq!(
+        PortraitChoice::Always
+            .plan(base, window, true, Strategy::RotateLocally)
+            .rotation,
+        Rotation::Cw90
+    );
+    // A Host that makes a tall display still gets a tall size on an upright phone.
+    assert_eq!(
+        PortraitChoice::FollowDevice.plan(base, window, true, Strategy::HostDisplay),
+        StreamPlan {
+            size: (1080, 1920),
+            rotation: Rotation::None
+        }
+    );
+    // A computer's tall window (a turned monitor) on Follow device still turns the picture.
+    assert_eq!(
+        PortraitChoice::FollowDevice
+            .plan(base, (1080, 1920), false, Strategy::RotateLocally)
+            .rotation,
+        Rotation::Cw90
     );
 }

@@ -13,5 +13,5 @@ mod presenter;
 
 pub use color::{ColorMatrix, ColorRange, ConversionMatrix, yuv_to_rgb};
 pub use frame::{FrameError, PixelLayout, Plane, YuvFrame};
-pub use placement::{Filter, Placement, Rotation, ScalingMode};
+pub use placement::{Crop, Filter, MAX_ZOOM, Placement, Rotation, ScalingMode, Zoom};
 pub use presenter::Presenter;

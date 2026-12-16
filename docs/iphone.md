@@ -69,9 +69,12 @@ Run `scripts/iphone-check.sh [build|sign|host|phone|all]`. The default is `all`.
   serverinfo at that address, and the step warns if it cannot.
 - `phone`: takes the phone's lock through iFizBox's `tools/ui-15.sh` (read only; it starts go-ios's tunnel, the disk
   image and WebDriverAgent). It uninstalls and installs lumen fresh, and accepts the Local Network prompt. It finds
-  words on screenshots with tesseract, because egui draws its own UI and WebDriverAgent sees no elements. It types
-  the address, taps Pair, reads the PIN off the screen, and enters it with `scripts/test-host/pin.sh`. It taps Refresh,
-  then Connect, and compares two Stream screenshots 10 s apart (the xclock moves). It drags and taps for Trackpad
+  words on screenshots with tesseract, because egui draws its own UI and WebDriverAgent sees no elements. It taps
+  Add by address, types the address into the field that already has focus (the retries tap the field 38 points under
+  the "Address" label), taps the sheet's Pair, reads the PIN off the screen, and enters it with
+  `scripts/test-host/pin.sh`. It then taps the Host's name in My computers (the second "lumen-test-host" on screen; the
+  first is the "Paired with lumen-test-host" message), and compares two Stream screenshots 10 s apart (the xclock
+  moves). The Stream has started when the "computers" heading (My computers) is gone. It drags and taps for Trackpad
   mode, taps the Keyboard toolbar's button (top right), and types. Then it reads the Host's debug log. On exit it
   releases the phone's lock (`ui-15.sh unlock` closes apps and locks the screen).
 - `all`: runs the four steps in order, then stops the Test host. `KEEP_HOST=1` keeps it running.
@@ -135,8 +138,10 @@ Found on the phone:
 
 - A tap on an egui button held only 80 ms (the tap in `ui-15.sh`) is sometimes lost. The button lights up but is not
   pressed. The script sends its own 250 ms taps through WebDriverAgent. Filed as B10.
-- A newly paired Host's row says offline, with Connect greyed out, until Refresh. The script taps Refresh. Filed as B9.
-- A button tapped while the Soft keyboard is up may not be pressed. The script first taps empty space to end editing.
+- A newly paired Host's row said offline until Refresh (B9). It is online right after Pairing now.
+- A button tapped while the Soft keyboard is up may not be pressed. The script used to tap empty space first to end
+  editing; since F55 a tap beside the Add a computer sheet closes it, so the script taps the sheet's Pair directly,
+  and the pairing step taps Pair again when the PIN has not shown.
 - Stale pairing requests pile up on the Test host after cancelled tries. Then `pin.sh` refuses: "More than one
   pairing request is waiting". The host step starts a fresh Test host, which clears them.
 - Sunshine streams a wide desktop. On an upright phone, lumen turns the picture a quarter turn (Portrait mode, by

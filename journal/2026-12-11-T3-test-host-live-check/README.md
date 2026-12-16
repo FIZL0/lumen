@@ -50,6 +50,24 @@ numbers and removes the container. It needs no Host and no person.
 I looked at the saved PNG. It shows the Test host's desktop: an xterm saying "lumen test host" with the date, an
 xclock and the pointer. The colours are right.
 
+## Re-check, 2026-12-15
+
+T3's code landed on main in commit a7d64a9 on 2026-12-11. Later, T35 made `--test-host` play sound and fail on 10 or more lumen_audio warnings. So `--no-audio` is gone.
+
+The runner saved a leftover branch, `leftover/T3`, with one uncommitted change. It is a hand edit to `plan/TODO.md`, a note on B4. It was not brought over. Plan files are never hand-edited, and B4 has since been worked by B4/B7.
+
+Re-ran `scripts/live-check.sh --test-host` on current main. Exit 0.
+
+- 509 frames decoded in 10.0 s, 48.7 fps average. Decode 0.5 ms average. Latency about 4 ms.
+- Input round trip 1.0 ms. 84 pointer moves sent, and the Test host decoded 83 Input packets.
+- 0 lumen_audio warnings.
+- Frame 1280x720 with brightness spread 93.7.
+- The container was removed afterwards.
+
+I looked at the PNG. It shows the xterm "lumen test host", the date, the xclock and the pointer.
+
+Seen in this run, not a failure: the ffmpeg decoder logged "hardware pixel format not offered; decoding in software". The 2026-12-11 run used VAAPI. One second showed 0 fps, and two seconds showed about 27 dropped frames. So the average fell to 48.7 from about 58. It is still above the 30 fps the check asks for.
+
 ## Not verified
 
 - Input reaching the screen. The Test host has no uinput by design, so only delivery to Sunshine is checked.

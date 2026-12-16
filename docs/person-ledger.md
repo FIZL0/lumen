@@ -1,4 +1,4 @@
-last read: 2026-12-15T05:02Z (control messages and answers up to 2026-12-14T17:21Z logged)
+last read: 2026-12-16T10:50Z (control messages and answers up to 2026-12-16T10:45Z logged)
 
 # Person ledger: lumen
 
@@ -78,6 +78,19 @@ last read: 2026-12-15T05:02Z (control messages and answers up to 2026-12-14T17:2
 - Runner did: queued T44 (prune), T45 (iPhone tool), T46 (Apollo on T490), T47 (audio by recording) in lumen, plus agent-runner F794, F798 (setup task when 3+ checks skip for one missing thing) and F799 (stale checks drop after a merge).
 - Needs-you answers: none other.
 
+### 2026-12-15T17:34Z (12:34 local) — control session, IPA and UI
+- Said, in order: "give me the ipa so i can test"; "taildrop it to me"; "send it to my other iphone"; "i don't need it signed for future reference and i usually will want it taildropped to that phone"; "ok so it doesn't discover my devices like moonlight does. and UI is horrific" (with a screenshot); "make a concept of the ui and i'll approve. make it a lab concept so i can ask for live changes"; "the lab should work anywhere. it's supposed to be generic. queue fixes on agentlab if necessary".
+- Asked of the runner: an unsigned IPA Taildropped to iphone192 (standing preference); fix host discovery; a UI concept as a lab page with live chat; make the lab generic.
+- Runner did: built a signed IPA and sent it to the 15 Pro, wrongly said it would only install there, then sent to iphone192 after the person corrected the target (three messages to get the standing preference). Saved the preference to memory. Queued the discovery fix and moved the Tailscale-on-phone task up. Built concept K3 (three phone mock-ups) by hand in a lab page, queued agent-lab F30 and agent-runner F811 for the lab gaps (page must be a git repo, lumen concepts open in the lab).
+- Needs-you answers: K3 at 17:45Z: "B" (grouped list). Built as F55 (Phone UI as a grouped list), merged.
+
+### 2026-12-16T10:34Z (05:34 local) — control sessions, new IPA and "is the goal working?"
+- Said: "build and send me new ipa" (session "Build and send IPA"). Then, in session "Goal to improve lumen": "so at the start of this i asked for a watcher or goal that made this app good right"; "so did any of the agents use it or try to use it? how come the viewer is completely sideways? find the original prompt i asked to make this moonlight fork and see if we need an agent runner fix" (with a phone screenshot of the sideways viewer).
+- Asked of the runner: a new IPA (the standing unsigned-Taildrop preference); whether the watcher or goal asked for on 2026-12-10 improves the app at all; why the viewer shows sideways; whether the original prompt reveals a runner gap.
+- Runner did: the replies are not in this ledger yet. B25 ("Follow device on a phone keeps a wide Host's desktop upright") had merged earlier. Watcher W1 only keeps this ledger (R4 to R28), which never touches product quality.
+- Needs-you answers: none since 2026-12-15T17:45Z.
+
+
 ## Needs you, still open (no answer yet)
 - None. (R1 and R2 were parked on 2026-12-10 for touching docs/*.md; since C1 their work is merged.)
 
@@ -108,3 +121,11 @@ last read: 2026-12-15T05:02Z (control messages and answers up to 2026-12-14T17:2
 25. (new) The run idled 04:49 to 12:17 local waiting for "Done" on two sudo/wake cards. Where only a retry is needed (MacBook asleep), the runner should retry by itself (agent-runner offline-retry task queued 2026-12-14).
 26. (new) A person-run `sudo` ask (T4a) cannot be removed by the runner but can be grouped: one card with the exact two commands, plus a push, so it is not left for hours.
 23. (new, person asked) A person's "stop doing X" (the Windows VM) reached the runner only as a rule after a task had already used the VM. The control session should write the rule to AGENTS.md at once, and the runner should refuse a queued task whose check names a stopped resource.
+27. (new) "Give me the ipa" took four messages (sign or not, which phone, taildrop): the runner built signed, sent to the wrong phone, and asserted the wrong profile coverage. A per-project "deliver build" default (unsigned, Taildrop to a named device) read from memory or runner.toml would settle it in zero messages; the person has said it is a standing preference.
+28. (new) The lab was not usable for a lumen concept without hand setup (page not a git repo, adapter written by hand, run by hand on the control host). The concept flow should open any concept in the lab by default; agent-lab F30 and agent-runner F811 are queued, watch that they land.
+29. (new) A concept page reached the person as a Tailscale URL plus a push, but "B" came back as a bare one-letter reply; the control session had to map it to K3. Concept cards should carry the id into the reply (buttons) so a bare letter is never ambiguous.
+30. (new, person asked) The 2026-12-10 ask was a watcher or goal that makes the app good, but the only watcher (W1) logs this ledger; no agent works from a product-quality goal, so the person had to ask on 2026-12-16 whether any agent used it. `watch`/goal setup should echo back what the watcher will and will not do, and a goal with a product aim ("make lumen good") should become a recurring task that tests the built app (build, run, screenshot) and files bugs.
+31. (new) A phone viewer that is sideways reached the person's own device before any check caught it. Rotation/orientation of the viewer on a phone has no check the runner can run; add a screenshot or simulator check for mobile layout to the project's gate list, and have the device-check list say it is unverified until one exists.
+32. (new) "Build and send new ipa" was repeated on 2026-12-16 although 27 had already named the standing preference: confirm the delivery default (unsigned, Taildrop to iphone192) is saved where the control session loads it, and that it acts with no questions.
+33. (new, person answered yes, 2026-12-16) A person's "make a goal to make X good" should become a standing goal, not a one-off batch that ends with an idle run: a timer watcher compares the app with the README goals, files the next work, and keeps running. Builds on 30.
+34. (new, person answered yes, 2026-12-16) A check by an agent should exercise what the person will actually do, not only the task text. Here: stream to the iPhone held upright from a Sunshine host. T33 and T40 passed while the phone showed the desktop sideways (fixed in B25). Builds on 31.

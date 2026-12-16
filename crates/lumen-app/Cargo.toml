@@ -96,6 +96,8 @@ windows-sys = { version = "0.52", features = [
 tempfile = "3"
 # A paused clock for the stats window tests (session.rs).
 tokio = { version = "1", features = ["test-util"] }
+# The mock Host's control server in tests/link_change.rs.
+rusty_enet = "0.4"
 
 # `lib` for the `lumen` binary and the tests; `cdylib` is the liblumen_app.so the Android app loads;
 # `staticlib` is the liblumen_app.a the iOS app links.

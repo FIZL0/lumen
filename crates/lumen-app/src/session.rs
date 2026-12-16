@@ -87,9 +87,10 @@ pub enum SessionEvent {
     Stats(StreamStats),
     /// The Stream ended: `Ok` when asked to stop, `Err` with why otherwise.
     Ended(Result<(), String>),
-    /// The Stream ended because the Host dropped it: this computer was too busy to answer it for `stalled`.
-    /// A short busy stretch should not end the person's work, so the window starts the Stream again (see
-    /// [`StreamRestarts`]); [`lost_stream_message`] says why when it does not.
+    /// The Stream ended because the Host stopped answering: this computer was too busy to answer it for
+    /// `stalled`, or (a shorter `stalled`, see [`dropped_while_busy`]) the network changed or broke, as when a
+    /// phone moves between Wi-Fi and mobile data. Neither should end the person's work, so the window starts the
+    /// Stream again (see [`StreamRestarts`]); [`lost_stream_message`] says why when it does not.
     Dropped { stalled: Duration },
 }
 
@@ -154,6 +155,10 @@ pub trait SessionSink: Send + Sync + 'static {
     fn event(&self, event: SessionEvent);
     /// A decoded frame, in CPU memory.
     fn frame(&self, frame: CpuFrame);
+    /// The decoder that decoded frames: sent after the first decoded frame and again whenever it changes. It
+    /// can differ from [`SessionEvent::Started`]'s, which names the decoder before any frame (a hardware
+    /// decoder falls back to software on a stream the device cannot decode, such as 4:4:4).
+    fn decoded_by(&self, _decoder: &'static str) {}
 }
 
 enum Command {
@@ -238,8 +243,18 @@ pub fn decoder_acceleration(_yuv444: bool) -> Acceleration {
     Acceleration::Auto
 }
 
-/// Why the Stream ended when the Host dropped it after lumen got no CPU time for `stalled`.
+/// Whether a Stream the Host stopped answering was dropped because this computer was too busy (lumen got no CPU
+/// time for `stalled`), rather than lost to a network change or outage.
+pub fn dropped_while_busy(stalled: Duration) -> bool {
+    stalled >= lumen_proto::link_watch::HOST_MAY_DROP
+}
+
+/// Why the Stream ended when the Host stopped answering: after lumen got no CPU time for `stalled`, or (a
+/// shorter `stalled`) because the network changed or broke.
 pub fn lost_stream_message(stalled: Duration) -> String {
+    if !dropped_while_busy(stalled) {
+        return "the Host stopped answering: the network changed or broke".into();
+    }
     format!(
         "the Host dropped the Stream: this computer was too busy to answer it for {:.1} s",
         stalled.as_secs_f32()
@@ -600,6 +615,7 @@ fn decode_loop(
         }
     };
     let mut feeder = DecodeFeed::new();
+    let mut decoded_by = None;
     while let Ok(frame) = frames.recv() {
         let started = Instant::now();
         // A decoder that fails again after its reset (its codec service died) is replaced by a new one.
@@ -607,6 +623,11 @@ fn decode_loop(
             feeder.feed_reopening(&mut decoder, &mut open, &frame, &mut |f| deliver(f, &sink));
         if fed.decoded {
             stats.lock().unwrap().frame_decoded(started.elapsed());
+            let backend = decoder.backend();
+            if decoded_by != Some(backend) {
+                decoded_by = Some(backend);
+                sink.decoded_by(backend);
+            }
         }
         if fed.dropped {
             stats.lock().unwrap().frame_dropped();

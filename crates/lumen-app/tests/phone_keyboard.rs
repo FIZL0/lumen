@@ -25,6 +25,7 @@ fn more_keys_are_the_persons_combos_then_f1_to_f12() {
         MoreKey::Combo(Action::PasteAsTyping),
         MoreKey::Combo(Action::SendCtrlAltDel),
         MoreKey::Combo(Action::TogglePortrait),
+        MoreKey::Combo(Action::FitPicture),
     ];
     want.extend(f_keys());
     assert_eq!(more_keys(&Bindings::default()), want);
@@ -33,18 +34,19 @@ fn more_keys_are_the_persons_combos_then_f1_to_f12() {
         .map(|k| k.label())
         .collect();
     assert_eq!(
-        &labels[..6],
+        &labels[..7],
         [
             "End Stream",
             "Next display",
             "Stats",
             "Paste as typing",
             "Ctrl+Alt+Del",
-            "Portrait"
+            "Portrait",
+            "Fit picture"
         ]
     );
-    assert_eq!(labels[6], "F1");
-    assert_eq!(labels[17], "F12");
+    assert_eq!(labels[7], "F1");
+    assert_eq!(labels[18], "F12");
 }
 
 #[test]
@@ -59,6 +61,7 @@ fn more_keys_follow_the_bindings_file() {
         MoreKey::Combo(Action::ToggleStats),
         MoreKey::Combo(Action::PasteAsTyping),
         MoreKey::Combo(Action::SendCtrlAltDel),
+        MoreKey::Combo(Action::FitPicture),
     ];
     want.extend(f_keys());
     assert_eq!(more_keys(&cfg.combos), want);

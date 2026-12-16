@@ -12,6 +12,7 @@ mod field_keys;
 #[cfg(target_os = "android")]
 mod game_activity;
 mod gpu;
+mod home_indicator;
 mod keys;
 pub mod mobile;
 pub(crate) mod safe_area;
@@ -29,8 +30,15 @@ pub mod redraw;
 mod soft_keys;
 mod ui {
     pub mod hosts;
+    pub mod look;
     pub mod pair;
+    pub mod settings;
+    // Also behind `phone_shots`, the phone layout check's way in; its other helpers serve the unit tests.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub mod shots;
 }
+#[doc(hidden)]
+pub mod phone_shots;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -65,7 +73,7 @@ use crate::session::{
     AfterStream, Session, SessionEvent, SessionSink, StreamRequest, StreamRestarts, next_display,
     no_display_list,
 };
-use crate::stats::{StatsLevel, StreamStats};
+use crate::stats::{StatsLevel, StatusNotice, StreamStats};
 
 use gpu::Gpu;
 use keys::MappedKey;
@@ -163,6 +171,8 @@ struct Streaming {
     sheet_visible: bool,
     /// Until when the one-time hint naming the prefix shows (the first Stream only; `overlay::hint`).
     hint_until: Option<Instant>,
+    /// Why the Stream started again (a busy-computer drop), kept on screen a while after the picture is back.
+    notice: Option<StatusNotice>,
     /// Phones: the soft keyboard toggle and the extra-keys row.
     soft_keys: soft_keys::SoftKeys,
     status: String,
@@ -181,10 +191,13 @@ type ClipboardQueue = tokio::sync::mpsc::UnboundedSender<HostRequest>;
 /// Touch moves the Host's pointer like a trackpad only on phones; a desktop touchscreen is left alone.
 const TOUCH_AS_TRACKPAD: bool = cfg!(any(target_os = "ios", target_os = "android"));
 
-/// Where the Stream's picture is in the window, for Direct touch and Touch passthrough; none before a frame.
-fn stream_view(win: Option<&Window_>) -> Option<touch::StreamView> {
-    let gpu = &win?.gpu;
-    gpu.presenter.placement(gpu.size()).map(Into::into)
+/// Tells the Stream's touch handling where the picture is fitted in the window (none before a frame), for
+/// pinch to zoom, Direct touch and Touch passthrough.
+fn set_picture(trackpad: &mut touch::TouchTrackpad, win: Option<&Window_>) {
+    match win {
+        Some(w) => trackpad.set_picture(w.gpu.presenter.fit_placement(w.gpu.size()), w.gpu.size()),
+        None => trackpad.set_picture(None, (0, 0)),
+    }
 }
 
 enum Screen {
@@ -207,6 +220,8 @@ struct Window_ {
     window: Arc<Window>,
     gpu: Gpu,
     egui: egui_winit::State,
+    /// iPhone: the home indicator, hidden during a Stream.
+    home_indicator: home_indicator::HomeIndicator,
 }
 
 struct LumenApp {
@@ -487,14 +502,20 @@ impl LumenApp {
     fn launch_stream(&mut self, s: &mut Streaming, base: (u32, u32)) {
         self.generation += 1;
         let settings = &self.config.settings;
-        let orientation = s.portrait.orientation(self.window_size());
         let virtual_display = settings.virtual_display_for(&s.connected.info.unique_id);
         let strategy = Strategy::for_host(&s.connected.info, virtual_display);
-        let plan = portrait::plan(base, orientation, strategy);
+        let plan = s.portrait.plan(
+            base,
+            self.window_size(),
+            portrait::follows_device(),
+            strategy,
+        );
         let size = plan.size;
         if let Some(w) = &mut self.win {
             w.gpu.presenter.rotation = plan.rotation;
             w.gpu.presenter.scaling = settings.scaling.mode();
+            // A new Stream starts fitted; the same Stream started again keeps its picture zoom.
+            w.gpu.presenter.zoom = s.trackpad.zoom();
         }
         let request = StreamRequest {
             connected: s.connected.clone(),
@@ -536,9 +557,10 @@ impl LumenApp {
         let Screen::Stream(s) = &mut self.screen else {
             return;
         };
-        let plan = portrait::plan(
+        let plan = s.portrait.plan(
             base,
-            s.portrait.orientation(window),
+            window,
+            portrait::follows_device(),
             Strategy::for_host(
                 &s.connected.info,
                 self.config
@@ -614,6 +636,7 @@ impl LumenApp {
             prefix_since: None,
             sheet_visible: false,
             hint_until: None,
+            notice: None,
             soft_keys: soft_keys::SoftKeys::default(),
             status: String::new(),
             trackpad: touch::TouchTrackpad::for_choice(
@@ -752,6 +775,11 @@ impl LumenApp {
                 }
                 s.codec_text = format!("{width}x{height} {codec} ({decoder})");
                 s.status = s.codec_text.clone();
+                tracing::info!("the Stream started");
+                // A Stream started again after a busy drop: say why the picture froze for a while longer.
+                if let Some(notice) = &mut s.notice {
+                    notice.picture_back(Instant::now());
+                }
                 // The first Stream ever names the Key combo prefix once. Phones skip it: their Streams are
                 // driven by touch, and the prefix needs a hardware keyboard.
                 if !soft_keys::PHONE && self.config.take_prefix_hint() {
@@ -795,10 +823,19 @@ impl LumenApp {
                 };
                 self.launch_stream(&mut s, size);
                 if busy_drop {
-                    tracing::info!(
-                        "the Host dropped the Stream while this computer was busy; starting it again"
-                    );
-                    s.status = "This computer was too busy and the Host dropped the Stream: starting it again…".into();
+                    let busy = matches!(ended, SessionEvent::Dropped { stalled }
+                        if crate::session::dropped_while_busy(stalled));
+                    let notice = if busy {
+                        tracing::info!(
+                            "the Host dropped the Stream while this computer was busy; starting it again"
+                        );
+                        StatusNotice::busy_restart()
+                    } else {
+                        tracing::info!("the Host stopped answering (network change); starting the Stream again");
+                        StatusNotice::link_restart()
+                    };
+                    s.status = notice.text().to_string();
+                    s.notice = Some(notice);
                 }
                 self.screen = Screen::Stream(s);
                 self.redraw();
@@ -917,6 +954,15 @@ impl LumenApp {
                     };
                     self.follow_stream(base, status.into());
                 }
+            }
+            Action::FitPicture => {
+                if let Screen::Stream(s) = &mut self.screen {
+                    s.trackpad.fit_picture();
+                }
+                if let Some(w) = &mut self.win {
+                    w.gpu.presenter.zoom = lumen_render::Zoom::FIT;
+                }
+                self.redraw();
             }
             Action::NextDisplay => {
                 if let Screen::Stream(s) = &mut self.screen {
@@ -1297,13 +1343,21 @@ impl LumenApp {
                         // The open edge menu has the touches (egui saw them before this).
                         return true;
                     }
-                    s.trackpad.set_view(stream_view(self.win.as_ref()));
+                    set_picture(&mut s.trackpad, self.win.as_ref());
                     let result = s.trackpad.touch(t, Instant::now());
+                    let zoom = s.trackpad.zoom();
                     if result.open_edge_menu {
                         // Only a lone finger opens it, so the Host has no button held down.
                         s.edge_menu = true;
                         self.redraw();
                         return true;
+                    }
+                    if result.zoomed {
+                        // A pinch zoomed or panned the picture.
+                        if let Some(w) = &mut self.win {
+                            w.gpu.presenter.zoom = zoom;
+                        }
+                        self.redraw();
                     }
                     self.send(result.packets);
                     for action in result.actions {
@@ -1331,6 +1385,8 @@ impl LumenApp {
         self.slot.signalled.store(false, Ordering::Release);
         let frame = self.slot.frame.lock().unwrap().take();
         let Some(win) = self.win.as_mut() else { return };
+        // Every screen change asks for a redraw, so the home indicator follows the screen from here.
+        win.home_indicator.follow(&win.window, &self.screen);
         if let Some(frame) = frame
             && let Err(e) = win.gpu.upload(&frame)
         {
@@ -1356,6 +1412,12 @@ impl LumenApp {
             if s.prefix_since.is_some() || s.hint_until.is_some_and(|t| Instant::now() >= t) {
                 s.hint_until = None;
             }
+            if s.notice
+                .as_ref()
+                .is_some_and(|n| !n.showing(Instant::now()))
+            {
+                s.notice = None;
+            }
         }
         let ctx = self.egui_ctx.clone();
         // Screens stay clear of the status bar, the Dynamic Island, cutouts and system bars.
@@ -1367,6 +1429,8 @@ impl LumenApp {
                         .show(ui, &self.rows, &mut self.config.settings);
                 }
                 Screen::Pairing { host, pin, .. } => {
+                    // The pairing sheet slides over the Host list.
+                    self.hosts_screen.show_behind(ui, &self.rows);
                     pair_action = ui::pair::show(ui, host, pin.as_deref());
                 }
                 Screen::Connecting { host } => {
@@ -1386,6 +1450,7 @@ impl LumenApp {
                         &s.codec_text,
                         s.bitrate_kbps,
                         s.started,
+                        s.notice.as_ref().map(StatusNotice::text),
                     );
                     if s.sheet_visible {
                         overlay::combo_sheet::show(&ctx, s.engine.bindings());
@@ -1456,6 +1521,13 @@ impl LumenApp {
         match action {
             HostsAction::Refresh => self.refresh(),
             HostsAction::Pair(address) => self.start_pairing(address),
+            HostsAction::PairOneTimePin(address) => {
+                self.start_pairing(address);
+                // The pairing sheet opens on Apollo's one-time PIN form instead of the PIN.
+                if let Screen::Pairing { pin: Some(pin), .. } = &self.screen {
+                    ui::pair::open_one_time_pin_form(&self.egui_ctx, pin);
+                }
+            }
             HostsAction::Add(address) => match lumen_proto::discover::parse_address(&address) {
                 Ok((host, port)) => {
                     let joined = hosts::join_address(&host, port);
@@ -1526,7 +1598,12 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             window.theme(),
             None,
         );
-        self.win = Some(Window_ { window, gpu, egui });
+        self.win = Some(Window_ {
+            window,
+            gpu,
+            egui,
+            home_indicator: home_indicator::HomeIndicator::default(),
+        });
         if soft_keys::PHONE {
             soft_keys::setup(event_loop);
             let proxy = self.proxy.clone();
@@ -1739,7 +1816,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             UserEvent::Woke(name, result) => {
                 self.hosts_screen.message = Some(match result {
                     Ok(_) => format!(
-                        "Wake sent to {name} ({}). Refresh once it has started.",
+                        "Wake sent to {name} ({}). Tap Look again once it has started.",
                         hosts::WAKE_LAN_ONLY
                     ),
                     Err(e) => format!("Could not wake {name}: {e}"),
@@ -1836,9 +1913,19 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                 self.redraw();
             }
         }
+        // The busy-restart notice: redraw when its time is up, so it goes.
+        if let Screen::Stream(s) = &self.screen
+            && let Some(t) = s.notice.as_ref().and_then(StatusNotice::until)
+        {
+            if t > now {
+                deadline = Some(deadline.map_or(t, |d| d.min(t)));
+            } else {
+                self.redraw();
+            }
+        }
         // A finger held still on the Stream: once it has been long enough, Trackpad mode starts a drag.
         if let Screen::Stream(s) = &mut self.screen {
-            s.trackpad.set_view(stream_view(self.win.as_ref()));
+            set_picture(&mut s.trackpad, self.win.as_ref());
             let result = s.trackpad.tick(now);
             if let Some(at) = s.trackpad.deadline() {
                 deadline = Some(deadline.map_or(at, |d| d.min(at)));

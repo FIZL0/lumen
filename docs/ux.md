@@ -7,18 +7,15 @@ was built on A from the desktop milestone (F10) on. The mock-ups on the page are
 
 ## Shared by every option
 
-- **Host list.** One row per Host. Discovery merges mDNS, Tailscale peers (F14) and typed addresses, and dedupes
-  them by uniqueid. A row shows the route lumen uses and the ping. An offline Host gets Wake, which works on a
-  LAN only, and the row says so.
+- **Host list.** One row per Host, as a grouped list: My computers (paired Hosts), Found nearby, and Add by
+  address. Discovery merges mDNS, Tailscale peers (F14) and added addresses, and dedupes them by uniqueid. A row
+  shows its name and one plain line: the route lumen found it by, or Offline. An offline Host with a saved MAC
+  address gets Wake, which works on a LAN only, and Host details says so.
 - **Pairing.** The PIN is shown big and lumen chooses it, so nobody types it on the phone. Apollo also accepts a
   one-time code (OTP) when nobody sits at the Host. Cancel sends the unpair request.
-- **Settings, four rows up front.**
-  - Resolution: Follow window (the default) or fixed sizes.
-  - Portrait mode: Follow device, Off or Always.
-  - Codec · chroma: Auto picks AV1, then HEVC, then H.264, with 4:4:4 when the Host can.
-  - Bitrate: Auto, from size and fps, or a slider.
-  - Under More: fps, Scaling mode, Virtual display per Host, Input grab (Off, Fullscreen or Always), touch mode,
-    audio, and the Key combo prefix.
+- **Settings screen, in groups.** Opened with the gear on the Host list. Display (Resolution, Portrait, Frame
+  rate, Scaling, Virtual display), Quality (Codec, Colour: 4:4:4 when able or 4:2:0 only, Automatic bitrate),
+  Input (Touch, Input grab on desktop, Key combo prefix), Sound and clipboard, and Finding computers.
 - **Stats overlay.** Three steps: off, one line (fps · ping · loss · decode ms), and full (adds codec, bitrate,
   Host ms and drops).
 - **Toolkit.** egui on the existing wgpu presenter (F8), for the app screens and the overlays alike.
@@ -36,7 +33,7 @@ combos. Letting go hides it.
   A toolbar with Esc, Tab, Ctrl, Alt, Super and the arrows, where modifiers stick until the next key. ⋯ opens
   your own combo buttons and F-keys. A swipe in from the left edge opens the action list.
 - Files (build):
-  - `crates/lumen-app/src/shell/ui/{hosts,pair}.rs` (the settings rows live inside hosts.rs)
+  - `crates/lumen-app/src/shell/ui/{hosts,pair,settings,look}.rs`
   - `crates/lumen-app/src/shell/overlay/{combo_sheet,stats,extra_keys,handle,edge_menu}.rs`
   - `crates/lumen-app/src/shell/touch.rs` and `crates/lumen-app/src/mobile_keys.rs`
   - Actions and gestures from `lumen-input` (F6): `crates/lumen-input/src/gestures.rs`
@@ -78,13 +75,16 @@ nothing in A would be thrown away for it.
 
 Built:
 
-- Host list with discovery over LAN (mDNS), Tailscale and added addresses.
-- Pairing screen with the PIN lumen chose shown big, and Cancel.
-- Settings rows for Resolution (follows window), Portrait (three choices: Follow device, Off, Always; shown on
-  phones too), Codec · chroma (the codec buttons, then 4:4:4 when able or 4:2:0 only; F47) and Bitrate (Auto or
-  slider) up front. Under a folded "More" section:
-  fps, Virtual display, audio, clipboard sync and discovery sources. F48 adds Scaling mode, a Virtual display row
-  per paired Host, Input grab (hidden on phones), Touch mode and the Key combo prefix.
+- Host list with discovery over LAN (mDNS), Tailscale and added addresses (F55, concept K3 option B): a grouped
+  list of My computers, Found nearby and Add by address, with Add a computer behind + (it offers Pair, Pair with Apollo's one-time PIN, and Save without pairing). Each row has its name and
+  one plain line. ⋯ or a long press opens Host details: Found by, the addresses, the Host's own Virtual display
+  choice, Connect, Pair or Wake, Forget and Close. A tap on a row connects, pairs or wakes, as the row offers.
+- Pairing sheet with the PIN lumen chose shown in four boxes, the steps for Apollo's or Sunshine's web page, and
+  Cancel (F55). A tap beside it does nothing.
+- Settings screen (F55) in groups, as above: Resolution (Follow window or fixed sizes), Portrait (Follow device,
+  Off or Always; shown on phones too), Frame rate, Scaling mode, Virtual display, Codec (Auto, H.264, HEVC
+  or AV1) and Colour (4:4:4 when able or 4:2:0 only; F47), Automatic bitrate (or a slider when off), Touch, Input grab
+  (desktop only), Key combo prefix, Clipboard sync, and Local network and Tailscale.
 - Key combo cheat sheet, shown after the prefix is held for 0.5 s (`combo_sheet::HOLD`).
 - Stats overlay in three steps: Off, One line, Full. Its Key combo or the three-finger swipe up (and the Stats row
   of the phone Edge menu) steps Off → One line → Full → Off. One line: fps · ping · drops · decode ms · latency,
@@ -97,34 +97,39 @@ Built:
   `mobile_keys.rs`).
 - Trackpad mode: two-finger tap = right click, three-finger tap = show or hide the soft keyboard (it was the
   middle click; `three_finger_tap = "middle_click"` in the bindings file's `[gestures]` section brings that
-  back), three-finger swipes = actions (`lumen-input` `gestures.rs`).
+  back), three-finger swipes = actions (`lumen-input` `gestures.rs`). Pinching zooms the picture and moving the
+  pinching fingers pans it (Trackpad mode and Direct touch); Fit picture, or pinching back in, shows the whole
+  picture again.
 - Phone keyboard (F42): a draggable keyboard handle on the Stream screen while the soft keyboard is hidden
   (`mobile_keys.rs` `KeyboardHandle`, `shell/overlay/handle.rs`). The ⋯ button on the toolbar opens the More
   keys panel: a button for each of the person's Key combos, then F1 to F12, with the latched modifiers applied
   to the F-keys (`extra_keys.rs`).
 - Edge menu (F43): a swipe in from the left edge of the phone Stream screen opens a panel on the left with End
-  Stream, Next display, Stats, Paste as typing and Portrait, whether or not the person's bindings give each a Key
+  Stream, Next display, Stats, Paste as typing, Portrait and Fit picture, whether or not the person's bindings give each a Key
   combo. A tap on a row runs it and closes the menu; a tap beside the panel closes it. Ctrl+Alt+Del is left out
   until the shell can send it, and input grab and fullscreen are left out as on the ⋯ panel. The recogniser is
   `EdgeSwipe` in `shell/touch.rs`: a finger that starts within 20 points of the edge is held back from the
   trackpad until it moves 40 points right, and a tap or a drag or a second finger hands it on, so edge taps still
   reach the Host (`crates/lumen-app/src/shell/overlay/edge_menu.rs`, tests in `crates/lumen-app/tests/edge_menu.rs`).
   Not checked on a phone yet: iOS and Android may take the left-edge back swipe first on some setups.
-- Pairing with Apollo's one-time PIN when nobody sits at the Host (F46): a collapsible section on the pairing
-  screen takes a passphrase and the one-time PIN, and pairs over the same address (`pair_otp.rs` in
-  `crates/lumen-proto`, `shell/ui/pair.rs`). Checked against an Apollo-like mock Host only; not yet against a
+- Pairing with Apollo's one-time PIN when nobody sits at the Host (F46): the link "Nobody there? Use Apollo's
+  one-time PIN" on the pairing sheet swaps the PIN and steps for a form with a passphrase and the one-time PIN
+  (F55), and pairs over the same address (`pair_otp.rs` in `crates/lumen-proto`, `shell/ui/pair.rs`). Checked against an Apollo-like mock Host only; not yet against a
   real Apollo Host.
-- Wake (F50): an offline saved Host whose MAC address is saved shows Wake in place of Connect, and its row says
-  "Wake works on a LAN only" (on a phone, on a line of its own). lumen saves the MAC the first time it Connects to
+- Wake (F50, F55): an offline saved Host whose MAC address is saved shows a Wake pill on its row, and a Wake
+  button in Host details, where the note "Wake works on a LAN only" is. lumen saves the MAC the first time it Connects to
   the paired Host (only the HTTPS serverinfo gives it; pairing reads plain HTTP, which hides it), in lumen.toml as
   `mac` on the saved Host. Wake sends the magic packet (lumen-proto `wake`) to the LAN broadcast address and every
-  known address of the Host; the Host list then says Wake was sent and to Refresh once it has started (`hosts.rs`
+  known address of the Host; the Host list then says Wake was sent and to tap Look again once it has started (`hosts.rs`
   `wake_host`, `HostRow::offers_wake`, tests in `crates/lumen-app/tests/wake_row.rs`). Not checked against a real
   sleeping Host yet.
+- Phone UI as a grouped list (F55), concept K3 option B: the Host list, the pairing sheet and the Settings screen
+  restyled in egui, with the shared look in `shell/ui/look.rs` (larger type, 44-point touch targets, sheets that
+  hang from the bottom of a phone's safe area and move up while a text field has the keyboard). Add by address is
+  the Host list's last row, and + opens the same sheet. Checked with the picture tests and the iOS build; not yet on a phone.
 
 Still to build, with the follow-up task ids filed for them:
 
 - One-time hint at the first Stream that names the Key combo prefix. F41
-- Hardware decoding of 4:4:4 Streams (F51). Codec · chroma asks for 4:4:4 when the Host can, but only software decodes
-  4:4:4 today. F47
-- Touch mode: Direct touch and Touch passthrough, greyed out under More as "Not built yet". F49
+- Hardware decoding of 4:4:4 Streams (F51). Colour (chroma) asks for 4:4:4 when the Host can, but only software
+  decodes 4:4:4 today. F47

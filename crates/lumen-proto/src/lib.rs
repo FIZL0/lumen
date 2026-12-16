@@ -4,6 +4,7 @@
 //! * [`displays`]: the Host's display list, on Hosts that offer one (Foundation-Sunshine `/displays`).
 //! * [`pair`]: pairing with a Host, then HTTPS pinned to the Host's certificate.
 //! * [`discover`]: finding Hosts over mDNS, Tailscale peers and added addresses.
+//! * [`bonjour`]: the LAN part of discovery on iOS, through the system's Bonjour (DNS-SD).
 //! * [`video`], [`audio`]: the Stream's RTP video and audio, put back together into encoded frames.
 //! * [`fec`]: the Host's Reed-Solomon FEC that both streams use.
 //! * [`rtsp`], [`control`]: setting up a Stream over RTSP, then its ENet control stream.
@@ -11,6 +12,7 @@
 //! * [`input`]: keyboard, text, mouse, scroll, touch and pen packets sent over the control stream.
 
 pub mod audio;
+pub mod bonjour;
 pub mod control;
 pub mod discover;
 pub mod displays;

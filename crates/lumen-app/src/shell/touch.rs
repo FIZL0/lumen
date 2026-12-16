@@ -15,6 +15,11 @@
 //! Direct touch and Touch passthrough need to know where the picture is in the window ([`StreamView`]): until
 //! it is set, their touches are dropped, from the finger's start to its lift.
 //!
+//! Picture zoom: in Trackpad mode and Direct touch, two fingers spreading apart or closing in (a pinch, told
+//! from a two-finger scroll by [`lumen_input::Pinch`]) zoom the picture about the fingers, and moving them
+//! together while pinching pans it; nothing of a pinch reaches the Host. Taps and scrolls still do. The Fit
+//! picture action goes back to the fit. Touch passthrough leaves pinches to the Host.
+//!
 //! Time stamps are milliseconds since the trackpad was made, so tests can drive it with their own clock.
 
 use std::time::{Duration, Instant};
@@ -24,7 +29,8 @@ use lumen_input::{
     TouchEvent, TouchPassthrough, TouchPhase, Trackpad, TrackpadConfig, TrackpadOutput,
 };
 use lumen_proto::input::{self as proto_input, InputPacket, MouseButton as HostButton};
-use lumen_render::{Placement, Rotation};
+use lumen_input::{Pinch, PinchConfig};
+use lumen_render::{Crop, Placement, Rotation, Zoom};
 
 use crate::more_settings::TouchChoice;
 use crate::portrait;
@@ -43,6 +49,17 @@ pub struct TouchResult {
     pub toggle_keyboard: bool,
     /// A swipe in from the left edge asked to open the edge menu.
     pub open_edge_menu: bool,
+    /// A pinch zoomed or panned the picture: draw it with [`TouchTrackpad::zoom`].
+    pub zoomed: bool,
+}
+
+/// How far (points) two fingers must spread apart or close in before they pinch to zoom instead of scroll.
+pub const PINCH_SLOP_POINTS: f64 = 30.0;
+
+fn pinch_config(scale: f64) -> PinchConfig {
+    PinchConfig {
+        slop_px: PINCH_SLOP_POINTS * scale,
+    }
 }
 
 /// How wide the left edge is where a swipe can start, in points.
@@ -176,10 +193,12 @@ pub struct StreamView {
     pub width: f64,
     pub height: f64,
     pub rotation: Rotation,
+    /// The part of the picture shown in the rectangle; all of it unless zoomed in.
+    pub crop: Crop,
 }
 
 impl StreamView {
-    /// A picture of `width x height` at `(x, y)`, not turned.
+    /// A picture of `width x height` at `(x, y)`, not turned or zoomed.
     pub fn new(x: f64, y: f64, width: f64, height: f64) -> Self {
         Self {
             x,
@@ -187,16 +206,24 @@ impl StreamView {
             width,
             height,
             rotation: Rotation::None,
+            crop: Crop::FULL,
         }
     }
 
     /// Where `point` (window pixels) is on the picture, in the Stream's own axes, and the picture's size in
-    /// those axes. A point off the picture is moved to its nearest edge.
+    /// those axes (as large as it is drawn, zoom included). A point off the shown picture is moved to its
+    /// nearest edge.
     pub fn map(&self, point: (f64, f64)) -> ((f64, f64), (f64, f64)) {
         let (w, h) = (self.width.max(1.0), self.height.max(1.0));
         let x = (point.0 - self.x).clamp(0.0, w - 1.0);
         let y = (point.1 - self.y).clamp(0.0, h - 1.0);
-        portrait::unrotate((x, y), (w, h), self.rotation)
+        let crop_w = f64::from(self.crop.width).max(1e-6);
+        let crop_h = f64::from(self.crop.height).max(1e-6);
+        // The whole picture as large as it is drawn, and the point on it.
+        let (full_w, full_h) = (w / crop_w, h / crop_h);
+        let x = f64::from(self.crop.x) * full_w + x;
+        let y = f64::from(self.crop.y) * full_h + y;
+        portrait::unrotate((x, y), (full_w, full_h), self.rotation)
     }
 }
 
@@ -208,6 +235,7 @@ impl From<Placement> for StreamView {
             width: f64::from(p.width),
             height: f64::from(p.height),
             rotation: p.rotation,
+            crop: p.crop,
         }
     }
 }
@@ -286,6 +314,15 @@ pub struct TouchTrackpad {
     /// Fingers that came down before the picture was known (Direct touch and Touch passthrough): nothing of
     /// them reaches the Host, so no click or touch lands on a spot nobody chose.
     unplaced: Vec<u64>,
+    /// Two fingers pinching zoom and pan the picture (Trackpad mode and Direct touch; Touch passthrough gives
+    /// every finger to the Host, pinches too).
+    pinch: Pinch,
+    /// Updates of two fingers held back while the pinch recogniser decides between a pinch and a scroll.
+    undecided: Vec<TouchEvent>,
+    /// Picture zoom over the fit.
+    zoom: Zoom,
+    /// The picture's fit in the window and the window's size, once known: what [`Self::zoom`] is over.
+    fit: Option<(Placement, (u32, u32))>,
 }
 
 impl TouchTrackpad {
@@ -362,13 +399,48 @@ impl TouchTrackpad {
             scroll_rest: (0.0, 0.0),
             edge: EdgeSwipe::new(),
             unplaced: Vec::new(),
+            pinch: Pinch::new(pinch_config(if scale > 0.0 { scale } else { 1.0 })),
+            undecided: Vec::new(),
+            zoom: Zoom::FIT,
+            fit: None,
         }
+    }
+
+    /// Where the picture is fitted in a `window` (width, height) with no zoom, as the presenter places it
+    /// (`None` before the first frame). Pinch to zoom works from it, and Direct touch and Touch passthrough
+    /// put fingers on the picture as it is zoomed. Replaces [`Self::set_view`].
+    pub fn set_picture(&mut self, fit: Option<Placement>, window: (u32, u32)) {
+        self.fit = fit.map(|f| (f, window));
+        if let Some((fit, window)) = self.fit {
+            self.view = Some(StreamView::from(self.zoom.apply(fit, window)));
+        } else {
+            self.view = None;
+        }
+    }
+
+    /// The picture zoom to draw with.
+    pub fn zoom(&self) -> Zoom {
+        self.zoom
+    }
+
+    /// Show the whole picture fitted again (the Fit picture action).
+    pub fn fit_picture(&mut self) {
+        self.zoom = Zoom::FIT;
+        if let Some((fit, _)) = self.fit {
+            self.view = Some(StreamView::from(fit));
+        }
+    }
+
+    /// Pinch to zoom is on: the picture's fit is known and the Touch mode reads gestures.
+    fn pinch_allowed(&self) -> bool {
+        self.fit.is_some() && !matches!(self.pad, Recogniser::Passthrough(_))
     }
 
     /// The window moved to a screen with another scale.
     pub fn set_scale(&mut self, scale: f64) {
         if scale > 0.0 {
             self.scale = scale;
+            self.pinch.config = pinch_config(scale);
         }
     }
 
@@ -437,16 +509,56 @@ impl TouchTrackpad {
                 }
                 TouchPhase::Moved => {}
             }
-            let (outputs, host_touch) = self.pad.touch(ev);
-            let more = self.convert(outputs);
-            result.packets.extend(more.packets);
-            result.actions.extend(more.actions);
-            result.toggle_keyboard ^= more.toggle_keyboard;
-            if let Some(t) = host_touch {
-                result.packets.extend(self.host_touch_packet(t));
+            if self.pinch_allowed() {
+                let was_pinching = self.pinch.active();
+                let step = self.pinch.touch(ev);
+                if self.pinch.active() {
+                    if !was_pinching {
+                        // The touch is the pinch's from now on: what was held back is dropped, the Host
+                        // lets go of whatever it began (a drag), and its recogniser forgets the fingers,
+                        // so no tap or click follows.
+                        self.undecided.clear();
+                        result.packets.extend(self.drop_fingers());
+                    }
+                    if let (Some(m), Some((fit, window))) = (step, self.fit) {
+                        let pan = (m.to.0 - m.from.0, m.to.1 - m.from.1);
+                        let zoom = self
+                            .zoom
+                            .zoom_at(&fit, window, m.from, m.ratio)
+                            .pan(&fit, window, pan);
+                        if zoom != self.zoom {
+                            self.zoom = zoom;
+                            self.view = Some(StreamView::from(zoom.apply(fit, window)));
+                            result.zoomed = true;
+                        }
+                    }
+                    continue;
+                }
+                if self.pinch.deciding() {
+                    // Two fingers that may yet pinch: nothing of them reaches the Host until that is known.
+                    self.undecided.push(ev);
+                    continue;
+                }
+            }
+            let mut ready = std::mem::take(&mut self.undecided);
+            ready.push(ev);
+            for ev in ready {
+                self.give_recogniser(ev, &mut result);
             }
         }
         result
+    }
+
+    /// Gives one update to the Touch mode's recogniser, adding what it sends to `result`.
+    fn give_recogniser(&mut self, ev: TouchEvent, result: &mut TouchResult) {
+        let (outputs, host_touch) = self.pad.touch(ev);
+        let more = self.convert(outputs);
+        result.packets.extend(more.packets);
+        result.actions.extend(more.actions);
+        result.toggle_keyboard ^= more.toggle_keyboard;
+        if let Some(t) = host_touch {
+            result.packets.extend(self.host_touch_packet(t));
+        }
     }
 
     /// The touch packet for a passed-through finger, on the picture. None before the view is known.
@@ -480,6 +592,11 @@ impl TouchTrackpad {
     pub fn tick_at(&mut self, time_ms: u64) -> TouchResult {
         let held = self.edge.tick(time_ms);
         let mut result = self.feed(held);
+        if !self.undecided.is_empty() || self.pinch.active() {
+            // A second finger is held back (or pinching): the recogniser must not take the first for a
+            // long press.
+            return result;
+        }
         let outputs = self.pad.tick(time_ms);
         let more = self.convert(outputs);
         result.packets.extend(more.packets);
@@ -511,6 +628,20 @@ impl TouchTrackpad {
 
     /// The window lost the focus or the Stream ends: let go of a held drag, and forget the fingers.
     pub fn release(&mut self) -> Vec<InputPacket> {
+        let packets = self.drop_fingers();
+        self.edge.reset();
+        self.unplaced.clear();
+        self.pinch.reset();
+        self.undecided.clear();
+        self.down = 0;
+        self.session_start = None;
+        self.scroll_rest = (0.0, 0.0);
+        packets
+    }
+
+    /// The packets that let go of what the recogniser has the Host hold (a drag, passed-through fingers), and
+    /// a recogniser that has no finger down.
+    fn drop_fingers(&mut self) -> Vec<InputPacket> {
         let mut packets = Vec::new();
         if self.pad.dragging() {
             packets.push(proto_input::mouse_button_packet(HostButton::Left, false));
@@ -532,11 +663,6 @@ impl TouchTrackpad {
         }
         // A new recogniser forgets the fingers.
         self.pad = self.pad.fresh(&self.gestures);
-        self.edge.reset();
-        self.unplaced.clear();
-        self.down = 0;
-        self.session_start = None;
-        self.scroll_rest = (0.0, 0.0);
         packets
     }
 

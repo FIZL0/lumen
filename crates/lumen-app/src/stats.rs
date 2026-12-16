@@ -1,6 +1,69 @@
 //! Stream statistics: frame rates and the parts of latency, counted over one-second windows.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// How long a [`StatusNotice`] stays over the Stream once its picture is back.
+pub const NOTICE_FOR: Duration = Duration::from_secs(6);
+
+/// A status line that stays over the Stream for [`NOTICE_FOR`] after its picture is back, so the person
+/// learns why the picture froze (the Stream's own status gives way to its codec as soon as it starts).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StatusNotice {
+    text: String,
+    /// `None` until the picture is back: the notice shows until then.
+    until: Option<Instant>,
+}
+
+impl StatusNotice {
+    /// The Host dropped the Stream while this computer was too busy, and lumen is starting it again.
+    pub fn busy_restart() -> StatusNotice {
+        StatusNotice {
+            text: "This computer was too busy and the Host dropped the Stream: starting it again…"
+                .into(),
+            until: None,
+        }
+    }
+
+    /// The Host stopped answering after the network changed or broke, and lumen is starting the Stream again.
+    pub fn link_restart() -> StatusNotice {
+        StatusNotice {
+            text: "The network changed and the Host stopped answering: reconnecting…".into(),
+            until: None,
+        }
+    }
+
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// The Stream's picture is back at `now`: the notice stays for [`NOTICE_FOR`] more.
+    pub fn picture_back(&mut self, now: Instant) {
+        if self.until.is_none() {
+            self.until = Some(now + NOTICE_FOR);
+        }
+    }
+
+    /// When the notice goes; `None` while the picture is not back yet.
+    pub fn until(&self) -> Option<Instant> {
+        self.until
+    }
+
+    /// The notice is still on screen at `now`.
+    pub fn showing(&self, now: Instant) -> bool {
+        self.until.is_none_or(|t| now < t)
+    }
+}
+
+/// The stats overlay's `lines` with a showing notice on top (once: the status before the start may already
+/// be the notice's text).
+pub fn with_notice(mut lines: Vec<String>, notice: Option<&str>) -> Vec<String> {
+    if let Some(text) = notice
+        && !lines.iter().any(|l| l.contains(text))
+    {
+        lines.insert(0, text.to_string());
+    }
+    lines
+}
 
 /// One window of Stream statistics.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

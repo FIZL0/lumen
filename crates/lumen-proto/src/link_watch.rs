@@ -11,7 +11,10 @@
 //! lumen has not run for [`HOST_MAY_DROP`] in all since it last heard from the Host, and the Host stays silent
 //! for [`SILENCE_AFTER_STALL`] after lumen runs again, the Host has dropped the Stream.
 //!
-//! A network outage without a stall is left to ENet's own timeout.
+//! A network outage without a stall (a phone moving between Wi-Fi and mobile data, a Host reached over
+//! Tailscale from a new address) is noticed the same way: a Host that sends nothing for [`HOST_SILENT`] while
+//! lumen runs has stopped answering 40 pings, and the Stream is reported lost long before ENet's 10 s timeout.
+//! The time lumen did not run is not counted as silence.
 
 use std::time::{Duration, Instant};
 
@@ -24,6 +27,8 @@ pub const STALL_LOGGED: Duration = Duration::from_secs(1);
 pub const HOST_MAY_DROP: Duration = Duration::from_secs(3);
 /// After such a stall, a Host that sends nothing for this long while lumen runs has dropped the peer.
 pub const SILENCE_AFTER_STALL: Duration = Duration::from_secs(2);
+/// A Host that sends nothing for this long while lumen runs (no stall) is gone: the link changed or broke.
+pub const HOST_SILENT: Duration = Duration::from_secs(4);
 
 /// Watches the control thread's polls and what it hears from the Host.
 #[derive(Debug)]
@@ -33,6 +38,8 @@ pub struct LinkWatch {
     starved: Duration,
     /// When the last slow poll came.
     last_slow: Option<Instant>,
+    /// When lumen last heard from the Host (or started watching).
+    last_heard: Instant,
 }
 
 /// What [`LinkWatch::poll`] found.
@@ -42,7 +49,9 @@ pub enum LinkState {
     Fine,
     /// lumen did not run for this long and has just come back.
     Stalled(Duration),
-    /// lumen did not run for `stalled` in all, and the Host has said nothing since: it dropped the Stream.
+    /// The Host has said nothing for a while: after lumen did not run for `stalled` in all (it dropped the
+    /// Stream), or for [`HOST_SILENT`] while lumen ran (the link changed or broke; `stalled` is then under
+    /// [`HOST_MAY_DROP`]).
     Lost { stalled: Duration },
 }
 
@@ -52,6 +61,7 @@ impl LinkWatch {
             last_poll: now,
             starved: Duration::ZERO,
             last_slow: None,
+            last_heard: now,
         }
     }
 
@@ -72,6 +82,14 @@ impl LinkWatch {
                 stalled: self.starved,
             };
         }
+        let silent_while_running = now
+            .saturating_duration_since(self.last_heard)
+            .saturating_sub(self.starved);
+        if silent_while_running >= HOST_SILENT {
+            return LinkState::Lost {
+                stalled: self.starved,
+            };
+        }
         if gap >= STALL_LOGGED {
             LinkState::Stalled(gap)
         } else {
@@ -85,6 +103,7 @@ impl LinkWatch {
     pub fn heard(&mut self, heard: bool, now: Instant) {
         if heard && self.last_slow != Some(now) {
             self.starved = Duration::ZERO;
+            self.last_heard = now;
         }
     }
 }
