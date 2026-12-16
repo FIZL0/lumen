@@ -35,6 +35,7 @@ Three queued tasks will let agents run whole groups without a person:
 - Settings and the Portrait Key combo while streaming (F44), and the one-time PIN form with the Soft keyboard (F46).
 - Each Touch mode against a Host: tap, long press, drag, two-finger scroll, and Touch passthrough (F49); against an older Sunshine Host, Touch passthrough falls back to Direct touch (F53).
 - The new phone UI: the Host list as a grouped list, the Add a computer sheet and the pairing sheet look right and work (`scripts/iphone-check.sh phone`) (F55).
+- Follow device held upright: stream from Sunshine (or Apollo with its Virtual display off) with Portrait at Follow device, hold the phone upright; the Host's wide desktop is upright and fitted, not sideways (B25).
 
 ## Android phone (none is attached to this machine yet)
 
@@ -66,7 +67,7 @@ Three queued tasks will let agents run whole groups without a person:
 - Text typed with a phone's Soft keyboard arrives on the Windows Host (T32; needs the iPhone rig as well as Apollo).
 - Pair with Apollo's one-time PIN (T52 queued, after T46).
 - A Host's own Virtual display setting (F48).
-- The busy-computer restart against Apollo: the "too busy" message shows and the Stream comes back (B21; the Test host run is T57's, see below).
+- The busy-computer restart against Apollo: the "too busy" message shows long enough to read and the Stream comes back (B21; the Test host run is T57's, see below).
 
 ## Mac (the MacBook Air, at the Mac with the screen unlocked)
 
@@ -109,7 +110,7 @@ Three queued tasks will let agents run whole groups without a person:
 ## A Host whose encoder offers 4:4:4
 
 - A 4:4:4 Stream: sharp coloured text, right colours, and the CPU use of software decoding on the T490 (F47).
-- Hardware 4:4:4 HEVC decode on a GPU that has a 4:4:4 decoder (Intel Gen11 or later, or Windows D3D11). This desktop's AMD GPU and the T490's UHD 620 have none (F51).
+- Hardware 4:4:4 HEVC decode on a GPU that has a 4:4:4 decoder (Intel Gen11 or later, or Windows D3D11). This desktop's AMD GPU and the T490's UHD 620 have none (F51, B23).
 
 ## Agents can run these now (no person needed)
 
@@ -139,6 +140,11 @@ T60 (2026-12-15) cut the list back to these ten: F22's Tailscale check went into
 groups (T56 runs the iPhone one with the rig), and B21's Apollo check went into the Apollo group (T58 runs it).
 
 T61 (2026-12-15) cut it to ten again: F55's iPhone check went into the iPhone group (T56 runs it with the rig) and its Android check into the Android phone group (item 3 above).
+
+T65 (2026-12-16) cut it from 11 to 8: B25's iPhone check went into the iPhone group (T56 runs it with the rig),
+B21's came back although the Apollo group already holds it (now "long enough to read"), and B23's hardware 4:4:4
+decode check was already in the 4:4:4 group (F51). The runner's list also keeps the three Android phone checks
+as one item (T62), so it holds items 1 to 3 as one and 4 to 10 as they are.
 
 ## Already covered
 
