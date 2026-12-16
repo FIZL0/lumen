@@ -321,3 +321,10 @@ _Said_: the 'starting it again' status
 _On screen_: This computer was too busy and the Host dropped the Stream: starting it again…
 _In code_: StatusNotice, NOTICE_FOR, with_notice
 _Avoid_: toast, banner
+
+**Picture zoom**:
+Making the Host's picture larger than its fit on a phone by pinching, and moving around it, so small text can be read; Fit picture shows the whole picture again
+_Said_: pinch to zoom, zoom in
+_On screen_: Fit picture (the button and Key combo that undo it)
+_In code_: lumen-render Zoom, lumen-input Pinch, Action::FitPicture
+_Avoid_: scaling, magnifier

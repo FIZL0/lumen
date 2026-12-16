@@ -19,7 +19,9 @@ pub mod touch_modes;
 pub use action::Action;
 pub use bindings::{Bindings, ConfigError, InputConfig};
 pub use combos::{ComboEngine, Output};
-pub use gestures::{Gesture, GestureMap, MouseButton, TouchCommand};
+pub use gestures::{
+    Gesture, GestureMap, MouseButton, Pinch, PinchConfig, PinchMove, TouchCommand,
+};
 pub use keys::{Key, KeyEvent, Modifier};
 pub use touch::{TouchEvent, TouchPhase, Trackpad, TrackpadConfig, TrackpadOutput};
 pub use touch_modes::{DirectConfig, DirectTouch, HostTouch, HostTouchPhase, TouchPassthrough};

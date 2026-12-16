@@ -8,7 +8,7 @@ use wgpu::util::DeviceExt;
 
 use crate::color::ConversionMatrix;
 use crate::frame::{FrameError, PixelLayout, YuvFrame};
-use crate::placement::{Filter, Placement, Rotation, ScalingMode};
+use crate::placement::{Filter, Placement, Rotation, ScalingMode, Zoom};
 
 /// Format of the converted picture: 16-bit float keeps 10-bit sources exact enough.
 const PICTURE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -24,6 +24,8 @@ struct ConvertParams {
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct PresentParams {
     flags: [u32; 4],
+    /// The part of the picture drawn: x, y, width, height as fractions of its on-screen size.
+    crop: [f32; 4],
 }
 
 /// The textures for one frame size and layout.
@@ -58,6 +60,8 @@ pub struct Presenter {
     /// When set, a landscape picture in a portrait target (or the other way round) is turned a
     /// quarter clockwise, and `rotation` is ignored.
     pub auto_rotate: bool,
+    /// Picture zoom over the fit (pinch to zoom on a phone); [`Zoom::FIT`] draws the plain fit.
+    pub zoom: Zoom,
 }
 
 impl Presenter {
@@ -152,6 +156,7 @@ impl Presenter {
             scaling: ScalingMode::default(),
             rotation: Rotation::default(),
             auto_rotate: false,
+            zoom: Zoom::FIT,
         }
     }
 
@@ -231,8 +236,20 @@ impl Presenter {
         Ok(())
     }
 
-    /// Where the current picture goes in a target of `target_size`.
+    /// Where the current picture goes in a target of `target_size`, zoomed in by [`Self::zoom`].
     pub fn placement(&self, target_size: (u32, u32)) -> Option<Placement> {
+        let fit = self.fit_placement(target_size)?;
+        let mut p = self.zoom.apply(fit, target_size);
+        if !self.zoom.is_fit() && self.scaling != ScalingMode::Nearest {
+            // Zoomed by a fraction, sharp pixels come out uneven: smooth them.
+            p.filter = Filter::Linear;
+        }
+        Some(p)
+    }
+
+    /// Where the current picture goes in a target of `target_size` with no zoom: the fit that
+    /// [`Self::zoom`] is over.
+    pub fn fit_placement(&self, target_size: (u32, u32)) -> Option<Placement> {
         let size = self.frame_size()?;
         let rotation = if self.auto_rotate {
             Rotation::to_fit(size, target_size)
@@ -292,6 +309,7 @@ impl Presenter {
         }
         let params = PresentParams {
             flags: [p.rotation.index(), u32::from(target_format.is_srgb()), 0, 0],
+            crop: [p.crop.x, p.crop.y, p.crop.width, p.crop.height],
         };
         // A buffer per draw, so two renders recorded before one submit keep their own settings.
         let params = self

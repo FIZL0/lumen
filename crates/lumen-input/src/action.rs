@@ -20,10 +20,12 @@ pub enum Action {
     SendCtrlAltDel,
     /// Turn portrait mode on or off.
     TogglePortrait,
+    /// Undo picture zoom: show the whole picture fitted in the window again.
+    FitPicture,
 }
 
 impl Action {
-    pub const ALL: [Action; 8] = [
+    pub const ALL: [Action; 9] = [
         Action::ToggleGrab,
         Action::ToggleFullscreen,
         Action::Quit,
@@ -32,6 +34,7 @@ impl Action {
         Action::PasteAsTyping,
         Action::SendCtrlAltDel,
         Action::TogglePortrait,
+        Action::FitPicture,
     ];
 
     /// The name used in the bindings file.
@@ -45,6 +48,7 @@ impl Action {
             Action::PasteAsTyping => "paste_as_typing",
             Action::SendCtrlAltDel => "ctrl_alt_del",
             Action::TogglePortrait => "portrait",
+            Action::FitPicture => "fit_picture",
         }
     }
 }
