@@ -1,4 +1,4 @@
-last read: 2026-12-16T03:20Z (control messages and answers up to 2026-12-15T17:45Z logged)
+last read: 2026-12-16T10:50Z (control messages and answers up to 2026-12-16T10:45Z logged)
 
 # Person ledger: lumen
 
@@ -84,6 +84,12 @@ last read: 2026-12-16T03:20Z (control messages and answers up to 2026-12-15T17:4
 - Runner did: built a signed IPA and sent it to the 15 Pro, wrongly said it would only install there, then sent to iphone192 after the person corrected the target (three messages to get the standing preference). Saved the preference to memory. Queued the discovery fix and moved the Tailscale-on-phone task up. Built concept K3 (three phone mock-ups) by hand in a lab page, queued agent-lab F30 and agent-runner F811 for the lab gaps (page must be a git repo, lumen concepts open in the lab).
 - Needs-you answers: K3 at 17:45Z: "B" (grouped list). Built as F55 (Phone UI as a grouped list), merged.
 
+### 2026-12-16T10:34Z (05:34 local) — control sessions, new IPA and "is the goal working?"
+- Said: "build and send me new ipa" (session "Build and send IPA"). Then, in session "Goal to improve lumen": "so at the start of this i asked for a watcher or goal that made this app good right"; "so did any of the agents use it or try to use it? how come the viewer is completely sideways? find the original prompt i asked to make this moonlight fork and see if we need an agent runner fix" (with a phone screenshot of the sideways viewer).
+- Asked of the runner: a new IPA (the standing unsigned-Taildrop preference); whether the watcher or goal asked for on 2026-12-10 improves the app at all; why the viewer shows sideways; whether the original prompt reveals a runner gap.
+- Runner did: the replies are not in this ledger yet. B25 ("Follow device on a phone keeps a wide Host's desktop upright") had merged earlier. Watcher W1 only keeps this ledger (R4 to R28), which never touches product quality.
+- Needs-you answers: none since 2026-12-15T17:45Z.
+
 
 ## Needs you, still open (no answer yet)
 - None. (R1 and R2 were parked on 2026-12-10 for touching docs/*.md; since C1 their work is merged.)
@@ -118,3 +124,6 @@ last read: 2026-12-16T03:20Z (control messages and answers up to 2026-12-15T17:4
 27. (new) "Give me the ipa" took four messages (sign or not, which phone, taildrop): the runner built signed, sent to the wrong phone, and asserted the wrong profile coverage. A per-project "deliver build" default (unsigned, Taildrop to a named device) read from memory or runner.toml would settle it in zero messages; the person has said it is a standing preference.
 28. (new) The lab was not usable for a lumen concept without hand setup (page not a git repo, adapter written by hand, run by hand on the control host). The concept flow should open any concept in the lab by default; agent-lab F30 and agent-runner F811 are queued, watch that they land.
 29. (new) A concept page reached the person as a Tailscale URL plus a push, but "B" came back as a bare one-letter reply; the control session had to map it to K3. Concept cards should carry the id into the reply (buttons) so a bare letter is never ambiguous.
+30. (new, person asked) The 2026-12-10 ask was a watcher or goal that makes the app good, but the only watcher (W1) logs this ledger; no agent works from a product-quality goal, so the person had to ask on 2026-12-16 whether any agent used it. `watch`/goal setup should echo back what the watcher will and will not do, and a goal with a product aim ("make lumen good") should become a recurring task that tests the built app (build, run, screenshot) and files bugs.
+31. (new) A phone viewer that is sideways reached the person's own device before any check caught it. Rotation/orientation of the viewer on a phone has no check the runner can run; add a screenshot or simulator check for mobile layout to the project's gate list, and have the device-check list say it is unverified until one exists.
+32. (new) "Build and send new ipa" was repeated on 2026-12-16 although 27 had already named the standing preference: confirm the delivery default (unsigned, Taildrop to iphone192) is saved where the control session loads it, and that it acts with no questions.
