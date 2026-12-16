@@ -1,7 +1,9 @@
 //! The stats overlay in the top-left corner: off, one line, or full (`crate::stats::overlay_lines`).
 
-use crate::stats::{StatsLevel, StreamStats, overlay_lines};
+use crate::stats::{StatsLevel, StreamStats, overlay_lines, with_notice};
 
+/// `notice` is a [`crate::stats::StatusNotice`] still showing, drawn on top whatever the level.
+#[allow(clippy::too_many_arguments)]
 pub fn show(
     ctx: &egui::Context,
     level: StatsLevel,
@@ -10,8 +12,12 @@ pub fn show(
     codec: &str,
     bitrate_kbps: u32,
     started: bool,
+    notice: Option<&str>,
 ) {
-    let lines = overlay_lines(level, stats, status, codec, bitrate_kbps, started);
+    let lines = with_notice(
+        overlay_lines(level, stats, status, codec, bitrate_kbps, started),
+        notice,
+    );
     if lines.is_empty() {
         return;
     }
