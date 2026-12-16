@@ -177,11 +177,10 @@ async fn a_link_change_ends_the_old_control_stream() {
 /// disconnect), and the window starts a new Stream with its reconnecting notice instead of going back to the
 /// Hosts screen.
 ///
-/// Fails today: `link_watch` only reports a Host that went quiet after lumen itself was starved of CPU, so a
-/// link change reaches the window as "the control stream disconnected" after ENet's 10 s peer timeout, and
-/// the window ends the Stream. Filed as B26; its fix removes the `ignore`.
+/// B26: before its fix, `link_watch` only reported a Host that went quiet after lumen itself was starved of
+/// CPU, so a link change reached the window as "the control stream disconnected" after ENet's 10 s peer
+/// timeout, and the window ended the Stream.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "bug B26: a link change ends the Stream instead of reconnecting"]
 async fn a_link_change_reconnects_the_stream() {
     let (event, after) = link_change().await;
     let event = event.unwrap_or_else(|| {
@@ -190,6 +189,10 @@ async fn a_link_change_reconnects_the_stream() {
     assert!(
         matches!(event, ControlEvent::Lost { .. }),
         "link_watch notices the link change: got {event:?} {after:?} after the drop"
+    );
+    assert!(
+        after < PEER_TIMEOUT,
+        "the link change is noticed before ENet's peer timeout, got {after:?}"
     );
     assert_eq!(
         window_answer(&event),

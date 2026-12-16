@@ -24,6 +24,14 @@ impl StatusNotice {
         }
     }
 
+    /// The Host stopped answering after the network changed or broke, and lumen is starting the Stream again.
+    pub fn link_restart() -> StatusNotice {
+        StatusNotice {
+            text: "The network changed and the Host stopped answering: reconnecting…".into(),
+            until: None,
+        }
+    }
+
     pub fn text(&self) -> &str {
         &self.text
     }

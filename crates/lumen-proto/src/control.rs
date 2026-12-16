@@ -24,7 +24,7 @@ use lumen_crypto::AesKey;
 use rusty_enet::{Event, Host, HostSettings, Packet};
 use tokio::sync::{mpsc, oneshot};
 
-use crate::link_watch::{LinkState, LinkWatch};
+use crate::link_watch::{HOST_MAY_DROP, HOST_SILENT, LinkState, LinkWatch};
 use crate::rtsp::{Origin, gcm, gcm_iv};
 
 /// ENet channels the Client opens (`CTRL_CHANNEL_COUNT`).
@@ -294,8 +294,8 @@ pub enum ControlEvent {
     /// The ENet peer went away without a termination message (the Host timed out or disconnected): treat it
     /// like a termination.
     Disconnected,
-    /// lumen did not run for `stalled` (starved of CPU), and the Host has said nothing since: the Host dropped
-    /// the Stream ([`crate::link_watch`]).
+    /// The Host has stopped answering ([`crate::link_watch`]): after lumen did not run for `stalled` (starved of
+    /// CPU, `stalled` at least [`HOST_MAY_DROP`]), or while lumen ran (the link changed or broke).
     Lost { stalled: Duration },
     /// Any other message from the Host, opened.
     Message { msg_type: u16, payload: Vec<u8> },
@@ -505,10 +505,17 @@ fn run(
                 tracing::warn!(seconds = gap.as_secs_f32(), "the control stream was not served (lumen got no CPU time)");
             }
             LinkState::Lost { stalled } if disconnecting.is_none() => {
-                tracing::warn!(
-                    stalled_seconds = stalled.as_secs_f32(),
-                    "the Host stopped answering after lumen got no CPU time: the Stream is lost"
-                );
+                if stalled >= HOST_MAY_DROP {
+                    tracing::warn!(
+                        stalled_seconds = stalled.as_secs_f32(),
+                        "the Host stopped answering after lumen got no CPU time: the Stream is lost"
+                    );
+                } else {
+                    tracing::warn!(
+                        silent_seconds = HOST_SILENT.as_secs_f32(),
+                        "the Host stopped answering (the network changed or broke): the Stream is lost"
+                    );
+                }
                 let _ = events.send(ControlEvent::Lost { stalled });
                 host.peer_mut(peer_id).disconnect_now(0);
                 return;

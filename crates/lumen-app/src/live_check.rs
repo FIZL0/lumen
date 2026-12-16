@@ -316,9 +316,8 @@ pub async fn run(args: LiveCheckArgs) -> Result<String, String> {
                     Some(AfterStream::Restart) => {
                         c.restarts += 1;
                         println!(
-                            "the Host dropped the Stream: this computer was too busy to answer it for {:.1} s; \
-                             starting it again",
-                            stalled.as_secs_f32()
+                            "{}; starting it again",
+                            crate::session::lost_stream_message(stalled)
                         );
                         drop(c);
                         session = Session::start(&runtime, request.clone(), sink.clone());

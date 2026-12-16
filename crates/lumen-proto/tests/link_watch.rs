@@ -1,10 +1,11 @@
 //! B18: after all of lumen was starved of CPU long enough for the Host to drop the Stream, the control stream
 //! reports the lost Stream within a few seconds, instead of showing no picture until ENet's 10 s timeout.
-//! A Host that answers after the stall, a short stall, and a network outage without a stall are left alone.
+//! A Host that answers after the stall is left alone. B26: a network outage without a stall (a link change) is
+//! reported once the Host stays silent for HOST_SILENT while lumen runs.
 
 use std::time::{Duration, Instant};
 
-use lumen_proto::link_watch::{LinkState, LinkWatch, SILENCE_AFTER_STALL};
+use lumen_proto::link_watch::{HOST_SILENT, LinkState, LinkWatch, SILENCE_AFTER_STALL};
 
 const MS: Duration = Duration::from_millis(1);
 
@@ -73,10 +74,8 @@ fn a_host_that_answers_after_the_stall_keeps_the_stream() {
         run(&mut watch, &mut now, Duration::from_millis(5), true),
         None
     );
-    assert_eq!(
-        run(&mut watch, &mut now, Duration::from_secs(20), false),
-        None
-    );
+    // Quiet for less than HOST_SILENT afterwards: the stall is forgiven.
+    assert_eq!(run(&mut watch, &mut now, HOST_SILENT - MS, false), None);
 }
 
 #[test]
@@ -103,31 +102,68 @@ fn starving_in_short_slices_adds_up() {
 }
 
 #[test]
-fn a_short_stall_is_left_to_enet() {
+fn a_short_stall_is_not_counted_as_silence() {
     let mut now = Instant::now();
     let mut watch = LinkWatch::new(now);
     assert_eq!(
         stall(&mut watch, &mut now, Duration::from_millis(1500), false),
         LinkState::Stalled(Duration::from_millis(1500))
     );
+    let back = now;
+    // A short stall is not a busy drop; the Host still has HOST_SILENT of lumen's running time to answer.
+    let (state, at) = run(&mut watch, &mut now, Duration::from_secs(20), false)
+        .expect("a Host that stays silent is reported");
     assert_eq!(
-        run(&mut watch, &mut now, Duration::from_secs(20), false),
-        None
+        state,
+        LinkState::Lost {
+            stalled: Duration::from_millis(1500)
+        }
     );
+    assert_eq!(at - back, HOST_SILENT);
 }
 
+/// B26: a link change (a phone moving between Wi-Fi and mobile data, a Host over Tailscale) is noticed while
+/// lumen runs, long before ENet's 10 s timeout.
 #[test]
-fn a_network_outage_without_a_stall_is_left_to_enet() {
+fn a_network_outage_without_a_stall_is_a_lost_stream() {
     let mut now = Instant::now();
     let mut watch = LinkWatch::new(now);
     assert_eq!(
         run(&mut watch, &mut now, Duration::from_secs(2), true),
         None
     );
+    let gone = now;
+    let (state, at) = run(&mut watch, &mut now, Duration::from_secs(20), false)
+        .expect("the lost link is reported");
     assert_eq!(
-        run(&mut watch, &mut now, Duration::from_secs(20), false),
-        None
+        state,
+        LinkState::Lost {
+            stalled: Duration::ZERO
+        }
     );
+    assert_eq!(at - gone, HOST_SILENT);
+}
+
+#[test]
+fn a_host_silent_for_less_than_host_silent_keeps_the_stream() {
+    let mut now = Instant::now();
+    let mut watch = LinkWatch::new(now);
+    // A link that loses everything for a while and comes back, again and again.
+    for _ in 0..10 {
+        assert_eq!(
+            run(
+                &mut watch,
+                &mut now,
+                HOST_SILENT - Duration::from_millis(100),
+                false
+            ),
+            None
+        );
+        assert_eq!(
+            run(&mut watch, &mut now, Duration::from_millis(5), true),
+            None
+        );
+    }
 }
 
 #[test]
