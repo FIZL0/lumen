@@ -9,8 +9,18 @@
 - `ios list`: `dial unix /var/run/usbmuxd: connect: connection refused`; `lsusb` shows no Apple device. The
   phone is not plugged in (or usbmuxd is down because nothing is attached).
 
-The free path needs the phone attached, so the task waits for the tool: `agent-runner wait-for iphone15`.
+The free path needs the phone attached, so the task waited for the tool: `agent-runner wait-for iphone15`.
+
+## 2026-12-16: the phone is back
+
+- The run log (.runner/run.log) at 12:00:19: "iPhone 15 Pro: back, and free", then "T50 goes on: iphone15 is
+  free". That is the runner running `scripts/iphone-tool.sh` from the main checkout and reading exit 0.
+- `agent-runner status` now: "iPhone 15 Pro: held by T50, 0 min, 2 tasks wait" (B22a, T56 queued behind it), so
+  the free → held → waiting flow works too.
+- `scripts/iphone-tool.sh` by hand: "free (WebDriverAgent installed, starts on first use)", exit 0.
+
+No change to runner.toml, the script or docs/iphone.md was needed.
 
 ## Not verified
 
-- status listing iphone15 as **free**: the phone is not on this desktop's USB at 13:33; waiting on the tool.
+none
