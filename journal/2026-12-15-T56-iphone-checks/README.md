@@ -87,7 +87,16 @@ paused with `agent-runner wait-for iphone15`.
   passthrough's packets and the one-time PIN pairing went to the Apollo group. docs/iphone.md: the handle tap, and
   how to source the script.
 
+## 2026-12-16, last try
+
+- The phone was free again, but WebDriverAgent would not launch, twice ("LaunchAppWithStdIo: failed to get PID:
+  could not get pid from response"). That is a fault in iFizBox's rig, not in lumen, and the Mac was still offline.
+  So the fixed `phone` step never ran end to end. Filed T69 to run it once the rig works. Test host stopped.
+
 ## Not verified
+
+- `scripts/iphone-check.sh all` end to end with T56's fixes: the Mac was offline and WebDriverAgent would not
+  launch. Each fix was checked by hand on the phone (T69).
 
 - Hearing the Host's sound on the phone (B12): nobody listened, and the Test host's sound is silent.
 - AV1 decoding (F36): no Host here encodes AV1.
