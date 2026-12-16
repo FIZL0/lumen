@@ -12,6 +12,7 @@ mod field_keys;
 #[cfg(target_os = "android")]
 mod game_activity;
 mod gpu;
+mod home_indicator;
 mod keys;
 pub mod mobile;
 pub(crate) mod safe_area;
@@ -219,6 +220,8 @@ struct Window_ {
     window: Arc<Window>,
     gpu: Gpu,
     egui: egui_winit::State,
+    /// iPhone: the home indicator, hidden during a Stream.
+    home_indicator: home_indicator::HomeIndicator,
 }
 
 struct LumenApp {
@@ -1375,6 +1378,8 @@ impl LumenApp {
         self.slot.signalled.store(false, Ordering::Release);
         let frame = self.slot.frame.lock().unwrap().take();
         let Some(win) = self.win.as_mut() else { return };
+        // Every screen change asks for a redraw, so the home indicator follows the screen from here.
+        win.home_indicator.follow(&win.window, &self.screen);
         if let Some(frame) = frame
             && let Err(e) = win.gpu.upload(&frame)
         {
@@ -1586,7 +1591,12 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             window.theme(),
             None,
         );
-        self.win = Some(Window_ { window, gpu, egui });
+        self.win = Some(Window_ {
+            window,
+            gpu,
+            egui,
+            home_indicator: home_indicator::HomeIndicator::default(),
+        });
         if soft_keys::PHONE {
             soft_keys::setup(event_loop);
             let proxy = self.proxy.clone();
