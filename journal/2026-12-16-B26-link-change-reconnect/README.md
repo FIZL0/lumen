@@ -40,6 +40,14 @@ outage to ENet on purpose. A link change has no stall, so nothing in B18's check
 - `live_check.rs` prints `lost_stream_message` instead of its own copy of the busy text (same words for a busy
   drop).
 
+Outside the task's file list: `stats.rs`, `shell/mod.rs` and `live_check.rs`. Kept because the old
+"reconnecting notice" said "This computer was too busy", which is wrong for a link change. The cause is
+judged by `stalled >= HOST_MAY_DROP`: a link loss right after a 2.9 s stall shows the link notice. That is
+acceptable either way.
+
+B18's `a_host_that_answers_after_the_stall_keeps_the_stream` now checks silence of just under `HOST_SILENT`
+after the Host answers, not 20 s. Longer silence is now a lost link by design.
+
 Choice: 4 s for `HOST_SILENT`. Under ENet's 5 s minimum (so a reconnect starts before the Host's own peer
 timeout would matter) and well under lumen's 10 s, but long enough that a short Wi-Fi hiccup does not restart.
 A restart that comes too soon (the link is still down) fails and ends the Stream as before. Retrying a failed
@@ -48,7 +56,9 @@ restart is not part of this task.
 ## After
 
 - `a_link_change_reconnects_the_stream` no longer ignored; it also checks the loss comes before
-  `PEER_TIMEOUT`. Result: see below.
+  `PEER_TIMEOUT`. `cargo test --locked -p lumen-proto -p lumen-app`: all pass; `tests/link_change.rs`
+  `2 passed; 0 failed; 0 ignored ... finished in 4.50s` (before: FAILED after 10.7 s). The link loss now comes
+  about 4 s after the drop (0.5 s of the run is setup), as `Lost`, and the window's answer is `Restart`.
 - `crates/lumen-proto/tests/link_watch.rs`: the outage test now expects `Lost` after exactly `HOST_SILENT`; a
   short stall is not counted as silence; a Host silent for less than `HOST_SILENT` again and again keeps the
   Stream.
