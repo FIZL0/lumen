@@ -25,14 +25,16 @@ T56 (2026-12-16) ran this group on the rig against the Test host. The lines that
 covered**. Each line left here says why the rig could not finish it, or names the bug it found.
 
 - Needs a person: hear the Host's sound on the iPhone for 30 s of a Stream. T56 saw in iOS's log that lumen's audio session played for the whole 30 s. Nobody listened, and the Test host's sound is silent (B12).
-- Needs a Host that encodes AV1: an AV1 Stream decoded through VideoToolbox on the iPhone 15 Pro (A17 Pro), with the picture and colours right. The Test host's software encoder has no AV1; T56 tried `av1_mode = 2` and Sunshine refused it (F36).
+- Needs a person with a Host that encodes AV1: an AV1 Stream decoded through VideoToolbox on the iPhone 15 Pro (A17 Pro), with the picture and colours right. The Test host's software encoder has no AV1; T56 tried `av1_mode = 2` and Sunshine refused it (F36).
 - Needs a person: discovery over Tailscale on the iPhone. With Tailscale on and Wi-Fi off (mobile data), open Hosts; a saved Host shows up over Tailscale. The rig's phone has no mobile service (the status bar shows SOS) (F22).
-- Needs a Linux Host with working input: type "lumen typed" with the Soft keyboard into a terminal and see the words, not hex. T4a and T56 showed the Host gets the right key presses, but the Test host has no input device to show them with (B11).
+- Needs a person with a Linux Host that has working input: type "lumen typed" with the Soft keyboard into a terminal and see the words, not hex. T4a and T56 showed the Host gets the right key presses, but the Test host has no input device to show them with (B11).
 - Needs a person: the home indicator during a Stream. It fades while the Stream is up, comes back on the Host list, and the first swipe up from the bottom edge is deferred; held sideways, the picture stays edge to edge. Screenshots do not show the indicator, and the rig's synthetic swipe up went straight to the app switcher, so it cannot tell whether a real finger's first swipe is deferred (F57, R31, R28).
 - Needs a person: move between Wi-Fi and mobile data during a Stream with a Host reached over Tailscale. Does the Stream reconnect without picking the Host again? T67's offline test runs first. The rig's phone has no mobile service (T67).
 - Needs a person: pinch to zoom, pan and Fit picture during a Stream. How it feels, whether the 30-point pinch threshold is right, and that two-finger scrolling does not feel late. The rig cannot make a two-finger pinch (F56; on the runner's list).
 - Failed, bug B30: Portrait while streaming (⋯ panel or Edge menu). It runs, but with the phone upright and a Sunshine Host nothing visibly changes, because it toggles Follow device to Off, which looks the same since B25 (F44).
-- Not settled, R32: in Trackpad mode, a long press then a drag in one gesture got no button press under the rig's synthetic touch, while a still long press did. R32 finds out whether lumen or the rig is at fault (F49).
+- Needs a person, after R32: in Trackpad mode, a long press then a drag in one gesture got no button press under the rig's synthetic touch, while a still long press did. R32 finds out whether lumen or the rig is at fault; a real finger settles it (F49).
+- Passed by hand; the script run is T69: the new phone UI (F55). The grouped Host list, the Add a computer sheet and the pairing sheet show and work. T56 fixed `scripts/iphone-check.sh phone` for them: it reads the PIN from the new digit boxes, reads the typed address at the text's middle, and taps the keyboard handle. Each fix was checked on the phone, but the whole script has not run since. The Mac and the rig's WebDriverAgent were down, so T69 runs it.
+- iPhone lines moved to the Apollo group, because only Apollo has them: clipboard sync (F12), Touch passthrough's touch packets (F49), and one-time PIN pairing (F46).
 - Other bugs T56 found here: B27 (a paired Host also listed under Found nearby), B28 (the pairing sheet names web page port 47990 for a Host on another port), and B29 (a Host restart is reported as "This computer was too busy").
 
 ## Android phone (none is attached to this machine yet)
@@ -199,7 +201,6 @@ T56 (2026-12-16) ran these on the iPhone 15 Pro rig against the Test host. It re
 - Settings (F44): open from the Host list and scroll through every group. The Portrait part failed: bug B30 above.
 - One-time PIN form with the Soft keyboard (F46): both fields take typing, the passphrase is masked, and the sheet moves above the keyboard. The pairing itself is in the Apollo group.
 - Touch modes (F49, F53): Trackpad (tap, still long press, two-finger scroll, two-finger tap) and Direct touch (tap, long press for the right button, drag with the button held, two-finger scroll) sent the right packets. Touch passthrough fell back to Direct touch on a Host that takes no touch. Passthrough's own packets are in the Apollo group, and a long press then a drag is R32.
-- The new phone UI (F55): the grouped Host list, the Add a computer sheet and the pairing sheet show and work. `scripts/iphone-check.sh phone` now reads the pairing PIN from its new digit boxes, and taps the keyboard handle instead of the old top-right button.
 - Follow device held upright (B25): from Sunshine, the wide desktop is upright and fitted, with black bars above and below.
 
 B4 and B7 were the same check; it is one line under Ears. F37's Android check said "no APK until F31 lands"; F31

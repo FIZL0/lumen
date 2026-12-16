@@ -152,7 +152,7 @@ if mode == "pin":
     height, top = best
     if height < 80:
         sys.exit(0)
-    # Black on white, about 110 px high: tesseract misreads digits drawn this big (7469 as 7409).
+    # Black on white, scaled to 100 px high (the digits are about 102 px on screen): tesseract misreads digits drawn this big (7469 as 7409).
     # (with a margin of 60 px: a tight crop loses digits, 20 px read 0499 as 499)
     band = g.crop((0, top - 60, w, top + height + 60)).point(lambda v: 0 if v > 128 else 255)
     k = 100 / band.height
@@ -380,7 +380,7 @@ trap on_exit EXIT
 
 # Sourced (`. scripts/iphone-check.sh`): only the helpers above (tap, shot, ocr, wait_word, u), for a
 # session that drives the phone by hand while it holds the lock itself.
-if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then trap - EXIT; set +e; return 0; fi
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then trap - EXIT; set +euo pipefail; return 0; fi
 
 case "${1:-all}" in
   build) build ;;
