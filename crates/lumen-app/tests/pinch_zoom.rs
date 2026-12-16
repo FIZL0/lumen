@@ -74,14 +74,26 @@ fn pinching_out_zooms_in_and_sends_the_host_nothing() {
     for choice in [TouchChoice::Trackpad, TouchChoice::Direct] {
         let mut h = handler(choice);
         let out = feed(&mut h, &pinch(0, 200.0, 600.0));
-        assert!(beyond_pointer(choice, &out).is_empty(), "{choice:?}: {:?}", out.packets);
+        assert!(
+            beyond_pointer(choice, &out).is_empty(),
+            "{choice:?}: {:?}",
+            out.packets
+        );
         assert!(out.actions.is_empty(), "{choice:?}");
         // 200 -> 600 pixels apart: three times the size.
-        assert!((h.zoom().factor() - 3.0).abs() < 1e-6, "{choice:?}: {:?}", h.zoom());
+        assert!(
+            (h.zoom().factor() - 3.0).abs() < 1e-6,
+            "{choice:?}: {:?}",
+            h.zoom()
+        );
         // Pinching back in past the fit lands on the fit.
         let out = feed(&mut h, &pinch(1000, 600.0, 100.0));
         assert!(out.zoomed, "{choice:?}");
-        assert!(beyond_pointer(choice, &out).is_empty(), "{choice:?}: {:?}", out.packets);
+        assert!(
+            beyond_pointer(choice, &out).is_empty(),
+            "{choice:?}: {:?}",
+            out.packets
+        );
         assert_eq!(h.zoom(), Zoom::FIT, "{choice:?}");
     }
 }
@@ -113,7 +125,10 @@ fn moving_the_pinching_fingers_pans_the_picture() {
     let out = feed(&mut h, &events);
     assert!(out.packets.is_empty(), "{:?}", out.packets);
     let after = h.zoom().rect(&fit(), WINDOW);
-    assert!((after.0 - before.0 - 300.0).abs() < 1e-6, "{before:?} {after:?}");
+    assert!(
+        (after.0 - before.0 - 300.0).abs() < 1e-6,
+        "{before:?} {after:?}"
+    );
     // Up and down the 3x picture is still shorter than the window: it stays centred.
     assert!((after.1 - before.1).abs() < 1e-6);
 }
@@ -191,7 +206,10 @@ fn direct_touch_lands_on_the_zoomed_picture() {
     let view = StreamView::from(zoomed);
     let ((x, y), (w, h_)) = view.map((0.0, 1278.0));
     assert!((x / w - 1.0 / 3.0).abs() < 1e-3, "{x} of {w}");
-    assert!((w - 3537.0).abs() < 0.5 && (h_ - 1989.0).abs() < 0.5, "{w} x {h_}");
+    assert!(
+        (w - 3537.0).abs() < 0.5 && (h_ - 1989.0).abs() < 0.5,
+        "{w} x {h_}"
+    );
     assert!((y - (1278.0 - 283.0)).abs() < 0.5, "{y}");
     let out = feed(
         &mut h,
@@ -203,7 +221,10 @@ fn direct_touch_lands_on_the_zoomed_picture() {
     let to16 = |v: f64| v as i16;
     let at = proto_input::mouse_position_packet(to16(x), to16(y), to16(w), to16(h_));
     assert_eq!(out.packets.first(), Some(&at), "{:?}", out.packets);
-    assert!(out.packets.contains(&proto_input::mouse_button_packet(MouseButton::Left, true)));
+    assert!(
+        out.packets
+            .contains(&proto_input::mouse_button_packet(MouseButton::Left, true))
+    );
 }
 
 #[test]
@@ -403,7 +424,11 @@ mod render {
 
         // Above and below the picture: black bars.
         for &(x, y) in &[(10, 10), (600, 282), (1170, 2273), (600, 2550)] {
-            assert_eq!(pixels[(y * ww + x) as usize], [0, 0, 0, 255], "bar at {x},{y}");
+            assert_eq!(
+                pixels[(y * ww + x) as usize],
+                [0, 0, 0, 255],
+                "bar at {x},{y}"
+            );
         }
 
         // Inside: each window pixel shows the Stream pixel the touch mapping puts under it.
