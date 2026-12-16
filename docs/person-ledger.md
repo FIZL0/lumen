@@ -1,4 +1,4 @@
-last read: 2026-12-15T05:02Z (control messages and answers up to 2026-12-14T17:21Z logged)
+last read: 2026-12-16T03:20Z (control messages and answers up to 2026-12-15T17:45Z logged)
 
 # Person ledger: lumen
 
@@ -78,6 +78,13 @@ last read: 2026-12-15T05:02Z (control messages and answers up to 2026-12-14T17:2
 - Runner did: queued T44 (prune), T45 (iPhone tool), T46 (Apollo on T490), T47 (audio by recording) in lumen, plus agent-runner F794, F798 (setup task when 3+ checks skip for one missing thing) and F799 (stale checks drop after a merge).
 - Needs-you answers: none other.
 
+### 2026-12-15T17:34Z (12:34 local) — control session, IPA and UI
+- Said, in order: "give me the ipa so i can test"; "taildrop it to me"; "send it to my other iphone"; "i don't need it signed for future reference and i usually will want it taildropped to that phone"; "ok so it doesn't discover my devices like moonlight does. and UI is horrific" (with a screenshot); "make a concept of the ui and i'll approve. make it a lab concept so i can ask for live changes"; "the lab should work anywhere. it's supposed to be generic. queue fixes on agentlab if necessary".
+- Asked of the runner: an unsigned IPA Taildropped to iphone192 (standing preference); fix host discovery; a UI concept as a lab page with live chat; make the lab generic.
+- Runner did: built a signed IPA and sent it to the 15 Pro, wrongly said it would only install there, then sent to iphone192 after the person corrected the target (three messages to get the standing preference). Saved the preference to memory. Queued the discovery fix and moved the Tailscale-on-phone task up. Built concept K3 (three phone mock-ups) by hand in a lab page, queued agent-lab F30 and agent-runner F811 for the lab gaps (page must be a git repo, lumen concepts open in the lab).
+- Needs-you answers: K3 at 17:45Z: "B" (grouped list). Built as F55 (Phone UI as a grouped list), merged.
+
+
 ## Needs you, still open (no answer yet)
 - None. (R1 and R2 were parked on 2026-12-10 for touching docs/*.md; since C1 their work is merged.)
 
@@ -108,3 +115,6 @@ last read: 2026-12-15T05:02Z (control messages and answers up to 2026-12-14T17:2
 25. (new) The run idled 04:49 to 12:17 local waiting for "Done" on two sudo/wake cards. Where only a retry is needed (MacBook asleep), the runner should retry by itself (agent-runner offline-retry task queued 2026-12-14).
 26. (new) A person-run `sudo` ask (T4a) cannot be removed by the runner but can be grouped: one card with the exact two commands, plus a push, so it is not left for hours.
 23. (new, person asked) A person's "stop doing X" (the Windows VM) reached the runner only as a rule after a task had already used the VM. The control session should write the rule to AGENTS.md at once, and the runner should refuse a queued task whose check names a stopped resource.
+27. (new) "Give me the ipa" took four messages (sign or not, which phone, taildrop): the runner built signed, sent to the wrong phone, and asserted the wrong profile coverage. A per-project "deliver build" default (unsigned, Taildrop to a named device) read from memory or runner.toml would settle it in zero messages; the person has said it is a standing preference.
+28. (new) The lab was not usable for a lumen concept without hand setup (page not a git repo, adapter written by hand, run by hand on the control host). The concept flow should open any concept in the lab by default; agent-lab F30 and agent-runner F811 are queued, watch that they land.
+29. (new) A concept page reached the person as a Tailscale URL plus a push, but "B" came back as a bare one-letter reply; the control session had to map it to K3. Concept cards should carry the id into the reply (buttons) so a bare letter is never ambiguous.
