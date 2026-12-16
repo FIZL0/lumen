@@ -493,10 +493,14 @@ impl LumenApp {
     fn launch_stream(&mut self, s: &mut Streaming, base: (u32, u32)) {
         self.generation += 1;
         let settings = &self.config.settings;
-        let orientation = s.portrait.orientation(self.window_size());
         let virtual_display = settings.virtual_display_for(&s.connected.info.unique_id);
         let strategy = Strategy::for_host(&s.connected.info, virtual_display);
-        let plan = portrait::plan(base, orientation, strategy);
+        let plan = s.portrait.plan(
+            base,
+            self.window_size(),
+            portrait::follows_device(),
+            strategy,
+        );
         let size = plan.size;
         if let Some(w) = &mut self.win {
             w.gpu.presenter.rotation = plan.rotation;
@@ -542,9 +546,10 @@ impl LumenApp {
         let Screen::Stream(s) = &mut self.screen else {
             return;
         };
-        let plan = portrait::plan(
+        let plan = s.portrait.plan(
             base,
-            s.portrait.orientation(window),
+            window,
+            portrait::follows_device(),
             Strategy::for_host(
                 &s.connected.info,
                 self.config
