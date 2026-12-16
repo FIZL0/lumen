@@ -358,6 +358,9 @@ pub async fn run(args: LiveCheckArgs) -> Result<String, String> {
         }
     }
     let stream_end = Instant::now();
+    // Windows that close after this belong to the teardown (the final partial second, often 0 fps): leave them
+    // out of the averages.
+    let windows_at_stop = sink.counts.lock().unwrap().seconds.len();
     session.stop(true);
     // Give the session its teardown (control disconnect and `/cancel`).
     let ended = sink.counts.lock().unwrap().ended.is_some();
@@ -379,7 +382,7 @@ pub async fn run(args: LiveCheckArgs) -> Result<String, String> {
     if c.frames == 0 {
         return Err(format!("no video frame decoded in {streamed:.1} s"));
     }
-    let summary = Summary::of(&c.seconds, c.input_from_second);
+    let summary = Summary::of(streamed_windows(&c.seconds, windows_at_stop), c.input_from_second);
     println!(
         "decode time {:.1} ms average, latency ~{} ms average",
         summary.decode_time.as_secs_f64() * 1000.0,
@@ -443,6 +446,16 @@ fn decoded_by(decoded_by: Option<&str>, opened: Option<&str>) -> String {
         .unwrap_or_default()
 }
 
+/// The one-second windows that closed while the Stream was up: those after the stop (`at_stop` had closed by
+/// then) cover the teardown, not the Stream. All of them when none had closed by the stop.
+pub fn streamed_windows(seconds: &[StreamStats], at_stop: usize) -> &[StreamStats] {
+    if at_stop == 0 {
+        seconds
+    } else {
+        &seconds[..at_stop.min(seconds.len())]
+    }
+}
+
 /// The averages of a live check's one-second windows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Summary {
@@ -455,13 +468,14 @@ pub struct Summary {
 }
 
 impl Summary {
-    /// Averages the windows after the first (setup and the first IDR frame). `input_from` is the number of
+    /// Averages the windows between the first (setup and the first IDR frame) and the last (cut short by the
+    /// stop, or a 0 fps tick when this computer was too busy to stop on time). `input_from` is the number of
     /// windows that had passed when input started.
     pub fn of(seconds: &[StreamStats], input_from: Option<usize>) -> Summary {
-        let steady = if seconds.len() > 1 {
-            &seconds[1..]
-        } else {
-            seconds
+        let steady = match seconds.len() {
+            0 | 1 => seconds,
+            2 => &seconds[1..],
+            n => &seconds[1..n - 1],
         };
         let n = steady.len().max(1) as u32;
         let input_round_trip = input_from.and_then(|from| {
@@ -555,11 +569,18 @@ mod tests {
     }
 
     #[test]
-    fn summary_skips_the_first_second() {
-        let seconds = [second(10, 9, 1), second(60, 2, 4), second(58, 4, 2)];
+    fn summary_skips_the_first_and_last_second() {
+        let seconds = [
+            second(10, 9, 1),
+            second(60, 2, 4),
+            second(58, 4, 2),
+            second(0, 0, 3),
+        ];
         let s = Summary::of(&seconds, None);
         assert_eq!(s.fps, 59.0);
         assert_eq!(s.decode_time, Duration::from_millis(3));
+        // Two windows: only the first is left out.
+        assert_eq!(Summary::of(&seconds[..2], None).fps, 60.0);
         assert_eq!(s.input_round_trip, None);
         // Input started after the first window.
         let s = Summary::of(&seconds, Some(1));
@@ -567,5 +588,23 @@ mod tests {
         // Input started after the last window: nothing to average.
         assert_eq!(Summary::of(&seconds, Some(9)).input_round_trip, None);
         assert_eq!(Summary::of(&[], None).fps, 0.0);
+    }
+
+    #[test]
+    fn summary_leaves_out_the_windows_after_the_stop() {
+        // R26: a starved first second, steady 60 fps, a 0 fps tick before the late stop: 54.1 fps before.
+        let mut seconds = vec![second(46, 13, 1)];
+        seconds.extend((0..9).map(|_| second(60, 1, 1)));
+        seconds.push(second(0, 0, 1));
+        assert_eq!(Summary::of(&seconds, None).fps, 60.0);
+        // Two more 0 fps ticks during the teardown, after the stop.
+        seconds.push(second(0, 0, 1));
+        seconds.push(second(0, 0, 1));
+        let streamed = streamed_windows(&seconds, 11);
+        assert_eq!(streamed.len(), 11);
+        assert_eq!(Summary::of(streamed, None).fps, 60.0);
+        // Nothing closed by the stop: keep them all rather than average nothing.
+        assert_eq!(streamed_windows(&seconds, 0).len(), 13);
+        assert_eq!(streamed_windows(&seconds, 99).len(), 13);
     }
 }

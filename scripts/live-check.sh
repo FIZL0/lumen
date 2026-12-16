@@ -9,7 +9,9 @@
 # --portrait asks for the size turned (1080x1920 for 1920x1080) when the Host can turn its display (Apollo with a
 # virtual display); on other Hosts it keeps the wide size and says the picture would be turned in the window.
 # --send-input moves the Host's pointer back and forth and prints the input round trip. --save-frame saves the last
-# decoded frame as a PNG picture and fails when it is blank. --min-fps fails below that average frame rate.
+# decoded frame as a PNG picture and fails when it is blank. --min-fps fails below that average frame rate; the
+# average leaves out the first second (setup) and the last (cut short by the stop), and --test-host warns when the
+# 1-minute load average is above the core count.
 # --no-audio receives the Stream's sound but plays none of it here.
 #
 # It uses lumen's own config dir (~/.config/lumen on Linux), so a Host paired in the app streams at once. An
@@ -69,6 +71,14 @@ rm -f "$frame"
 pin="$(printf '%04d' $(( $(od -An -N2 -tu2 /dev/urandom) % 10000 )))"
 "$th/pin.sh" "$pin" lumen >/dev/null &
 pin_pid=$!
+
+# A machine busier than its cores (other test gates, builds) can starve the Stream: say so, so a low fps or
+# dropped frames are read with that in mind. It only warns.
+load1="$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || true)"
+cores="$(nproc 2>/dev/null || echo 0)"
+if [ -n "$load1" ] && [ "$cores" -gt 0 ] && [ "${load1%%.*}" -ge "$cores" ]; then
+  echo "live-check: warning: 1-minute load average $load1 is above the $cores cores; fps may drop from starvation" >&2
+fi
 
 status=0
 # lumen's log (stderr) goes to the terminal and to a file, so its audio warnings can be counted.
