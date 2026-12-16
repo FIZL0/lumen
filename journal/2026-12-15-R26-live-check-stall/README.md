@@ -24,6 +24,14 @@ The stall reproduced once in 5 loaded runs and 0 in 1 unloaded run (too few to r
 Run 1 matches the 2026-12-15 symptoms: a degraded second with ~19 dropped frames and a 0 fps second, average
 below 60 (54.1 here, 48.7 then). Both were in the stream's first or last second, never mid-stream.
 
+Caveats (from the spec review): all five per-second logs are here (`run-load-1.log` to `run-load-5.log`). Only
+run 1 had a compile running beside it for its whole stream (cold target dir); runs 2 to 5 reran already-built
+tests, so the effective load was the other agents' gates plus a short test run: read it as 1 heavily loaded run,
+not 5. Run 1 still exited OK (54.1 fps average is above the 30 fps floor), so it showed the symptom, not a
+failure. The 2026-12-15 incident had two bad seconds and about 27 dropped frames; run 1 had one bad second and
+19, plus the 0 fps tick, so it resembles it, not an exact match. `run.sh` has this worktree's and the session's
+paths in it: it is a record of what was run, not a reusable script.
+
 ## Findings
 
 - The decoder is not slow: steady-state decode is 0.3 to 0.9 ms a frame in every run, even at load 136.
@@ -32,9 +40,9 @@ below 60 (54.1 here, 48.7 then). Both were in the stream's first or last second,
   loss is in lumen's decode/consume side (the thread being descheduled while the first keyframe and decoder
   setup compete with a cargo compile), not the network or the Host (host time 18.6 ms is also inflated, i.e. the
   Test host container was starved too).
-- The 0 fps line and the 11.2 s duration in run 1: the final per-second tick landed after the 10 s window with
-  no frames, so the whole process was stalled for about a second at the end (a stop-the-world descheduling, not a
-  decoder fault). That fits CPU starvation by the concurrent build; run 1 was the cold start of the cargo test
+- The 0 fps line and the 11.2 s duration in run 1: an eleventh per-second tick with no frames, after the 10 s
+  window. Either the process was stalled about a second at the end or the stream took longer to tear down; not
+  told apart (nothing profiled). That fits CPU starvation by the concurrent build; run 1 was the cold start of the cargo test
   (it was compiling the most), runs 2 to 5 reused the target dir's built artefacts.
 - Conclusion: load from other test gates is the likely cause. Evidence is one reproduction in six runs, plus the
   clean steady state; not proven with a controlled load (e.g. `stress-ng` pinned to all cores) and I did not
