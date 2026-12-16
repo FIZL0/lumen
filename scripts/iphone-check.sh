@@ -136,8 +136,8 @@ from PIL import Image, ImageOps
 png, mode = sys.argv[1], sys.argv[2]
 img = ImageOps.invert(Image.open(png).convert("L"))  # lumen's UI is light text on dark
 if mode == "pin":
-    # The PIN is drawn 96 points high, far taller than any other text: take the tallest band of rows
-    # with light pixels and read it as one line of digits.
+    # The PIN's digits (about 34 points high, in their boxes since F55) are taller than any other text:
+    # take the tallest band of rows with light pixels and read it as one line of digits.
     g = Image.open(png).convert("L")
     w, h = g.size
     px = g.load()
@@ -150,7 +150,7 @@ if mode == "pin":
             best = max(best, (y - start, start))
             start = None
     height, top = best
-    if height < 150:
+    if height < 80:
         sys.exit(0)
     # Black on white, about 110 px high: tesseract misreads digits drawn this big (7469 as 7409).
     # (with a margin of 60 px: a tight crop loses digits, 20 px read 0499 as 499)
@@ -256,7 +256,8 @@ phone() {
     u type "$addr:$port"
     sleep 1
     shot _typed
-    [ "$(ocr "$shots/_typed.png" line $((y + 114)) | tr -d ' |')" = "$addr:$port" ] && break
+    # Read at the text's middle, 5 points above the field's: there tesseract read 78 as 73 (T56).
+    [ "$(ocr "$shots/_typed.png" line $((y + 100)) | tr -d ' |')" = "$addr:$port" ] && break
     [ $i -lt 3 ] || fail "the Address field did not take the typed address ($shots/_typed.png)"
   done
   shot 02-address-typed
@@ -312,8 +313,8 @@ PY
   sleep 1
 
   say "keyboard toolbar: show the soft keyboard and type \"$typed\""
-  # The Keyboard toolbar's button: top right of the Stream screen, under the status bar (F37).
-  tap 1077 264
+  # The keyboard handle (F42): a round button on the right edge, 52 % of the way down, upright.
+  tap 1095 1357
   sleep 2
   shot 07-keyboard
   u type "$typed"
@@ -376,6 +377,10 @@ on_exit() {
   for ((i = ${#cleanup[@]} - 1; i >= 0; i--)); do eval "${cleanup[i]}" || true; done
 }
 trap on_exit EXIT
+
+# Sourced (`. scripts/iphone-check.sh`): only the helpers above (tap, shot, ocr, wait_word, u), for a
+# session that drives the phone by hand while it holds the lock itself.
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then trap - EXIT; set +e; return 0; fi
 
 case "${1:-all}" in
   build) build ;;
