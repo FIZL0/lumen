@@ -32,9 +32,12 @@ mod ui {
     pub mod look;
     pub mod pair;
     pub mod settings;
-    #[cfg(test)]
+    // Also behind `phone_shots`, the phone layout check's way in; its other helpers serve the unit tests.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub mod shots;
 }
+#[doc(hidden)]
+pub mod phone_shots;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};

@@ -16,11 +16,24 @@ pub const PHONE_INSETS: MarginF32 = MarginF32 {
 };
 
 fn input(size: egui::Vec2, time: f64, events: Vec<egui::Event>) -> egui::RawInput {
-    let phone = size.x < 600.0;
+    input_with(size, default_insets(size), time, events)
+}
+
+/// A phone's insets when the screen is narrower than 600 points, else none.
+fn default_insets(size: egui::Vec2) -> Option<MarginF32> {
+    (size.x < 600.0).then_some(PHONE_INSETS)
+}
+
+fn input_with(
+    size: egui::Vec2,
+    insets: Option<MarginF32>,
+    time: f64,
+    events: Vec<egui::Event>,
+) -> egui::RawInput {
     egui::RawInput {
         time: Some(time),
         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
-        safe_area_insets: phone.then_some(egui::SafeAreaInsets(PHONE_INSETS)),
+        safe_area_insets: insets.map(egui::SafeAreaInsets),
         events,
         ..Default::default()
     }
@@ -91,6 +104,16 @@ pub fn gpu() -> Gpu {
     Gpu { device, queue }
 }
 
+impl Gpu {
+    /// A device and queue someone else made (the phone layout check's own).
+    pub fn from_parts(device: &wgpu::Device, queue: &wgpu::Queue) -> Gpu {
+        Gpu {
+            device: device.clone(),
+            queue: queue.clone(),
+        }
+    }
+}
+
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
 /// Runs `add` for one frame per entry of `frames` (its events; a second a frame, so animations are over) on a
@@ -99,13 +122,24 @@ pub fn draw(
     gpu: &Gpu,
     size: egui::Vec2,
     frames: &[Vec<egui::Event>],
+    add: impl FnMut(&mut egui::Ui),
+) -> RgbPicture {
+    draw_in(gpu, size, default_insets(size), frames, add)
+}
+
+/// [`draw`] with the safe area's `insets` (points) given.
+pub fn draw_in(
+    gpu: &Gpu,
+    size: egui::Vec2,
+    insets: Option<MarginF32>,
+    frames: &[Vec<egui::Event>],
     mut add: impl FnMut(&mut egui::Ui),
 ) -> RgbPicture {
     let ctx = egui::Context::default();
     let mut output: Option<egui::FullOutput> = None;
     let mut textures = Vec::new();
     for (i, events) in frames.iter().enumerate() {
-        let mut out = ctx.run_ui(input(size, i as f64, events.clone()), |ui| {
+        let mut out = ctx.run_ui(input_with(size, insets, i as f64, events.clone()), |ui| {
             egui::CentralPanel::default().show(ui, |ui| {
                 crate::shell::safe_area::inside(ui, |ui| add(ui));
             });

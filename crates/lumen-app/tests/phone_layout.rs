@@ -1,0 +1,502 @@
+//! The phone layout check: lumen's phone screens drawn offscreen with wgpu as an iPhone 15 Pro shows them,
+//! written as PNG pictures, and checked pixel by pixel, so a sideways or cut-off viewer is caught here and not
+//! on the person's phone (B25 shipped while every unit test passed).
+//!
+//! * The Stream view: a 1920x1080 Stream from a Host that cannot make a tall display (Sunshine), Portrait
+//!   Follow device, in the 1179x2556 screen held upright and the 2556x1179 screen held sideways. The picture's
+//!   bright corner must be at its top left (upright), the black bars where Scaling puts them, and the picture
+//!   clear of the status bar and the Dynamic Island (it is drawn edge to edge, so held sideways it reaches
+//!   under the home indicator, as full-screen video does).
+//! * The Host list and the Edge menu, upright and sideways: drawn, and nothing but the background outside the
+//!   safe area.
+//!
+//! Pictures go to `LUMEN_SHOT_DIR`, else `<target>/tmp/phone-layout`. Needs a GPU adapter (a software one
+//! does); without one each test prints why and passes (set `LUMEN_REQUIRE_GPU` to fail instead).
+
+use egui::epaint::MarginF32;
+use lumen_app::hosts::HostRow;
+use lumen_app::more_settings::ScalingChoice;
+use lumen_app::portrait::{PortraitChoice, Strategy, StreamPlan};
+use lumen_app::shell::phone_shots;
+use lumen_app::snapshot::{RgbPicture, is_blank, write_png};
+use lumen_render::{
+    ColorMatrix, ColorRange, PixelLayout, Placement, Plane, Presenter, Rotation, YuvFrame,
+};
+
+/// The iPhone 15 Pro screen in pixels, held upright, and its scale (pixels per point).
+const SCREEN: (u32, u32) = (1179, 2556);
+const SCALE: u32 = 3;
+/// Its safe area insets in points, held upright: the Dynamic Island and status bar, and the home indicator.
+const UPRIGHT_INSETS: MarginF32 = MarginF32 {
+    left: 0.0,
+    top: 59.0,
+    right: 0.0,
+    bottom: 34.0,
+};
+/// Held sideways: the Dynamic Island's side, both sides alike, and the home indicator.
+const SIDEWAYS_INSETS: MarginF32 = MarginF32 {
+    left: 59.0,
+    top: 0.0,
+    right: 59.0,
+    bottom: 21.0,
+};
+
+/// The Host's desktop size.
+const STREAM: (u32, u32) = (1920, 1080);
+/// The bright block in the picture's top-left corner, in Stream pixels.
+const CORNER: (u32, u32) = (480, 270);
+/// Full-range luma: the bright corner, and the rest of the desktop (grey, so it is told apart from the bars).
+const BRIGHT: u8 = 255;
+const GREY: u8 = 96;
+
+/// The two ways the phone is held: the screen size in pixels and the safe area insets in points.
+const HOLDS: [(&str, (u32, u32), MarginF32); 2] = [
+    ("upright", SCREEN, UPRIGHT_INSETS),
+    ("sideways", (SCREEN.1, SCREEN.0), SIDEWAYS_INSETS),
+];
+
+/// What the phone does with the Stream: the app's own plan for Follow device on a phone (iOS and Android
+/// follow the device) with a Host that cannot make a tall display.
+fn phone_plan(window: (u32, u32)) -> StreamPlan {
+    PortraitChoice::FollowDevice.plan(STREAM, window, true, Strategy::RotateLocally)
+}
+
+struct Gpu {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+}
+
+fn gpu() -> Option<Gpu> {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter =
+        match pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+        {
+            Ok(a) => a,
+            Err(e) => return skip(&format!("no wgpu adapter on this machine ({e})")),
+        };
+    match pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())) {
+        Ok((device, queue)) => Some(Gpu { device, queue }),
+        Err(e) => skip(&format!("the wgpu adapter gave no device ({e})")),
+    }
+}
+
+fn skip(why: &str) -> Option<Gpu> {
+    if std::env::var_os("LUMEN_REQUIRE_GPU").is_some() {
+        panic!("LUMEN_REQUIRE_GPU is set but {why}");
+    }
+    eprintln!("SKIP: {why}; the phone layout was not drawn");
+    None
+}
+
+fn save(picture: &RgbPicture, name: &str) {
+    let dir = std::env::var_os("LUMEN_SHOT_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("phone-layout"));
+    let path = dir.join(format!("{name}.png"));
+    write_png(picture, &path).unwrap();
+    eprintln!("wrote {}", path.display());
+}
+
+/// A pixel rectangle: left, top, right and bottom (exclusive).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Rect {
+    left: u32,
+    top: u32,
+    right: u32,
+    bottom: u32,
+}
+
+impl Rect {
+    fn of(p: Placement) -> Rect {
+        Rect {
+            left: p.x,
+            top: p.y,
+            right: p.x + p.width,
+            bottom: p.y + p.height,
+        }
+    }
+
+    /// The safe area of a `size` screen with `insets` in points, at `scale` pixels a point.
+    fn safe(size: (u32, u32), insets: MarginF32, scale: u32) -> Rect {
+        let px = |points: f32| points as u32 * scale;
+        Rect {
+            left: px(insets.left),
+            top: px(insets.top),
+            right: size.0 - px(insets.right),
+            bottom: size.1 - px(insets.bottom),
+        }
+    }
+
+    fn contains(self, x: u32, y: u32) -> bool {
+        x >= self.left && x < self.right && y >= self.top && y < self.bottom
+    }
+
+    fn inside(self, outer: Rect) -> bool {
+        self.left >= outer.left
+            && self.top >= outer.top
+            && self.right <= outer.right
+            && self.bottom <= outer.bottom
+    }
+}
+
+fn luma([r, g, b]: [u8; 3]) -> u32 {
+    (u32::from(r) * 2126 + u32::from(g) * 7152 + u32::from(b) * 722) / 10_000
+}
+
+/// The smallest rectangle holding every pixel that is not black: where the picture landed.
+fn drawn_rect(picture: &RgbPicture) -> Rect {
+    let mut r = Rect {
+        left: u32::MAX,
+        top: u32::MAX,
+        right: 0,
+        bottom: 0,
+    };
+    for y in 0..picture.height {
+        for x in 0..picture.width {
+            if luma(picture.pixel(x, y)) > 8 {
+                r.left = r.left.min(x);
+                r.top = r.top.min(y);
+                r.right = r.right.max(x + 1);
+                r.bottom = r.bottom.max(y + 1);
+            }
+        }
+    }
+    assert!(r.right > 0, "nothing was drawn");
+    r
+}
+
+/// Whether the shown picture is upright: bright in its top-left corner, grey in the other three.
+fn upright(picture: &RgbPicture, shown: Rect) -> Result<(), String> {
+    let (w, h) = (shown.right - shown.left, shown.bottom - shown.top);
+    // A point a tenth of the way in from each corner: inside the corner block only when the picture is upright.
+    let at = |fx: u32, fy: u32| {
+        let x = shown.left + w * fx / 10;
+        let y = shown.top + h * fy / 10;
+        luma(picture.pixel(x, y))
+    };
+    let corners = [
+        ("top left", at(1, 1)),
+        ("top right", at(9, 1)),
+        ("bottom left", at(1, 9)),
+        ("bottom right", at(9, 9)),
+    ];
+    let bright: Vec<&str> = corners
+        .iter()
+        .filter(|(_, l)| *l > 200)
+        .map(|(n, _)| *n)
+        .collect();
+    if bright != ["top left"] {
+        return Err(format!(
+            "the bright corner is at {bright:?}, not the top left: the picture is not upright ({corners:?})"
+        ));
+    }
+    if w <= h {
+        return Err(format!(
+            "the wide desktop is shown {w}x{h}, taller than wide"
+        ));
+    }
+    Ok(())
+}
+
+/// The Host's desktop: 4:4:4 full range, grey with a bright block in its top-left corner.
+fn desktop() -> Vec<Vec<u8>> {
+    let (w, h) = STREAM;
+    let mut y = vec![GREY; (w * h) as usize];
+    for row in 0..CORNER.1 {
+        let start = (row * w) as usize;
+        y[start..start + CORNER.0 as usize].fill(BRIGHT);
+    }
+    let chroma = vec![128u8; (w * h) as usize];
+    vec![y, chroma.clone(), chroma]
+}
+
+/// The Stream view: the desktop drawn by the app's presenter into a `window` screen, turned by `rotation`.
+fn stream_view(
+    gpu: &Gpu,
+    planes: &[Vec<u8>],
+    window: (u32, u32),
+    scaling: ScalingChoice,
+    rotation: Rotation,
+) -> RgbPicture {
+    let planes: Vec<Plane> = planes
+        .iter()
+        .map(|data| Plane {
+            data,
+            stride: STREAM.0,
+        })
+        .collect();
+    let frame = YuvFrame {
+        width: STREAM.0,
+        height: STREAM.1,
+        layout: PixelLayout::Yuv444,
+        matrix: ColorMatrix::Bt709,
+        range: ColorRange::Full,
+        planes: &planes,
+    };
+    let mut presenter = Presenter::new(&gpu.device, &gpu.queue);
+    presenter.upload(&frame).expect("the desktop frame");
+    presenter.scaling = scaling.mode();
+    presenter.rotation = rotation;
+    render(gpu, &mut presenter, window)
+}
+
+/// The window's surface format: the shell draws into a non-sRGB target (shell/gpu.rs).
+const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+fn render(gpu: &Gpu, presenter: &mut Presenter, (w, h): (u32, u32)) -> RgbPicture {
+    let target = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("phone screen"),
+        size: wgpu::Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: FORMAT,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let view = target.create_view(&Default::default());
+    let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+    let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("phone screen readback"),
+        size: u64::from(row * h),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    presenter.render(&mut encoder, &view, FORMAT, (w, h));
+    encoder.copy_texture_to_buffer(
+        target.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(row),
+                rows_per_image: None,
+            },
+        },
+        wgpu::Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
+    );
+    gpu.queue.submit([encoder.finish()]);
+    let slice = buffer.slice(..);
+    slice.map_async(wgpu::MapMode::Read, |r| r.expect("map readback"));
+    gpu.device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .expect("poll");
+    let bytes = slice.get_mapped_range().expect("mapped readback");
+    let mut data = Vec::with_capacity((w * h * 3) as usize);
+    for y in 0..h {
+        let start = (y * row) as usize;
+        for px in bytes[start..start + (w * 4) as usize].as_chunks::<4>().0 {
+            data.extend_from_slice(&px[..3]);
+        }
+    }
+    RgbPicture {
+        width: w,
+        height: h,
+        data,
+    }
+}
+
+#[test]
+fn the_stream_is_upright_letterboxed_and_clear_of_the_dynamic_island() {
+    let Some(gpu) = gpu() else { return };
+    let planes = desktop();
+    for (hold, window, insets) in HOLDS {
+        let plan = phone_plan(window);
+        assert_eq!(
+            plan.size, STREAM,
+            "{hold}: a Sunshine Host keeps its wide desktop"
+        );
+        // The Stream is drawn edge to edge, as full-screen video is: held sideways it reaches under the home
+        // indicator (a thin line drawn over the picture). It must stay clear of what hides it: the status
+        // bar and the Dynamic Island, on the top upright and on a side sideways.
+        let clear = Rect::safe(
+            window,
+            MarginF32 {
+                bottom: 0.0,
+                ..insets
+            },
+            SCALE,
+        );
+        for scaling in ScalingChoice::ALL {
+            let picture = stream_view(&gpu, &planes, window, scaling, plan.rotation);
+            let name = format!("stream-{hold}-{}", scaling.label().replace(' ', "-"));
+            save(&picture, &name);
+            let shown = drawn_rect(&picture);
+            if let Err(e) = upright(&picture, shown) {
+                panic!("{name}: {e}");
+            }
+            // The bars are where Scaling puts the picture: the presenter's own placement, which for a
+            // 16:9 desktop on this phone is fit to the screen whatever the choice (it is too big for whole
+            // steps).
+            let wanted = Rect::of(Placement::compute(
+                STREAM,
+                window,
+                scaling.mode(),
+                plan.rotation,
+            ));
+            assert_eq!(shown, wanted, "{name}: the bars are not where Scaling says");
+            assert!(
+                shown.inside(clear),
+                "{name}: the picture {shown:?} is under the status bar or the Dynamic Island, outside {clear:?}"
+            );
+        }
+    }
+}
+
+/// The bars by hand, so the check does not only trust the placement code: upright, full width with black
+/// above and below; sideways, full height with black left and right.
+#[test]
+fn the_bars_are_where_fitting_puts_them() {
+    let Some(gpu) = gpu() else { return };
+    let planes = desktop();
+    let expected = [
+        // 1080 * 1179 / 1920 = 663 rows, centred in 2556.
+        Rect {
+            left: 0,
+            top: 946,
+            right: 1179,
+            bottom: 946 + 663,
+        },
+        // 1920 * 1179 / 1080 = 2096 columns, centred in 2556.
+        Rect {
+            left: 230,
+            top: 0,
+            right: 230 + 2096,
+            bottom: 1179,
+        },
+    ];
+    for ((hold, window, _), wanted) in HOLDS.into_iter().zip(expected) {
+        let picture = stream_view(
+            &gpu,
+            &planes,
+            window,
+            ScalingChoice::Smooth,
+            phone_plan(window).rotation,
+        );
+        assert_eq!(drawn_rect(&picture), wanted, "{hold}");
+    }
+}
+
+/// The check itself catches the B25 picture: the desktop a quarter turn clockwise on the upright phone.
+#[test]
+fn a_sideways_desktop_fails_the_upright_check() {
+    let Some(gpu) = gpu() else { return };
+    let planes = desktop();
+    for rotation in [Rotation::Cw90, Rotation::Ccw90, Rotation::Half] {
+        let picture = stream_view(&gpu, &planes, SCREEN, ScalingChoice::Smooth, rotation);
+        let shown = drawn_rect(&picture);
+        assert!(
+            upright(&picture, shown).is_err(),
+            "{rotation:?} passed the upright check"
+        );
+    }
+}
+
+/// The same colour give or take egui's dithering (one step a channel, two for safety).
+fn same(a: [u8; 3], b: [u8; 3]) -> bool {
+    a.iter().zip(b).all(|(x, y)| x.abs_diff(y) <= 2)
+}
+
+/// Nothing outside the safe area (give or take a pixel of smoothing at its edge) differs from the background,
+/// the colour in the screen's top-left corner; and something is drawn inside it.
+fn assert_only_inside(picture: &RgbPicture, safe: Rect, name: &str) {
+    assert!(!is_blank(picture), "{name} is blank");
+    let background = picture.pixel(0, 0);
+    let near = Rect {
+        left: safe.left.saturating_sub(1),
+        top: safe.top.saturating_sub(1),
+        right: safe.right + 1,
+        bottom: safe.bottom + 1,
+    };
+    for y in 0..picture.height {
+        for x in 0..picture.width {
+            if !near.contains(x, y) && !same(picture.pixel(x, y), background) {
+                panic!(
+                    "{name}: drawn outside the safe area {safe:?} at ({x}, {y}): {:?}, background {background:?}",
+                    picture.pixel(x, y)
+                );
+            }
+        }
+    }
+}
+
+fn row(name: &str, paired: bool, online: bool) -> HostRow {
+    HostRow {
+        name: name.into(),
+        unique_id: format!("id-{name}"),
+        addresses: vec!["100.101.102.103:47989".into()],
+        route: "Tailscale",
+        saved: true,
+        paired,
+        online,
+        busy: false,
+        mac: None,
+    }
+}
+
+fn points((w, h): (u32, u32)) -> egui::Vec2 {
+    egui::vec2((w / SCALE) as f32, (h / SCALE) as f32)
+}
+
+#[test]
+fn the_host_list_stays_inside_the_safe_area() {
+    let Some(gpu) = gpu() else { return };
+    let rows = vec![
+        row("omarchy-desktop", true, true),
+        row("omarchy-corsairai", true, true),
+        row("work-laptop", true, false),
+        HostRow {
+            saved: false,
+            route: "LAN",
+            ..row(
+                "a-living-room-pc-with-a-very-long-hostname-indeed",
+                false,
+                true,
+            )
+        },
+    ];
+    for (hold, window, insets) in HOLDS {
+        let size = points(window);
+        let picture = phone_shots::host_list(&gpu.device, &gpu.queue, size, insets, &rows);
+        let name = format!("hosts-{hold}");
+        save(&picture, &name);
+        let safe = Rect::safe((picture.width, picture.height), insets, 1);
+        assert_only_inside(&picture, safe, &name);
+    }
+}
+
+#[test]
+fn the_edge_menu_opens_at_the_safe_area_edge() {
+    let Some(gpu) = gpu() else { return };
+    for (hold, window, insets) in HOLDS {
+        let size = points(window);
+        let picture = phone_shots::edge_menu(&gpu.device, &gpu.queue, size, insets);
+        let name = format!("edge-menu-{hold}");
+        save(&picture, &name);
+        let safe = Rect::safe((picture.width, picture.height), insets, 1);
+        assert_only_inside(&picture, safe, &name);
+        // The panel and the dimmed backdrop reach the safe area's corners: the menu is not shifted or cut.
+        let background = picture.pixel(0, 0);
+        for (x, y) in [
+            (safe.left + 2, safe.top + 2),
+            (safe.right - 3, safe.top + 2),
+            (safe.left + 2, safe.bottom - 3),
+            (safe.right - 3, safe.bottom - 3),
+        ] {
+            assert!(
+                !same(picture.pixel(x, y), background),
+                "{name}: nothing drawn at ({x}, {y}) inside the safe area {safe:?}: {:?}",
+                picture.pixel(x, y)
+            );
+        }
+    }
+}
