@@ -178,6 +178,7 @@ These checks were run by a later task, or no longer apply. Nobody needs to do th
 - Soft keyboard on a real iPhone (T32), and on iOS through egui and winit (K1): T4a typed through the Keyboard toolbar.
 - Soft keyboard show and typing on an iPhone (F37): T4a.
 - Several Streams on the Android emulator with no repeated flush lines (B16), and lumen_app decode debug lines with the log level raised (F39): T49 ran 5 Streams; the picture showed about 7 s after Connect each time. T53 then killed the emulator's codec service during a Stream, and the decoder-failure line came up (lumen did not recover: follow-up bug B20).
+- Phone layout by picture (T66): `cargo test -p lumen-app --test phone_layout` draws the Stream view (a 1920x1080 Stream from a Host that cannot make a tall display, Portrait at Follow device, in the iPhone 15 Pro's 1179x2556 screen upright and 2556x1179 sideways), the Host list and the Edge menu offscreen with wgpu, writes PNGs (target/tmp/phone-layout), and checks the pixels: the desktop upright with its bright corner top left, the black bars where Scaling mode puts them, the picture clear of the status bar and Dynamic Island, and the Host list and Edge menu inside the Safe area. It fails if the picture is turned a quarter, as B25's was. The upright B25 check on the real iPhone above stays: this checks lumen's drawing, not the phone.
 
 B4 and B7 were the same check; it is one line under Ears. F37's Android check said "no APK until F31 lands"; F31
 has landed, so it is the Keyboard toolbar line under Android phone.
