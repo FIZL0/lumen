@@ -334,9 +334,8 @@ fn the_stream_is_upright_letterboxed_and_clear_of_the_dynamic_island() {
             if let Err(e) = upright(&picture, shown) {
                 panic!("{name}: {e}");
             }
-            // The bars are where Scaling puts the picture: the presenter's own placement, which for a
-            // 16:9 desktop on this phone is fit to the screen whatever the choice (it is too big for whole
-            // steps).
+            // The bars are where Scaling puts the picture, by the placement code here; by hand in
+            // `the_bars_are_where_scaling_puts_them`.
             let wanted = Rect::of(Placement::compute(
                 STREAM,
                 window,
@@ -352,37 +351,54 @@ fn the_stream_is_upright_letterboxed_and_clear_of_the_dynamic_island() {
     }
 }
 
-/// The bars by hand, so the check does not only trust the placement code: upright, full width with black
-/// above and below; sideways, full height with black left and right.
+/// The bars by hand, so the check does not only trust the placement code.
 #[test]
-fn the_bars_are_where_fitting_puts_them() {
+fn the_bars_are_where_scaling_puts_them() {
     let Some(gpu) = gpu() else { return };
     let planes = desktop();
-    let expected = [
-        // 1080 * 1179 / 1920 = 663 rows, centred in 2556.
-        Rect {
-            left: 0,
-            top: 946,
-            right: 1179,
-            bottom: 946 + 663,
-        },
-        // 1920 * 1179 / 1080 = 2096 columns, centred in 2556.
-        Rect {
-            left: 230,
-            top: 0,
-            right: 230 + 2096,
-            bottom: 1179,
-        },
+    // Upright, every choice: 1920 columns do not fit in 1179, so the desktop shrinks to the full width,
+    // 1080 * 1179 / 1920 = 663 rows centred in 2556, black above and below.
+    let upright = Rect {
+        left: 0,
+        top: 946,
+        right: 1179,
+        bottom: 946 + 663,
+    };
+    // Sideways, Smooth and Sharp fit the full height: 1920 * 1179 / 1080 = 2096 columns centred in 2556,
+    // black left and right.
+    let sideways_fit = Rect {
+        left: 230,
+        top: 0,
+        right: 230 + 2096,
+        bottom: 1179,
+    };
+    // Sideways, Whole steps: the desktop fits once, so it is shown 1:1 and centred, black all round.
+    let sideways_whole = Rect {
+        left: (2556 - 1920) / 2,
+        top: (1179 - 1080) / 2,
+        right: (2556 - 1920) / 2 + 1920,
+        bottom: (1179 - 1080) / 2 + 1080,
+    };
+    let cases = [
+        ("upright", ScalingChoice::Smooth, upright),
+        ("upright", ScalingChoice::Sharp, upright),
+        ("upright", ScalingChoice::Whole, upright),
+        ("sideways", ScalingChoice::Smooth, sideways_fit),
+        ("sideways", ScalingChoice::Sharp, sideways_fit),
+        ("sideways", ScalingChoice::Whole, sideways_whole),
     ];
-    for ((hold, window, _), wanted) in HOLDS.into_iter().zip(expected) {
-        let picture = stream_view(
-            &gpu,
-            &planes,
-            window,
-            ScalingChoice::Smooth,
-            phone_plan(window).rotation,
-        );
-        assert_eq!(drawn_rect(&picture), wanted, "{hold}");
+    for (hold, scaling, wanted) in cases {
+        let window = if hold == "upright" {
+            SCREEN
+        } else {
+            (SCREEN.1, SCREEN.0)
+        };
+        let picture = stream_view(&gpu, &planes, window, scaling, phone_plan(window).rotation);
+        assert_eq!(drawn_rect(&picture), wanted, "{hold} {}", scaling.label());
+    }
+    // And the plan behind it: the wide desktop is not turned on the phone either way it is held.
+    for (hold, window, _) in HOLDS {
+        assert_eq!(phone_plan(window).rotation, Rotation::None, "{hold}");
     }
 }
 

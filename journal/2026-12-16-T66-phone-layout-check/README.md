@@ -7,8 +7,13 @@
   `Strategy::RotateLocally`) and lumen-render's Presenter drawing a synthetic 1920x1080 4:4:4 desktop
   (grey, white block top-left) into 1179x2556 and 2556x1179 Rgba8Unorm targets, for all three Scaling
   choices. Checks: the bright corner is top-left, the picture is wider than tall, the bars match the
-  placement and hand-computed rects (upright: rows 946..1609 full width; sideways: columns 230..2326 full
-  height), and the picture is clear of the top and side insets.
+  placement and hand-computed rects for each Scaling choice (upright: rows 946..1609 full width; sideways
+  Smooth and Sharp: columns 230..2326 full height; sideways Whole steps: 1:1 at 318,49), and the picture
+  is clear of the top and side insets. The phone plan's rotation is also asserted to be None.
+- The spec review's points: added the direct rotation assert and the hand rects for all three Scaling
+  choices (which found that Whole steps held sideways shows the desktop 1:1, not fitted; the first
+  comment claiming every choice fits was wrong). Kept the bottom inset out of the Stream check (see
+  below, R31), and the small shell module (needed to reach the private screens).
 - Self-test: renders Cw90, Ccw90 and Half and asserts the upright check rejects each.
 - Host list and Edge menu: drawn with egui-wgpu at one pixel a point, 393x852 upright (insets top 59,
   bottom 34) and 852x393 sideways (insets left/right 59, bottom 21). Every pixel outside the Safe area
