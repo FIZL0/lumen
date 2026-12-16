@@ -176,11 +176,7 @@ impl SessionSink for Sink {
     }
 
     fn decoded_by(&self, decoder: &'static str) {
-        let mut c = self.counts.lock().unwrap();
-        if c.opened.as_deref() != Some(decoder) {
-            println!("{}", decoder_changed(c.opened.as_deref(), decoder));
-        }
-        c.decoded_by = Some(decoder);
+        self.counts.lock().unwrap().decoded_by = Some(decoder);
     }
 
     fn frame(&self, frame: CpuFrame) {
@@ -439,14 +435,6 @@ pub async fn run(args: LiveCheckArgs) -> Result<String, String> {
     ))
 }
 
-/// The line printed when frames come out of another decoder than the one the Stream opened.
-fn decoder_changed(opened: Option<&str>, decoder: &str) -> String {
-    match opened {
-        Some(opened) => format!("decoding with {decoder}, not {opened}"),
-        None => format!("decoding with {decoder}"),
-    }
-}
-
 /// The summary's " by DECODER": the decoder that decoded the frames, else (no frame reported it) the one opened.
 fn decoded_by(decoded_by: Option<&str>, opened: Option<&str>) -> String {
     decoded_by
@@ -561,10 +549,6 @@ mod tests {
         assert_eq!(
             decoded_by(c.decoded_by, c.opened.as_deref()),
             " by ffmpeg-software"
-        );
-        assert_eq!(
-            decoder_changed(c.opened.as_deref(), "ffmpeg-software"),
-            "decoding with ffmpeg-software, not ffmpeg-vaapi"
         );
         // No frame reported its decoder: the one opened.
         assert_eq!(decoded_by(None, Some("ffmpeg-vaapi")), " by ffmpeg-vaapi");
