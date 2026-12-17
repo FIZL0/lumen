@@ -1,0 +1,14 @@
+main (2de0692) with only crates/lumen-app/tests/host_restart_reason.rs added (its StatusNotice::restart lines left out,
+as main has no such function), cargo test -p lumen-app --test host_restart_reason:
+
+test a_host_that_goes_quiet_after_a_long_stall_is_this_computers ... ok
+test a_host_restart_with_late_polls_is_host_side ... FAILED
+test late_polls_then_a_silent_host_is_host_side ... FAILED
+test a_host_restart_while_lumen_polls_steadily_is_host_side ... FAILED
+thread 'a_host_restart_with_late_polls_is_host_side' panicked at crates/lumen-app/tests/host_restart_reason.rs:47:5:
+a Host that restarted while lumen ran is blamed on this computer (stalled 4.02s)
+thread 'late_polls_then_a_silent_host_is_host_side' panicked at crates/lumen-app/tests/host_restart_reason.rs:47:5:
+a Host that restarted while lumen ran is blamed on this computer (stalled 3s)
+thread 'a_host_restart_while_lumen_polls_steadily_is_host_side' panicked at crates/lumen-app/tests/host_restart_reason.rs:53:5:
+the Host stopped answering: the network changed or broke
+test result: FAILED. 1 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

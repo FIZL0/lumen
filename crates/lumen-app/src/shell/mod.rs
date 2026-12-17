@@ -850,17 +850,20 @@ impl LumenApp {
                 };
                 self.launch_stream(&mut s, size);
                 if busy_drop {
-                    let busy = matches!(ended, SessionEvent::Dropped { stalled }
-                        if crate::session::dropped_while_busy(stalled));
-                    let notice = if busy {
+                    let stalled = match ended {
+                        SessionEvent::Dropped { stalled } => stalled,
+                        _ => std::time::Duration::ZERO,
+                    };
+                    if crate::session::dropped_while_busy(stalled) {
                         tracing::info!(
                             "the Host dropped the Stream while this computer was busy; starting it again"
                         );
-                        StatusNotice::busy_restart()
                     } else {
-                        tracing::info!("the Host stopped answering (network change); starting the Stream again");
-                        StatusNotice::link_restart()
-                    };
+                        tracing::info!(
+                            "the Host stopped answering (a restart or a network change); starting the Stream again"
+                        );
+                    }
+                    let notice = StatusNotice::restart(stalled);
                     s.status = notice.text().to_string();
                     s.notice = Some(notice);
                 }

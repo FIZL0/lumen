@@ -513,7 +513,7 @@ fn run(
                 } else {
                     tracing::warn!(
                         silent_seconds = HOST_SILENT.as_secs_f32(),
-                        "the Host stopped answering (the network changed or broke): the Stream is lost"
+                        "the Host stopped answering (it restarted, or the network changed or broke): the Stream is lost"
                     );
                 }
                 let _ = events.send(ControlEvent::Lost { stalled });

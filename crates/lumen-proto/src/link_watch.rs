@@ -50,8 +50,8 @@ pub enum LinkState {
     /// lumen did not run for this long and has just come back.
     Stalled(Duration),
     /// The Host has said nothing for a while: after lumen did not run for `stalled` in all (it dropped the
-    /// Stream), or for [`HOST_SILENT`] while lumen ran (the link changed or broke; `stalled` is then under
-    /// [`HOST_MAY_DROP`]).
+    /// Stream; `stalled` is zero when lumen still ran for over a quarter of that time), or for [`HOST_SILENT`] while lumen ran (the Host restarted, or the link changed or broke;
+    /// `stalled` is then zero).
     Lost { stalled: Duration },
 }
 
@@ -78,16 +78,30 @@ impl LinkWatch {
                 .last_slow
                 .is_some_and(|t| now.saturating_duration_since(t) >= SILENCE_AFTER_STALL)
         {
+            // Blame lumen's stall only when lumen was stopped for three quarters or more of the time up to its
+            // last late poll (a starved lumen is stopped nearly all of it): late polls sprinkled through a Host's
+            // silence (a phone's thread coming round late, B29) can add up to HOST_MAY_DROP while lumen still ran
+            // and answered, and then the Host went away by itself.
+            let up_to_stall = self
+                .last_slow
+                .map_or(Duration::ZERO, |t| t.saturating_duration_since(self.last_heard));
+            let mostly_stopped = self.starved * 4 >= up_to_stall * 3;
             return LinkState::Lost {
-                stalled: self.starved,
+                stalled: if mostly_stopped {
+                    self.starved
+                } else {
+                    Duration::ZERO
+                },
             };
         }
         let silent_while_running = now
             .saturating_duration_since(self.last_heard)
             .saturating_sub(self.starved);
         if silent_while_running >= HOST_SILENT {
+            // The Host went away by itself (a restart, a broken link) while lumen ran: late polls along the way
+            // (a phone's thread coming round late, B29) are not what dropped the Stream, however they add up.
             return LinkState::Lost {
-                stalled: self.starved,
+                stalled: Duration::ZERO,
             };
         }
         if gap >= STALL_LOGGED {
