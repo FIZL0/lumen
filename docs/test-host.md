@@ -259,7 +259,41 @@ text darker and smeared (`journal/2026-12-17-T74-test-hosts/yuv444-vs-420.png`: 
 4:4:4, bottom 4:2:0).
 
 The check compares the decoded frame, converted on the CPU. It does not look at lumen's window, so the GPU path
-of a 4:4:4 picture in a window is not covered by this run.
+of a 4:4:4 picture in a window is checked by the next section, `scripts/test-host/yuv444-window-live.sh`.
+
+## Checking a 4:4:4 picture in lumen's window (`scripts/test-host/yuv444-window-live.sh`)
+
+This is a Live check, run by a person or an agent by hand. It is not part of the test gate. It needs no Host and no
+person. It runs a headless sway at 1920x1080 in a runtime folder of its own, so nothing opens on the person's screen.
+Test host only: the script starts its own Test host, container `lumen-test-host-444w`, base port 58989, and removes
+it at the end. It does not touch a Test host another check uses.
+
+1. Builds lumen (release), starts the headless sway and the Test host. The Test host's software encoder offers
+   H.264 High 4:4:4.
+2. Opens a white xterm with small red, green, blue, magenta, cyan and yellow text on the Host's screen. It saves the
+   Host's own screen with `xwd` as the truth.
+3. Pairs two fresh lumen identities, and streams a fixed 1920x1080 Stream to each, so the window shows it 1:1:
+   - with Chroma Auto, which must ask for 4:4:4. This desktop's VA-API cannot decode 4:4:4, so the Auto Stream is
+     decoded in software;
+   - with Chroma 4:2:0 as the control.
+4. For each identity, runs `lumen connect` to open the window. After 8 s, `grim` takes a screenshot of sway's output.
+   That screenshot is what the presenter drew.
+5. Crops the text window in each screenshot and compares it with the truth (RMSE, ImageMagick).
+6. Stops lumen and sway, and removes the container with `scripts/test-host/down.sh`, whether the check passes or fails.
+
+It passes when the Auto window asked for 4:4:4, the control asked for 4:2:0, and the 4:4:4 screenshot's error is below
+0.6 of the 4:2:0 one's. The outputs stay in `target/live-check/yuv444-window/`. `compare.png` there has three rows:
+top the Host's screen, middle the 4:4:4 window, bottom the 4:2:0 window. The script needs sway, grim, ImageMagick
+(`magick`), docker, curl and jq.
+
+Result measured on 2026-12-17 (T80): RMSE 4:4:4 0.0147, 4:2:0 0.0842, so the 4:4:4 error is about 6 times lower. The
+Auto window logged `ffmpeg-vaapi: the device cannot decode this 4:4:4 stream (yuvj444p); decoding in software`. The
+software frames reach the presenter as full-size Yuv444 planes, so the window shows the GPU's YUV 4:4:4 to RGB
+conversion. By eye, the 4:4:4 window matches the Host's screen, and 4:2:0 makes the red and green text darker and
+smeared (`journal/2026-12-17-T80-yuv444-window/yuv444-window-compare.png`).
+
+Limits: the sway is headless on this desktop's AMD GPU (radv), not the person's Hyprland. The Host's text cursor
+appears in the streamed pictures but not in xwd's truth, in both runs alike.
 
 ## Looking at the virtual screen
 
