@@ -22,7 +22,7 @@ missing() { echo "$1"; exit 69; }
 # A sleeping Mac answers ssh only after its network wakes, so allow a long first connect.
 state="$(timeout 90 ssh -o BatchMode=yes -o ConnectTimeout=60 "$mac" '
   echo "clamshell=$(ioreg -r -k AppleClamshellState -d1 | sed -n "s/.*\"AppleClamshellState\" = //p" | head -1)"
-  echo "locked=$(ioreg -n Root -d1 | sed -n "s/.*\"IOConsoleLocked\" = //p" | head -1)"
+  echo "locked=$(ioreg -n Root -d1 | sed -n "s/.*\"IOConsoleLocked\" *= *\([A-Za-z]*\).*/\1/p" | head -1)"
   echo "console=$(stat -f %Su /dev/console)"
   echo "idle_ns=$(ioreg -c IOHIDSystem | sed -n "s/.*\"HIDIdleTime\" = //p" | head -1)"
   echo "power=$(pmset -g batt | head -1)"' 2>/dev/null)" ||
@@ -31,7 +31,7 @@ state="$(timeout 90 ssh -o BatchMode=yes -o ConnectTimeout=60 "$mac" '
 get() { printf '%s\n' "$state" | sed -n "s/^$1=//p"; }
 [ "$(get clamshell)" = "No" ] || missing "the Mac's lid is closed: open it and leave it plugged in"
 [ "$(get console)" != "root" ] || missing "nobody is logged in on the Mac: log in at its screen"
-[ "$(get locked)" != "Yes" ] || missing "the Mac's screen is locked: unlock it"
+[ "$(get locked)" = "No" ] || missing "the Mac's screen is locked (or its lock state is unknown): unlock it"
 idle_ns="$(get idle_ns)"
 idle_s=$(( ${idle_ns:-0} / 1000000000 ))
 if [ "$idle_s" -lt $(( idle_min * 60 )) ]; then

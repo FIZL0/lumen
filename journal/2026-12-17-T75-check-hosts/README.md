@@ -30,7 +30,7 @@ the stats Key combo cycles three steps, the first-Stream hint shows once).
    reaches it. sway's config binds Super+T, Alt+Tab and Super+Esc to touch marker files. `vkbd.py` is one persistent
    `zwp_virtual_keyboard_v1` through pywayland (`uv run --with pywayland`) with the US keymap from xkbcli. The script's
    own Test host is `lumen-test-host-desk` on port 63989.
-   Result of the full run: 13 passes, 2 failures.
+   Result of the full run: 11 passes, 2 failures (13 check lines).
    - Passed: hint marked shown in the first Stream and absent in the second; stats combo short line, Full overlay,
      then gone (compared by screenshot regions, and looked at by eye); sway's three shortcuts did not fire with Input
      grab on (lumen's inhibitor was active per `WAYLAND_DEBUG`); the Host got A, Tab with Alt (modifiers 04) and Esc.
