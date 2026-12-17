@@ -24,11 +24,22 @@ impl StatusNotice {
         }
     }
 
-    /// The Host stopped answering after the network changed or broke, and lumen is starting the Stream again.
+    /// The Host stopped answering by itself (it restarted, or the network changed or broke), and lumen is
+    /// starting the Stream again.
     pub fn link_restart() -> StatusNotice {
         StatusNotice {
-            text: "The network changed and the Host stopped answering: reconnecting…".into(),
+            text: "The Host stopped answering (it restarted, or the network changed): reconnecting…".into(),
             until: None,
+        }
+    }
+
+    /// Why lumen is starting the Stream again after the Host stopped answering, `stalled` being how long lumen
+    /// did not run before it (see [`crate::session::dropped_while_busy`]): this computer is blamed only then.
+    pub fn restart(stalled: Duration) -> StatusNotice {
+        if crate::session::dropped_while_busy(stalled) {
+            StatusNotice::busy_restart()
+        } else {
+            StatusNotice::link_restart()
         }
     }
 

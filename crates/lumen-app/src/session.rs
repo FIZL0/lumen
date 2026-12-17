@@ -88,8 +88,8 @@ pub enum SessionEvent {
     /// The Stream ended: `Ok` when asked to stop, `Err` with why otherwise.
     Ended(Result<(), String>),
     /// The Stream ended because the Host stopped answering: this computer was too busy to answer it for
-    /// `stalled`, or (a shorter `stalled`, see [`dropped_while_busy`]) the network changed or broke, as when a
-    /// phone moves between Wi-Fi and mobile data. Neither should end the person's work, so the window starts the
+    /// `stalled`, or (a shorter `stalled`, see [`dropped_while_busy`]) the Host restarted or the network changed
+    /// or broke, as when a phone moves between Wi-Fi and mobile data. Neither should end the person's work, so the window starts the
     /// Stream again (see [`StreamRestarts`]); [`lost_stream_message`] says why when it does not.
     Dropped { stalled: Duration },
 }
@@ -250,10 +250,10 @@ pub fn dropped_while_busy(stalled: Duration) -> bool {
 }
 
 /// Why the Stream ended when the Host stopped answering: after lumen got no CPU time for `stalled`, or (a
-/// shorter `stalled`) because the network changed or broke.
+/// shorter `stalled`) because the Host restarted or the network changed or broke.
 pub fn lost_stream_message(stalled: Duration) -> String {
     if !dropped_while_busy(stalled) {
-        return "the Host stopped answering: the network changed or broke".into();
+        return "the Host stopped answering: it restarted, or the network changed or broke".into();
     }
     format!(
         "the Host dropped the Stream: this computer was too busy to answer it for {:.1} s",

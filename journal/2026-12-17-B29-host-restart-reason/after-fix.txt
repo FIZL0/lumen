@@ -1,0 +1,4 @@
+test a_host_that_goes_quiet_after_a_long_stall_is_this_computers ... ok
+test a_host_restart_while_lumen_polls_steadily_is_host_side ... ok
+test a_host_restart_with_late_polls_is_host_side ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

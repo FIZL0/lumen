@@ -1,0 +1,13 @@
+thread 'a_host_restart_while_lumen_polls_steadily_is_host_side' (954024) panicked at crates/lumen-app/tests/host_restart_reason.rs:53:5:
+the Host stopped answering: the network changed or broke
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+--
+thread 'a_host_restart_with_late_polls_is_host_side' (954025) panicked at crates/lumen-app/tests/host_restart_reason.rs:47:5:
+a Host that restarted while lumen ran is blamed on this computer (stalled 4.02s)
+
+
+--
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lumen-app --test host_restart_reason`

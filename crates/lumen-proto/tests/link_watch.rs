@@ -110,13 +110,14 @@ fn a_short_stall_is_not_counted_as_silence() {
         LinkState::Stalled(Duration::from_millis(1500))
     );
     let back = now;
-    // A short stall is not a busy drop; the Host still has HOST_SILENT of lumen's running time to answer.
+    // A short stall is not a busy drop; the Host still has HOST_SILENT of lumen's running time to answer, and one
+    // that does not went away by itself (B29: no stall is reported).
     let (state, at) = run(&mut watch, &mut now, Duration::from_secs(20), false)
         .expect("a Host that stays silent is reported");
     assert_eq!(
         state,
         LinkState::Lost {
-            stalled: Duration::from_millis(1500)
+            stalled: Duration::ZERO
         }
     );
     assert_eq!(at - back, HOST_SILENT);
