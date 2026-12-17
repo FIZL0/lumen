@@ -218,6 +218,33 @@ pub fn overlay_lines(
     }
 }
 
+/// The started Stream's size, codec and decoder, as the stats overlay shows them: `1920x1080 HEVC (vaapi)`.
+pub fn codec_text(width: u32, height: u32, codec: impl std::fmt::Display, decoder: &str) -> String {
+    format!("{width}x{height} {codec} ({decoder})")
+}
+
+/// `codec` (a [`codec_text`]) naming `decoder` instead, once frames show which decoder decodes them: a
+/// hardware decoder that falls back to software (a 4:4:4 Stream the device cannot decode) is named at the
+/// start by its first name. `None` when `codec` already names `decoder` or is not a [`codec_text`].
+pub fn with_decoder(codec: &str, decoder: &str) -> Option<String> {
+    let head = codec.strip_suffix(')')?;
+    let (head, named) = head.rsplit_once(" (")?;
+    (named != decoder).then(|| format!("{head} ({decoder})"))
+}
+
+/// Frames are decoded by `decoder`: `codec` (a [`codec_text`]) names it from now on, and so does `status` when
+/// it was showing that codec text (another status, say a notice, is kept). `true` when the name changed.
+pub fn follow_decoder(codec: &mut String, status: &mut String, decoder: &str) -> bool {
+    let Some(text) = with_decoder(codec, decoder) else {
+        return false;
+    };
+    if status == codec {
+        *status = text.clone();
+    }
+    *codec = text;
+    true
+}
+
 fn per_second(count: u32, window: Duration) -> f64 {
     if window.is_zero() {
         0.0
