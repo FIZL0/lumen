@@ -13,8 +13,8 @@
 #   TEST_HOST_BIND   One more address to publish the client ports on, besides 127.0.0.1 (default:
 #                    none). scripts/iphone-check.sh sets it to this machine's Tailscale address so a
 #                    phone can reach the Host. The web UI stays on 127.0.0.1 only.
-#   TEST_HOST_ENCODER  Sunshine's encoder for this run (default: the config's, software = H.264
-#                    only). `vaapi` hands this machine's GPU render node to the container, so the
+#   TEST_HOST_ENCODER  Sunshine's encoder for this run: unset (the config's, software = H.264 only)
+#                    or `vaapi`; other values are refused. `vaapi` hands this machine's GPU render node to the container, so the
 #                    Host also offers HEVC and AV1 when the GPU encodes them (an AV1 Stream check).
 #   TEST_HOST_RENDER_NODE  The render node for vaapi (default /dev/dri/renderD128).
 #
@@ -101,6 +101,9 @@ if [ "$encoder" = "vaapi" ]; then
   fi
   # Only the render node (encode, no display), and its group so the person's uid may open it.
   gpu=(--device "$render_node" --group-add "$(stat -c %g "$render_node")")
+elif [ -n "$encoder" ]; then
+  echo "TEST_HOST_ENCODER must be unset or vaapi, not $encoder." >&2
+  exit 2
 fi
 
 # No --device /dev/uinput: input from a stream would then reach this machine's own desktop.
