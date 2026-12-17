@@ -28,7 +28,8 @@ unchecked, because ffmpeg-sys-next "needs the target's FFmpeg libraries".
 ## What changed
 
 `scripts/check-targets.sh`: the desktop cross-checks now run with default features. The script builds
-`target/check-targets-ffmpeg/include` (symlinks to the host's libav*/libsw* headers plus the D3D stubs),
+`target/check-targets-ffmpeg-<libavcodec version>/include` (named by version so an FFmpeg upgrade changes
+`FFMPEG_DIR` and reruns ffmpeg-sys-next's build script; symlinks to the host's libav*/libsw* headers plus the D3D stubs),
 exports `FFMPEG_DIR`, and passes the Apple SDK to bindgen for macOS (`BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_darwin`).
 
 ## Checked

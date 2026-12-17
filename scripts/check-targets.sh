@@ -24,9 +24,12 @@ CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android24-clang" \
 # stubbed: MinGW's pull in windows.h and the x86 intrinsics, which bindgen turns into Rust that does not compile
 # (__tile1024i_str); ffmpeg-sys-next's wrapper declares the few D3D types it needs itself.
 # Windows: the GNU target, as MSVC's needs lib.exe and the Windows SDK for ring; no code here tests target_env.
+# ffmpeg-sys-next reruns its build script only when FFMPEG_DIR's value changes, not when the headers do, so the
+# directory is named after the FFmpeg version: an upgrade gives fresh bindings.
 root="$(cd "$(dirname "$0")/.." && pwd)"
-ffmpeg_dir="${CARGO_TARGET_DIR:-$root/target}/check-targets-ffmpeg"
+ffmpeg_ver="$(pkg-config --modversion libavcodec)" || { echo "no FFmpeg headers: install FFmpeg's development files" >&2; exit 1; }
 ffmpeg_inc="$(pkg-config --variable=includedir libavcodec)"
+ffmpeg_dir="${CARGO_TARGET_DIR:-$root/target}/check-targets-ffmpeg-$ffmpeg_ver"
 mkdir -p "$ffmpeg_dir/include"
 for lib in libavcodec libavdevice libavfilter libavformat libavutil libswresample libswscale; do
   if [ -d "$ffmpeg_inc/$lib" ]; then ln -sfn "$ffmpeg_inc/$lib" "$ffmpeg_dir/include/$lib"; fi
