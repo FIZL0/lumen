@@ -81,6 +81,7 @@ fn init_logging() {
 fn init_logging() {
     let _ = tracing_subscriber::fmt()
         .with_max_level(log_level())
+        .with_ansi(false)
         .with_writer(|| IosLogWriter)
         .try_init();
 }

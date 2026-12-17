@@ -218,14 +218,19 @@ launch_logged() {
   sid="$(wda_sid)"
   [ -n "$sid" ] || { u up; sid="$(wda_sid)"; }
   [ -n "$sid" ] || sid="$(wda -X POST -H 'Content-Type: application/json' -d '{"capabilities":{}}' \
-    http://127.0.0.1:8100/session | python3 -c 'import json,sys; print(json.load(sys.stdin)["sessionId"])')"
-  res="$(wda -X POST -H 'Content-Type: application/json' "http://127.0.0.1:8100/session/$sid/wda/apps/launch" \
+    http://127.0.0.1:8100/session 2>/dev/null |
+    python3 -c 'import json,sys; print(json.load(sys.stdin)["sessionId"])' 2>/dev/null)" || sid=
+  res=
+  [ -z "$sid" ] || res="$(wda -X POST -H 'Content-Type: application/json' \
+    "http://127.0.0.1:8100/session/$sid/wda/apps/launch" \
     -d "{\"bundleId\":\"$bundle\",\"environment\":{\"LUMEN_LOG\":\"$level\"}}")" || res=
   if [[ "$res" == *'"error"'* || -z "$res" ]]; then
     echo "   WebDriverAgent could not launch lumen with LUMEN_LOG=$level; launching it plainly (log at warn)" >&2
+    log_note=" (at warn only: WebDriverAgent could not set LUMEN_LOG)"
     u launch "$bundle"
   fi
 }
+log_note=
 # The device log, streamed over USB while the phone step runs, into $out/device.log; lumen's own lines
 # (syslog(3) from the Lumen process, shell/mobile.rs) go to $out/lumen.log when the step ends.
 device_log_start() {
@@ -402,7 +407,7 @@ PY
   [[ "$text" == *"$typed"* ]] || fail "the Host did not get \"$typed\" from the soft keyboard (got \"$text\")"
   rm -f "$shots/_find.png" "$shots/_typed.png"
   device_log_stop
-  say "PASS: screenshots in $shots, the Host's input log in $out/host-input.log, lumen's in $out/lumen.log"
+  say "PASS: screenshots in $shots, the Host's input log in $out/host-input.log, lumen's in $out/lumen.log$log_note"
 }
 
 # What to undo on exit, last first: the phone's lock, the test host.
