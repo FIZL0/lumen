@@ -28,7 +28,7 @@ c. Why wlrctl failed in T75 (likely; not checked): it makes and drops a pointer 
 
 ## Result
 
-29 pass lines, exit 0. The groups:
+28 pass lines, exit 0 (runs 4 and 5 of the day; the first three failed as above). The groups:
 
 - hint, and the stats Key combo;
 - Wayland keys and shortcuts;
@@ -36,7 +36,16 @@ c. Why wlrctl failed in T75 (likely; not checked): it makes and drops a pointer 
 - X11 keys and shortcuts: A, Super, T with Super held, Tab with Alt held and Esc reached the Host, sway's Super+T,
   Alt+Tab and Super+Esc did not fire, and lumen logged no grab failure.
 
-The X11 screenshot shows the Host's desktop in lumen's window. `stream-x11.log` names winit's x11 backend.
+The X11 screenshot shows the Host's desktop in lumen's window. `stream-x11.log` names winit's x11 backend, and the
+script now checks that (a pass line).
+
+## Review fixes
+
+The spec review found the docs claimed more than the script checked: the mouse check now asserts the exact sums
+(40, -30; a virtual pointer has no acceleration) instead of their signs, and the X11 run checks that lumen's log
+names winit's x11 backend. The keyboard held on the seat during the pointer steps now stays 10 s, not 5 s, so a slow
+pointer cannot outlast it. The warp to 960,540 lands on lumen's window because sway tiles the one window over the
+whole screen (`wl_pointer.enter` at 960,540 on lumen's surface in the WAYLAND_DEBUG run).
 
 ## Not verified
 

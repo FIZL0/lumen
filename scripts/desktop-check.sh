@@ -92,7 +92,7 @@ for _ in $(seq 1 50); do [ -S "$run/wayland-1" ] && break; sleep 0.2; done
 [ -S "$run/wayland-1" ] || fail "sway did not start (log: $out/sway.log)"
 
 # One virtual pointer for the whole run, made before any window opens so lumen's window gets a wl_pointer, and
-# put in the middle of the screen, where lumen's window will be. Steps go in through a pipe (pointer, below).
+# put in the middle of the screen, which is on lumen's window: sway tiles the one window over the whole screen. Steps go in through a pipe (pointer, below).
 mkfifo "$run/pointer"
 timeout 900 uv run -q --no-project --with pywayland python -I "$here/desktop-check/vpointer.py" warp:960,540 \
   <"$run/pointer" >"$out/vpointer.log" 2>&1 &
@@ -192,7 +192,7 @@ pointer() {
 }
 # vkbd.py's keyboard goes when it ends, and with no keyboard on the seat the window loses keyboard focus, so
 # lumen rightly lets go of Input grab. A desk always has a keyboard: keep one there while the pointer runs.
-keys wait:5000 &
+keys wait:10000 &
 holder=$!
 sleep 1.5
 since="$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)"
@@ -207,8 +207,9 @@ dx="$(sum deltaX)"
 dy="$(sum deltaY)"
 grep -q 'begin relative mouse move' "$out/host-mouse.txt" && moved=1 || moved=0
 check "$moved" "with Input grab on, the Host got relative mouse moves (sum $dx, $dy)"
-check "$(above "$dx" 0)" "the moves went right (deltaX sum $dx > 0)"
-check "$(above 0 "$dy")" "the moves went up (deltaY sum $dy < 0)"
+# A virtual pointer has no acceleration, so the Host must get exactly what was sent.
+[ "$dx" = 40 ] && [ "$dy" = -30 ] && exact=1 || exact=0
+check "$exact" "the moves add up to 40 right and 30 up, as sent (got $dx, $dy)"
 # action is the packet's magic: 0x08 button down, 0x09 button up; button 1 is the left button.
 grep -A1 -E 'action \[0*8\]' "$out/host-mouse.txt" | grep -q -E 'button \[0*1\]' && down=1 || down=0
 grep -A1 -E 'action \[0*9\]' "$out/host-mouse.txt" | grep -q -E 'button \[0*1\]' && up=1 || up=0
@@ -240,6 +241,8 @@ else
   lumen_pid=$!
   sleep 6
   shot x11
+  grep -q 'winit::platform_impl::linux::x11' "$out/stream-x11.log" && x11=1 || x11=0
+  check "$x11" "X11: lumen opened its window through X11 (winit's x11 backend in its log)"
   key_part "X11: " "-x11"
   grep -q 'system-key grab' "$out/stream-x11.log" && failed=1 || failed=0
   check "$((1 - failed))" "X11: lumen logged no system-key grab failure"
