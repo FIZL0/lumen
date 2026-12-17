@@ -19,8 +19,9 @@ mac="${LUMEN_MAC:-mba}"
 idle_min="${MAC_IDLE_MIN:-5}"
 missing() { echo "$1"; exit 69; }
 
-# A sleeping Mac answers ssh only after its network wakes, so allow a long first connect.
-state="$(timeout 90 ssh -o BatchMode=yes -o ConnectTimeout=60 "$mac" '
+# The runner gives this check 10 s, so a Mac that does not answer within 8 s counts as missing (asleep or
+# off the network). A Mac with its lid open, as the check needs, answers at once.
+state="$(timeout 9 ssh -o BatchMode=yes -o ConnectTimeout=8 "$mac" '
   echo "clamshell=$(ioreg -r -k AppleClamshellState -d1 | sed -n "s/.*\"AppleClamshellState\" = //p" | head -1)"
   echo "locked=$(ioreg -n Root -d1 | sed -n "s/.*\"IOConsoleLocked\" *= *\([A-Za-z]*\).*/\1/p" | head -1)"
   echo "console=$(stat -f %Su /dev/console)"
