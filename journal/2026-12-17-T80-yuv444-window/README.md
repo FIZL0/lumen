@@ -25,6 +25,11 @@ reach the presenter as full-size Yuv444 planes, so the window shows the GPU's YU
 4:4:4 window matches the Host's screen, and 4:2:0 makes the red and green text darker and smeared
 (`yuv444-window-compare.png` in this folder: top the Host's screen, middle the 4:4:4 window, bottom the 4:2:0 window).
 
+The script itself does not check the presenter's pixel layout (spec review). Evidence that the window got full
+4:4:4 planes, not a 4:2:0 reduction: the window's error (0.0147) equals the CPU-converted decoded frame's in T74
+(0.0148), far from 4:2:0's (0.07-0.08), and `crates/lumen-app/src/shell/gpu.rs` maps the decoder's I444 layout to
+lumen-render's `PixelLayout::Yuv444`. A blank or late first frame would fail the check (large error), not pass it.
+
 Second run: passed again, RMSE 4:4:4 0.0147, 4:2:0 0.0842 (the same to three figures).
 
 ## What failed
