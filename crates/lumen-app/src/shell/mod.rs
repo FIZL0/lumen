@@ -973,8 +973,18 @@ impl LumenApp {
                     .current()
                     .unwrap_or_else(|| self.resize.initial(window));
                 if let Screen::Stream(s) = &mut self.screen {
-                    s.portrait = s.portrait.toggled(self.config.settings.portrait, window);
-                    let status = if s.portrait.orientation(window) == Some(Orientation::Portrait) {
+                    let strategy = Strategy::for_host(
+                        &s.connected.info,
+                        self.config
+                            .settings
+                            .virtual_display_for(&s.connected.info.unique_id),
+                    );
+                    let phone = portrait::follows_device();
+                    s.portrait =
+                        s.portrait
+                            .toggled(self.config.settings.portrait, window, phone, strategy);
+                    let shown = s.portrait.shown_orientation(window, phone, strategy);
+                    let status = if shown == Some(Orientation::Portrait) {
                         "Turning to portrait…"
                     } else {
                         "Turning to landscape…"

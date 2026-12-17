@@ -295,3 +295,23 @@ fn follow_device_on_a_phone_shows_a_wide_host_upright() {
         Rotation::Cw90
     );
 }
+
+#[test]
+fn portrait_on_an_upright_phone_with_a_wide_host_changes_the_picture() {
+    use lumen_app::portrait::PortraitChoice;
+    // B30: an iPhone held upright on Sunshine (no tall Host display), Portrait set to Follow device. Follow
+    // device keeps the wide desktop upright (B25), so Portrait must change the picture, not go to Off, which
+    // shows the same.
+    let window = (1179, 2556);
+    let base = stream_size(FULL_HD, window, Limits::DEFAULT);
+    let strategy = Strategy::RotateLocally;
+    let now = PortraitChoice::FollowDevice;
+    let before = now.plan(base, window, true, strategy);
+    let after = now.toggled(PortraitChoice::FollowDevice, window, true, strategy);
+    let turned = after.plan(base, window, true, strategy);
+    assert_ne!(turned, before);
+    assert_eq!(turned.rotation, Rotation::Cw90);
+    // Pressing Portrait again goes back to the setting: the wide desktop upright again.
+    let back = after.toggled(PortraitChoice::FollowDevice, window, true, strategy);
+    assert_eq!(back.plan(base, window, true, strategy), before);
+}

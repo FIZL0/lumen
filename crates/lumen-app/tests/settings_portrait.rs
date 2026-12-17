@@ -80,15 +80,29 @@ fn the_key_combo_turns_portrait_on_and_off() {
     let wide = (1920, 1080);
     let tall = (1080, 1920);
     use PortraitChoice::*;
+    use lumen_app::portrait::Strategy::{self, HostDisplay};
+    // A computer, so the window's shape is what Follow device shows.
+    let t = |now: PortraitChoice, setting, window| now.toggled(setting, window, false, HostDisplay);
     // At the setting, the combo goes to its opposite.
-    assert_eq!(Off.toggled(Off, wide), Always);
-    assert_eq!(Always.toggled(Always, wide), Off);
-    assert_eq!(FollowDevice.toggled(FollowDevice, tall), Off);
-    assert_eq!(FollowDevice.toggled(FollowDevice, wide), Always);
+    assert_eq!(t(Off, Off, wide), Always);
+    assert_eq!(t(Always, Always, wide), Off);
+    assert_eq!(t(FollowDevice, FollowDevice, tall), Off);
+    assert_eq!(t(FollowDevice, FollowDevice, wide), Always);
     // Away from it, the combo goes back to the setting, so following the device is never lost for a Stream.
-    assert_eq!(Off.toggled(FollowDevice, tall), FollowDevice);
-    assert_eq!(Always.toggled(FollowDevice, wide), FollowDevice);
-    assert_eq!(Always.toggled(Off, tall), Off);
+    assert_eq!(t(Off, FollowDevice, tall), FollowDevice);
+    assert_eq!(t(Always, FollowDevice, wide), FollowDevice);
+    assert_eq!(t(Always, Off, tall), Off);
+    // A phone held upright with a Host that makes a tall display shows portrait, so the combo goes to Off.
+    assert_eq!(
+        FollowDevice.toggled(FollowDevice, tall, true, HostDisplay),
+        Off
+    );
+    // B30: with a Host that cannot (Sunshine), Follow device keeps the wide desktop upright, so Off would
+    // look the same: the combo goes to Always (the picture turned a quarter).
+    assert_eq!(
+        FollowDevice.toggled(FollowDevice, tall, true, Strategy::RotateLocally),
+        Always
+    );
 }
 
 #[test]
