@@ -52,7 +52,7 @@ The entrypoint has two fixes for state folders that are kept between starts:
 
 Sunshine's config is generated on first start:
 
-- capture is `x11`, encoder is `software` (libx264). Only H.264 is offered; serverinfo shows no HEVC or AV1.
+- capture is `x11`, encoder is `software` (libx264). Only H.264 is offered; serverinfo shows no HEVC or AV1. The software encoder does offer H.264 High 4:4:4 (ServerCodecModeSupport 262145 = 0x40001, the 0x40000 bit being 4:4:4), so a 4:4:4 Stream can be checked here.
 - the app list is only `Desktop`.
 
 ## Ports
@@ -220,6 +220,35 @@ host only.
 
 An empty pairing dir makes the check pair first. The script enters the PIN itself with `pin.sh`. Keep the pairing dir
 outside the repo, as in the Stream setup check.
+
+## Checking a 4:4:4 Stream (`scripts/test-host/yuv444-live.sh`)
+
+This is a Live check, run by a person or an agent by hand. It is not part of the test gate. It needs no Host and no
+person. Test host only: the script starts its own Test host, container `lumen-test-host-444`, base port 60989, and
+removes it at the end. It does not touch a Test host another check uses.
+
+1. Builds lumen (release) and starts the Test host. Its software encoder offers H.264 High 4:4:4 (see Sunshine's
+   config above).
+2. Opens a white xterm with small red, green, blue, magenta, cyan and yellow text on the Host's screen. It saves the
+   Host's own screen with `xwd` as the truth.
+3. Streams 1920x1080, the Host's size, so nothing is scaled, twice with fresh lumen identities:
+   - with Chroma Auto, which must ask for 4:4:4. This desktop's VA-API cannot decode 4:4:4, so ffmpeg-software decodes it;
+   - with Chroma 4:2:0 as the control, decoded by ffmpeg-vaapi.
+   Each run saves its last decoded frame. The script sets `LUMEN_LOG=info`, because lumen logs its chroma choice at
+   that level, and the default is warn.
+4. Crops the text window in each frame and compares it with the truth (RMSE, ImageMagick).
+5. Removes the container with `scripts/test-host/down.sh`, whether the check passes or fails.
+
+It passes when the Auto run asked for 4:4:4, the control asked for 4:2:0, and the 4:4:4 frame's error is below 0.6
+of the 4:2:0 frame's. The frames, the truth and the crops stay in `target/live-check/yuv444/` to look at.
+
+Result measured on 2026-12-17, two runs: RMSE 4:4:4 0.0148 and 4:2:0 0.0714, about 5 times lower. Both streamed at
+30 fps, with latency about 6 to 9 ms. By eye, 4:4:4 matches the Host's screen, and 4:2:0 makes the red and green
+text darker and smeared (`journal/2026-12-17-T74-test-hosts/yuv444-vs-420.png`: top the Host's screen, middle
+4:4:4, bottom 4:2:0).
+
+The check compares the decoded frame, converted on the CPU. It does not look at lumen's window, so the GPU path
+of a 4:4:4 picture in a window is not covered by this run.
 
 ## Looking at the virtual screen
 

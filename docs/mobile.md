@@ -227,6 +227,36 @@ Needs the Mac (`mba`, `ssh mba`):
 Needs a person: a signing identity/provisioning profile; plugging in an iPhone or an Android phone for
 decoder and latency checks; judging how touch feels.
 
+## The Android phone as a shared tool
+
+The Android phone on this desktop's USB is a shared tool, as the iPhone 15 Pro is (`runner.toml`,
+`[run.tools.android]`). A task takes it with `--needs android`, and no two tasks drive it at once. Its check is
+`scripts/android-tool.sh`, which only reads: it takes no lock and changes nothing on the phone. It uses adb from
+`~/Android/Sdk/platform-tools` (or `ANDROID_HOME`), and it ignores emulators.
+
+How a person attaches it, once:
+
+1. Plug the phone into the desktop's USB.
+2. On the phone, turn on Developer options and USB debugging.
+3. Tap Allow on the phone when it asks whether to trust this desktop.
+
+`~/Android/Sdk/platform-tools/adb devices` should then list the phone as `device`. Unplug and plug in again if it
+says `offline`.
+
+The check's exit codes, with the first output line:
+
+- `0`: free. adb sees a real phone in `device` state, and line 1 names its model and serial.
+- `69`: missing. Line 1 says why: no adb, no phone attached, not allowed yet (tap Allow on the phone), offline, or
+  not ready.
+
+The check never answers busy (75), because the runner keeps the lock itself. A task that finds the phone missing
+runs `agent-runner wait-for android` and waits for a person to plug it in. `ANDROID_SERIAL` picks one phone when
+more than one is attached.
+
+The Android phone checks are in `docs/checks.md` (the Android phone group). They install with
+`scripts/build-android.sh` and `adb install`, and stream to the Test host (`docs/test-host.md`, `TEST_HOST_BIND` for
+the phone).
+
 ## Follow-up build tasks (queued)
 
 Queued as F26 (1), F27 (2), F28 (3), F29 (4), F30 (5), F31 (6), F32 (7), F33 (8), F34 (9). Xcode is now

@@ -37,7 +37,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - iPhone lines moved to the Apollo group, because only Apollo has them: clipboard sync (F12), Touch passthrough's touch packets (F49), and one-time PIN pairing (F46).
 - Other bugs T56 found here: B27 (a paired Host also listed under Found nearby), B28 (the pairing sheet names web page port 47990 for a Host on another port), and B29 (a Host restart is reported as "This computer was too busy").
 
-## Android phone (none is attached to this machine yet)
+## Android phone (none is attached to this machine yet: the `android` shared tool, run by an agent once one is plugged in)
 
 - Install the APK and use it; press Home and come back during a Stream, and the Stream goes on (F31, T31).
 - Hardware decode on the phone: H.264, HEVC, AV1 and 10-bit pictures look right, and a new Stream shows its picture within seconds (F29, F28, R20, T49).
@@ -105,6 +105,8 @@ covered**. Each line left here says why the rig could not finish it, or names th
 ## A Host with two or more Host displays
 
 - Switch Host displays during a Stream with the next_display Key combo, from a Foundation-Sunshine Host (F25).
+  Waits on T79 (after T46, the Windows VM on the T490): Foundation-Sunshine ships for Windows only, and the Docker
+  Test host cannot offer its display list. T79 gives that VM two displays and installs Foundation-Sunshine.
 
 ## A Host on the same LAN that sleeps with Wake-on-LAN on
 
@@ -112,11 +114,12 @@ covered**. Each line left here says why the rig could not finish it, or names th
 
 ## A Host whose encoder offers 4:4:4
 
-- A 4:4:4 Stream: sharp coloured text, right colours, and the CPU use of software decoding on the T490 (F47).
+- A 4:4:4 Stream: sharp coloured text, right colours (F47). Agents run this now with `scripts/test-host/yuv444-live.sh` (T74 passed on 2026-12-17: RMSE 4:4:4 0.0148, 4:2:0 0.0714; see docs/test-host.md). Still open: the CPU use of software decoding on the T490. The T490 was offline on 2026-12-17; T48 already covers T490 runs.
 - Hardware 4:4:4 HEVC decode on a GPU that has a 4:4:4 decoder (Intel Gen11 or later, or Windows D3D11). This desktop's AMD GPU and the T490's UHD 620 have none (F51, B23).
 
 ## Agents can run these now (no person needed)
 
+- Done (T74, 2026-12-17): the 4:4:4 Stream check against the Test host, `scripts/test-host/yuv444-live.sh` (the 4:4:4 group above; its T490 part is still open).
 - Opening cost on the T490: copy the release test binary there and run `--ignored --nocapture opening_cost` (F24a; T48 queued, waits for the T490).
 - Done (T56, 2026-12-16): the iPhone group above, with the iPhone 15 Pro rig. What it could not run is still listed there, with the reason.
 - The Apollo group above, once T46's Apollo Host on the T490 is up (T58).
@@ -137,7 +140,7 @@ left off where an agent can run the check once its tool is back.
 7. This desktop's speakers: a Stream's sound plays and keeps playing after the desktop was busy; the test tone; is a 0.5 % speed change on music heard? (Ears group).
 8. Wake a sleeping Host on the same LAN with the Wake button in the Host list (Wake-on-LAN group).
 9. A Host with two or more displays: switch displays with the next display Key combo (two Host displays group).
-10. A Host that offers 4:4:4: the Stream shows sharp coloured text in the right colours (4:4:4 group).
+10. ~~A Host that offers 4:4:4: the Stream shows sharp coloured text in the right colours (4:4:4 group).~~ T74 runs it with the Test host (`scripts/test-host/yuv444-live.sh`), so it is no longer on this list.
 
 T60 (2026-12-15) cut the list back to these ten: F22's Tailscale check went into the iPhone and Android phone
 groups (T56 runs the iPhone one with the rig), and B21's Apollo check went into the Apollo group (T58 runs it).
@@ -155,6 +158,11 @@ These went into the iPhone group: R31's and F57's home indicator checks (the sam
 built yet), and T67's Wi-Fi to mobile data check (T67 is still open). R28's "whether the sideways viewer is
 fixed on the phone" was dropped: it is too vague to run, and R31 settled the sideways question (the picture
 stays edge to edge and F57 hides the indicator), so the home indicator line covers it.
+
+T74 (2026-12-17) takes 4:4:4 off this list: agents run it now with the Test host (`scripts/test-host/yuv444-live.sh`),
+so item 10 is struck out. Android phone items 1 to 3 now wait on the `android` shared tool: a person plugs in a phone
+once (docs/mobile.md, "The Android phone as a shared tool"), and agents run them after that (T74a). Item 9 (two
+displays) waits on T79, because Foundation-Sunshine ships for Windows only.
 
 ## Already covered
 

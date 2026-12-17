@@ -18,3 +18,11 @@ check = "scripts/iphone-tool.sh"
 label = "iPhone 15 Pro"
 connect = "Plug the iPhone 15 Pro into the desktop's USB and wake it"
 description = "Test phone on this desktop's USB, driven by go-ios and WebDriverAgent through iFizBox's tools/ui-15.sh. Run the iPhone checks in docs/checks.md with scripts/iphone-check.sh (how, and its settings: docs/iphone.md)."
+
+# An Android phone on this desktop's USB with USB debugging on, driven with adb from ~/Android/Sdk. A task takes it
+# with `--needs android`; missing until a person plugs one in. Check: 0 free, 69 missing (line 1 = why).
+[run.tools.android]
+check = "scripts/android-tool.sh"
+label = "Android phone"
+connect = "Plug an Android phone into the desktop's USB, turn on USB debugging and tap Allow on the phone"
+description = "Android phone on this desktop's USB, driven with adb (~/Android/Sdk/platform-tools). Run the Android phone checks in docs/checks.md: install with scripts/build-android.sh and adb install, scripts/android-reopen-check.sh for Home and Force stop. Streams go to the Test host (docs/test-host.md, TEST_HOST_BIND for the phone)."
