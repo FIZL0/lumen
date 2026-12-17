@@ -38,6 +38,24 @@ for "omarchy-desktop" / "omarchy-corsairai" under Found nearby. The iPhone 15 Pr
 (`scripts/iphone-tool.sh`: "the iPhone 15 (…) isn't on USB, or isn't trusted", exit 69), so neither the before
 nor the after phone run was done.
 
+### Second try with the phone (2026-12-16 and 12-17)
+
+The runner handed the iPhone 15 Pro over (`scripts/iphone-tool.sh`: free). I built and signed two apps on the Mac
+(`scripts/iphone-check.sh build` + `sign`, separate Mac folders): "before" from 5cbe063 (just before B22) and
+"after" from this branch. The Mac slept in the middle of the first try (ssh timed out); a `caffeinate -i -s` on the
+Mac for the second try kept it up. I took the phone's lock (`ui-15.sh lock B22a`) and installed the before app,
+but no screen could be checked:
+
+- WebDriverAgent would not start: `wda.log` says `Failed running WDA ... LaunchAppWithStdIo: failed to launch
+  app: launchApp: failed to get PID`. The phone's screen was off (go-ios screenshots all black), and `wake`
+  needs WebDriverAgent.
+- `ui-15.sh B22a reboot` (which should bring WebDriverAgent back and unlock) ended with the same error.
+- pymobiledevice3's HID key press (wakes without WebDriverAgent) refused: the mounted developer disk image is
+  17C529, not 27B52 (no `displayservice`). iFizBox's docs/iphone15.md says not to run
+  `mounter auto-mount --replace` (it hangs cryptexd), so I stopped there and released the lock.
+
+The failure began before my reboot, on the first `wake`. So the phone rig, not lumen, stopped the check.
+
 ## Tried that failed
 
 - `cargo test -p lumen-proto --test bonjour -- --ignored` on the Mac: lumen-proto's dev-dependencies
@@ -46,5 +64,8 @@ nor the after phone run was done.
 
 ## Not verified
 
-- The phone run (before and after), on the iPhone 15 Pro or the person's iphone192: the iPhone 15 Pro was not
-  on USB. Needs the phone.
+- The phone run (before and after), on the iPhone 15 Pro or the person's iphone192. The first session found
+  the iPhone 15 Pro off USB. In the second, WebDriverAgent would not start on it (above). So the bug was not
+  shown on an iPhone, and the fix was not seen there. What did run: the same Bonjour code on macOS found both
+  LAN Hosts, and the iOS app links with it. Needs the person's phone: install the latest lumen on the home Wi-Fi
+  and see the Hosts under Found nearby without typing an address.
