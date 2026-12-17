@@ -14,6 +14,7 @@ mod game_activity;
 mod gpu;
 mod home_indicator;
 mod keys;
+mod look_again;
 pub mod mobile;
 pub(crate) mod safe_area;
 pub mod touch;
@@ -251,6 +252,8 @@ struct LumenApp {
     field_keys: field_keys::FieldKeyboard,
     /// Redraws asked for while a frame is drawn, asked for again after it (iOS drops them otherwise).
     redraw_later: redraw::RedrawLater,
+    /// Looks for Hosts again when the app is in the front again (B31: after iOS's Local Network prompt).
+    look_again: look_again::LookAgain,
 }
 
 /// The modifier a key sets, for keys the system-key grab took outside winit.
@@ -329,6 +332,7 @@ fn run_in(
         connect_on_start: connect,
         field_keys: field_keys::FieldKeyboard::default(),
         redraw_later: redraw::RedrawLater::default(),
+        look_again: look_again::LookAgain::default(),
     };
     app.refresh();
     event_loop
@@ -1567,6 +1571,12 @@ impl LumenApp {
 impl ApplicationHandler<UserEvent> for LumenApp {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.win.is_some() {
+            // In the front again (iOS): after the Local Network prompt, or back from another app.
+            let on_host_list = matches!(self.screen, Screen::Hosts);
+            let searching = self.hosts_screen.searching;
+            if self.look_again.on_return(on_host_list, searching) {
+                self.refresh();
+            }
             return;
         }
         let attrs = Window::default_attributes().with_title("lumen");
@@ -1782,6 +1792,9 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                 self.discovered = found;
                 self.save_config();
                 self.redraw();
+                if self.look_again.on_look_ended() {
+                    self.refresh();
+                }
             }
             UserEvent::Paired(result) => {
                 if !matches!(self.screen, Screen::Pairing { .. }) {
