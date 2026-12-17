@@ -96,6 +96,8 @@ Set these in the environment:
 - `ZSIGN`: the zsign binary (default `~/.local/share/ifizbox-rig/zsign`).
 - `TEST_HOST_BIND`: the address the phone reaches the Host at (default: this machine's Tailscale IPv4).
 - `KEEP_HOST=1`: leave the Test host running after `all`.
+- `TEST_HOST_ENCODER=vaapi`: start the Test host on this desktop's GPU encoder, which also offers HEVC and AV1
+  (`docs/test-host.md`). Pick AV1 under Settings > Quality > Codec on the phone for an AV1 Stream.
 - `IFIZBOX_15_RIG`: the iFizBox rig folder (default `~/.local/share/ifizbox-rig`).
 - `IFIZBOX_15_UDID`: the phone's UDID (default is the iPhone 15 Pro on this desktop).
 

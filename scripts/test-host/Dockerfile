@@ -14,6 +14,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       xvfb x11-utils x11-xserver-utils openbox xterm x11-apps \
       pulseaudio dbus-x11 curl ca-certificates fonts-dejavu-core \
+      mesa-va-drivers \
  && rm -rf /var/lib/apt/lists/*
 
 # The start script: X display, desktop, audio sink, then Sunshine in the foreground.
@@ -83,10 +84,19 @@ fi
 # Sunshine's command line; input_live's check needs debug, which logs every input packet.
 # The port goes on the command line too: the config is written only on first start, so a state
 # folder made with another TEST_HOST_PORT would otherwise keep that port.
+set -- "port=$TEST_HOST_PORT"
 if [ -n "${TEST_HOST_LOG_LEVEL:-}" ]; then
-  exec sunshine "$conf" "port=$TEST_HOST_PORT" "min_log_level=$TEST_HOST_LOG_LEVEL"
+  set -- "$@" "min_log_level=$TEST_HOST_LOG_LEVEL"
 fi
-exec sunshine "$conf" "port=$TEST_HOST_PORT"
+# TEST_HOST_ENCODER=vaapi (up.sh passes the GPU's render node in) swaps the software encoder for
+# the GPU's, which also offers HEVC and AV1 when the GPU encodes them. This run only, like the rest.
+if [ -n "${TEST_HOST_ENCODER:-}" ]; then
+  set -- "$@" "encoder=$TEST_HOST_ENCODER"
+  if [ -n "${TEST_HOST_RENDER_NODE:-}" ]; then
+    set -- "$@" "adapter_name=$TEST_HOST_RENDER_NODE"
+  fi
+fi
+exec sunshine "$conf" "$@"
 EOF
 
 ENTRYPOINT ["/usr/local/bin/lumen-test-host"]

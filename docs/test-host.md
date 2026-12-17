@@ -55,6 +55,17 @@ Sunshine's config is generated on first start:
 - capture is `x11`, encoder is `software` (libx264). Only H.264 is offered; serverinfo shows no HEVC or AV1. The software encoder does offer H.264 High 4:4:4 (ServerCodecModeSupport 262145 = 0x40001, the 0x40000 bit being 4:4:4), so a 4:4:4 Stream can be checked here.
 - the app list is only `Desktop`.
 
+## HEVC and AV1: the GPU encoder
+
+`TEST_HOST_ENCODER=vaapi scripts/test-host/up.sh` hands this machine's GPU render node (`/dev/dri/renderD128`, or
+`TEST_HOST_RENDER_NODE`) to the container and runs Sunshine with `encoder=vaapi` for that start. The image has
+Mesa's VA-API drivers. On this desktop's Radeon RX 9070 XT, serverinfo's `ServerCodecModeSupport` is then 197377:
+H.264, HEVC Main and Main10, AV1 Main 8-bit and 10-bit. Use it for an AV1 or HEVC Stream check. It is opt-in: the
+default stays the software encoder, which needs no GPU. Only the render node is passed, not a display.
+
+`scripts/iphone-check.sh host` and `scripts/live-check.sh --test-host` pass `TEST_HOST_ENCODER` through, so
+`TEST_HOST_ENCODER=vaapi scripts/iphone-check.sh host` starts the phone's Test host with AV1.
+
 ## Ports
 
 The test host uses base port **57989**, not Sunshine's default 47989. This machine already runs the person's own
