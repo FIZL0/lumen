@@ -13,6 +13,10 @@
 #   TEST_HOST_BIND   One more address to publish the client ports on, besides 127.0.0.1 (default:
 #                    none). scripts/iphone-check.sh sets it to this machine's Tailscale address so a
 #                    phone can reach the Host. The web UI stays on 127.0.0.1 only.
+#   TEST_HOST_ENCODER  Sunshine's encoder for this run (default: the config's, software = H.264
+#                    only). `vaapi` hands this machine's GPU render node to the container, so the
+#                    Host also offers HEVC and AV1 when the GPU encodes them (an AV1 Stream check).
+#   TEST_HOST_RENDER_NODE  The render node for vaapi (default /dev/dri/renderD128).
 #
 # Generated web UI credentials and Sunshine's state (its certificate, paired clients) live in
 # scripts/test-host/state/, which git ignores. down.sh --purge deletes it.
@@ -86,9 +90,25 @@ fi
 for p in "${tcp_ports[@]}"; do publish+=(-p "127.0.0.1:$p:$p/tcp"); done
 for p in "${udp_ports[@]}"; do publish+=(-p "127.0.0.1:$p:$p/udp"); done
 
+gpu=()
+encoder="${TEST_HOST_ENCODER:-}"
+render_node=""
+if [ "$encoder" = "vaapi" ]; then
+  render_node="${TEST_HOST_RENDER_NODE:-/dev/dri/renderD128}"
+  if [ ! -c "$render_node" ]; then
+    echo "TEST_HOST_ENCODER=vaapi needs a GPU render node; $render_node is not one." >&2
+    exit 1
+  fi
+  # Only the render node (encode, no display), and its group so the person's uid may open it.
+  gpu=(--device "$render_node" --group-add "$(stat -c %g "$render_node")")
+fi
+
 # No --device /dev/uinput: input from a stream would then reach this machine's own desktop.
 docker run -d --name "$name" \
   --user "$(id -u):$(id -g)" \
+  "${gpu[@]}" \
+  -e TEST_HOST_ENCODER="$encoder" \
+  -e TEST_HOST_RENDER_NODE="$render_node" \
   -e HOME=/state/home \
   -e TEST_HOST_PORT="$port" \
   -e TEST_HOST_RES="$res" \

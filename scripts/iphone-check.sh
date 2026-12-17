@@ -23,6 +23,8 @@
 #   ZSIGN            the zsign binary (default ~/.local/share/ifizbox-rig/zsign)
 #   TEST_HOST_BIND   the address the phone reaches the Host at (default: this machine's Tailscale IPv4)
 #   KEEP_HOST=1      leave the test host running after `all`
+#   TEST_HOST_ENCODER=vaapi  the test host encodes on this machine's GPU, which also offers HEVC and AV1
+#                    (docs/test-host.md); up.sh reads it
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
