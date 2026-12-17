@@ -24,5 +24,7 @@ timestamps.
 
 - The rig run on the iPhone itself: the brief leaves it to a person. On iOS lumen logs to stderr, which
   only Xcode's console (or `simctl launch --console-pty` on a simulator) shows; `scripts/iphone-check.sh`
-  does not collect lumen's own log, and setting `LUMEN_LOG` there needs the Xcode scheme. Filed as a
-  follow-up to make the log readable from the rig.
+  does not collect lumen's own log, and setting `LUMEN_LOG` there needs the Xcode scheme. Filed as T82
+  (low) to make the log readable from the rig.
+- Nothing tried that failed. `touch.rs` already had an import order rustfmt would change; left alone, as it
+  is not this task's.
