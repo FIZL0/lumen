@@ -1,0 +1,23 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.28s
+     Running unittests src/lib.rs (target/debug/deps/lumen_app-f48957450c42db40)
+
+running 1 test
+test shell::ui::hosts::tests::a_host_saved_twice_shows_once_under_my_computers ... FAILED
+
+failures:
+
+---- shell::ui::hosts::tests::a_host_saved_twice_shows_once_under_my_computers stdout ----
+
+thread 'shell::ui::hosts::tests::a_host_saved_twice_shows_once_under_my_computers' (1227111) panicked at crates/lumen-app/src/shell/ui/hosts.rs:704:9:
+assertion `left == right` failed: the Host shows 2 times
+  left: 2
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    shell::ui::hosts::tests::a_host_saved_twice_shows_once_under_my_computers
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 74 filtered out; finished in 0.04s
+
+error: test failed, to rerun pass `-p lumen-app --lib`
