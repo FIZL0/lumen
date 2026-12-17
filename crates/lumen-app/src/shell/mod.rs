@@ -793,12 +793,8 @@ impl LumenApp {
         if generation != s.generation {
             return;
         }
-        if let Some(text) = stats::with_decoder(&s.codec_text, decoder) {
+        if stats::follow_decoder(&mut s.codec_text, &mut s.status, decoder) {
             tracing::info!("frames are decoded by {decoder}");
-            if s.status == s.codec_text {
-                s.status = text.clone();
-            }
-            s.codec_text = text;
         }
     }
 

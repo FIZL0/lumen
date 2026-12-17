@@ -24,6 +24,12 @@ name the overlay shows. The name never reached the window, before or after B20.
   text, and `with_decoder(codec_text, decoder) -> Option<String>` gives the new text, or `None` when the name is
   already right or the text is not a codec text.
 - `crates/lumen-app/tests/decoder_name.rs`: 4 unit tests, all passing. The `stats_overlay` tests still pass.
+- After the spec review: the status rule moved out of the shell into `stats::follow_decoder(codec, status,
+  decoder)`, so it is unit-tested too (3 more tests: it follows a fallback, keeps a status that says something
+  else, and names nothing before the Stream starts). The step from the window's `Sink` through the event loop
+  can't be unit-tested (it needs a winit event loop). The desktop check covers it, and it failed on main.
+- `crates/lumen-app/src/decode_feed.rs`, named in the brief, is unchanged: the decode thread already sent the
+  right name. Only the window never listened.
 
 ## Checked
 
