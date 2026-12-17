@@ -89,6 +89,8 @@ enum UserEvent {
     /// An event of the Stream with this generation.
     Session(u64, Box<SessionEvent>),
     Discovered(Vec<DiscoveredHost>),
+    /// Time to look for Hosts again ([`look_again`]: none was found on the LAN yet).
+    LookAgain,
     Paired(Result<SavedHost, String>),
     Connected(Result<(Connected, App), String>),
     /// Wake was sent to the Host with this name: how many packets went out, or why none did.
@@ -332,7 +334,7 @@ fn run_in(
         connect_on_start: connect,
         field_keys: field_keys::FieldKeyboard::default(),
         redraw_later: redraw::RedrawLater::default(),
-        look_again: look_again::LookAgain::default(),
+        look_again: look_again::LookAgain::new(cfg!(target_os = "ios")),
     };
     app.refresh();
     event_loop
@@ -349,6 +351,27 @@ impl LumenApp {
             let found = hosts::discover_hosts(&config).await;
             let _ = proxy.send_event(UserEvent::Discovered(found));
         });
+    }
+
+    /// A look for Hosts ended: look again now, a little later, or not ([`look_again`]).
+    fn after_look(&mut self) {
+        let on_host_list = matches!(self.screen, Screen::Hosts);
+        let found_nearby = self.discovered.iter().any(|d| {
+            d.addresses
+                .iter()
+                .any(|a| matches!(a.source, lumen_proto::discover::Source::Mdns))
+        });
+        match self.look_again.on_look_ended(on_host_list, found_nearby) {
+            look_again::Next::Now => self.refresh(),
+            look_again::Next::Later => {
+                let proxy = self.proxy.clone();
+                self.runtime.spawn(async move {
+                    tokio::time::sleep(look_again::LOOK_AGAIN_AFTER).await;
+                    let _ = proxy.send_event(UserEvent::LookAgain);
+                });
+            }
+            look_again::Next::Stop => {}
+        }
     }
 
     fn save_config(&mut self) {
@@ -1576,6 +1599,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             let searching = self.hosts_screen.searching;
             if self.look_again.on_return(on_host_list, searching) {
                 self.refresh();
+                self.redraw();
             }
             return;
         }
@@ -1792,8 +1816,12 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                 self.discovered = found;
                 self.save_config();
                 self.redraw();
-                if self.look_again.on_look_ended() {
+                self.after_look();
+            }
+            UserEvent::LookAgain => {
+                if matches!(self.screen, Screen::Hosts) && !self.hosts_screen.searching {
                     self.refresh();
+                    self.redraw();
                 }
             }
             UserEvent::Paired(result) => {

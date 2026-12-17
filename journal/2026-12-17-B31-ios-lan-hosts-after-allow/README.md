@@ -41,16 +41,25 @@ in the hand-off.
 
 - New `crates/lumen-app/src/shell/look_again.rs`, with `LookAgain`. When lumen is in front again and the Host
   list shows, it looks for Hosts again. If a look is still running, the new one waits until that look ends,
-  so an empty answer from the earlier look cannot replace the later one. Unit tests are in the same file:
-  back on the Host list looks again; back during a Stream or pairing does not; back while a look runs looks
-  again once, after it ends.
-- `crates/lumen-app/src/shell/mod.rs`: `resumed` calls `LookAgain` once the window exists. winit 0.30 on iOS
-  calls `resumed` on every "did become active", including when a system prompt closes and when the person
-  comes back from another app. The Discovered handler starts the waiting look. Desktop winit calls `resumed`
+  so an empty answer from the earlier look cannot replace the later one.
+  There is a second way to look again, on iOS only. After a look that found no Host on the LAN (no address
+  from Bonjour, source Mdns), lumen looks again 5 s later, at most 6 times after launch. This works like
+  Moonlight's 5 s re-browse, but it is bounded. A Host found on the LAN ends these extra looks. It is there
+  in case the Local Network prompt closes without iOS calling `resumed`.
+  Unit tests are in the same file (7): back on the Host list looks again; back during a Stream or pairing
+  does not; back while a look runs looks again once, after it ends; a look asked for is dropped once the
+  Host list is gone; none nearby after launch looks again a bounded number of times; a Host found nearby
+  ends the extra looks; off iOS no extra looks.
+- `crates/lumen-app/src/shell/mod.rs`: `resumed` calls `LookAgain` once the window exists, and asks for a
+  redraw so the searching state shows. winit 0.30 on iOS calls `resumed` on every "did become active",
+  including when a system prompt closes and when the person comes back from another app. The Discovered
+  handler starts the waiting look. The new `UserEvent::LookAgain` is sent after the 5 s wait from a tokio
+  task. `after_look()` runs when a look ends, and decides on the extra looks. A look asked for while one
+  ran is dropped if the Host list is no longer showing (a Stream or pairing). Desktop winit calls `resumed`
   once only, and Android comes back with no window (the window-creating path). So in practice this changes
   iOS only.
-- Checks run: `cargo test -p lumen-app look_again` (3 passed). The iOS app with the fix builds and links on
-  the Mac (`scripts/iphone-check.sh build`).
+- Checks run: `cargo test -p lumen-app --lib look_again` (7 passed). `cargo clippy -p lumen-app --tests` is
+  clean. The iOS app with the fix builds on the Mac.
 
 ## Not verified
 
@@ -60,6 +69,19 @@ in the hand-off.
 - That iOS's Local Network prompt makes lumen inactive and active again, which is what `resumed` relies on.
   System prompts do this as a rule, and winit's iOS backend sends `resumed` on "did become active". Nobody
   saw it happen on this prompt. If it does not, coming back to lumen from another app still looks again.
+  And if it does not, the extra looks every 5 s for up to 30 s after launch still find the Hosts once Allow
+  is tapped, provided Allow is tapped within that time.
+
+## Review
+
+What the spec review found:
+
+- (c) Three things, all fixed (see above): the waiting look could start after leaving the Host list; there
+  was no redraw after a look started from `resumed`; and the fix relied on `resumed` alone.
+- (b) The fix is in lumen-app, not in the lumen-proto files the task listed. Kept: the bug is in when the
+  app looks, not in Bonjour, and T56's screenshot shows Bonjour working.
+- (a) The phone run was not done. It needs WebDriverAgent re-signed, or the person's iPhone. It is left as
+  a check for a person.
 
 ## Left behind
 
