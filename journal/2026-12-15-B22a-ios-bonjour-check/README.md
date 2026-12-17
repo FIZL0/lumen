@@ -22,9 +22,13 @@ link, (2) that the `DnsSd` poll loop works against real Bonjour, (3) the phone r
 
   Same two services with a 2 s wait (the app's `DEFAULT_MDNS_WAIT`) and with 1 s. `avahi-browse` on the
   desktop lists the same two Hosts. So the Bonjour code links against libSystem, browses, resolves, looks up
-  addresses and maps them to candidates (link-local IPv6 dropped) on a real Apple system. macOS and iOS share
-  this API and mDNSResponder; what differs on iOS is only the permission (NSBonjourServices +
-  Local Network), which ios/project.yml already has.
+  addresses and maps them to candidates (link-local IPv6 dropped) on a real Apple system. That iOS behaves the
+  same is an assumption, not a check: both use this libSystem API and mDNSResponder, and the known iOS
+  difference is the permission (NSBonjourServices + Local Network), which the app has.
+- After review: the live test now waits the app's own `DEFAULT_MDNS_WAIT` (2 s). The committed
+  `tests/bonjour.rs` was compiled and run on the Mac as a test target of the scratch crate (no FFmpeg
+  dev-dependencies): `cargo test --test bonjour -- --include-ignored` → 7 passed, the live one listing
+  omarchy-corsairai (192.168.0.8) and omarchy-desktop (192.168.0.118), finished in 2.00 s.
 - Built the iOS app from this branch (main's code plus the test above) with `scripts/iphone-check.sh build`
   on the Mac: it builds and links. The binary imports `_DNSServiceBrowse`, `_DNSServiceResolve` and
   `_DNSServiceGetAddrInfo` and has no `mdns_sd` in it; its Info.plist has `NSBonjourServices =
@@ -33,10 +37,11 @@ link, (2) that the `DnsSd` poll loop works against real Bonjour, (3) the phone r
 ## Reproduce
 
 The bug is on an iPhone: lumen built before B22 lists no Hosts on the home Wi-Fi. The check that shows it is the
-phone run: install lumen from before B22 (5cbe063) and from main on the iPhone 15 Pro, tap Refresh, and look
-for "omarchy-desktop" / "omarchy-corsairai" under Found nearby. The iPhone 15 Pro was not on USB this session
-(`scripts/iphone-tool.sh`: "the iPhone 15 (…) isn't on USB, or isn't trusted", exit 69), so neither the before
-nor the after phone run was done.
+phone run: install lumen from before B22 (5cbe063) and from this branch on the iPhone 15 Pro, tap Refresh, and
+look for "omarchy-desktop" / "omarchy-corsairai" under Found nearby. In the first session the iPhone 15 Pro was
+not on USB (`scripts/iphone-tool.sh`: "the iPhone 15 (…) isn't on USB, or isn't trusted", exit 69). In the
+second, WebDriverAgent would not start (below). So neither the before nor the after phone run was done, and the
+bug was not reproduced.
 
 ### Second try with the phone (2026-12-16 and 12-17)
 

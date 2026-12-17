@@ -122,9 +122,8 @@ async fn bonjour_candidates_come_from_the_browser() {
 #[test]
 #[ignore = "needs a Host announcing on this machine's LAN"]
 fn dns_sd_finds_hosts_on_the_lan() {
-    let wait = Duration::from_secs(
-        std::env::var("LUMEN_BONJOUR_WAIT").ok().and_then(|s| s.parse().ok()).unwrap_or(3),
-    );
+    // The app's own wait: Hosts must show within it.
+    let wait = lumen_proto::discover::DEFAULT_MDNS_WAIT;
     let services = lumen_proto::bonjour::DnsSd.browse(BONJOUR_SERVICE, wait).unwrap();
     for s in &services {
         println!("{} at {} port {}: {:?}", s.instance, s.host_target, s.port, s.addresses);
