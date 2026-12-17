@@ -57,6 +57,34 @@ fn assert_host_side(stalled: Duration) {
     assert!(notice.text().contains("Host stopped answering"), "{}", notice.text());
 }
 
+/// The late polls add up to over 3 s (60 ms late after every 40 ms of running, for 5 s), then lumen polls on time
+/// while the Host stays silent: lumen ran for much of that time, so the Host went away by itself.
+#[test]
+fn late_polls_then_a_silent_host_is_host_side() {
+    let mut now = Instant::now();
+    let mut watch = LinkWatch::new(now);
+    for _ in 0..2000 {
+        now += MS;
+        assert_eq!(poll(&mut watch, now, true), LinkState::Fine);
+    }
+    let gone = now;
+    while now - gone < Duration::from_secs(5) {
+        now += Duration::from_millis(60);
+        assert_eq!(poll(&mut watch, now, false), LinkState::Fine);
+        for _ in 0..40 {
+            now += MS;
+            assert_eq!(poll(&mut watch, now, false), LinkState::Fine);
+        }
+    }
+    let stalled = loop {
+        now += MS;
+        if let LinkState::Lost { stalled } = poll(&mut watch, now, false) {
+            break stalled;
+        }
+    };
+    assert_host_side(stalled);
+}
+
 /// What B18 is for still holds: lumen not running for 6 s, then a Host that stays quiet, is this computer's.
 #[test]
 fn a_host_that_goes_quiet_after_a_long_stall_is_this_computers() {
