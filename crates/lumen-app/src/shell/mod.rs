@@ -74,7 +74,7 @@ use crate::session::{
     AfterStream, Session, SessionEvent, SessionSink, StreamRequest, StreamRestarts, next_display,
     no_display_list,
 };
-use crate::stats::{StatsLevel, StatusNotice, StreamStats};
+use crate::stats::{self, StatsLevel, StatusNotice, StreamStats};
 
 use gpu::Gpu;
 use keys::MappedKey;
@@ -88,6 +88,8 @@ enum UserEvent {
     Frame,
     /// An event of the Stream with this generation.
     Session(u64, Box<SessionEvent>),
+    /// The decoder that decodes the frames of the Stream with this generation (first frame, then each change).
+    DecodedBy(u64, &'static str),
     Discovered(Vec<DiscoveredHost>),
     /// Time to look for Hosts again ([`look_again`]: none was found on the LAN yet).
     LookAgain,
@@ -140,6 +142,12 @@ impl SessionSink for Sink {
         if !self.slot.signalled.swap(true, Ordering::AcqRel) {
             let _ = self.proxy.send_event(UserEvent::Frame);
         }
+    }
+
+    fn decoded_by(&self, decoder: &'static str) {
+        let _ = self
+            .proxy
+            .send_event(UserEvent::DecodedBy(self.generation, decoder));
     }
 }
 
@@ -777,6 +785,23 @@ impl LumenApp {
         }
     }
 
+    /// Frames show which decoder decodes them: the overlay names that one, not the one opened at the start.
+    fn on_decoded_by(&mut self, generation: u64, decoder: &str) {
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        if generation != s.generation {
+            return;
+        }
+        if let Some(text) = stats::with_decoder(&s.codec_text, decoder) {
+            tracing::info!("frames are decoded by {decoder}");
+            if s.status == s.codec_text {
+                s.status = text.clone();
+            }
+            s.codec_text = text;
+        }
+    }
+
     fn on_session_event(&mut self, generation: u64, event: SessionEvent) {
         let Screen::Stream(s) = &mut self.screen else {
             return;
@@ -800,7 +825,7 @@ impl LumenApp {
                         session.send_input(p);
                     }
                 }
-                s.codec_text = format!("{width}x{height} {codec} ({decoder})");
+                s.codec_text = stats::codec_text(width, height, codec, &decoder);
                 s.status = s.codec_text.clone();
                 tracing::info!("the Stream started");
                 // A Stream started again after a busy drop: say why the picture froze for a while longer.
@@ -1813,6 +1838,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             }
             UserEvent::Clipboard(reply) => self.on_clipboard_reply(reply),
             UserEvent::Session(generation, e) => self.on_session_event(generation, *e),
+            UserEvent::DecodedBy(generation, decoder) => self.on_decoded_by(generation, decoder),
             UserEvent::Displays(generation, result) => self.switch_display(generation, result),
             UserEvent::Discovered(found) => {
                 self.hosts_screen.searching = false;
