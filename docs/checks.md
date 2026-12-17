@@ -116,7 +116,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 
 ## A Host whose encoder offers 4:4:4
 
-- A 4:4:4 Stream: sharp coloured text, right colours (F47). Agents run this now with `scripts/test-host/yuv444-live.sh` (T74 passed on 2026-12-17: RMSE 4:4:4 0.0148, 4:2:0 0.0714; see docs/test-host.md). Still open: the CPU use of software decoding on the T490. The T490 was offline on 2026-12-17; T48 already covers T490 runs.
+- A 4:4:4 Stream: sharp coloured text, right colours (F47). Agents run this now with `scripts/test-host/yuv444-live.sh` (T74 passed on 2026-12-17: RMSE 4:4:4 0.0148, 4:2:0 0.0714; see docs/test-host.md). T80 (2026-12-17) also checked the picture in lumen's window with `scripts/test-host/yuv444-window-live.sh` (RMSE 4:4:4 0.0147, 4:2:0 0.0842; headless sway on this desktop's AMD GPU only). Still open: the CPU use of software decoding on the T490. The T490 was offline on 2026-12-17; T48 already covers T490 runs.
 - Hardware 4:4:4 HEVC decode on a GPU that has a 4:4:4 decoder (Intel Gen11 or later, or Windows D3D11). This desktop's AMD GPU and the T490's UHD 620 have none (F51, B23).
 
 ## Agents can run these now (no person needed)
