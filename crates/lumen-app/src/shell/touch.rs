@@ -38,6 +38,11 @@ use crate::portrait;
 /// Wheel units per point of finger travel when scrolling: about 40 points per notch, as browsers scroll.
 const WHEEL_PER_POINT: f64 = 3.0;
 
+/// The log target of the touch debug lines (`LUMEN_LOG=debug`): one per touch update (phase, finger id,
+/// position in window pixels, time_ms) and one per tick (time_ms), so a log shows how far apart the shell
+/// stamped a finger's Started and Moved. Positions and times only, nothing secret.
+pub const TOUCH_LOG_TARGET: &str = "touch";
+
 /// What one touch update asks for.
 #[derive(Debug, Default, PartialEq)]
 pub struct TouchResult {
@@ -463,6 +468,15 @@ impl TouchTrackpad {
             winit::event::TouchPhase::Ended => TouchPhase::Ended,
             winit::event::TouchPhase::Cancelled => TouchPhase::Cancelled,
         };
+        tracing::debug!(
+            target: TOUCH_LOG_TARGET,
+            "touch phase={:?} id={} x={:.1} y={:.1} time_ms={}",
+            phase,
+            touch.id,
+            touch.location.x,
+            touch.location.y,
+            time_ms
+        );
         let ev = TouchEvent::new(touch.id, phase, touch.location.x, touch.location.y, time_ms);
         let events = match self.edge.touch(ev, self.down, self.scale) {
             EdgeStep::Pass(ev) => vec![ev],
@@ -590,6 +604,7 @@ impl TouchTrackpad {
     }
 
     pub fn tick_at(&mut self, time_ms: u64) -> TouchResult {
+        tracing::debug!(target: TOUCH_LOG_TARGET, "tick time_ms={}", time_ms);
         let held = self.edge.tick(time_ms);
         let mut result = self.feed(held);
         if !self.undecided.is_empty() || self.pinch.active() {
