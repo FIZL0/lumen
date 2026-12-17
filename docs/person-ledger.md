@@ -1,4 +1,4 @@
-last read: 2026-12-16T10:50Z (control messages and answers up to 2026-12-16T10:45Z logged)
+last read: 2026-12-17T21:35Z (control messages and answers up to 2026-12-17T21:26Z logged)
 
 # Person ledger: lumen
 
@@ -91,6 +91,24 @@ last read: 2026-12-16T10:50Z (control messages and answers up to 2026-12-16T10:4
 - Needs-you answers: none since 2026-12-15T17:45Z.
 
 
+### 2026-12-16T15:31Z (10:31 local) — control session "Goal to improve lumen"
+- Said: "Yes: add both to lumen's runner-improvements ledger", then "go ahead and add the goal and fix now" (answering the control session's two offers: ledger items 33 and 34, and a standing product goal plus the sideways fix).
+- Asked of the runner: log both gaps here; create the standing goal and the fix.
+- Runner did: items 33 and 34 below. W2 (a timer watcher comparing the app with the README goals) exists and queued R34 on 2026-12-17T15:43 (R34 queued T72, the Windows/macOS compile check).
+- Needs-you answers: none.
+
+### 2026-12-17T19:36Z (14:36 local) — control session "iPhone build + progress"
+- Said: "has lumen got better? taildrop me a new build"; two minutes later: "i connected and the screen went black on both devices" (iPhone and the Host).
+- Asked of the runner: a progress answer, a new build sent by Taildrop, and (implicitly) a fix for the black screen.
+- Runner did: the replies are not in the control transcript read here. Run log shows B31 (fresh iOS install showed no Hosts) merged 16:11 local, with the phone check left for a person because WebDriverAgent's certificate is revoked. No task for the black screen was seen in the run log by 21:30Z.
+- Needs-you answers: none.
+
+### 2026-12-17T21:26Z (16:26 local) — control session "macOS build question"
+- Said: "is there a macos build of this?"
+- Asked of the runner: whether a macOS build exists.
+- Runner did: T72 (macOS cross-compile check, merged 16:15 local) is the only macOS item; no macOS app bundle is delivered. The reply is not in the ledger sources.
+- Needs-you answers: none.
+
 ## Needs you, still open (no answer yet)
 - None. (R1 and R2 were parked on 2026-12-10 for touching docs/*.md; since C1 their work is merged.)
 
@@ -129,3 +147,5 @@ last read: 2026-12-16T10:50Z (control messages and answers up to 2026-12-16T10:4
 32. (new) "Build and send new ipa" was repeated on 2026-12-16 although 27 had already named the standing preference: confirm the delivery default (unsigned, Taildrop to iphone192) is saved where the control session loads it, and that it acts with no questions.
 33. (new, person answered yes, 2026-12-16) A person's "make a goal to make X good" should become a standing goal, not a one-off batch that ends with an idle run: a timer watcher compares the app with the README goals, files the next work, and keeps running. Builds on 30.
 34. (new, person answered yes, 2026-12-16) A check by an agent should exercise what the person will actually do, not only the task text. Here: stream to the iPhone held upright from a Sunshine host. T33 and T40 passed while the phone showed the desktop sideways (fixed in B25). Builds on 31.
+35. (new) "taildrop me a new build" came with "i connected and the screen went black on both devices" within two minutes: a delivered build was never connected to a Host before it was sent. A build-delivery step should run a smoke connect (against the offline stream fixture, or flag it unverified in the message that carries the build) so a black screen is not the first test. No task for the black screen shows in the run log; a bug report from a person's message should be filed by the control session at once.
+36. (new) A question about product state ("has lumen got better?", "is there a macos build?") has no cheap answer source: the control session must piece it from the run log. A per-project "what you can run today" summary (platforms with a delivered build, last verified stream) kept current by the watcher would answer both in one line.
