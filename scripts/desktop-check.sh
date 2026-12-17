@@ -15,14 +15,18 @@
 #      then nothing. Then keys from scripts/desktop-check/vkbd.py, a virtual keyboard with the standard keymap:
 #      A, Super+T, Alt+Tab, Super+Esc. With the grab on, no marker may appear, and the Host's debug log must
 #      show A, Super (LeftSuper), Tab with Alt held, and Esc.
+#      Then the mouse from scripts/desktop-check/vpointer.py, one virtual pointer made before the Stream and put
+#      on the window: relative motion, a left click and a wheel scroll. With Input grab on (the pointer locked),
+#      the Host's debug log must show relative mouse moves, a left button down and up, and a scroll.
 #   4. Second Stream: a screenshot at 4 s, where the hint must not show.
-#   5. Quits lumen and sway and stops the Test host.
+#   5. X11: a third Stream with no Wayland display, so lumen opens its window through sway's Xwayland and grabs
+#      the keys with XGrabKeyboard. The same keys must reach the Host, and lumen must log no grab failure.
+#   6. Quits lumen and sway and stops the Test host.
 #
 # Exit status 0 when every step passed, 1 otherwise. Screenshots and logs go to target/desktop-check/.
 #
-# Needs: sway, grim, ImageMagick (magick), xkbcli, uv (for pywayland), docker. Limits: a headless sway, not the
-# person's Hyprland; X11's grab and the mouse are not covered (wlrctl's virtual pointer never reached the
-# window in T75's runs).
+# Needs: sway (with Xwayland), grim, ImageMagick (magick), xkbcli, uv (for pywayland), docker. Limits: a headless
+# sway, not the person's Hyprland; X11 runs under Xwayland, not a whole X session.
 #
 # Settings (environment):
 #   TEST_HOST_PORT   the Test host's base port (default 63989, apart from other checks' Test hosts)
@@ -50,8 +54,10 @@ mkdir -p "$cfg/lumen"
 sway_pid=""
 lumen_pid=""
 host_up=""
+pointer_pid=""
 cleanup() {
   [ -z "$lumen_pid" ] || kill "$lumen_pid" 2>/dev/null || true
+  [ -z "$pointer_pid" ] || kill "$pointer_pid" 2>/dev/null || true
   [ -z "$sway_pid" ] || kill "$sway_pid" 2>/dev/null || true
   rm -rf -- "$run"
   [ -z "$host_up" ] || "$here/test-host/down.sh" >/dev/null 2>&1 || true
@@ -77,11 +83,23 @@ seat * shortcuts_inhibitor enable
 bindsym Mod4+t exec touch $out/marker-super-t
 bindsym Mod1+Tab exec touch $out/marker-alt-tab
 bindsym Mod4+Escape exec touch $out/marker-super-esc
+xwayland enable
+exec sh -c 'echo "\$DISPLAY" >$run/x11-display'
 EOF
 WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 sway -c "$out/sway.conf" >"$out/sway.log" 2>&1 &
 sway_pid=$!
 for _ in $(seq 1 50); do [ -S "$run/wayland-1" ] && break; sleep 0.2; done
 [ -S "$run/wayland-1" ] || fail "sway did not start (log: $out/sway.log)"
+
+# One virtual pointer for the whole run, made before any window opens so lumen's window gets a wl_pointer, and
+# put in the middle of the screen, where lumen's window will be. Steps go in through a pipe (pointer, below).
+mkfifo "$run/pointer"
+timeout 900 uv run -q --no-project --with pywayland python -I "$here/desktop-check/vpointer.py" warp:960,540 \
+  <"$run/pointer" >"$out/vpointer.log" 2>&1 &
+pointer_pid=$!
+exec 7>"$run/pointer"
+for _ in $(seq 1 100); do grep -q ready "$out/vpointer.log" && break; sleep 0.2; done
+grep -q ready "$out/vpointer.log" || fail "the virtual pointer did not start (log: $out/vpointer.log)"
 
 say "starting the Test host on port $TEST_HOST_PORT"
 if docker container inspect "$TEST_HOST_NAME" >/dev/null 2>&1; then
@@ -137,22 +155,67 @@ check "$(above "$(differs stats-0 stats-1 $corner)" 0.02)" "stats combo 1: an ov
 check "$(above "$(differs stats-1 stats-2 $corner)" 0.02)" "stats combo 2: the overlay changes (Full)"
 check "$(above 0.02 "$(differs stats-0 stats-3 $corner)")" "stats combo 3: the overlay is gone"
 
-rm -f "$out"/marker-*
+# The keys A, Super+T, Alt+Tab and Super+Esc, and what sway and the Host made of them. $1 names the run in the
+# pass lines ("" for Wayland, "X11: " for the X11 run) and the file the Host's key packets go to.
+key_part() {
+  local tag="$1" file="$out/host-keys$2.txt" since
+  rm -f "$out"/marker-*
+  since="$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)"
+  # KEY_A 30, KEY_LEFTMETA 125, KEY_T 20, KEY_TAB 15, KEY_ESC 1.
+  keys tap:30 wait:300 down:125 tap:20 up:125 wait:300 down:56 tap:15 up:56 wait:300 down:125 tap:1 up:125 wait:800
+  docker logs --since "$since" "$TEST_HOST_NAME" 2>&1 | grep -A4 -- '--begin keyboard packet--' |
+    grep -E 'keyAction|keyCode|modifiers' | paste - - - >"$file" || true
+  for marker in super-t alt-tab super-esc; do
+    [ ! -e "$out/marker-$marker" ] && kept=1 || kept=0
+    check "$kept" "${tag}with Input grab on, sway did not act on ${marker}"
+  done
+  got() { grep -q "keyAction \[00000003\].*keyCode \[$1\].*modifiers \[$2\]" "$file" && echo 1 || echo 0; }
+  check "$(got 8041 00)" "${tag}the Host got A"
+  check "$(got 805B '[0-9A-F]*')" "${tag}the Host got Super (LeftSuper)"
+  check "$(got 8054 08)" "${tag}the Host got T with Super held"
+  check "$(got 8009 04)" "${tag}the Host got Tab with Alt held"
+  check "$(got 801B '[0-9A-F]*')" "${tag}the Host got Esc"
+}
+key_part "" ""
+
+# Steps for the virtual pointer; returns once it has run them (it prints "done" per line).
+pointer() {
+  local before n
+  before="$(grep -c '^done' "$out/vpointer.log" || true)"
+  echo "$*" >&7
+  for _ in $(seq 1 150); do
+    n="$(grep -c '^done' "$out/vpointer.log" || true)"
+    [ "$n" -gt "$before" ] && return 0
+    sleep 0.2
+  done
+  echo "   (the virtual pointer did not answer; log: $out/vpointer.log)"
+}
+# vkbd.py's keyboard goes when it ends, and with no keyboard on the seat the window loses keyboard focus, so
+# lumen rightly lets go of Input grab. A desk always has a keyboard: keep one there while the pointer runs.
+keys wait:5000 &
+holder=$!
+sleep 1.5
 since="$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)"
-# KEY_A 30, KEY_LEFTMETA 125, KEY_T 20, KEY_TAB 15, KEY_ESC 1.
-keys tap:30 wait:300 down:125 tap:20 up:125 wait:300 down:56 tap:15 up:56 wait:300 down:125 tap:1 up:125 wait:800
-docker logs --since "$since" "$TEST_HOST_NAME" 2>&1 | grep -A4 -- '--begin keyboard packet--' |
-  grep -E 'keyAction|keyCode|modifiers' | paste - - - >"$out/host-keys.txt" || true
-for marker in super-t alt-tab super-esc; do
-  [ ! -e "$out/marker-$marker" ] && kept=1 || kept=0
-  check "$kept" "with Input grab on, sway did not act on ${marker}"
-done
-got() { grep -q "keyAction \[00000003\].*keyCode \[$1\].*modifiers \[$2\]" "$out/host-keys.txt" && echo 1 || echo 0; }
-check "$(got 8041 00)" "the Host got A"
-check "$(got 805B '[0-9A-F]*')" "the Host got Super (LeftSuper)"
-check "$(got 8054 08)" "the Host got T with Super held"
-check "$(got 8009 04)" "the Host got Tab with Alt held"
-check "$(got 801B '[0-9A-F]*')" "the Host got Esc"
+# 40 right and 30 up in steps, a left click (BTN_LEFT 272), then two wheel notches down.
+pointer move:10,0 move:10,0 move:10,0 move:10,-10 move:0,-10 move:0,-10 wait:300 click:272 wait:300 scroll:2 wait:800
+wait "$holder" || true
+docker logs --since "$since" "$TEST_HOST_NAME" 2>&1 |
+  grep -A3 -E -- '--begin (relative mouse move|mouse button|mouse scroll) packet--' |
+  grep -E 'begin|deltaX|deltaY|action|button|scrollAmt1' >"$out/host-mouse.txt" || true
+sum() { sed -n "s/^$1 \[\(-\{0,1\}[0-9]*\)\]/\1/p" "$out/host-mouse.txt" | awk '{ s += $1 } END { print s + 0 }'; }
+dx="$(sum deltaX)"
+dy="$(sum deltaY)"
+grep -q 'begin relative mouse move' "$out/host-mouse.txt" && moved=1 || moved=0
+check "$moved" "with Input grab on, the Host got relative mouse moves (sum $dx, $dy)"
+check "$(above "$dx" 0)" "the moves went right (deltaX sum $dx > 0)"
+check "$(above 0 "$dy")" "the moves went up (deltaY sum $dy < 0)"
+# action is the packet's magic: 0x08 button down, 0x09 button up; button 1 is the left button.
+grep -A1 -E 'action \[0*8\]' "$out/host-mouse.txt" | grep -q -E 'button \[0*1\]' && down=1 || down=0
+grep -A1 -E 'action \[0*9\]' "$out/host-mouse.txt" | grep -q -E 'button \[0*1\]' && up=1 || up=0
+check "$down" "the Host got the left button down"
+check "$up" "the Host got the left button up"
+scroll="$(sum scrollAmt1)"
+check "$(above 0 "$scroll")" "the Host got the scroll down (scrollAmt1 sum $scroll < 0)"
 kill "$lumen_pid"
 wait "$lumen_pid" 2>/dev/null || true
 lumen_pid=""
@@ -166,6 +229,25 @@ wait "$lumen_pid" 2>/dev/null || true
 lumen_pid=""
 check "$(above "$(differs hint-first hint-second 560x60+680+10)" 0.02)" \
   "the hint showed in the first Stream and not in the second"
+
+say "X11 Stream (Xwayland)"
+x11_display="$(cat "$run/x11-display" 2>/dev/null || true)"
+if [ -z "$x11_display" ]; then
+  check 0 "X11: sway started Xwayland (no DISPLAY; is sway built with Xwayland?)"
+else
+  # No Wayland display, so winit opens lumen's window on X11 and the grab is XGrabKeyboard.
+  env -u WAYLAND_DISPLAY LUMEN_LOG=info DISPLAY="$x11_display" "$lumen" connect "$address" >"$out/stream-x11.log" 2>&1 &
+  lumen_pid=$!
+  sleep 6
+  shot x11
+  key_part "X11: " "-x11"
+  grep -q 'system-key grab' "$out/stream-x11.log" && failed=1 || failed=0
+  check "$((1 - failed))" "X11: lumen logged no system-key grab failure"
+  kill "$lumen_pid"
+  wait "$lumen_pid" 2>/dev/null || true
+  lumen_pid=""
+fi
+exec 7>&-
 
 [ "$ok" = 1 ] || fail "some steps failed; screenshots and logs in $out"
 say "desktop-check: OK"
