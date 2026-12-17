@@ -26,3 +26,12 @@ check = "scripts/android-tool.sh"
 label = "Android phone"
 connect = "Plug an Android phone into the desktop's USB, turn on USB debugging and tap Allow on the phone"
 description = "Android phone on this desktop's USB, driven with adb (~/Android/Sdk/platform-tools). Run the Android phone checks in docs/checks.md: install with scripts/build-android.sh and adb install, scripts/android-reopen-check.sh for Home and Force stop. Streams go to the Test host (docs/test-host.md, TEST_HOST_BIND for the phone)."
+
+# The MacBook Air (ssh mba), driven over ssh: a task takes it with `--needs mac`. Free only with its lid open, its
+# screen unlocked and nobody using it for 5 min, since the check types and presses Cmd+Tab on it.
+# Check: 0 free, 69 missing (line 1 = why).
+[run.tools.mac]
+check = "scripts/mac-tool.sh"
+label = "MacBook Air"
+connect = "Open the MacBook Air's lid, plug it in, unlock it and leave it alone for 5 minutes"
+description = "The MacBook Air (M3, ssh mba, over Tailscale), driven over ssh with screencapture and posted key presses. Run the Mac group of docs/checks.md with scripts/mac-check.sh: it builds lumen there, streams from its own Test host, and checks that keys and Cmd+Tab reach the Host."
