@@ -79,6 +79,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Key repeat: holding a key in a Stream repeats on the Host at the Mac's rate (T18, T36).
 - Hear the Host's sound on the Mac (F9).
 - Discovery on the Mac: a Host on the same LAN shows in the Host list (F14).
+- Agents can run this group on the `mac` shared tool (runner.toml `[run.tools.mac]`, free check `scripts/mac-tool.sh`): the MacBook Air must answer ssh, have its lid open, be unlocked, and be left alone for 5 minutes, since the check presses keys and Cmd+Tab on it. `scripts/mac-check.sh` builds lumen on the Mac, streams from its own Test host, screenshots the Host list and the Stream, and checks that A, Super (Cmd), Cmd+Tab and Ctrl+Esc reach the Host while lumen stays the front app. Its first run waits on T75a: on 2026-12-17 the Mac's lid was closed (it was on battery and asleep), so the script has not run yet. Limit: lumen started over ssh inherits the ssh server's Accessibility permission, so the first-run Accessibility prompt of a lumen started from Finder is not seen by the check; that stays by hand.
 
 ## Windows computer (a real one with a GPU; not the windows-vm, and not CI's runner, which has no GPU)
 
@@ -95,6 +96,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - The one-time hint naming the Key combo prefix shows in the first Stream and not in the second (F41).
 - The stats Key combo pressed three times: one line, the Full overlay (with received fps, IDR frames asked and audio packets lost), then nothing (F40a, F52).
 - Each new Settings row in a real Stream: Sharp and Whole steps scaling, Input grab Fullscreen and Always, a Ctrl+Alt prefix (F48).
+- T75 (2026-12-17) ran this group with `scripts/desktop-check.sh` in a headless sway of its own (nothing on the person's screen), with a virtual keyboard that uses the standard keymap (`scripts/desktop-check/vkbd.py`). Passed: the Stream shows; the first-Stream hint shows in the first Stream and not in the second (F41); the stats Key combo pressed three times gives the short line, the Full overlay (with received fps, IDR frames asked and audio lost), then nothing (F40a, F52); with Input grab on (Always), sway's own Super+T, Alt+Tab and Super+Esc shortcuts did not fire (F13, Wayland); A, Alt+Tab and Esc reached the Host. Failed: Super never reaches the Host, and Super+T arrives as a plain T (bug B32). Not covered: the mouse (wlrctl's virtual pointer never reached the window; T81), X11's grab (T81), and the person's own Hyprland rather than sway (still by hand). Also seen: the Stats overlay names the decoder ffmpeg-vaapi while a 4:4:4 Stream is decoded in software (B33).
 
 ## Ears (speakers on this desktop)
 
@@ -120,6 +122,8 @@ covered**. Each line left here says why the rig could not finish it, or names th
 ## Agents can run these now (no person needed)
 
 - Done (T74, 2026-12-17): the 4:4:4 Stream check against the Test host, `scripts/test-host/yuv444-live.sh` (the 4:4:4 group above; its T490 part is still open).
+- Done (T75, 2026-12-17): the desktop group in a headless sway, `scripts/desktop-check.sh` (see the desktop group above; Super fails, B32).
+- The Mac group on the mac shared tool, `scripts/mac-check.sh` (T75a, waits for the Mac's lid to be open).
 - Opening cost on the T490: copy the release test binary there and run `--ignored --nocapture opening_cost` (F24a; T48 queued, waits for the T490).
 - Done (T56, 2026-12-16): the iPhone group above, with the iPhone 15 Pro rig. What it could not run is still listed there, with the reason.
 - The Apollo group above, once T46's Apollo Host on the T490 is up (T58).
@@ -134,9 +138,9 @@ left off where an agent can run the check once its tool is back.
 1. Android phone: install the APK, connect to a Host, and see the picture within seconds; a finger moves the pointer, the Soft keyboard types and deletes, and sound plays (Android phone group: install, decode, Trackpad, delete, sound).
 2. Android phone: during a Stream press Home and come back, and open lumen 20 times with Force stop in between; it opens and the Stream goes on (Android phone group: Home, Don't keep activities, Force stop, decoder recovery).
 3. Android phone: the rest of the Android phone group: keyboard button and cutout, back key with Ctrl latched, quick taps, Edge menu, Settings, Touch modes, clipboard, turning, discovery, the new Host list and sheets, Back leaving Settings and closing sheets.
-4. MacBook Air, unlocked: use lumen; the Host list shows, typing works, a Stream shows, and after the Accessibility prompt Super and Cmd+Tab reach the Host (Mac group).
-5. A real Windows computer with a GPU: a Stream decodes in hardware, and Win, Alt+Tab and held keys reach the Host (Windows computer group).
-6. This desktop at the keyboard: in a Stream, keyboard and mouse reach the Host, input grab keeps Super and Alt+Tab, the stats Key combo cycles three steps, and the first-Stream hint shows once (this desktop group).
+4. MacBook Air, unlocked: use lumen; the Host list shows, typing works, a Stream shows, and after the Accessibility prompt Super and Cmd+Tab reach the Host (Mac group). Agents can run most of it on the mac tool once the Mac is free (T75a); only the Accessibility prompt itself stays by hand.
+5. A real Windows computer with a GPU: a Stream decodes in hardware, and Win, Alt+Tab and held keys reach the Host (Windows computer group). No Windows computer with a GPU is reachable from here (T75).
+6. This desktop at the keyboard: in a Stream, the mouse reaches the Host and input grab keeps Super and Alt+Tab on this desktop's own Hyprland; the rest of the group runs headless (`scripts/desktop-check.sh`, T75).
 7. This desktop's speakers: a Stream's sound plays and keeps playing after the desktop was busy; the test tone; is a 0.5 % speed change on music heard? (Ears group).
 8. Wake a sleeping Host on the same LAN with the Wake button in the Host list (Wake-on-LAN group).
 9. A Host with two or more displays: switch displays with the next display Key combo (two Host displays group).
