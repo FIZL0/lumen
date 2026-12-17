@@ -29,6 +29,7 @@ mod overlay {
 mod paired;
 pub mod redraw;
 mod soft_keys;
+mod stream_focus;
 mod ui {
     pub mod hosts;
     pub mod look;
@@ -731,21 +732,19 @@ impl LumenApp {
         if soft_keys::PHONE {
             return;
         }
-        let Some(on) = self.config.settings.input_grab.wanted(fullscreen) else {
-            return;
-        };
         let Screen::Stream(s) = &mut self.screen else {
             return;
         };
-        let mut packets = Vec::new();
-        for output in s.engine.set_grabbed(on) {
-            if let Output::Host(e) = output
-                && let Some(p) = s.keyboard.engine_event(e)
-            {
-                packets.push(p);
-            }
-        }
+        let (on, packets) = stream_focus::gained(
+            &mut s.engine,
+            &mut s.keyboard,
+            self.config.settings.input_grab,
+            fullscreen,
+        );
         self.send(packets);
+        let Some(on) = on else {
+            return;
+        };
         if self.grabbed != on {
             self.set_grab(on);
         }
@@ -1277,18 +1276,9 @@ impl LumenApp {
             }
             WindowEvent::Focused(false) => {
                 if let Screen::Stream(s) = &mut self.screen {
-                    let mut packets = Vec::new();
-                    for output in s.engine.focus_lost() {
-                        if let Output::Host(e) = output
-                            && let Some(p) = s.keyboard.engine_event(e)
-                        {
-                            packets.push(p);
-                        }
-                    }
-                    packets.extend(s.keyboard.release_all());
+                    // The input grab ends with focus (below): the engine stops sending Super too.
+                    let mut packets = stream_focus::lost(&mut s.engine, &mut s.keyboard);
                     packets.extend(s.trackpad.release());
-                    // The input grab ends with focus (below): the engine must stop sending Super too.
-                    let _ = s.engine.set_grabbed(false);
                     s.prefix_since = None;
                     s.sheet_visible = false;
                     s.soft_keys.focus_lost();
@@ -1304,6 +1294,13 @@ impl LumenApp {
                 true
             }
             WindowEvent::Focused(true) => {
+                // Input grab ended with focus: put it back as the setting wants (Always, or Fullscreen in a
+                // fullscreen window), or Super stays local for the rest of the Stream.
+                let fullscreen = self
+                    .win
+                    .as_ref()
+                    .is_some_and(|w| w.window.fullscreen().is_some());
+                self.apply_grab_choice(fullscreen);
                 self.send_local_clipboard();
                 false
             }
