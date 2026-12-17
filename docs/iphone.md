@@ -18,7 +18,8 @@ Exit 0 means every step passed.
 
 Screenshots go to `target/iphone-check/shots/`, in this order: `01-hosts`, `02-address-typed`, `03-pin`,
 `04-paired`, `05-stream-start`, `06-stream-10s`, `07-keyboard` and `08-typed`. The Host's decoded input goes to
-`target/iphone-check/host-input.log`.
+`target/iphone-check/host-input.log`. lumen's own log goes to `target/iphone-check/lumen.log`, and the whole device
+log of the phone step goes to `target/iphone-check/device.log`.
 
 ## Who runs it
 
@@ -68,7 +69,12 @@ Run `scripts/iphone-check.sh [build|sign|host|phone|all]`. The default is `all`.
   IPv4). Its client ports are published on that address too, and the web UI stays on 127.0.0.1. Then the Mac fetches
   serverinfo at that address, and the step warns if it cannot.
 - `phone`: takes the phone's lock through iFizBox's `tools/ui-15.sh` (read only; it starts go-ios's tunnel, the disk
-  image and WebDriverAgent). It uninstalls and installs lumen fresh, and accepts the Local Network prompt. It finds
+  image and WebDriverAgent). It uninstalls and installs lumen fresh, and accepts the Local Network prompt. Before it launches lumen, it starts
+  streaming the phone's device log over USB (`ios syslog`, go-ios). It launches lumen through WebDriverAgent's app
+  launch, with `LUMEN_LOG` in lumen's environment (default `debug`). A tap on the icon cannot give that. If
+  WebDriverAgent refuses, it launches lumen plainly, and lumen logs at warn. When the step ends, pass or fail, it keeps
+  the lines of the Lumen process in `lumen.log`. This is how the touch debug lines (tracing target `touch`, added by
+  T77) are read from a rig run. It finds
   words on screenshots with tesseract, because egui draws its own UI and WebDriverAgent sees no elements. It taps
   Add by address, types the address into the field that already has focus (the retries tap the field 38 points under
   the "Address" label), taps the sheet's Pair, reads the PIN off the screen, and enters it with
@@ -90,6 +96,7 @@ Set these in the environment:
 
 - `LUMEN_MAC`: the ssh name of the Mac with Xcode (default `mba`).
 - `LUMEN_MAC_DIR`: the build folder on the Mac (default `lumen-iphone-check`).
+- `LUMEN_LOG`: lumen's log level on the phone (`error`, `warn`, `info`, `debug`, `trace`; default `debug`).
 - `IPHONE_UI`: the phone driver, iFizBox's `tools/ui-15.sh` (default `~/repos/iFizBox/tools/ui-15.sh`).
 - `IPHONE_ME`: the name the phone's lock is held under (default `lumen-iphone-check`).
 - `SIGNING_DIR`: the folder with `adhoc.mobileprovision`, `cert.p12` and `p12-password.txt` (default `~/sync/default/signing`).
@@ -143,6 +150,9 @@ are taken as they are. Together they give back the typed string.
 
 Found on the phone:
 
+- On a real iPhone, stderr goes nowhere unless Xcode is attached. So lumen on iOS also writes each log line to the
+  device log through syslog(3), at the Notice level (the lowest the device's syslog stream carries without a logging
+  profile). Each line's text names its own level.
 - A tap on an egui button held only 80 ms (the tap in `ui-15.sh`) is sometimes lost. The button lights up but is not
   pressed. The script sends its own 250 ms taps through WebDriverAgent. Filed as B10.
 - A newly paired Host's row said offline until Refresh (B9). It is online right after Pairing now.

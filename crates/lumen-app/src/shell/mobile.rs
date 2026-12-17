@@ -74,13 +74,55 @@ fn init_logging() {
         .try_init();
 }
 
-/// Log lines on stderr, which Xcode's console and `simctl launch --console-pty` show.
+/// Log lines on stderr, which Xcode's console and `simctl launch --console-pty` show, and to the device's
+/// log through `syslog(3)`, which a real iPhone keeps and `ios syslog` (go-ios) streams over USB: on a
+/// phone, stderr goes nowhere without Xcode attached.
 #[cfg(target_os = "ios")]
 fn init_logging() {
     let _ = tracing_subscriber::fmt()
         .with_max_level(log_level())
-        .with_writer(std::io::stderr)
+        .with_writer(|| IosLogWriter)
         .try_init();
+}
+
+/// One formatted log line, as `syslog(3)` takes it: without its closing newline, and with no NUL inside
+/// (a NUL would end the C string early, so it becomes U+FFFD). `None` for a line with nothing in it.
+#[cfg(any(target_os = "ios", test))]
+fn syslog_line(buf: &[u8]) -> Option<std::ffi::CString> {
+    let text = String::from_utf8_lossy(buf);
+    let text = text.trim_end_matches(['\n', '\r']);
+    if text.is_empty() {
+        return None;
+    }
+    std::ffi::CString::new(text.replace('\0', "\u{fffd}")).ok()
+}
+
+/// Each line `fmt` writes, to stderr and to the device log. `fmt` hands over a whole line in one write.
+#[cfg(target_os = "ios")]
+struct IosLogWriter;
+
+#[cfg(target_os = "ios")]
+impl std::io::Write for IosLogWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        use std::ffi::{c_char, c_int};
+        // <syslog.h>: LOG_USER | LOG_NOTICE. Notice is the "default" level of Apple's unified log, the lowest
+        // one the device's syslog stream carries without a logging profile, so every line goes at it and the
+        // line's own text names its tracing level.
+        const PRIORITY: c_int = (1 << 3) | 5;
+        unsafe extern "C" {
+            fn syslog(priority: c_int, format: *const c_char, ...);
+        }
+        let _ = std::io::stderr().write_all(buf);
+        if let Some(line) = syslog_line(buf) {
+            // SAFETY: both strings are NUL-terminated, and "%s" reads exactly the one argument given.
+            unsafe { syslog(PRIORITY, c"%s".as_ptr(), line.as_ptr()) };
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        std::io::stderr().flush()
+    }
 }
 
 /// The Android entry point, called by the GameActivity with its `AndroidApp`.
@@ -122,8 +164,26 @@ pub extern "C" fn lumen_main() {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_level;
+    use super::{parse_level, syslog_line};
     use tracing::Level;
+
+    #[test]
+    fn syslog_line_drops_the_newline() {
+        let line = syslog_line(b"  DEBUG lumen_app::touch: begin finger 1\n").unwrap();
+        assert_eq!(line.to_str().unwrap(), "  DEBUG lumen_app::touch: begin finger 1");
+    }
+
+    #[test]
+    fn syslog_line_keeps_text_after_a_nul() {
+        let line = syslog_line(b"a\0b\r\n").unwrap();
+        assert_eq!(line.to_str().unwrap(), "a\u{fffd}b");
+    }
+
+    #[test]
+    fn syslog_line_skips_an_empty_line() {
+        assert_eq!(syslog_line(b"\n"), None);
+        assert_eq!(syslog_line(b""), None);
+    }
 
     #[test]
     fn each_level_name_parses() {
