@@ -23,6 +23,7 @@
 #   ZSIGN            the zsign binary (default ~/.local/share/ifizbox-rig/zsign)
 #   TEST_HOST_BIND   the address the phone reaches the Host at (default: this machine's Tailscale IPv4)
 #   KEEP_HOST=1      leave the test host running after `all`
+#   LUMEN_LOG        lumen's log level on the phone (default debug); its lines go to target/iphone-check/lumen.log
 #   TEST_HOST_ENCODER=vaapi  the test host encodes on this machine's GPU, which also offers HEVC and AV1
 #                    (docs/test-host.md); up.sh reads it
 set -euo pipefail
@@ -210,6 +211,41 @@ alert_accept() {
   wda -X POST -H 'Content-Type: application/json' -d '{"name":"Allow"}' \
     "http://127.0.0.1:8100/session/$sid/alert/accept" >/dev/null || true
 }
+# launch_logged: start lumen with LUMEN_LOG (default debug) in its environment, which a tap on its icon
+# cannot give, through WebDriverAgent's app launch; ui-15.sh's own launch only brings the app forward.
+launch_logged() {
+  local sid level="${LUMEN_LOG:-debug}" res
+  sid="$(wda_sid)"
+  [ -n "$sid" ] || { u up; sid="$(wda_sid)"; }
+  [ -n "$sid" ] || sid="$(wda -X POST -H 'Content-Type: application/json' -d '{"capabilities":{}}' \
+    http://127.0.0.1:8100/session 2>/dev/null |
+    python3 -c 'import json,sys; print(json.load(sys.stdin)["sessionId"])' 2>/dev/null)" || sid=
+  res=
+  [ -z "$sid" ] || res="$(wda -X POST -H 'Content-Type: application/json' \
+    "http://127.0.0.1:8100/session/$sid/wda/apps/launch" \
+    -d "{\"bundleId\":\"$bundle\",\"environment\":{\"LUMEN_LOG\":\"$level\"}}")" || res=
+  if [[ "$res" == *'"error"'* || -z "$res" ]]; then
+    echo "   WebDriverAgent could not launch lumen with LUMEN_LOG=$level; launching it plainly (log at warn)" >&2
+    log_note=" (at warn only: WebDriverAgent could not set LUMEN_LOG)"
+    u launch "$bundle"
+  fi
+}
+log_note=
+# The device log, streamed over USB while the phone step runs, into $out/device.log; lumen's own lines
+# (syslog(3) from the Lumen process, shell/mobile.rs) go to $out/lumen.log when the step ends.
+device_log_start() {
+  (cd "$rig" && exec ios --udid="$udid" syslog --nojson >"$out/device.log" 2>/dev/null) &
+  device_log_pid=$!
+  cleanup+=('device_log_stop')
+}
+device_log_stop() {
+  [ -n "${device_log_pid:-}" ] || return 0
+  kill "$device_log_pid" 2>/dev/null || true
+  wait "$device_log_pid" 2>/dev/null || true
+  device_log_pid=
+  grep -a -E ' Lumen(\([^)]*\))?\[[0-9]+\]' "$out/device.log" >"$out/lumen.log" || true
+  say "lumen's log: $(wc -l <"$out/lumen.log") lines in $out/lumen.log (the whole device log: $out/device.log)"
+}
 # tap X Y: a finger held 250 ms (ui-15.sh's tap holds 80 ms). egui misses a tap whose press and release
 # land in one frame: winit's touch end also takes the pointer away, so the release has no widget under it.
 tap() {
@@ -236,7 +272,8 @@ phone() {
   say "installing lumen (a fresh install: no saved Hosts, no pairing)"
   (cd "$rig" && timeout 60 ios --udid="$udid" uninstall "$bundle" >/dev/null 2>&1) || true
   u install "$out/Lumen-signed.ipa" --as-is
-  u launch "$bundle"
+  device_log_start
+  launch_logged
   sleep 3
   alert_accept  # "Allow lumen to find devices on local networks?"
   sleep 4       # Host discovery settles, and the Hosts screen with it
@@ -369,7 +406,8 @@ PY
   [ "$clicks" -gt 0 ] || fail "the Host saw no click from the trackpad"
   [[ "$text" == *"$typed"* ]] || fail "the Host did not get \"$typed\" from the soft keyboard (got \"$text\")"
   rm -f "$shots/_find.png" "$shots/_typed.png"
-  say "PASS: screenshots in $shots, the Host's input log in $out/host-input.log"
+  device_log_stop
+  say "PASS: screenshots in $shots, the Host's input log in $out/host-input.log, lumen's in $out/lumen.log$log_note"
 }
 
 # What to undo on exit, last first: the phone's lock, the test host.
