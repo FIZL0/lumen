@@ -1428,10 +1428,12 @@ impl LumenApp {
                         .hosts_screen
                         .show(ui, &self.rows, &mut self.config.settings);
                 }
-                Screen::Pairing { host, pin, .. } => {
+                Screen::Pairing {
+                    host, address, pin, ..
+                } => {
                     // The pairing sheet slides over the Host list.
                     self.hosts_screen.show_behind(ui, &self.rows);
-                    pair_action = ui::pair::show(ui, host, pin.as_deref());
+                    pair_action = ui::pair::show(ui, host, address, pin.as_deref());
                 }
                 Screen::Connecting { host } => {
                     ui.vertical_centered(|ui| {

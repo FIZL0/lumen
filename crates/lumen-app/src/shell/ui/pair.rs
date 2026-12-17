@@ -16,8 +16,15 @@ pub enum Action {
     },
 }
 
-/// The address of Sunshine's and Apollo's web page, as typed on the Host itself.
-pub const WEB_PAGE: &str = "https://localhost:47990";
+/// The address of a Host's web page, as typed on the Host itself, for the Host at `address` (`host[:port]`,
+/// the port being its HTTP port). Sunshine and Apollo put the web page one port above the HTTP port
+/// (47989 → 47990); an address that cannot be read gets the default.
+pub fn web_page(address: &str) -> String {
+    let http = lumen_proto::discover::parse_address(address)
+        .map(|(_, port)| port)
+        .unwrap_or(lumen_proto::discover::DEFAULT_HTTP_PORT);
+    format!("https://localhost:{}", u32::from(http) + 1)
+}
 
 /// The one-time PIN form, kept in egui's memory while the sheet shows. Never logged.
 #[derive(Clone, Default)]
@@ -40,8 +47,9 @@ fn check_one_time_pin(pin: &str, passphrase: &str) -> Result<(), &'static str> {
 }
 
 /// Draws the sheet over `ui` (the safe area). `pin` is the PIN lumen chose; `None` while pairing with a
-/// one-time PIN. A tap beside the sheet does nothing: only Cancel (or Escape) gives a pairing up.
-pub fn show(ui: &mut egui::Ui, host: &str, pin: Option<&str>) -> Action {
+/// one-time PIN. `address` is the Host's (`host[:port]`), for its web page address. A tap beside the sheet
+/// does nothing: only Cancel (or Escape) gives a pairing up.
+pub fn show(ui: &mut egui::Ui, host: &str, address: &str, pin: Option<&str>) -> Action {
     let safe = ui.max_rect();
     let mut action = Action::None;
     if look::back_pressed(ui.ctx()) {
@@ -76,7 +84,7 @@ pub fn show(ui: &mut egui::Ui, host: &str, pin: Option<&str>) -> Action {
         if !form_open {
             pin_boxes(ui, pin);
             ui.add_space(14.0);
-            steps(ui, host);
+            steps(ui, host, address);
             ui.add_space(12.0);
             ui.horizontal(|ui| {
                 look::spinner(ui);
@@ -148,7 +156,8 @@ fn pin_boxes(ui: &mut egui::Ui, pin: &str) {
 }
 
 /// Where to type the PIN: the Host's web page, with its address to copy, then its PIN page.
-fn steps(ui: &mut egui::Ui, host: &str) {
+fn steps(ui: &mut egui::Ui, host: &str, address: &str) {
+    let page = web_page(address);
     ui.add(
         egui::Label::new(format!(
             "1. On {host}, open its web page (Sunshine or Apollo):"
@@ -157,9 +166,9 @@ fn steps(ui: &mut egui::Ui, host: &str) {
     );
     ui.horizontal(|ui| {
         ui.add_space(18.0);
-        ui.label(egui::RichText::new(WEB_PAGE).monospace().strong());
+        ui.label(egui::RichText::new(&page).monospace().strong());
         if ui.button("Copy").clicked() {
-            ui.ctx().copy_text(WEB_PAGE.to_string());
+            ui.ctx().copy_text(page.clone());
         }
     });
     ui.add(egui::Label::new("2. Go to PIN and type the four digits.").wrap());
@@ -259,6 +268,18 @@ mod tests {
     }
 
     #[test]
+    fn web_page_port_is_the_hosts_http_port_plus_one() {
+        // The Test host: HTTP port 57989, web page on 57990.
+        assert_eq!(web_page("10.0.0.2:57989"), "https://localhost:57990");
+        assert_eq!(web_page("[fd00::1]:57989"), "https://localhost:57990");
+        // A default Host, with or without its port written.
+        assert_eq!(web_page("10.0.0.2:47989"), "https://localhost:47990");
+        assert_eq!(web_page("desk"), "https://localhost:47990");
+        // An address that cannot be read falls back to the default.
+        assert_eq!(web_page("host:"), "https://localhost:47990");
+    }
+
+    #[test]
     fn the_form_opens_for_its_own_pairing_only() {
         let ctx = egui::Context::default();
         open_one_time_pin_form(&ctx, "4821");
@@ -278,6 +299,7 @@ mod tests {
                 show(
                     ui,
                     "a-desktop-with-a-very-long-hostname-indeed",
+                    "a-desktop-with-a-very-long-hostname-indeed:57989",
                     Some("4821")
                 ),
                 Action::None
@@ -320,7 +342,7 @@ mod shot {
                             });
                         });
                     }
-                    assert_eq!(show(ui, host, pin), Action::None);
+                    assert_eq!(show(ui, host, "omarchy-desktop:57989", pin), Action::None);
                 });
                 assert!(!is_blank(&picture), "{name} {what} is blank");
                 let path = dir.join(format!("pair-{name}-{what}.png"));
