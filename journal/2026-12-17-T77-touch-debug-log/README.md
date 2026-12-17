@@ -18,7 +18,8 @@ collapses to a few milliseconds.
 How to read the answer: in a press-hold-move run, compare `time_ms` of the finger's `phase=Started` and its
 first `phase=Moved`. About 800 apart (with a `tick` line between) means the shell sees the hold, and the bug is
 elsewhere; a few ms apart means the events were batched and the shell must use the platform's own event
-timestamps.
+timestamps. `time_ms` is when the shell handled the update, not when the finger moved, so the log alone cannot
+tell a short hold from a batched one: read it only against a press whose hold is known, like the rig's.
 
 ## Not verified
 
