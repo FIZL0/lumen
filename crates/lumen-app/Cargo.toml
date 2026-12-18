@@ -84,6 +84,8 @@ wayland-client = "0.31"
 wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
 x11-dl = "2.21"
+# The X11 raw-motion reader (`shell/x11_motion.rs`) waits on its X connection with poll(2).
+libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.52", features = [

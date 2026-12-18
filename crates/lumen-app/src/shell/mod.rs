@@ -30,6 +30,7 @@ mod paired;
 pub mod redraw;
 mod soft_keys;
 mod stream_focus;
+mod x11_motion;
 mod ui {
     pub mod hosts;
     pub mod look;
@@ -109,6 +110,8 @@ enum UserEvent {
     Clipboard(ClipboardReply),
     /// A redraw asked for while a frame was drawn ([`redraw::RedrawLater`]).
     Redraw,
+    /// X11, while grabbed: a relative mouse move read by [`x11_motion::RawMotion`].
+    RawMotion(i32, i32),
 }
 
 /// What the Host said to a [`HostRequest`].
@@ -255,6 +258,9 @@ struct LumenApp {
     generation: u64,
     modifiers: ModifiersState,
     grabbed: bool,
+    /// X11, while grabbed: relative mouse moves read on lumen's own X connection, which come once where
+    /// winit's come twice ([`x11_motion`]). `None` elsewhere, and winit's `MouseMotion` is used.
+    raw_motion: Option<x11_motion::RawMotion>,
     /// The system-key grab for the window, made at the first input grab; dropped before the window goes.
     system_grab: Option<SystemKeyGrab<Box<dyn GrabBackend>>>,
     /// A saved Host to connect to as soon as the window is open (`lumen connect <host>`).
@@ -339,6 +345,7 @@ fn run_in(
         generation: 0,
         modifiers: ModifiersState::empty(),
         grabbed: false,
+        raw_motion: None,
         system_grab: None,
         connect_on_start: connect,
         field_keys: field_keys::FieldKeyboard::default(),
@@ -715,8 +722,17 @@ impl LumenApp {
 
     fn set_grab(&mut self, on: bool) {
         self.grabbed = on;
+        self.raw_motion = None;
         if let Some(w) = &self.win {
             if on {
+                // Before the grab, so the reader's selection is in place for the first move.
+                let proxy = self.proxy.clone();
+                self.raw_motion = x11_motion::RawMotion::start(
+                    &w.window,
+                    Box::new(move |dx, dy| {
+                        let _ = proxy.send_event(UserEvent::RawMotion(dx, dy));
+                    }),
+                );
                 let grabbed = w
                     .window
                     .set_cursor_grab(CursorGrabMode::Locked)
@@ -1798,8 +1814,10 @@ impl ApplicationHandler<UserEvent> for LumenApp {
     }
 
     fn device_event(&mut self, _event_loop: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
+        // On X11 the moves come from `raw_motion` instead: winit gets each one twice while it grabs the pointer.
         if let DeviceEvent::MouseMotion { delta } = event
             && self.grabbed
+            && self.raw_motion.is_none()
         {
             self.send(proto_input::mouse_motion_packets(
                 delta.0.round() as i32,
@@ -1812,6 +1830,11 @@ impl ApplicationHandler<UserEvent> for LumenApp {
         match event {
             UserEvent::Frame | UserEvent::Redraw => self.redraw(),
             UserEvent::SoftKeys => {}
+            UserEvent::RawMotion(dx, dy) => {
+                if self.grabbed {
+                    self.send(proto_input::mouse_motion_packets(dx, dy));
+                }
+            }
             UserEvent::GrabKeys => {
                 let keys = self
                     .system_grab

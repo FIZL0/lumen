@@ -1796,6 +1796,7 @@ dependencies = [
  "egui-wgpu",
  "egui-winit",
  "jni 0.21.1",
+ "libc",
  "lumen-audio",
  "lumen-crypto",
  "lumen-decode",
