@@ -50,22 +50,36 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 for tool in sway grim magick xkbcli uv docker; do
   command -v "$tool" >/dev/null || fail "$tool is not installed"
 done
-# Xvfb, the standalone X server: the installed one, else Arch's xorg-server-xvfb package unpacked into a cache
-# folder of this user (it needs no root, and uses the libraries the installed xorg-server already brought).
-xvfb_cache="${XDG_CACHE_HOME:-$HOME/.cache}/lumen/xvfb"
+# Arch package $1 unpacked into a cache folder of this user ($2), for a tool that is not installed: no root, and
+# it uses the libraries the installed packages already brought. $3 is the file that must come out of it.
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/lumen"
+fetch_package() {
+  [ -e "$2/$3" ] && return 0
+  command -v pacman >/dev/null || fail "$1 is not installed (and this is no Arch system to fetch it from)"
+  say "fetching $1 into $2"
+  mkdir -p "$2"
+  local url
+  url="$(pacman -Sp "$1" | tail -n1)"
+  curl -fsSL -o "$2/package.tar.zst" "$url" || fail "could not download $url"
+  tar --zstd -xf "$2/package.tar.zst" -C "$2"
+  [ -e "$2/$3" ] || fail "the $1 package had no $3"
+}
+# Xvfb, the standalone X server.
 if command -v Xvfb >/dev/null; then
   xvfb="$(command -v Xvfb)"
 else
-  xvfb="$xvfb_cache/usr/bin/Xvfb"
-  if [ ! -x "$xvfb" ]; then
-    command -v pacman >/dev/null || fail "Xvfb is not installed (and this is no Arch system to fetch it from)"
-    say "fetching Xvfb into $xvfb_cache"
-    mkdir -p "$xvfb_cache"
-    url="$(pacman -Sp xorg-server-xvfb | tail -n1)"
-    curl -fsSL -o "$xvfb_cache/xvfb.pkg.tar.zst" "$url" || fail "could not download $url"
-    tar --zstd -xf "$xvfb_cache/xvfb.pkg.tar.zst" -C "$xvfb_cache" usr/bin/Xvfb
-    [ -x "$xvfb" ] || fail "the Xvfb package had no usr/bin/Xvfb"
-  fi
+  fetch_package xorg-server-xvfb "$cache/xvfb" usr/bin/Xvfb
+  xvfb="$cache/xvfb/usr/bin/Xvfb"
+fi
+# Xvfb has no DRI3, so no GPU Vulkan driver can show a window there; Mesa's software one (lavapipe) can, and
+# lumen draws through it on Xvfb only.
+if [ -e /usr/share/vulkan/icd.d/lvp_icd.x86_64.json ] || [ -e /usr/share/vulkan/icd.d/lvp_icd.json ]; then
+  lvp_icd="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -n1)"
+  lvp_lib=""
+else
+  fetch_package vulkan-swrast "$cache/lavapipe" usr/share/vulkan/icd.d/lvp_icd.json
+  lvp_icd="$cache/lavapipe/usr/share/vulkan/icd.d/lvp_icd.json"
+  lvp_lib="$cache/lavapipe/usr/lib"
 fi
 
 mkdir -p "$out"
@@ -308,7 +322,8 @@ else
   n="$(grep -c '^fired:' "$out/xvfb-control.txt" || true)"
   [ "$n" = 3 ] && fired=1 || fired=0
   check "$fired" "Xvfb: with no grab, the stand-in shortcuts fire ($n of 3)"
-  env -u WAYLAND_DISPLAY LUMEN_LOG=info DISPLAY="$xvfb_display" "$lumen" connect "$address" \
+  env -u WAYLAND_DISPLAY LUMEN_LOG=info DISPLAY="$xvfb_display" VK_DRIVER_FILES="$lvp_icd" \
+    LD_LIBRARY_PATH="$lvp_lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$lumen" connect "$address" \
     >"$out/stream-xvfb.log" 2>&1 &
   lumen_pid=$!
   xin focus wait:6000 shot:"$out/xvfb.ppm" >"$out/xvfb-focus.txt" 2>&1 || true
@@ -331,14 +346,19 @@ else
   host_keys "Xvfb: " "$out/host-keys-xvfb.txt" "$since"
   grep -q 'system-key grab' "$out/stream-xvfb.log" && failed=1 || failed=0
   check "$((1 - failed))" "Xvfb: lumen logged no system-key grab failure"
-  # The mouse, which the Xwayland run cannot drive: steps of 2, under X's acceleration threshold.
+  # The mouse, which the Xwayland run cannot drive: steps of 2, under X's acceleration threshold. Known: the
+  # moves arrive doubled (B34: lumen's pointer grab makes the X server send each raw motion twice), and the
+  # scroll too, which is XTEST's alone (its wheel click is a real button with an emulated scroll motion, and
+  # winit drops only emulated buttons), so only the scroll's direction is checked.
   since="$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)"
   steps=()
   for _ in $(seq 1 20); do steps+=(move:2,0); done
   for _ in $(seq 1 15); do steps+=(move:0,-2); done
   xin "${steps[@]}" wait:300 click:1 wait:300 scroll:2 wait:800 >"$out/xvfb-mouse.txt" 2>&1 || true
   mouse_part "Xvfb: " "$out/host-mouse-xvfb.txt" "$since"
-  kill "$lumen_pid"
+  kill -0 "$lumen_pid" 2>/dev/null && alive=1 || alive=0
+  check "$alive" "Xvfb: lumen ran the whole Stream (log: $out/stream-xvfb.log)"
+  kill "$lumen_pid" 2>/dev/null || true
   wait "$lumen_pid" 2>/dev/null || true
   lumen_pid=""
 fi
