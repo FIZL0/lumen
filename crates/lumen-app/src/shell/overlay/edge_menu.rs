@@ -6,12 +6,15 @@
 use lumen_input::Action;
 
 use crate::mobile_keys::MoreKey;
+use crate::server_commands::{self, HostCommands};
 
 /// What the person did with the edge menu in this frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EdgeMenuTap {
     /// Run this action; the menu closes.
     Run(Action),
+    /// A tap in the Host commands part: ask about one, run it (the menu closes) or go back.
+    HostCommand(server_commands::Tap),
     /// Tapped beside the panel: close the menu.
     Close,
 }
@@ -20,6 +23,8 @@ pub enum EdgeMenuTap {
 pub const WIDTH: f32 = 240.0;
 /// A row's height, in points: a thumb's size.
 const ROW: f32 = 48.0;
+/// The title and the space under it, in points (about).
+const TITLE: f32 = 32.0;
 
 /// The menu's actions, in order. Input grab and fullscreen mean nothing on a phone; Ctrl+Alt+Del is left out
 /// until the shell can send it. Every action is here whether or not the person's bindings give it a Key combo.
@@ -40,8 +45,9 @@ pub fn label(action: Action) -> String {
     MoreKey::Combo(action).label()
 }
 
-/// Draws the open menu: what was tapped in this frame, if anything.
-pub fn show(ctx: &egui::Context) -> Option<EdgeMenuTap> {
+/// Draws the open menu, with the Host's commands under lumen's actions (Apollo): what was tapped in this frame,
+/// if anything. While a Host command's question is open, the panel shows only the question.
+pub fn show(ctx: &egui::Context, host_commands: &HostCommands) -> Option<EdgeMenuTap> {
     let screen = ctx.content_rect();
     let mut tap = None;
     // A dimmed backdrop over the Stream; a tap on it closes the menu.
@@ -69,14 +75,26 @@ pub fn show(ctx: &egui::Context) -> Option<EdgeMenuTap> {
                     ui.set_min_height(screen.height() - 32.0);
                     ui.label(egui::RichText::new("lumen").strong().size(18.0));
                     ui.add_space(8.0);
-                    for action in actions() {
-                        let button =
-                            egui::Button::new(egui::RichText::new(label(action)).size(17.0))
-                                .min_size(egui::vec2(WIDTH - 16.0, ROW));
-                        if ui.add(button).clicked() {
-                            tap = Some(EdgeMenuTap::Run(action));
-                        }
-                    }
+                    // With a Host's commands the rows can run past a phone held sideways: they scroll.
+                    let rows_height = screen.height() - 32.0 - TITLE;
+                    egui::ScrollArea::vertical()
+                        .max_height(rows_height.max(ROW))
+                        .show(ui, |ui| {
+                            if host_commands.asking.is_none() {
+                                for action in actions() {
+                                    let button = egui::Button::new(
+                                        egui::RichText::new(label(action)).size(17.0),
+                                    )
+                                    .min_size(egui::vec2(WIDTH - 16.0, ROW));
+                                    if ui.add(button).clicked() {
+                                        tap = Some(EdgeMenuTap::Run(action));
+                                    }
+                                }
+                            }
+                            if let Some(t) = host_commands.edge_menu(ui, WIDTH - 16.0, ROW) {
+                                tap = Some(EdgeMenuTap::HostCommand(t));
+                            }
+                        });
                 });
         });
     tap
@@ -96,7 +114,7 @@ mod tests {
             ..Default::default()
         };
         let mut got = None;
-        let mut out = ctx.run_ui(raw, |ui| got = show(ui.ctx()));
+        let mut out = ctx.run_ui(raw, |ui| got = show(ui.ctx(), &HostCommands::default()));
         out.textures_delta.clear();
         got
     }

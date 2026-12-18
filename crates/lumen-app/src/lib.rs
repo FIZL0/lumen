@@ -27,6 +27,7 @@ pub mod mobile_keys;
 pub mod more_settings;
 pub mod portrait;
 pub mod resolution;
+pub mod server_commands;
 pub mod session;
 pub mod shell;
 pub mod snapshot;

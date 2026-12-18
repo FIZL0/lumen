@@ -163,6 +163,8 @@ pub trait SessionSink: Send + Sync + 'static {
 
 enum Command {
     Input(InputPacket),
+    /// Run Apollo's Host command with this index (`lumen_proto::server_commands`).
+    HostCommand(u8),
     Stop { quit_app: bool },
 }
 
@@ -193,6 +195,11 @@ impl Session {
     /// Sends one input packet to the Host (dropped when the Stream is not up yet or has ended).
     pub fn send_input(&self, packet: InputPacket) {
         let _ = self.commands.send(Command::Input(packet));
+    }
+
+    /// Asks the Host to run its command `index` (Apollo's Host commands; dropped when the Stream is not up).
+    pub fn run_host_command(&self, index: u8) {
+        let _ = self.commands.send(Command::HostCommand(index));
     }
 
     /// Ends the Stream; `quit_app` also asks the Host to close the app (`/cancel`), which ends Apollo's virtual
@@ -515,6 +522,12 @@ async fn run(
             command = commands.recv() => match command {
                 Some(Command::Input(packet)) => {
                     if let Err(e) = control.send_input(packet.channel, packet.bytes, packet.reliable) {
+                        break Err(format!("control stream: {e}"));
+                    }
+                }
+                Some(Command::HostCommand(index)) => {
+                    tracing::info!(index, "asking the Host to run its command");
+                    if let Err(e) = lumen_proto::server_commands::run(&control, index) {
                         break Err(format!("control stream: {e}"));
                     }
                 }

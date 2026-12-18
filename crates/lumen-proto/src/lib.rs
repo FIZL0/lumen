@@ -23,6 +23,7 @@ pub mod link_watch;
 pub mod pair;
 pub mod pair_otp;
 pub mod rtsp;
+pub mod server_commands;
 pub mod video;
 pub mod wake;
 

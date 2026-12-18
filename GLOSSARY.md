@@ -335,3 +335,10 @@ _Said_: reconnecting
 _On screen_: The Host stopped answering (it restarted, or the network changed): reconnecting…
 _In code_: StatusNotice::link_restart, StatusNotice::restart
 _Avoid_: busy-restart notice, toast
+
+**Host commands**:
+Named commands an Apollo Host's owner set up (such as Lock screen or Sleep) that lumen can ask the Host to run during a Stream
+_Said_: server commands, Apollo server commands
+_On screen_: Host commands (in the Edge menu and the Key combo cheat sheet); Run “Sleep” on the Host?
+_In code_: lumen_proto::server_commands, server_commands::HostCommands, HostCommand, Session::run_host_command
+_Avoid_: server commands, server cmds, macros

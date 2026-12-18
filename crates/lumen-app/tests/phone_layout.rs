@@ -490,6 +490,38 @@ fn the_host_list_stays_inside_the_safe_area() {
     }
 }
 
+/// An Apollo Host's commands in the Edge menu, and the question a tap on one asks: drawn inside the safe area
+/// upright and sideways (where the rows scroll rather than run off the screen).
+#[test]
+fn server_commands_in_the_edge_menu_stay_inside_the_safe_area() {
+    use lumen_app::server_commands::HostCommands;
+    use lumen_proto::server_commands::HostCommand;
+    let Some(gpu) = gpu() else { return };
+    let names = ["Lock screen", "Sleep", "Restart Explorer", "Turn off the screens"];
+    let mut commands = HostCommands::new(
+        names
+            .iter()
+            .zip(0..)
+            .map(|(name, index)| HostCommand { index, name: name.to_string() })
+            .collect(),
+    );
+    for asking in [None, Some(1)] {
+        commands.asking = asking;
+        for (hold, window, insets) in HOLDS {
+            let size = points(window);
+            let picture =
+                phone_shots::edge_menu_with(&gpu.device, &gpu.queue, size, insets, &commands);
+            let name = format!(
+                "edge-menu-host-commands{}-{hold}",
+                if asking.is_some() { "-asking" } else { "" }
+            );
+            save(&picture, &name);
+            let safe = Rect::safe((picture.width, picture.height), insets, 1);
+            assert_only_inside(&picture, safe, &name);
+        }
+    }
+}
+
 #[test]
 fn the_edge_menu_opens_at_the_safe_area_edge() {
     let Some(gpu) = gpu() else { return };

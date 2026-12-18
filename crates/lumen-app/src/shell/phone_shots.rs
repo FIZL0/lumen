@@ -6,6 +6,7 @@ use egui::epaint::MarginF32;
 
 use crate::config::Settings;
 use crate::hosts::HostRow;
+use crate::server_commands::HostCommands;
 use crate::snapshot::RgbPicture;
 
 use super::overlay::edge_menu;
@@ -39,8 +40,19 @@ pub fn edge_menu(
     size: egui::Vec2,
     insets: MarginF32,
 ) -> RgbPicture {
+    edge_menu_with(device, queue, size, insets, &HostCommands::default())
+}
+
+/// The open Edge menu, as [`edge_menu`], listing an Apollo Host's `commands` (or its question, when asking).
+pub fn edge_menu_with(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    size: egui::Vec2,
+    insets: MarginF32,
+    commands: &HostCommands,
+) -> RgbPicture {
     let gpu = Gpu::from_parts(device, queue);
     draw_in(&gpu, size, Some(insets), &SETTLE, |ui| {
-        let _ = edge_menu::show(ui.ctx());
+        let _ = edge_menu::show(ui.ctx(), commands);
     })
 }

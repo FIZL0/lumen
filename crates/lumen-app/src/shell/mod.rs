@@ -72,6 +72,7 @@ use crate::keymap::HostKeyboard;
 use crate::more_settings;
 use crate::portrait::{self, Orientation, OrientationWatch, PortraitChoice, Strategy};
 use crate::resolution::{Limits, ResizeTracker, auto_bitrate_kbps, restart_needs_relaunch};
+use crate::server_commands::{self, HostCommands};
 use crate::session::{
     AfterStream, Session, SessionEvent, SessionSink, StreamRequest, StreamRestarts, next_display,
     no_display_list,
@@ -199,6 +200,8 @@ struct Streaming {
     clipboard: ClipboardSync,
     /// Its Host clipboard requests, made in order by [`LumenApp::clipboard_worker`].
     clipboard_queue: ClipboardQueue,
+    /// Apollo's Host commands (none for Sunshine): the cheat sheet and the edge menu list them.
+    host_commands: HostCommands,
 }
 
 type ClipboardQueue = tokio::sync::mpsc::UnboundedSender<HostRequest>;
@@ -654,6 +657,7 @@ impl LumenApp {
     fn begin_stream(&mut self, connected: Connected, app: App) {
         let host_name = connected.info.hostname.clone();
         let connected_kind = connected.info.kind();
+        let host_commands = HostCommands::for_host(&connected.info);
         let clipboard_queue = self.clipboard_worker(connected.client.clone());
         let mut s = Box::new(Streaming {
             host_name,
@@ -693,6 +697,7 @@ impl LumenApp {
                 self.config.settings.clipboard_sync,
             )),
             clipboard_queue,
+            host_commands,
         });
         self.resize = ResizeTracker::new(self.config.settings.resolution, Limits::default());
         let size = self.resize.initial(self.window_size());
@@ -1111,6 +1116,24 @@ impl LumenApp {
         };
         match keys::map(code) {
             Some(MappedKey::Engine(key)) => {
+                let prefix_held = s.prefix_since.is_some();
+                match s
+                    .host_commands
+                    .key(key, pressed, prefix_held, s.engine.bindings())
+                {
+                    server_commands::KeyUse::Run(index) => {
+                        // As for a Key combo: the Host must not keep the prefix modifiers held.
+                        let outputs = s.engine.release_host_keys();
+                        self.engine_outputs(outputs);
+                        self.run_host_command(index);
+                        return;
+                    }
+                    server_commands::KeyUse::Swallow => return,
+                    server_commands::KeyUse::Pass => {}
+                }
+                let Screen::Stream(s) = &mut self.screen else {
+                    return;
+                };
                 let event = if pressed {
                     lumen_input::KeyEvent::down(key)
                 } else {
@@ -1274,14 +1297,46 @@ impl LumenApp {
         let Screen::Stream(s) = &mut self.screen else {
             return;
         };
+        // A Host command's row and the question's Cancel keep the menu open; Run closes it.
+        let host_tap = match tap {
+            overlay::edge_menu::EdgeMenuTap::HostCommand(t) => Some(t),
+            _ => None,
+        };
+        match host_tap {
+            Some(server_commands::Tap::Ask(index)) => {
+                s.host_commands.asking = Some(index);
+                self.redraw();
+                return;
+            }
+            Some(server_commands::Tap::Back) => {
+                s.host_commands.asking = None;
+                self.redraw();
+                return;
+            }
+            Some(server_commands::Tap::Run(_)) | None => {}
+        }
+        s.host_commands.asking = None;
         s.edge_menu = false;
         // Forget the finger that swiped the menu open; its updates never reached the trackpad after.
         let packets = s.trackpad.release();
         self.send(packets);
-        if let overlay::edge_menu::EdgeMenuTap::Run(action) = tap {
-            self.run_action(action);
+        match tap {
+            overlay::edge_menu::EdgeMenuTap::Run(action) => self.run_action(action),
+            overlay::edge_menu::EdgeMenuTap::HostCommand(server_commands::Tap::Run(index)) => {
+                self.run_host_command(index)
+            }
+            _ => {}
         }
         self.redraw();
+    }
+
+    /// Asks the Host to run its command `index` (Apollo's Host commands).
+    fn run_host_command(&mut self, index: u8) {
+        if let Screen::Stream(s) = &self.screen
+            && let Some(session) = &s.session
+        {
+            session.run_host_command(index);
+        }
     }
 
     /// Shows the phone's soft keyboard, or hides it when it is up (the toolbar's keyboard button, the
@@ -1533,7 +1588,7 @@ impl LumenApp {
                         s.notice.as_ref().map(StatusNotice::text),
                     );
                     if s.sheet_visible {
-                        overlay::combo_sheet::show(&ctx, s.engine.bindings());
+                        overlay::combo_sheet::show(&ctx, s.engine.bindings(), &s.host_commands);
                     }
                     if s.hint_until.is_some() {
                         let prefix = overlay::combo_sheet::prefix_text(s.engine.bindings());
@@ -1545,7 +1600,7 @@ impl LumenApp {
                         extra_keys_tap = tap;
                         toolbar = Some(rect);
                         if s.edge_menu {
-                            edge_menu_tap = overlay::edge_menu::show(&ctx);
+                            edge_menu_tap = overlay::edge_menu::show(&ctx, &s.host_commands);
                         }
                     }
                 }

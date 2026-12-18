@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use lumen_input::{Action, Bindings, Modifier};
 
+use crate::server_commands::HostCommands;
+
 /// How long the prefix must be held before the sheet shows.
 pub const HOLD: Duration = Duration::from_millis(500);
 
@@ -32,7 +34,8 @@ pub fn prefix_text(bindings: &Bindings) -> String {
         .join("+")
 }
 
-pub fn show(ctx: &egui::Context, bindings: &Bindings) {
+/// Draws the sheet: the Key combos, then the Host's commands with their digit (Apollo).
+pub fn show(ctx: &egui::Context, bindings: &Bindings, host_commands: &HostCommands) {
     egui::Area::new(egui::Id::unique("lumen-combo-sheet"))
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
         .order(egui::Order::Foreground)
@@ -54,6 +57,7 @@ pub fn show(ctx: &egui::Context, bindings: &Bindings) {
                                 }
                             }
                         });
+                    host_commands.sheet(ui);
                 });
         });
 }
