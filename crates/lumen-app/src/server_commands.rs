@@ -99,8 +99,13 @@ impl HostCommands {
         if self.held == Some(key) {
             if !pressed {
                 self.held = None;
+                return KeyUse::Swallow;
             }
-            return KeyUse::Swallow;
+            if prefix_held {
+                return KeyUse::Swallow;
+            }
+            // A press without the prefix: the release was lost (focus moved away); it is a fresh press.
+            self.held = None;
         }
         if !pressed || !prefix_held || bindings.action_for(key).is_some() {
             return KeyUse::Pass;
@@ -219,6 +224,16 @@ mod tests {
         assert_eq!(c.key(Key::Digit2, true, true, &b), KeyUse::Swallow);
         assert_eq!(c.key(Key::Digit2, false, true, &b), KeyUse::Swallow);
         assert_eq!(c.key(Key::Digit2, true, true, &b), KeyUse::Run(1));
+    }
+
+    #[test]
+    fn server_commands_lost_release_does_not_eat_the_next_press() {
+        let mut c = commands();
+        let b = Bindings::default();
+        assert_eq!(c.key(Key::Digit1, true, true, &b), KeyUse::Run(0));
+        // The release never came (the window lost focus); a later plain press of 1 goes to the Host.
+        assert_eq!(c.key(Key::Digit1, true, false, &b), KeyUse::Pass);
+        assert_eq!(c.key(Key::Digit1, false, false, &b), KeyUse::Pass);
     }
 
     #[test]

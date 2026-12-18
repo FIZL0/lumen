@@ -28,6 +28,16 @@ list the commands during a Stream (desktop and phone), and a unit test against a
   commands, and with the question, upright and sideways (`phone_shots::edge_menu_with`).
 - Glossary: "Host commands".
 
+## Spec review
+
+- Fixed: a digit whose release never came (focus lost) stayed marked held, and the next plain press of that
+  digit was dropped. Now a press without the prefix clears it and goes to the Host (test
+  `server_commands_lost_release_does_not_eat_the_next_press`).
+- Kept as decided: control message instead of HTTPS (Apollo has no HTTPS route); desktop shows only the first
+  nine commands (one digit each; a tenth is phone-only); no question on desktop; the Edge menu scroll area (needed
+  for the commands sideways); a failed send ends the Stream as a failed input send does (the control stream is
+  gone then anyway).
+
 ## Checks run
 
 - `cargo test -p lumen-proto -p lumen-app server_commands`: 8 unit tests pass (4 each).
