@@ -722,17 +722,21 @@ impl LumenApp {
 
     fn set_grab(&mut self, on: bool) {
         self.grabbed = on;
-        self.raw_motion = None;
+        if !on {
+            self.raw_motion = None;
+        }
         if let Some(w) = &self.win {
             if on {
                 // Before the grab, so the reader's selection is in place for the first move.
-                let proxy = self.proxy.clone();
-                self.raw_motion = x11_motion::RawMotion::start(
-                    &w.window,
-                    Box::new(move |dx, dy| {
-                        let _ = proxy.send_event(UserEvent::RawMotion(dx, dy));
-                    }),
-                );
+                if self.raw_motion.is_none() {
+                    let proxy = self.proxy.clone();
+                    self.raw_motion = x11_motion::RawMotion::start(
+                        &w.window,
+                        Box::new(move |dx, dy| {
+                            let _ = proxy.send_event(UserEvent::RawMotion(dx, dy));
+                        }),
+                    );
+                }
                 let grabbed = w
                     .window
                     .set_cursor_grab(CursorGrabMode::Locked)

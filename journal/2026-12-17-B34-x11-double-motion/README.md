@@ -28,12 +28,18 @@ events through a core grab).
 
 `crates/lumen-app/src/shell/x11_motion.rs`: while grabbed on X11, lumen opens a second X connection, selects
 raw motion on the root there, and reads it on a thread (poll(2) on the connection, a stop flag checked every
-50 ms). A client that does not hold the grab gets each raw event once. Whole pixels go to the shell as
-`UserEvent::RawMotion`, the fraction is carried to the next move; the shell ignores winit's `MouseMotion` while
-the reader runs. When the connection cannot be made (no XInput 2.1, say), it logs a warning and winit's motion
-is used as before. Other platforms: `RawMotion::start` gives `None`, nothing changes.
+10 ms). A client that does not hold the grab gets each raw event once. Each move is rounded to whole pixels as
+winit's were, and the batch goes to the shell as `UserEvent::RawMotion`; the shell ignores winit's
+`MouseMotion` while the reader runs. When the connection cannot be made (no XInput 2.1, say), it logs a warning
+and winit's motion is used as before. Other platforms: `RawMotion::start` gives `None`, nothing changes.
 
-Unit tests (offline): the valuator mask reading (`raw_delta`) and the fraction carry (`Carry`).
+Unit tests (offline): the valuator mask reading and rounding (`raw_delta`).
+
+Spec review: it found a fraction carry I had added (sub-pixel moves summed across events) that changed rounding
+beyond the bug, so it was taken out; the reader's stop wait went from 50 to 10 ms (ending Input grab joins the
+thread), and a second grab-on keeps the running reader instead of reopening it. `scripts/check-targets.sh`
+(iOS, Android, Windows, macOS checks) passed; its first run showed dead-code warnings on the non-Linux targets,
+fixed by building `raw_delta` only for Linux and tests.
 
 ## After
 

@@ -14,30 +14,12 @@
 /// What carries whole pixels of motion over to the shell (an event-loop proxy).
 pub type MotionSink = Box<dyn Fn(i32, i32) + Send + 'static>;
 
-/// Sums raw deltas and hands out whole pixels, keeping the fraction for the next move, so the sub-pixel
-/// moves of a high-resolution mouse add up rather than round away.
-#[derive(Default, Debug, Clone, Copy, PartialEq)]
-pub struct Carry {
-    x: f64,
-    y: f64,
-}
-
-impl Carry {
-    /// Adds a move and takes the whole pixels of the sum, `None` when they are both zero.
-    pub fn add(&mut self, dx: f64, dy: f64) -> Option<(i32, i32)> {
-        self.x += dx;
-        self.y += dy;
-        let (wx, wy) = (self.x.trunc(), self.y.trunc());
-        self.x -= wx;
-        self.y -= wy;
-        (wx != 0.0 || wy != 0.0).then_some((wx as i32, wy as i32))
-    }
-}
-
-/// The x and y delta of one XInput2 raw event: `mask` says which valuators the event has, and `values` holds
-/// theirs, in order. Valuator 0 is x and 1 is y (as winit reads them); the rest are scroll axes and the like.
-pub fn raw_delta(mask: &[u8], values: &[f64]) -> (f64, f64) {
-    let mut delta = (0.0, 0.0);
+/// The x and y delta of one XInput2 raw event, each rounded to whole pixels as the shell rounds winit's:
+/// `mask` says which valuators the event has, and `values` holds theirs, in order. Valuator 0 is x and 1 is y
+/// (as winit reads them); the rest are scroll axes and the like.
+#[cfg(any(target_os = "linux", test))]
+pub fn raw_delta(mask: &[u8], values: &[f64]) -> (i32, i32) {
+    let mut delta = (0, 0);
     let mut next = values.iter();
     for bit in 0..mask.len() * 8 {
         if mask[bit / 8] & (1 << (bit % 8)) == 0 {
@@ -47,8 +29,8 @@ pub fn raw_delta(mask: &[u8], values: &[f64]) -> (f64, f64) {
             break;
         };
         match bit {
-            0 => delta.0 = v,
-            1 => delta.1 = v,
+            0 => delta.0 = v.round() as i32,
+            1 => delta.1 = v.round() as i32,
             _ => break,
         }
     }
@@ -85,10 +67,11 @@ mod linux {
     use x11_dl::xinput2;
     use x11_dl::xlib;
 
-    use super::{Carry, MotionSink, raw_delta};
+    use super::{MotionSink, raw_delta};
 
-    /// How long the reader waits for X events before it looks at its stop flag again.
-    const POLL_MS: c_int = 50;
+    /// How long the reader waits for X events before it looks at its stop flag again: also the longest
+    /// that ending Input grab waits for the thread.
+    const POLL_MS: c_int = 10;
 
     /// The reader thread; dropping it stops the thread and closes its connection.
     pub struct RawMotion {
@@ -194,14 +177,13 @@ mod linux {
             }
         }
 
-        /// Reads raw motion until `stop` is set, giving each batch's whole pixels to `sink`.
+        /// Reads raw motion until `stop` is set, giving the sum of each batch of moves to `sink`.
         fn run(self, stop: &AtomicBool, sink: MotionSink) {
-            let mut carry = Carry::default();
             // SAFETY: the display is this thread's alone (see `Send for Conn`), closed once at the end.
             unsafe {
                 let fd = (self.xlib.XConnectionNumber)(self.display);
                 while !stop.load(Ordering::Relaxed) {
-                    let (mut dx, mut dy) = (0.0, 0.0);
+                    let (mut dx, mut dy) = (0, 0);
                     while (self.xlib.XPending)(self.display) > 0 {
                         let mut event = xlib::XEvent { pad: [0; 24] };
                         (self.xlib.XNextEvent)(self.display, &mut event);
@@ -209,8 +191,8 @@ mod linux {
                         dx += x;
                         dy += y;
                     }
-                    if let Some((x, y)) = carry.add(dx, dy) {
-                        sink(x, y);
+                    if (dx, dy) != (0, 0) {
+                        sink(dx, dy);
                     }
                     let mut pfd = libc::pollfd {
                         fd,
@@ -228,19 +210,19 @@ mod linux {
         /// # Safety
         ///
         /// `event` was just read from this connection.
-        unsafe fn raw_motion(&self, event: &mut xlib::XEvent) -> (f64, f64) {
+        unsafe fn raw_motion(&self, event: &mut xlib::XEvent) -> (i32, i32) {
             // SAFETY: the caller's; the cookie's data is read only between XGetEventData and XFreeEventData.
             unsafe {
                 if event.get_type() != xlib::GenericEvent {
-                    return (0.0, 0.0);
+                    return (0, 0);
                 }
                 let cookie: *mut xlib::XGenericEventCookie = &mut event.generic_event_cookie;
                 if (*cookie).extension != self.opcode
                     || (self.xlib.XGetEventData)(self.display, cookie) == 0
                 {
-                    return (0.0, 0.0);
+                    return (0, 0);
                 }
-                let mut delta = (0.0, 0.0);
+                let mut delta = (0, 0);
                 if (*cookie).evtype == xinput2::XI_RawMotion {
                     let raw = &*((*cookie).data as *const c_void as *const xinput2::XIRawEvent);
                     let mask_len = raw.valuators.mask_len.max(0) as usize;
@@ -262,44 +244,29 @@ mod tests {
 
     #[test]
     fn raw_delta_reads_x_and_y() {
-        assert_eq!(raw_delta(&[0b11], &[10.0, -30.0]), (10.0, -30.0));
+        assert_eq!(raw_delta(&[0b11], &[10.0, -30.0]), (10, -30));
     }
 
     #[test]
     fn raw_delta_with_only_y() {
-        assert_eq!(raw_delta(&[0b10], &[-10.0]), (0.0, -10.0));
+        assert_eq!(raw_delta(&[0b10], &[-10.0]), (0, -10));
+    }
+
+    #[test]
+    fn raw_delta_rounds_as_winit_motion_was() {
+        assert_eq!(raw_delta(&[0b11], &[0.4, -1.6]), (0, -2));
     }
 
     #[test]
     fn raw_delta_skips_scroll_axes() {
         // x, then a scroll valuator (bit 3): the scroll value is not taken for y.
-        assert_eq!(raw_delta(&[0b1001], &[4.0, 120.0]), (4.0, 0.0));
-        assert_eq!(raw_delta(&[0b1000], &[120.0]), (0.0, 0.0));
+        assert_eq!(raw_delta(&[0b1001], &[4.0, 120.0]), (4, 0));
+        assert_eq!(raw_delta(&[0b1000], &[120.0]), (0, 0));
     }
 
     #[test]
     fn raw_delta_with_fewer_values_than_bits() {
-        assert_eq!(raw_delta(&[0b11], &[5.0]), (5.0, 0.0));
-        assert_eq!(raw_delta(&[], &[]), (0.0, 0.0));
-    }
-
-    #[test]
-    fn carry_keeps_fractions() {
-        let mut c = Carry::default();
-        assert_eq!(c.add(0.4, -0.4), None);
-        assert_eq!(c.add(0.4, -0.4), None);
-        assert_eq!(c.add(0.4, -0.4), Some((1, -1)));
-        assert_eq!(c.add(10.0, 0.0), Some((10, 0)));
-    }
-
-    #[test]
-    fn carry_sums_whole_moves_exactly() {
-        let mut c = Carry::default();
-        let moves = [(10.0, 0.0), (10.0, 0.0), (10.0, 0.0), (10.0, -10.0), (0.0, -10.0), (0.0, -10.0)];
-        let sum = moves
-            .iter()
-            .filter_map(|&(x, y)| c.add(x, y))
-            .fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
-        assert_eq!(sum, (40, -30));
+        assert_eq!(raw_delta(&[0b11], &[5.0]), (5, 0));
+        assert_eq!(raw_delta(&[], &[]), (0, 0));
     }
 }
