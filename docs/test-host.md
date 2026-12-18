@@ -313,10 +313,76 @@ Logs: `docker logs lumen-test-host`.
 - Audio is a null sink. Nothing is heard.
 - Software encoding only.
 
+## Apollo test host on the T490
+
+The Apollo test host is Apollo 0.4.6 in a Windows 11 VM on the T490 test bench, driven from the desktop over
+`ssh tp` (`APOLLO_HOST_SSH`). The installer is pinned by sha256 in `scripts/apollo-host/up.sh`. The VM is
+dockurr/windows, pinned by digest, with 6G RAM, 4 CPUs and a 64G disk, in Docker on the T490. It never runs on the
+desktop, whose `windows-vm` is banned for its load. Agents may run it, unlike `windows-vm`.
+
+Start and stop:
+
+```
+scripts/apollo-host/up.sh             # first start: downloads and installs Windows and Apollo unattended, 30-60 min
+scripts/apollo-host/down.sh           # stop and remove the container; keeps the VM's disk
+scripts/apollo-host/down.sh --purge   # also deletes the VM's disk and the desktop's state
+```
+
+Later starts reuse the disk and answer in a few minutes. `up.sh` starts Docker on the T490 (`systemctl start
+docker`); Docker is not enabled at boot.
+
+Ports: the T490 runs its own Sunshine (the person's) on the stock ports 47984-48010, so Apollo uses base port
+57989 (`APOLLO_HOST_PORT`), the same layout as the Test host table:
+
+- TCP 57984 (HTTPS), 57989 (HTTP serverinfo), 57990 (web UI), 58010 (RTSP),
+- UDP 57998-58010 (video, control, audio).
+
+They are published only on the T490's tailnet address. The VM's screen (noVNC, port 8006) and its ssh (port 2222)
+are on the T490's `127.0.0.1` only, so reach them through ssh:
+
+```
+ssh -L 8006:127.0.0.1:8006 tp         # the VM's screen, then open http://127.0.0.1:8006
+ssh -i <state>/key -o UserKnownHostsFile=<state>/known_hosts -J tp -p 2222 runner@127.0.0.1
+```
+
+Here `<state>` is `~/.local/share/lumen-apollo-host`.
+
+State: `~/.local/share/lumen-apollo-host` on the desktop (`APOLLO_HOST_STATE`), mode 700:
+
+- `credentials.env`: the web UI user `lumen` with a random password, and the Windows password,
+- `key` and `key.pub`: the ssh key for the VM (key-only auth),
+- `host.env`: `APOLLO_HOST_ADDR` and `APOLLO_HOST_PORT`.
+
+It sits outside the repo, so every worktree sees it. On the T490, `~/.local/share/lumen-apollo-host` holds `storage/`
+(the VM's disk), `oem/` (the installer and its install script) and `vm.env`. The web UI login file in `oem/` is
+deleted once Apollo answers. Never log or commit any of these.
+
+Pairing without a person: start the Client's pairing, for example
+`cargo run -p lumen-crypto --example pair_live -- <addr>:57989 <pin> <name> <dir>` with the address from `host.env`,
+then run `scripts/apollo-host/pin.sh <PIN> <name>`. It logs in to the web UI with `/api/login` and retries
+`/api/pin` every second for up to `APOLLO_PIN_WAIT` (60 s). The other Apollo checks in this page (`clipboard_live`,
+`audio_tone_live`) work against it with host `APOLLO_HOST_ADDR` and port 57989, instead of the container address and
+47989.
+
+Shared tool: `[run.tools.apollo]` in `runner.toml`. `scripts/apollo-host/tool.sh` exits 0 (free) when serverinfo
+answers, and 69 (missing) with the reason on its first line. A task takes it with `--needs apollo`, and may run
+`up.sh` itself when the check says the VM is stopped.
+
+Limits:
+
+- Software H.264 only: the VM has no GPU.
+- No sound device, so the VB-CABLE steps of the clipboard section still apply by hand.
+- The VM loads the T490, so a perf bench on the T490 is not meaningful while it runs. Run `down.sh` after.
+
+Status: not yet verified end to end (T46). `down.sh --purge` works, and `up.sh` got as far as a running Windows 11
+desktop with the install script started. Apollo's serverinfo has not answered yet, because the T490 dropped off the
+tailnet during the second install.
+
 ## Optional: Apollo in the `windows-vm` container (verified for pairing, clipboard and a decoded Stream only)
 
 **Person-run only.** The VM uses too much of the person's PC, so agents never start it or run a live check against
-it (see AGENTS.md). A task that needs Apollo leaves the check for a person and names it as not checked.
+it (see AGENTS.md). Agents use the [Apollo test host on the T490](#apollo-test-host-on-the-t490) instead. A task that
+needs Apollo leaves the check for a person and names it as not checked.
 
 T17 and T21 paired with Apollo in this container. T24 set up a Stream (control stream only, no video or audio) and
 used Apollo's clipboard. T26 ran the same clipboard check with the Stream's video and audio received and decoded
