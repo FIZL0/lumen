@@ -27,6 +27,23 @@ one codebase that runs on Linux, Windows, macOS, iOS and Android.
 5. **Apollo extras.** Clipboard sync, client permissions, and a virtual display at the client's resolution and
    refresh rate.
 
+## macOS
+
+An unsigned build for Apple Silicon Macs comes from the manual CI workflow (GitHub Actions "CI"). Run it with
+"Only build the macOS .dmg" ticked to skip the other jobs. Download the `lumen-macos-dmg` artifact, open the .dmg
+and drag lumen onto the Applications folder beside it.
+
+The app is not signed with a Developer ID or notarized, so the first time macOS's Gatekeeper refuses to open it:
+- right-click (Control-click) lumen in Applications and choose Open, then Open again. On macOS 15+, if there is no
+  Open button, go to System Settings > Privacy & Security > "Open Anyway"; or
+- run `xattr -dr com.apple.quarantine /Applications/lumen.app`.
+
+The app bundles its own FFmpeg libraries.
+
+To build the .dmg on a Mac yourself, run `cargo build --release -p lumen-app`, then
+`scripts/macos-dmg.sh target/release/lumen target/dmg`. This needs Homebrew's `ffmpeg` and `pkg-config` and Xcode's
+command line tools.
+
 ## Layout
 
 See `AGENTS.md`. Read-only reference sources go in `ref/` (`scripts/fetch-refs.sh`), which git ignores.

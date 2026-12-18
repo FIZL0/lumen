@@ -9,6 +9,10 @@ on:
         description: "Only open the app on Windows (skip the test jobs)"
         type: boolean
         default: false
+      macos_dmg_only:
+        description: "Only build the macOS .dmg (skip the test and app-run jobs)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,7 +23,7 @@ env:
 jobs:
   test:
     name: test (${{ matrix.os }})
-    if: ${{ !inputs.app_run_only }}
+    if: ${{ !inputs.app_run_only && !inputs.macos_dmg_only }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -52,6 +56,7 @@ jobs:
   # 10x here); `app_run_only` skips the test jobs so this check stays cheap.
   app-run:
     name: app run (windows-latest)
+    if: ${{ !inputs.macos_dmg_only }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -97,4 +102,42 @@ jobs:
         with:
           name: app-run-windows
           path: ${{ runner.temp }}/app-run
+
+  # An unsigned lumen.app for Apple Silicon Macs in a .dmg, uploaded as the "lumen-macos-dmg" artifact:
+  # the release build with Homebrew's FFmpeg dylibs copied into the app (scripts/macos-dmg.sh). No
+  # Developer ID signing or notarizing, so Gatekeeper asks for right-click Open (README.md, "macOS").
+  # `macos_dmg_only` skips the other jobs.
+  macos-dmg:
+    name: macOS .dmg (macos-latest)
+    if: ${{ !inputs.app_run_only }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install FFmpeg
+        run: brew install pkg-config ffmpeg
+      - run: cargo build --release --locked -p lumen-app
+      - name: Bundle lumen.app into a .dmg
+        run: scripts/macos-dmg.sh target/release/lumen "$RUNNER_TEMP/dmg"
+      - name: Open the bundled app for 10 s
+        # Only checks that every bundled dylib loads; the window needs a person's look on a real Mac.
+        run: |
+          mnt="$RUNNER_TEMP/mnt"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$RUNNER_TEMP"/dmg/lumen-*.dmg
+          test -L "$mnt/Applications"
+          DYLD_PRINT_LIBRARIES=1 "$mnt/lumen.app/Contents/MacOS/lumen" > "$RUNNER_TEMP/run.log" 2>&1 &
+          pid=$!
+          sleep 10
+          if kill -0 "$pid" 2>/dev/null; then kill "$pid"; alive=1; else alive=; fi
+          wait "$pid" || true
+          hdiutil detach "$mnt"
+          if grep -n /opt/homebrew "$RUNNER_TEMP/run.log"; then echo "loaded a library from Homebrew, not from the app"; exit 1; fi
+          if [ -z "$alive" ]; then tail -50 "$RUNNER_TEMP/run.log"; echo "lumen exited within 10 s"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lumen-macos-dmg
+          path: ${{ runner.temp }}/dmg/*.dmg
+          if-no-files-found: error
 
