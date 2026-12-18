@@ -21,12 +21,18 @@
 #   4. Second Stream: a screenshot at 4 s, where the hint must not show.
 #   5. X11: a third Stream with no Wayland display, so lumen opens its window through sway's Xwayland and grabs
 #      the keys with XGrabKeyboard. The same keys must reach the Host, and lumen must log no grab failure.
-#   6. Quits lumen and sway and stops the Test host.
+#   6. X11 on a standalone X server: a fourth Stream on an Xvfb of its own (no Wayland, no window manager).
+#      Keys and the mouse go in through XTEST (scripts/desktop-check/x11input.py); a passive key grab on the
+#      root window stands in for a window manager's Super+T, Alt+Tab and Super+Esc. First, with no Stream,
+#      those stand-in shortcuts must fire; then, with lumen's grab on, they must not, the keys must reach the
+#      Host, and so must relative moves (40, -30), a left click and a scroll down.
+#   7. Quits lumen, Xvfb and sway and stops the Test host.
 #
 # Exit status 0 when every step passed, 1 otherwise. Screenshots and logs go to target/desktop-check/.
 #
-# Needs: sway (with Xwayland), grim, ImageMagick (magick), xkbcli, uv (for pywayland), docker. Limits: a headless
-# sway, not the person's Hyprland; X11 runs under Xwayland, not a whole X session.
+# Needs: sway (with Xwayland), grim, ImageMagick (magick), xkbcli, uv (for pywayland and python-xlib), docker,
+# and Xvfb (when it is not installed, Arch's xorg-server-xvfb package is fetched into ~/.cache/lumen/xvfb).
+# Limits: a headless sway, not the person's Hyprland; Xvfb, not a real X session with a window manager.
 #
 # Settings (environment):
 #   TEST_HOST_PORT   the Test host's base port (default 63989, apart from other checks' Test hosts)
@@ -44,6 +50,23 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 for tool in sway grim magick xkbcli uv docker; do
   command -v "$tool" >/dev/null || fail "$tool is not installed"
 done
+# Xvfb, the standalone X server: the installed one, else Arch's xorg-server-xvfb package unpacked into a cache
+# folder of this user (it needs no root, and uses the libraries the installed xorg-server already brought).
+xvfb_cache="${XDG_CACHE_HOME:-$HOME/.cache}/lumen/xvfb"
+if command -v Xvfb >/dev/null; then
+  xvfb="$(command -v Xvfb)"
+else
+  xvfb="$xvfb_cache/usr/bin/Xvfb"
+  if [ ! -x "$xvfb" ]; then
+    command -v pacman >/dev/null || fail "Xvfb is not installed (and this is no Arch system to fetch it from)"
+    say "fetching Xvfb into $xvfb_cache"
+    mkdir -p "$xvfb_cache"
+    url="$(pacman -Sp xorg-server-xvfb | tail -n1)"
+    curl -fsSL -o "$xvfb_cache/xvfb.pkg.tar.zst" "$url" || fail "could not download $url"
+    tar --zstd -xf "$xvfb_cache/xvfb.pkg.tar.zst" -C "$xvfb_cache" usr/bin/Xvfb
+    [ -x "$xvfb" ] || fail "the Xvfb package had no usr/bin/Xvfb"
+  fi
+fi
 
 mkdir -p "$out"
 # sway's runtime folder (its Wayland socket) and lumen's config, both fresh each run (a kept config would
@@ -55,8 +78,10 @@ sway_pid=""
 lumen_pid=""
 host_up=""
 pointer_pid=""
+xvfb_pid=""
 cleanup() {
   [ -z "$lumen_pid" ] || kill "$lumen_pid" 2>/dev/null || true
+  [ -z "$xvfb_pid" ] || kill "$xvfb_pid" 2>/dev/null || true
   [ -z "$pointer_pid" ] || kill "$pointer_pid" 2>/dev/null || true
   [ -z "$sway_pid" ] || kill "$sway_pid" 2>/dev/null || true
   rm -rf -- "$run"
@@ -163,12 +188,17 @@ key_part() {
   since="$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)"
   # KEY_A 30, KEY_LEFTMETA 125, KEY_T 20, KEY_TAB 15, KEY_ESC 1.
   keys tap:30 wait:300 down:125 tap:20 up:125 wait:300 down:56 tap:15 up:56 wait:300 down:125 tap:1 up:125 wait:800
-  docker logs --since "$since" "$TEST_HOST_NAME" 2>&1 | grep -A4 -- '--begin keyboard packet--' |
-    grep -E 'keyAction|keyCode|modifiers' | paste - - - >"$file" || true
   for marker in super-t alt-tab super-esc; do
     [ ! -e "$out/marker-$marker" ] && kept=1 || kept=0
     check "$kept" "${tag}with Input grab on, sway did not act on ${marker}"
   done
+  host_keys "$tag" "$file" "$since"
+}
+# The keys the Host got since $3 (A, Super, Super+T, Alt+Tab, Esc), kept in $2; $1 tags the pass lines.
+host_keys() {
+  local tag="$1" file="$2" since="$3"
+  docker logs --since "$since" "$TEST_HOST_NAME" 2>&1 | grep -A4 -- '--begin keyboard packet--' |
+    grep -E 'keyAction|keyCode|modifiers' | paste - - - >"$file" || true
   got() { grep -q "keyAction \[00000003\].*keyCode \[$1\].*modifiers \[$2\]" "$file" && echo 1 || echo 0; }
   check "$(got 8041 00)" "${tag}the Host got A"
   check "$(got 805B '[0-9A-F]*')" "${tag}the Host got Super (LeftSuper)"
@@ -199,24 +229,30 @@ since="$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)"
 # 40 right and 30 up in steps, a left click (BTN_LEFT 272), then two wheel notches down.
 pointer move:10,0 move:10,0 move:10,0 move:10,-10 move:0,-10 move:0,-10 wait:300 click:272 wait:300 scroll:2 wait:800
 wait "$holder" || true
-docker logs --since "$since" "$TEST_HOST_NAME" 2>&1 |
-  grep -A3 -E -- '--begin (relative mouse move|mouse button|mouse scroll) packet--' |
-  grep -E 'begin|deltaX|deltaY|action|button|scrollAmt1' >"$out/host-mouse.txt" || true
-sum() { sed -n "s/^$1 \[\(-\{0,1\}[0-9]*\)\]/\1/p" "$out/host-mouse.txt" | awk '{ s += $1 } END { print s + 0 }'; }
-dx="$(sum deltaX)"
-dy="$(sum deltaY)"
-grep -q 'begin relative mouse move' "$out/host-mouse.txt" && moved=1 || moved=0
-check "$moved" "with Input grab on, the Host got relative mouse moves (sum $dx, $dy)"
-# A virtual pointer has no acceleration, so the Host must get exactly what was sent.
-[ "$dx" = 40 ] && [ "$dy" = -30 ] && exact=1 || exact=0
-check "$exact" "the moves add up to 40 right and 30 up, as sent (got $dx, $dy)"
-# action is the packet's magic: 0x08 button down, 0x09 button up; button 1 is the left button.
-grep -A1 -E 'action \[0*8\]' "$out/host-mouse.txt" | grep -q -E 'button \[0*1\]' && down=1 || down=0
-grep -A1 -E 'action \[0*9\]' "$out/host-mouse.txt" | grep -q -E 'button \[0*1\]' && up=1 || up=0
-check "$down" "the Host got the left button down"
-check "$up" "the Host got the left button up"
-scroll="$(sum scrollAmt1)"
-check "$(above 0 "$scroll")" "the Host got the scroll down (scrollAmt1 sum $scroll < 0)"
+# The mouse packets the Host got since $3 (40 right, 30 up, a left click, a scroll down), kept in $2; $1 tags
+# the pass lines.
+mouse_part() {
+  local tag="$1" file="$2" since="$3"
+  docker logs --since "$since" "$TEST_HOST_NAME" 2>&1 |
+    grep -A3 -E -- '--begin (relative mouse move|mouse button|mouse scroll) packet--' |
+    grep -E 'begin|deltaX|deltaY|action|button|scrollAmt1' >"$file" || true
+  sum() { sed -n "s/^$1 \[\(-\{0,1\}[0-9]*\)\]/\1/p" "$file" | awk '{ s += $1 } END { print s + 0 }'; }
+  dx="$(sum deltaX)"
+  dy="$(sum deltaY)"
+  grep -q 'begin relative mouse move' "$file" && moved=1 || moved=0
+  check "$moved" "${tag}with Input grab on, the Host got relative mouse moves (sum $dx, $dy)"
+  # The virtual pointer has no acceleration, so the Host must get exactly what was sent.
+  [ "$dx" = 40 ] && [ "$dy" = -30 ] && exact=1 || exact=0
+  check "$exact" "${tag}the moves add up to 40 right and 30 up, as sent (got $dx, $dy)"
+  # action is the packet's magic: 0x08 button down, 0x09 button up; button 1 is the left button.
+  grep -A1 -E 'action \[0*8\]' "$file" | grep -q -E 'button \[0*1\]' && down=1 || down=0
+  grep -A1 -E 'action \[0*9\]' "$file" | grep -q -E 'button \[0*1\]' && up=1 || up=0
+  check "$down" "${tag}the Host got the left button down"
+  check "$up" "${tag}the Host got the left button up"
+  scroll="$(sum scrollAmt1)"
+  check "$(above 0 "$scroll")" "${tag}the Host got the scroll down (scrollAmt1 sum $scroll < 0)"
+}
+mouse_part "" "$out/host-mouse.txt" "$since"
 kill "$lumen_pid"
 wait "$lumen_pid" 2>/dev/null || true
 lumen_pid=""
@@ -251,6 +287,64 @@ else
   lumen_pid=""
 fi
 exec 7>&-
+
+say "X11 Stream (standalone Xvfb)"
+# A whole X server of its own, no Wayland and no window manager: lumen's window is a plain child of the root
+# window. Keys and the mouse go in through XTEST (x11input.py); a passive key grab on the root window stands in
+# for a window manager's Super+T, Alt+Tab and Super+Esc shortcuts.
+"$xvfb" -displayfd 9 -screen 0 1920x1080x24 -nolisten tcp 9>"$run/xvfb-display" >"$out/xvfb.log" 2>&1 &
+xvfb_pid=$!
+for _ in $(seq 1 50); do [ -s "$run/xvfb-display" ] && break; sleep 0.2; done
+xvfb_display=":$(tr -d '\n' <"$run/xvfb-display" 2>/dev/null || true)"
+if [ "$xvfb_display" = ":" ]; then
+  check 0 "Xvfb: the X server started (log: $out/xvfb.log)"
+else
+  xin() { env -u WAYLAND_DISPLAY DISPLAY="$xvfb_display" timeout 60 uv run -q --no-project --with python-xlib \
+    python -I "$here/desktop-check/x11input.py" "$@"; }
+  combos=(tap:30 wait:300 down:125 tap:20 up:125 wait:300 down:56 tap:15 up:56 wait:300 down:125 tap:1 up:125
+    wait:800)
+  # With nothing grabbing the keyboard the stand-in shortcuts must fire, or their silence below proves nothing.
+  xin shortcuts "${combos[@]}" report >"$out/xvfb-control.txt" 2>&1 || true
+  n="$(grep -c '^fired:' "$out/xvfb-control.txt" || true)"
+  [ "$n" = 3 ] && fired=1 || fired=0
+  check "$fired" "Xvfb: with no grab, the stand-in shortcuts fire ($n of 3)"
+  env -u WAYLAND_DISPLAY LUMEN_LOG=info DISPLAY="$xvfb_display" "$lumen" connect "$address" \
+    >"$out/stream-xvfb.log" 2>&1 &
+  lumen_pid=$!
+  xin focus wait:6000 shot:"$out/xvfb.ppm" >"$out/xvfb-focus.txt" 2>&1 || true
+  grep -q '^focused' "$out/xvfb-focus.txt" && opened=1 || opened=0
+  check "$opened" "Xvfb: lumen's window opened and took the focus ($(head -n1 "$out/xvfb-focus.txt"))"
+  grep -q 'winit::platform_impl::linux::x11' "$out/stream-xvfb.log" && x11=1 || x11=0
+  check "$x11" "Xvfb: lumen opened its window through X11 (winit's x11 backend in its log)"
+  spread=0
+  if [ -s "$out/xvfb.ppm" ]; then
+    magick "$out/xvfb.ppm" "$out/xvfb.png"
+    spread="$(magick "$out/xvfb.png" -colorspace gray -format '%[fx:standard_deviation]' info:)"
+  fi
+  check "$(above "$spread" 0.02)" "Xvfb: the Stream shows in the window (picture spread $spread)"
+  since="$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)"
+  xin shortcuts "${combos[@]}" report >"$out/xvfb-keys.txt" 2>&1 || true
+  for marker in super-t alt-tab super-esc; do
+    grep -q "^fired:$marker" "$out/xvfb-keys.txt" && kept=0 || kept=1
+    check "$kept" "Xvfb: with Input grab on, the stand-in shortcut $marker did not fire"
+  done
+  host_keys "Xvfb: " "$out/host-keys-xvfb.txt" "$since"
+  grep -q 'system-key grab' "$out/stream-xvfb.log" && failed=1 || failed=0
+  check "$((1 - failed))" "Xvfb: lumen logged no system-key grab failure"
+  # The mouse, which the Xwayland run cannot drive: steps of 2, under X's acceleration threshold.
+  since="$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)"
+  steps=()
+  for _ in $(seq 1 20); do steps+=(move:2,0); done
+  for _ in $(seq 1 15); do steps+=(move:0,-2); done
+  xin "${steps[@]}" wait:300 click:1 wait:300 scroll:2 wait:800 >"$out/xvfb-mouse.txt" 2>&1 || true
+  mouse_part "Xvfb: " "$out/host-mouse-xvfb.txt" "$since"
+  kill "$lumen_pid"
+  wait "$lumen_pid" 2>/dev/null || true
+  lumen_pid=""
+fi
+kill "$xvfb_pid" 2>/dev/null || true
+wait "$xvfb_pid" 2>/dev/null || true
+xvfb_pid=""
 
 [ "$ok" = 1 ] || fail "some steps failed; screenshots and logs in $out"
 say "desktop-check: OK"
