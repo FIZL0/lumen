@@ -1,4 +1,4 @@
-last read: 2026-12-17T21:35Z (control messages and answers up to 2026-12-17T21:26Z logged)
+last read: 2026-12-18T03:59Z (control messages and answers up to 2026-12-18T02:42Z logged)
 
 # Person ledger: lumen
 
@@ -109,6 +109,13 @@ last read: 2026-12-17T21:35Z (control messages and answers up to 2026-12-17T21:2
 - Runner did: T72 (macOS cross-compile check, merged 16:15 local) is the only macOS item; no macOS app bundle is delivered. The reply is not in the ledger sources.
 - Needs-you answers: none.
 
+### 2026-12-17T21:47Z (16:47 local) and 2026-12-18T02:42Z — control session "macOS build question" (continued)
+- Said: "wouldnt it be a dmg installer with the .app drag". Five hours later, an answer to the control session's offer: "Yes, add an unsigned macOS .dmg build to CI".
+- Asked of the runner: a macOS .dmg with the .app to drag to Applications, built in CI.
+- Runner did: F58 (macos-dmg CI job and scripts/macos-dmg.sh, unsigned .app in a .dmg, README Gatekeeper note) finished 17:27 local on 2026-12-17, before the "Yes" arrived at 21:42 local; workflow run and Mac launch left for a person. So the "Yes" confirmed work already done.
+- Needs-you answers: none.
+- Related, no new person words: B35 (iPhone black screen) was queued after R36 saw the 19:36Z report, and finished 17:58 local: the cause was the Host's stream-display prep script, not lumen; it waits on the person's choice to change that script.
+
 ## Needs you, still open (no answer yet)
 - None. (R1 and R2 were parked on 2026-12-10 for touching docs/*.md; since C1 their work is merged.)
 
@@ -149,3 +156,4 @@ last read: 2026-12-17T21:35Z (control messages and answers up to 2026-12-17T21:2
 34. (new, person answered yes, 2026-12-16) A check by an agent should exercise what the person will actually do, not only the task text. Here: stream to the iPhone held upright from a Sunshine host. T33 and T40 passed while the phone showed the desktop sideways (fixed in B25). Builds on 31.
 35. (new) "taildrop me a new build" came with "i connected and the screen went black on both devices" within two minutes: a delivered build was never connected to a Host before it was sent. A build-delivery step should run a smoke connect (against the offline stream fixture, or flag it unverified in the message that carries the build) so a black screen is not the first test. No task for the black screen shows in the run log; a bug report from a person's message should be filed by the control session at once.
 36. (new) A question about product state ("has lumen got better?", "is there a macos build?") has no cheap answer source: the control session must piece it from the run log. A per-project "what you can run today" summary (platforms with a delivered build, last verified stream) kept current by the watcher would answer both in one line.
+37. (new) The person asked about a macOS build, suggested a .dmg, and five hours later said "Yes, add ..." to an offer: F58 had already been built from it at 17:27 local, so the Yes came after the work. A control session that offers a build task and sees it start should say "queued, done at HH:MM" in one line instead of leaving an open offer; the person otherwise answers a question already settled. Related: 35 (black screen) was filed as B35 by the watcher, not the control session, and its answer needs the person to change a Host script, which the runner cannot do; say that in one plain line on the card.
