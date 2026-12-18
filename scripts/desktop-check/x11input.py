@@ -4,7 +4,7 @@ The X11 counterpart of vkbd.py and vpointer.py: input goes in through XTEST, as 
 would, and a passive key grab on the root window stands in for a window manager's shortcuts.
 
 Usage (DISPLAY names the check's own Xvfb; never the person's own display):
-  uv run --no-project --with python-xlib python -I xinput.py STEP...
+  uv run --no-project --with python-xlib python -I x11input.py STEP...
 Steps run in order:
     focus           wait (up to 20 s) for a top-level window, give it the input focus and put the pointer in
                     its middle; prints "focused 0xID WxH"

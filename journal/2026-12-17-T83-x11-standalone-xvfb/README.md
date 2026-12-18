@@ -36,6 +36,11 @@ twice at the same instant; clicks came once.
 
 ## Results
 
+After the review, the cache folders are named after the package file, so a system upgrade fetches the matching
+new version (lavapipe must match the installed Mesa; the script notes a mismatch). A first try kept the colon of
+the epoch (`vulkan-swrast-1:26.3.1-3`) in the folder name, which split LD_LIBRARY_PATH and lost lavapipe; the
+colon is now replaced with `_`.
+
 Final run (with an empty cache folder, so both packages were downloaded and unpacked by the script): 46 pass
 lines and one failure, "Xvfb: the moves add up to 40 right and 30 up, as sent (got 80, -60)", which is B34.
 The script exits 1 until B34 is fixed. A screenshot of the Xvfb Stream showed the Test host's desktop in lumen's

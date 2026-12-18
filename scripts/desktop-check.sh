@@ -31,7 +31,8 @@
 # Exit status 0 when every step passed, 1 otherwise. Screenshots and logs go to target/desktop-check/.
 #
 # Needs: sway (with Xwayland), grim, ImageMagick (magick), xkbcli, uv (for pywayland and python-xlib), docker,
-# and Xvfb (when it is not installed, Arch's xorg-server-xvfb package is fetched into ~/.cache/lumen/xvfb).
+# and Xvfb (when it is not installed, Arch's xorg-server-xvfb package is fetched into ~/.cache/lumen/), and on
+# Xvfb Mesa's lavapipe (the vulkan-swrast package, fetched the same way).
 # Limits: a headless sway, not the person's Hyprland; Xvfb, not a real X session with a window manager.
 #
 # Settings (environment):
@@ -50,36 +51,44 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 for tool in sway grim magick xkbcli uv docker; do
   command -v "$tool" >/dev/null || fail "$tool is not installed"
 done
-# Arch package $1 unpacked into a cache folder of this user ($2), for a tool that is not installed: no root, and
-# it uses the libraries the installed packages already brought. $3 is the file that must come out of it.
+# Arch package $1, of the version the system's package database names, unpacked into a cache folder of this
+# user for a tool that is not installed: no root, and it uses the libraries the installed packages already
+# brought. The folder is named after the package file, so a system upgrade fetches the matching new version.
+# Sets $pkg_dir.
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/lumen"
 fetch_package() {
-  [ -e "$2/$3" ] && return 0
   command -v pacman >/dev/null || fail "$1 is not installed (and this is no Arch system to fetch it from)"
-  say "fetching $1 into $2"
-  mkdir -p "$2"
   local url
   url="$(pacman -Sp "$1" | tail -n1)"
-  curl -fsSL -o "$2/package.tar.zst" "$url" || fail "could not download $url"
-  tar --zstd -xf "$2/package.tar.zst" -C "$2"
-  [ -e "$2/$3" ] || fail "the $1 package had no $3"
+  pkg_dir="$(basename "$url" .pkg.tar.zst)"
+  # No colon (an epoch, as in 1:26.3.1): the folder goes in LD_LIBRARY_PATH, which colons split.
+  pkg_dir="$cache/${pkg_dir//:/_}"
+  [ -e "$pkg_dir/.PKGINFO" ] && return 0
+  say "fetching $1 into $pkg_dir"
+  mkdir -p "$pkg_dir"
+  curl -fsSL -o "$pkg_dir/package.tar.zst" "$url" || fail "could not download $url"
+  tar --zstd -xf "$pkg_dir/package.tar.zst" -C "$pkg_dir"
+  [ -e "$pkg_dir/.PKGINFO" ] || fail "could not unpack $url"
 }
 # Xvfb, the standalone X server.
 if command -v Xvfb >/dev/null; then
   xvfb="$(command -v Xvfb)"
 else
-  fetch_package xorg-server-xvfb "$cache/xvfb" usr/bin/Xvfb
-  xvfb="$cache/xvfb/usr/bin/Xvfb"
+  fetch_package xorg-server-xvfb
+  xvfb="$pkg_dir/usr/bin/Xvfb"
 fi
 # Xvfb has no DRI3, so no GPU Vulkan driver can show a window there; Mesa's software one (lavapipe) can, and
-# lumen draws through it on Xvfb only.
+# lumen draws through it on Xvfb only. A fetched one must be of the installed Mesa's version.
 if [ -e /usr/share/vulkan/icd.d/lvp_icd.x86_64.json ] || [ -e /usr/share/vulkan/icd.d/lvp_icd.json ]; then
   lvp_icd="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -n1)"
   lvp_lib=""
 else
-  fetch_package vulkan-swrast "$cache/lavapipe" usr/share/vulkan/icd.d/lvp_icd.json
-  lvp_icd="$cache/lavapipe/usr/share/vulkan/icd.d/lvp_icd.json"
-  lvp_lib="$cache/lavapipe/usr/lib"
+  fetch_package vulkan-swrast
+  mesa="$(pacman -Q mesa | cut -d' ' -f2)"
+  grep -q "^pkgver = $mesa\$" "$pkg_dir/.PKGINFO" ||
+    echo "   (note: lavapipe $(sed -n 's/^pkgver = //p' "$pkg_dir/.PKGINFO") is not the installed Mesa $mesa; upgrade the system if the Xvfb Stream fails)"
+  lvp_icd="$pkg_dir/usr/share/vulkan/icd.d/lvp_icd.json"
+  lvp_lib="$pkg_dir/usr/lib"
 fi
 
 mkdir -p "$out"
@@ -255,7 +264,8 @@ mouse_part() {
   dy="$(sum deltaY)"
   grep -q 'begin relative mouse move' "$file" && moved=1 || moved=0
   check "$moved" "${tag}with Input grab on, the Host got relative mouse moves (sum $dx, $dy)"
-  # The virtual pointer has no acceleration, so the Host must get exactly what was sent.
+  # Neither pointer is accelerated (the virtual pointer has none, and the XTEST steps stay under X's threshold),
+  # so the Host must get exactly what was sent.
   [ "$dx" = 40 ] && [ "$dy" = -30 ] && exact=1 || exact=0
   check "$exact" "${tag}the moves add up to 40 right and 30 up, as sent (got $dx, $dy)"
   # action is the packet's magic: 0x08 button down, 0x09 button up; button 1 is the left button.
