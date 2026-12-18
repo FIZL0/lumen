@@ -40,7 +40,8 @@ The app is not signed with a Developer ID or notarized, so the first time macOS'
 
 The app bundles its own FFmpeg libraries.
 
-To build the .dmg on a Mac yourself, run `cargo build --release -p lumen-app`, then
+To build the .dmg on a Mac yourself, run
+`RUSTFLAGS="-C link-arg=-Wl,-headerpad_max_install_names" cargo build --release -p lumen-app`, then
 `scripts/macos-dmg.sh target/release/lumen target/dmg`. This needs Homebrew's `ffmpeg` and `pkg-config` and Xcode's
 command line tools.
 

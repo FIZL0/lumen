@@ -119,6 +119,9 @@ jobs:
       - name: Install FFmpeg
         run: brew install pkg-config ffmpeg
       - run: cargo build --release --locked -p lumen-app
+        env:
+          # Room in the header for the longer library paths scripts/macos-dmg.sh writes.
+          RUSTFLAGS: -C link-arg=-Wl,-headerpad_max_install_names
       - name: Bundle lumen.app into a .dmg
         run: scripts/macos-dmg.sh target/release/lumen "$RUNNER_TEMP/dmg"
       - name: Open the bundled app for 10 s
@@ -133,7 +136,7 @@ jobs:
           if kill -0 "$pid" 2>/dev/null; then kill "$pid"; alive=1; else alive=; fi
           wait "$pid" || true
           hdiutil detach "$mnt"
-          if grep -n /opt/homebrew "$RUNNER_TEMP/run.log"; then echo "loaded a library from Homebrew, not from the app"; exit 1; fi
+          if grep -n -e /opt/homebrew -e /usr/local "$RUNNER_TEMP/run.log"; then echo "loaded a library from Homebrew, not from the app"; exit 1; fi
           if [ -z "$alive" ]; then tail -50 "$RUNNER_TEMP/run.log"; echo "lumen exited within 10 s"; exit 1; fi
       - uses: actions/upload-artifact@v4
         with:

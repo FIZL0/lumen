@@ -8,6 +8,11 @@
 # Usage: scripts/macos-dmg.sh <lumen binary> <output folder>
 #   e.g. scripts/macos-dmg.sh target/release/lumen target/dmg  ->  target/dmg/lumen-<version>-<arch>.dmg
 #
+# Build the binary with RUSTFLAGS="-C link-arg=-Wl,-headerpad_max_install_names": the rewritten library
+# paths (@executable_path/../Frameworks/...) are longer than Homebrew's, and install_name_tool fails when
+# the binary's header has no room for them. install_name_tool's warnings that a signature is now invalid
+# are expected: the files are signed again below.
+#
 # No Developer ID signing and no notarizing. Each changed Mach-O file gets an ad-hoc signature
 # (`codesign -s -`), which Apple Silicon needs before it runs any code at all; Gatekeeper still treats the
 # app as from an unknown developer (README.md, "macOS").
@@ -109,10 +114,10 @@ while [ "${#queue[@]}" -gt 0 ]; do
       echo "$real" > "$frameworks/$name.src"
       queue+=("$frameworks/$name")
     fi
-    install_name_tool -change "$dep" "@executable_path/../Frameworks/$name" "$file" 2>/dev/null
+    install_name_tool -change "$dep" "@executable_path/../Frameworks/$name" "$file"
   done <<< "$deps"
   if [ "$file" != "$app/Contents/MacOS/lumen" ]; then
-    install_name_tool -id "@executable_path/../Frameworks/$(basename "$file")" "$file" 2>/dev/null
+    install_name_tool -id "@executable_path/../Frameworks/$(basename "$file")" "$file"
   fi
   fixed+=("$file")
 done
