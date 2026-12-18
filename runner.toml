@@ -35,3 +35,13 @@ check = "scripts/mac-tool.sh"
 label = "MacBook Air"
 connect = "Open the MacBook Air's lid, plug it in, unlock it and leave it alone for 5 minutes"
 description = "The MacBook Air (M3, ssh mba, over Tailscale), driven over ssh with screencapture and posted key presses. Run the Mac group of docs/checks.md with scripts/mac-check.sh: it builds lumen there, streams from its own Test host, and checks that keys and Cmd+Tab reach the Host."
+
+# The Apollo test host: a Windows 11 VM with Apollo on the T490 test bench (ssh tp), started by
+# scripts/apollo-host/up.sh from this desktop (never this desktop's windows-vm). A task takes it with
+# `--needs apollo`; when the check says missing because the VM is stopped, the task may run up.sh itself.
+# Check: 0 free, 69 missing (line 1 = why).
+[run.tools.apollo]
+check = "scripts/apollo-host/tool.sh"
+label = "Apollo test host"
+connect = "Turn on the T490 test bench and keep it on the tailnet; an agent then starts the Apollo VM with scripts/apollo-host/up.sh"
+description = "Apollo 0.4.6 in a Windows 11 VM on the T490 (Docker, dockurr/windows), base port 57989 on the T490's tailnet address (its own Sunshine has 47989). Start and stop with scripts/apollo-host/up.sh and down.sh, pair with scripts/apollo-host/pin.sh; address and login in ~/.local/share/lumen-apollo-host. How: docs/test-host.md, 'Apollo test host on the T490'."

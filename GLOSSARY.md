@@ -335,3 +335,10 @@ _Said_: reconnecting
 _On screen_: The Host stopped answering (it restarted, or the network changed): reconnecting…
 _In code_: StatusNotice::link_restart, StatusNotice::restart
 _Avoid_: busy-restart notice, toast
+
+**Apollo test host**:
+A throwaway Apollo Host in a Windows VM on the T490 test bench, used for Live checks of Apollo-only features.
+_Said_: Apollo test host on the T490
+_On screen_: Apollo test host
+_In code_: scripts/apollo-host, [run.tools.apollo]
+_Avoid_: windows-vm, Apollo VM
