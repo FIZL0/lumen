@@ -1,4 +1,4 @@
-last read: 2026-12-18T03:59Z (control messages and answers up to 2026-12-18T02:42Z logged)
+last read: 2026-12-20T02:00Z (control messages and answers up to 2026-12-18T17:05Z logged)
 
 # Person ledger: lumen
 
@@ -116,6 +116,12 @@ last read: 2026-12-18T03:59Z (control messages and answers up to 2026-12-18T02:4
 - Needs-you answers: none.
 - Related, no new person words: B35 (iPhone black screen) was queued after R36 saw the 19:36Z report, and finished 17:58 local: the cause was the Host's stream-display prep script, not lumen; it waits on the person's choice to change that script.
 
+### 2026-12-18T17:05Z (12:05 local) — control session "macOS build question" (continued)
+- Said: "Yes, build the .dmg on the MacBook Air" (answer to the control session's offer after GitHub CI was found blocked on billing).
+- Asked of the runner: build the unsigned macOS .dmg on the MacBook Air instead of in CI.
+- Runner did: control session first tried `plan edit F58`, found F58 already landed, then queued T86 (build on the Mac, copy the .dmg back, screenshot of the Host list). T86 has waited since: the MacBook Air does not answer ssh (asleep or off the network), about 2830 min by 2026-12-20.
+- Needs-you answers: none.
+
 ## Needs you, still open (no answer yet)
 - None. (R1 and R2 were parked on 2026-12-10 for touching docs/*.md; since C1 their work is merged.)
 
@@ -157,3 +163,4 @@ last read: 2026-12-18T03:59Z (control messages and answers up to 2026-12-18T02:4
 35. (new) "taildrop me a new build" came with "i connected and the screen went black on both devices" within two minutes: a delivered build was never connected to a Host before it was sent. A build-delivery step should run a smoke connect (against the offline stream fixture, or flag it unverified in the message that carries the build) so a black screen is not the first test. No task for the black screen shows in the run log; a bug report from a person's message should be filed by the control session at once.
 36. (new) A question about product state ("has lumen got better?", "is there a macos build?") has no cheap answer source: the control session must piece it from the run log. A per-project "what you can run today" summary (platforms with a delivered build, last verified stream) kept current by the watcher would answer both in one line.
 37. (new) The person asked about a macOS build, suggested a .dmg, and five hours later said "Yes, add ..." to an offer: F58 had already been built from it at 17:27 local, so the Yes came after the work. A control session that offers a build task and sees it start should say "queued, done at HH:MM" in one line instead of leaving an open offer; the person otherwise answers a question already settled. Related: 35 (black screen) was filed as B35 by the watcher, not the control session, and its answer needs the person to change a Host script, which the runner cannot do; say that in one plain line on the card.
+38. (new) A person's "Yes" to build on the MacBook Air queued a task that cannot start while the Mac is asleep, and nothing tells the person for two days. When a task needs a shared device that is offline and has waited past about an hour, push one line ("T86 waits for the MacBook Air: open its lid") instead of leaving it in the run log; the offline-retry task in 25 covers only the retry.
