@@ -2,6 +2,7 @@
 //! choice between a turned Host display and a picture turned here (Sunshine).
 
 use lumen_app::portrait::{self, Orientation, OrientationWatch, Strategy, StreamPlan, unrotate};
+use lumen_app::portrait::{PortraitChoice, no_tall_desktop_reason};
 use lumen_app::resolution::{Limits, ResolutionChoice, stream_size};
 use lumen_proto::http::{HostKind, ServerInfo};
 use lumen_render::Rotation;
@@ -314,4 +315,55 @@ fn portrait_on_an_upright_phone_with_a_wide_host_changes_the_picture() {
     // Pressing Portrait again goes back to the setting: the wide desktop upright again.
     let back = after.toggled(PortraitChoice::FollowDevice, window, true, strategy);
     assert_eq!(back.plan(base, window, true, strategy), before);
+}
+
+/// Serverinfo of a Host with these Apollo fields (none: Sunshine).
+fn serverinfo(extra: &str) -> ServerInfo {
+    ServerInfo::parse(&format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?><root status_code=\"200\"><hostname>h</hostname>\
+         <appversion>7.1.431.-1</appversion><uniqueid>u</uniqueid>{extra}</root>"
+    ))
+    .unwrap()
+}
+
+#[test]
+fn apollo_without_a_ready_virtual_display_says_why_portrait_is_wide() {
+    let not_ready = serverinfo(
+        "<VirtualDisplayCapable>true</VirtualDisplayCapable><VirtualDisplayDriverReady>false</VirtualDisplayDriverReady>",
+    );
+    let not_capable = serverinfo("<VirtualDisplayCapable>false</VirtualDisplayCapable>");
+    let tall = Some(Orientation::Portrait);
+
+    let reason = no_tall_desktop_reason(&not_ready, true, tall).unwrap();
+    assert!(reason.contains("driver is not ready"), "{reason}");
+    let reason = no_tall_desktop_reason(&not_capable, true, tall).unwrap();
+    assert!(reason.contains("cannot make a virtual display"), "{reason}");
+
+    // An upright phone at Follow device wanted a tall desktop, though it shows the wide one upright.
+    let upright = PortraitChoice::FollowDevice.orientation((1179, 2556));
+    assert!(no_tall_desktop_reason(&not_ready, true, upright).is_some());
+
+    // Nothing to say: a wide Stream is wanted, or the Virtual display setting is off.
+    for wide in [
+        None,
+        PortraitChoice::Off.orientation((1179, 2556)),
+        PortraitChoice::FollowDevice.orientation((2556, 1179)),
+    ] {
+        assert_eq!(no_tall_desktop_reason(&not_ready, true, wide), None);
+    }
+    assert_eq!(no_tall_desktop_reason(&not_ready, false, tall), None);
+}
+
+#[test]
+fn hosts_that_turn_or_never_promised_to_say_nothing_about_portrait() {
+    let tall = Some(Orientation::Portrait);
+    let ready = serverinfo(
+        "<VirtualDisplayCapable>true</VirtualDisplayCapable><VirtualDisplayDriverReady>true</VirtualDisplayDriverReady>",
+    );
+    // An older Apollo leaves the driver out: it is taken as ready.
+    let older = serverinfo("<VirtualDisplayCapable>true</VirtualDisplayCapable>");
+    let sunshine = serverinfo("");
+    for host in [&ready, &older, &sunshine] {
+        assert_eq!(no_tall_desktop_reason(host, true, tall), None);
+    }
 }
