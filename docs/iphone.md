@@ -1,7 +1,7 @@
 # iPhone live check
 
-`scripts/iphone-check.sh` is a Live check of lumen on an iPhone 15 Pro. It builds the iOS app on the Mac, signs it,
-starts the Test host, and drives the phone. Its header lists the steps and settings. The Test host is described in
+`scripts/iphone-check.sh` is a Live check of lumen on an iPhone 15 Pro. It builds the iOS app on the Mac (or on this
+machine, when the Mac is off), signs it, starts the Test host, and drives the phone. Its header lists the steps and settings. The Test host is described in
 `docs/test-host.md`.
 
 ## What it proves
@@ -59,6 +59,12 @@ Run `scripts/iphone-check.sh [build|sign|host|phone|all]`. The default is `all`.
   xcodebuild (Release, iphoneos, `CODE_SIGNING_ALLOWED=NO`) under caffeinate, and zips `Payload/Lumen.app` into
   `target/iphone-check/Lumen.ipa`. The bundle id is overridden to `com.ryha.lumen`, because no profile covers
   `app.lumen`. A build in a new folder took about 2 minutes on the Mac, and so did one after a small change.
+  When `mba` does not take an ssh login within 10 s, the step builds on this machine instead, with
+  `scripts/build-ios-linux.sh`, into the same `target/iphone-check/Lumen.ipa`. The log goes to
+  `target/iphone-check/build-linux.log`. That took about 1 minute here, with earlier iOS builds in `target/`. The Info.plist and
+  the frameworks come from `ios/project.yml`, and the app links as the SDK's own version (27.1), which works since B40's
+  scene lifecycle. An IPA built this way is for Live checks; lumen ships from Xcode. A failed build on a Mac that does
+  answer still fails, and does not fall back.
 - `sign`: signs the IPA with zsign, using the team's ad hoc profile `~/sync/default/signing/adhoc.mobileprovision`
   (App ID `S8NFX3A2LT.com.ryha.*`, lists the iPhone 15 Pro, valid to 2027-10-29) and the distribution certificate
   `cert.p12` next to it. The development profile in `signing/dev/` cannot be used: it lists only a revoked
@@ -67,7 +73,8 @@ Run `scripts/iphone-check.sh [build|sign|host|phone|all]`. The default is `all`.
   extracted to a private temp folder, and deleted at once.
 - `host`: starts the Test host with debug logging, bound to `TEST_HOST_BIND` (default: this desktop's Tailscale
   IPv4). Its client ports are published on that address too, and the web UI stays on 127.0.0.1. Then the Mac fetches
-  serverinfo at that address, and the step warns if it cannot.
+  serverinfo at that address, and the step warns if it cannot. When the Mac does not answer, the step says so and
+  skips that check.
 - `phone`: takes the phone's lock through iFizBox's `tools/ui-15.sh` (read only; it starts go-ios's tunnel, the disk
   image and WebDriverAgent). It uninstalls and installs lumen fresh, and accepts the Local Network prompt. Before it launches lumen, it starts
   streaming the phone's device log over USB (`ios syslog`, go-ios). It launches lumen through WebDriverAgent's app
@@ -94,8 +101,13 @@ take the lock with `ui-15.sh lock <task id>`, set `IPHONE_ME` to that id, and so
 
 Set these in the environment:
 
-- `LUMEN_MAC`: the ssh name of the Mac with Xcode (default `mba`).
+- `LUMEN_MAC`: the ssh name of the Mac with Xcode (default `mba`). Set it to a name that does not exist to force
+  the Linux build.
 - `LUMEN_MAC_DIR`: the build folder on the Mac (default `lumen-iphone-check`).
+- `SWIFT_TOOLCHAIN`: the swift.org toolchain for Linux that `build-ios-linux.sh` uses (default: the newest under
+  `~/.local/share/swift`).
+- `IOS_SDK`: the iPhoneOS SDK folder that `build-ios-linux.sh` uses (default: the newest under `~/.local/share/ios-sdk`).
+- `IOS_BUNDLE_ID`: the bundle id that `build-ios-linux.sh` uses (default `com.ryha.lumen`).
 - `LUMEN_LOG`: lumen's log level on the phone (`error`, `warn`, `info`, `debug`, `trace`; default `debug`).
 - `IPHONE_UI`: the phone driver, iFizBox's `tools/ui-15.sh` (default `~/repos/iFizBox/tools/ui-15.sh`).
 - `IPHONE_ME`: the name the phone's lock is held under (default `lumen-iphone-check`).
@@ -110,7 +122,11 @@ Set these in the environment:
 
 ## Needs
 
-- The Mac reachable as `mba`, with Xcode at `/Applications/Xcode.app` and xcodegen at `~/xcodegen`.
+- The Mac reachable as `mba`, with Xcode at `/Applications/Xcode.app` and xcodegen at `~/xcodegen`. The Mac is
+  optional: without it, `build` runs `build-ios-linux.sh`, which needs:
+  - a swift.org toolchain for Linux, unpacked in `~/.local/share/swift` (6.4.2 used),
+  - an iPhoneOS SDK in `~/.local/share/ios-sdk` (iPhoneOS27.1.sdk used),
+  - clang, llvm-ar, ld64.lld, zip, PyYAML, and the Rust target `aarch64-apple-ios`.
 - go-ios (`ios`), and the rig in `~/.local/share/ifizbox-rig` (zsign, and the go-ios pairing identity).
 - tesseract, and Python with Pillow.
 - Docker.
