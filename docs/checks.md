@@ -92,7 +92,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 ## This desktop, at the keyboard (Linux)
 
 - Keyboard and mouse reach the Host in a Stream, and the Cheat sheet and Stats overlay show (F10).
-- Input grab on Wayland and on X11: Super, Alt+Tab and Ctrl+Esc act on the Host, not on this desktop (F13).
+- Input grab on Wayland and on X11: Super, Alt+Tab and Ctrl+Esc act on the Host, not on this desktop (F13). Under Xwayland it depends on the compositor: sway does not hold them back there (T88).
 - The one-time hint naming the Key combo prefix shows in the first Stream and not in the second (F41).
 - The stats Key combo pressed three times: one line, the Full overlay (with received fps, IDR frames asked and audio packets lost), then nothing (F40a, F52).
 - Each new Settings row in a real Stream: Sharp and Whole steps scaling, Input grab Fullscreen and Always, a Ctrl+Alt prefix (F48).
@@ -106,6 +106,15 @@ covered**. Each line left here says why the rig could not finish it, or names th
   with the fixed one: on Wayland, Input grab does hold all three back and the Host gets the keys. Under sway's
   Xwayland it does not: sway acts on them, and the Host misses T, Tab and Esc, so the check ends with exit 1 there
   (T88). The Xvfb Stream passes.
+- T88 (2026-12-21) found that Input grab under Xwayland depends on the compositor. Xwayland holds back the
+  compositor's own shortcuts only when the compositor offers it the xwayland-keyboard-grab protocol
+  (`zwp_xwayland_keyboard_grab_manager_v1`). sway 1.12 (wlroots 0.20.2) does not offer it, so sway acts on its
+  Super+T, Alt+Tab and Super+Esc and the Host misses T, Tab and Esc, while A and Super reach it. XGrabKeyboard still returns success, so lumen
+  logs nothing. `scripts/desktop-check.sh` now starts Xwayland through a wrapper that keeps the list of what sway
+  offers in `target/desktop-check/xwayland-globals.txt`. If the protocol is offered, the Xwayland Stream expects the
+  same as the Wayland one; if not, it expects sway to act on all three and A and Super to reach the Host. The
+  real X11 grab is covered by the Xvfb Stream. On a Wayland desktop lumen opens a Wayland window, where Input grab
+  uses keyboard-shortcuts-inhibit, which sway supports, so Xwayland is only used when there is no Wayland display.
 
 ## Ears (speakers on this desktop)
 
