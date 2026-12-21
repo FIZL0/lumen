@@ -39,6 +39,9 @@ mod overlay {
     pub mod extra_keys;
     pub mod handle;
     pub mod hint;
+    pub mod hud;
+    #[cfg(test)]
+    mod pictures;
     pub mod stats;
 }
 mod paired;
@@ -46,7 +49,7 @@ pub mod redraw;
 mod soft_keys;
 mod stream_focus;
 mod x11_motion;
-mod ui {
+pub(crate) mod ui {
     pub mod hosts;
     pub mod look;
     pub mod pair;

@@ -1,8 +1,9 @@
 //! The phone Stream screen's keyboard toolbar. While the soft keyboard is hidden, only the keyboard handle
 //! (`overlay::handle`) is drawn. While it is shown: one full-width row on top of it, with the extra-keys row
-//! ([`ExtraKey::ROW`], latched Ctrl/Alt/Super highlighted) and the ⋯ button, which scroll sideways under a
+//! ([`ExtraKey::ROW`], latched Ctrl/Alt/Super in blue) and the ⋯ button, which scroll sideways under a
 //! finger, and at the right end, always in reach, the button that hides the keyboard. ⋯ opens a second row of
 //! the same kind above it, the More keys: the person's Key combo buttons and F1 to F12 ([`more_keys`]).
+//! The rows look like iOS 5's keyboard, so they read as part of the soft keyboard under them.
 //!
 //! The rows go up and down with the soft keyboard ([`crate::soft_keyboard::height`]). egui's built-in fonts
 //! have no arrow, ellipsis or keyboard symbols, so those buttons are drawn as shapes.
@@ -11,6 +12,7 @@ use lumen_input::Bindings;
 
 use super::handle::{self, HandleTap};
 use crate::mobile_keys::{ExtraKey, KeyboardHandle, MobileKeys, MoreKey, more_keys};
+use crate::shell::ui::look::ios5;
 use crate::soft_keyboard::toolbar_bottom;
 
 /// What a tap on the toolbar asks for.
@@ -80,18 +82,20 @@ fn show_buttons(
         .fade_in(false)
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
-            // Dark whatever the phone's theme, to stand out over the Host's desktop.
-            ui.style_mut().visuals = egui::Visuals::dark();
+            ios5::install_font(ui.ctx());
             ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
             ui.set_clip_rect(toolbar);
             ui.allocate_rect(toolbar, egui::Sense::hover());
-            ui.painter()
-                .rect_filled(toolbar, 0.0, egui::Color32::from_black_alpha(200));
-
             let row = egui::Rect::from_min_max(
                 egui::pos2(safe.left(), bottom - ROW_HEIGHT),
                 egui::pos2(safe.right(), bottom),
             );
+            // Each row is a bar of iOS 5's keyboard ground, whatever the phone's theme.
+            for up in 0..rows as usize {
+                let row = row.translate(egui::vec2(0.0, -ROW_HEIGHT * up as f32));
+                let bar = egui::Rect::from_x_y_ranges(toolbar.x_range(), row.y_range());
+                ios5::paint_keyboard_ground(ui.painter(), bar);
+            }
             let (scrolled, hide) =
                 row.split_left_right_at_x((row.right() - ROW_HEIGHT).max(row.left()));
             scroll_row(ui, "row", scrolled, |ui| {
@@ -101,7 +105,7 @@ fn show_buttons(
                 buttons.add(ui, Tap::More, keys.more_shown());
             });
             ui.scope_builder(egui::UiBuilder::new().max_rect(hide), |ui| {
-                buttons.add(ui, Tap::Toggle, keys.soft_keyboard_shown());
+                buttons.add(ui, Tap::Toggle, false);
             });
             if keys.more_shown() {
                 scroll_row(
@@ -147,24 +151,26 @@ impl Buttons {
         };
         let text = ui.painter().layout_no_wrap(
             label,
-            egui::FontId::proportional(16.0),
+            ios5::font(ui.ctx(), 16.0, true),
             egui::Color32::PLACEHOLDER,
         );
         let width = (text.size().x + 2.0 * (PADDING + INSET.x)).max(ROW_HEIGHT);
         let (rect, response) =
             ui.allocate_exact_size(egui::vec2(width, ROW_HEIGHT), egui::Sense::click());
-        let visuals = ui.style().interact_selectable(&response, selected);
-        let colour = visuals.fg_stroke.color;
+        let blue = selected || response.is_pointer_button_down_on();
         let painter = ui.painter();
-        painter.rect_filled(rect.shrink2(INSET), 6.0, visuals.weak_bg_fill);
-        match which {
-            Tap::Toggle => paint_keyboard(painter, rect, colour),
-            Tap::Key(key) if is_arrow(key) => paint_arrow(painter, rect, key, colour),
-            Tap::More => paint_dots(painter, rect, colour),
-            _ => {
-                painter.galley(rect.center() - text.size() / 2.0, text, colour);
+        let (colour, emboss) = ios5::paint_key(painter, rect.shrink2(INSET), blue);
+        // A drawn symbol gets the emboss text has.
+        let below = rect.translate(egui::vec2(0.0, emboss.0));
+        for (rect, colour) in [(below, emboss.1), (rect, colour)] {
+            match which {
+                Tap::Toggle => paint_keyboard(painter, rect, colour),
+                Tap::Key(key) if is_arrow(key) => paint_arrow(painter, rect, key, colour),
+                Tap::More => paint_dots(painter, rect, colour),
+                _ => {}
             }
         }
+        ios5::embossed(painter, rect.center(), text, colour, emboss);
         if response.clicked() {
             self.tap = Some(which);
         }
