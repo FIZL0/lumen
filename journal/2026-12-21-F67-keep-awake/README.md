@@ -74,7 +74,14 @@ exact.
 
 ## iPhone 15 Pro
 
-Result: PENDING
+Passed on 2026-12-21 with iphone-awake.sh and Auto-Lock at 1 minute. lumen logged "the screen stays on" at the first
+picture. After 185 s untouched the phone was not locked and the Stream still showed (iphone-stream.png: before, after,
+and the Host list after End Stream). lumen logged "the screen may sleep again" at End Stream, and the phone locked 18 s
+later on the Host list. That is less than a minute because the rig's taps do not count as touches. Auto-Lock was put
+back to Never; the rig phone keeps this build of lumen, as after every iphone-check.sh run.
+
+Two earlier tries of the script did not get that far: relaunching lumen went back to its running Stream, so the script
+now quits lumen first.
 
 ## Not verified
 
