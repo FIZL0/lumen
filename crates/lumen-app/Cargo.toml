@@ -69,15 +69,16 @@ jni = "0.21"
 ndk-context = "0.1"
 
 # Clipboard sync: the general UIPasteboard (egui-winit has no iOS clipboard). `shell/keep_awake.rs`: UIApplication.
+# `shell/system_theme.rs`: the view's traits.
 [target.'cfg(target_os = "ios")'.dependencies.objc2-ui-kit]
 version = "0.3"
 default-features = false
-features = ["std", "UIApplication", "UIPasteboard", "UIResponder"]
+features = ["std", "UIApplication", "UIInterface", "UIPasteboard", "UIResponder", "UITraitCollection", "UIView"]
 
 [target.'cfg(target_os = "ios")'.dependencies.objc2-foundation]
 version = "0.3"
 default-features = false
-features = ["std", "NSString"]
+features = ["std", "NSArray", "NSString"]
 
 # When the screen takes each picture (`shell/screen_time.rs`): Metal's presented handler, on wgpu's own layer.
 [target.'cfg(target_os = "ios")'.dependencies.objc2-quartz-core]

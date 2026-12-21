@@ -3,10 +3,12 @@
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
+use winit::window::Theme;
+
 use super::pacing::Pacer;
 use super::ui::connecting::Answer;
 use super::{
-    LumenApp, Screen, field_keys, home_indicator, overlay, pacing, safe_area, screen_time, soft_keys, ui,
+    LumenApp, Screen, field_keys, home_indicator, overlay, pacing, safe_area, screen_time, soft_keys, system_theme, ui,
 };
 use crate::stats::StatusNotice;
 
@@ -60,6 +62,12 @@ impl LumenApp {
         raw.events.extend(self.field_keys.take_events());
         if let Some(insets) = safe_area::platform_insets(&win.window) {
             raw.safe_area_insets = Some(insets);
+        }
+        if soft_keys::PHONE {
+            raw.system_theme = system_theme::of(&win.window).map(|theme| match theme {
+                Theme::Light => egui::Theme::Light,
+                Theme::Dark => egui::Theme::Dark,
+            });
         }
         let mut action = None;
         let mut pair_action = ui::pair::Action::None;

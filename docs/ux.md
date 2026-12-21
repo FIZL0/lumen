@@ -172,8 +172,9 @@ Built:
   the Host list's last row, and + opens the same sheet. Checked with the picture tests and the iOS build; not yet on a phone.
 - The shared look is now the iOS 5 kit (F64a): buttons, sheets, alerts, the segmented control and the font, in
   `shell/ui/look/ios5.rs` and `shell/ui/look/fonts/`. Light is iFizBox's Classic and dark is Gunmetal, and both follow
-  the device, except on iOS, where lumen is always dark for now (bug B70). Motion stops under the system's
-  reduce-motion setting (`shell/ui/look/motion.rs`). Checked by pictures and, in dark, on the iPhone 15 Pro (T91).
+  the device, on phones too, also when it changes while lumen runs (`shell/system_theme.rs`), checked in both on the
+  iPhone 15 Pro and the Android emulator (B70). Motion stops under the system's reduce-motion setting (`shell/ui/look/motion.rs`). Checked by
+  pictures and, in dark, on the iPhone 15 Pro (T91).
 - The Host list in the kit (F64b): a fixed nav bar, and Found nearby shows 2 skeleton rows while lumen searches and
   nothing has answered. A saved Host not known to be on shows a spinner where its dot goes. Nothing found is plain
   text. Look again is a button, dimmed with a spinner while a search runs. Checked by pictures and, in dark, on the iPhone 15 Pro (T91).
@@ -188,6 +189,9 @@ Built:
   NAME" and Cancel, until the first picture, then it fades into the Stream. A failed connect is an alert with Cancel
   and Try Again, and Cancel leaves no message on the Host list. Nothing moves under reduce motion. Checked by pictures
   and a live connect in a headless sway; not yet on a phone.
+- Switching apps on an iPhone during a Stream (B71): on return to lumen, the Stream starts again by itself within
+  about a second. Held and latched keys are let go when leaving. After a trip under 3 s the Stream just goes on.
+  Checked on the iPhone 15 Pro.
 
 Still to build, with the follow-up task ids filed for them:
 
