@@ -42,7 +42,10 @@ fn a_still_desktop_and_a_short_loss_leave_the_bitrate_alone() {
     for _ in 0..20 {
         assert!(!link.window(&window(0, 2), 20_000));
         assert!(!link.window(&window(0, 2), 20_000));
-        assert!(!link.window(&window(35, 1), 20_000), "the picture came back");
+        assert!(
+            !link.window(&window(35, 1), 20_000),
+            "the picture came back"
+        );
     }
     assert_eq!(link.bitrate(20_000), 20_000);
 }
@@ -56,5 +59,8 @@ fn the_bitrate_stops_at_the_least() {
             kbps = link.bitrate(kbps);
         }
     }
-    assert_eq!(kbps, LEAST_KBPS, "and the Stream is not started again for ever");
+    assert_eq!(
+        kbps, LEAST_KBPS,
+        "and the Stream is not started again for ever"
+    );
 }
