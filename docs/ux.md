@@ -154,14 +154,15 @@ Built:
   the Host list's last row, and + opens the same sheet. Checked with the picture tests and the iOS build; not yet on a phone.
 - The shared look is now the iOS 5 kit (F64a): buttons, sheets, alerts, the segmented control and the font, in
   `shell/ui/look/ios5.rs` and `shell/ui/look/fonts/`. Light is iFizBox's Classic and dark is Gunmetal, and both follow
-  the device. Motion stops under the system's reduce-motion setting (`shell/ui/look/motion.rs`). Checked by
-  pictures; not yet on a phone.
+  the device, except on iOS, where lumen is always dark for now (bug B70). Motion stops under the system's
+  reduce-motion setting (`shell/ui/look/motion.rs`). Checked by pictures and, in dark, on the iPhone 15 Pro (T91).
 - The Host list in the kit (F64b): a fixed nav bar, and Found nearby shows 2 skeleton rows while lumen searches and
   nothing has answered. A saved Host not known to be on shows a spinner where its dot goes. Nothing found is plain
-  text. Look again is a button, dimmed with a spinner while a search runs. Checked by pictures; not yet on a phone.
+  text. Look again is a button, dimmed with a spinner while a search runs. Checked by pictures and, in dark, on the iPhone 15 Pro (T91).
 - The overlays over the Stream are in the iOS 5 kit too (F64e): the Keyboard toolbar rows, the Keyboard handle,
   the Edge menu as an action sheet, and the Cheat sheet, Prefix hint and Stats overlay as dark see-through overlays.
-  Actions, gestures and texts are unchanged. Checked by pictures; not yet on a phone.
+  Actions, gestures and texts are unchanged. Checked by pictures and, all but the Cheat sheet and Prefix hint, on the
+  iPhone 15 Pro (T91).
 - Moves and the connecting HUD (F64d): Settings and its lists push in and out, sheets and the Edge menu slide up,
   alerts pop and fade out, and the HUD fades in. A tap on a computer shows a dark box with a spinner, "Connecting to
   NAME" and Cancel, until the first picture, then it fades into the Stream. A failed connect is an alert with Cancel

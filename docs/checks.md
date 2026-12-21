@@ -36,6 +36,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Passed by hand; the script run is T69: the new phone UI (F55). The grouped Host list, the Add a computer sheet and the pairing sheet show and work. T56 fixed `scripts/iphone-check.sh phone` for them: it reads the PIN from the new digit boxes, reads the typed address at the text's middle, and taps the keyboard handle. Each fix was checked on the phone, but the whole script has not run since. The Mac and the rig's WebDriverAgent were down, so T69 runs it.
 - iPhone lines moved to the Apollo group, because only Apollo has them: clipboard sync (F12), Touch passthrough's touch packets (F49), and one-time PIN pairing (F46).
 - Other bugs T56 found here: B27 (a paired Host also listed under Found nearby), B28 (the pairing sheet names web page port 47990 for a Host on another port), and B29 (a Host restart is reported as "This computer was too busy").
+- Failed, bug B70 (T91): lumen stays dark when the iPhone is in light mode, both when the setting changes while lumen runs and after a relaunch. winit 0.30 returns no theme on iOS, so lumen never reads the setting.
 
 ## Android phone (none is attached to this machine yet: the `android` shared tool, run by an agent once one is plugged in)
 
@@ -57,6 +58,9 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Discovery over Tailscale on the phone: with Tailscale on and the phone off the home Wi-Fi (mobile data), open Hosts; a saved Host shows up over Tailscale (F22).
 - Hear the Host's sound on the phone (F9).
 - The new phone UI: the Host list, Add a computer sheet, pairing sheet and Settings screen look right, and Back leaves Settings and closes a sheet (F55).
+- The look of the Host list, Settings, Add a computer, the pairing sheet, the key row and the Edge menu, in light and dark (F64a, F64b, F64c, F64e; T74a).
+- Remove animations stops the spinner in the Host list (F64a; T74a).
+- The key row rises with the keyboard, a swipe on it presses no key, and the three-dot panel opens (F64e, B39; T74a).
 
 ## Apollo (a Windows Host running Apollo; never the windows-vm on this desktop)
 
@@ -71,6 +75,11 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Pair with Apollo's one-time PIN (T52 queued, after T46).
 - A Host's own Virtual display setting (F48).
 - The busy-computer restart against Apollo: the "too busy" message shows long enough to read and the Stream comes back (B21; the Test host run is T57's, see below).
+- A Host command from the cheat sheet and the Edge menu: the Host's commands are listed and choosing one runs it (F59; T58, which needs the server command permission on the Client, set in Apollo's web page).
+- Restart Apollo during a Stream: the picture comes back by itself (B46; T58).
+- Freeze Apollo for about 25 s during a Stream: the Stream comes back (B47; T58).
+- Unpair lumen on Apollo, then Connect: lumen says it no longer knows this device and offers Pair (B48; T58).
+- Paste as typing arrives right on Windows (B44's Apollo part; T58).
 
 ## Mac (the MacBook Air, at the Mac with the screen unlocked)
 
@@ -80,6 +89,8 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Hear the Host's sound on the Mac (F9).
 - Discovery on the Mac: a Host on the same LAN shows in the Host list (F14).
 - Agents can run this group on the `mac` shared tool (runner.toml `[run.tools.mac]`, free check `scripts/mac-tool.sh`): the MacBook Air must answer ssh, have its lid open, be unlocked, and be left alone for 5 minutes, since the check presses keys and Cmd+Tab on it. `scripts/mac-check.sh` builds lumen on the Mac, streams from its own Test host, screenshots the Host list and the Stream, and checks that A, Super (Cmd), Cmd+Tab and Ctrl+Esc reach the Host while lumen stays the front app. Its first run waits on T75a: on 2026-12-17 the Mac's lid was closed (it was on battery and asleep), so the script has not run yet. Limit: lumen started over ssh inherits the ssh server's Accessibility permission, so the first-run Accessibility prompt of a lumen started from Finder is not seen by the check; that stays by hand.
+- A 4:4:4 Stream that the GPU cannot decode: the Stats overlay names the software decoder (B33; T75a).
+- With Reduce Motion on, the Host list's spinner stands still (F64a; T75a).
 
 ## Windows computer (a real one with a GPU; not the windows-vm, and not CI's runner, which has no GPU)
 
@@ -88,6 +99,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Input grab: Win, Alt+Tab and Ctrl+Esc reach the Host (F13).
 - Hear the Host's sound on Windows (F9).
 - Discovery on Windows: a Host on the same LAN shows in the Host list (F14).
+- Match this screen asks for the monitor's rate (F62), Animation effects off stops the spinner (F64a), and a 4:4:4 Stream the GPU cannot decode names the software decoder in the Stats overlay (B33).
 
 ## This desktop, at the keyboard (Linux)
 
@@ -186,6 +198,8 @@ so item 10 is struck out. Android phone items 1 to 3 now wait on the `android` s
 once (docs/mobile.md, "The Android phone as a shared tool"), and agents run them after that (T74a). Item 9 (two
 displays) waits on T79, because Foundation-Sunshine ships for Windows only.
 
+T91 (2026-12-21) cut the runner's list from 24 entries (28 checks) to nine, under its limit of ten. The nine that stay: B7 speakers; F50 Wake a sleeping computer (now also: the row turns online without Look again, and the same after a restart during a Stream, from B45); F56 touch feel on the iPhone (now also F64d's slides and F64b's flick); B26 Wi-Fi to mobile data; T56's iPhone sound and home indicator swipe; F62 on Windows (rate, F64a's Animation effects off, and B33's decoder name); B39 iPad; and B44 Paste as typing on the person's own Linux computer (R55 was the same check). The iPhone 15 Pro ran F64a, F64b, F64c, F64e, B38b and F62's iPhone part that day (see **Already covered**). The Apollo checks went to T58, the Mac ones to T75a, the Android ones to T74a, B37 and F64c's PIN skeleton to T78, and B40's Xcode build to T69. Dropped: B38a (it only measured; T94 reads the numbers on the phone), and R55 (a duplicate of B44).
+
 ## Already covered
 
 These checks were run by a later task, or no longer apply. Nobody needs to do them.
@@ -235,3 +249,11 @@ T56 (2026-12-16) ran these on the iPhone 15 Pro rig against the Test host. It re
 
 B4 and B7 were the same check; it is one line under Ears. F37's Android check said "no APK until F31 lands"; F31
 has landed, so it is the Keyboard toolbar line under Android phone.
+
+T91 (2026-12-21) ran these on the iPhone 15 Pro, with the rig's WebDriverAgent working again. The journal (journal/2026-12-21-T91-triage-by-hand-list) has the pictures.
+
+- The dark look (F64a, F64b, F64c, F64e): the Host list while it searches and after, Settings, the Frame rate list, Add a computer, the pairing sheet, the connecting box, the Keyboard toolbar and the Edge menu are laid out right and clear of the Dynamic Island.
+- The Keyboard toolbar's key row: a drag that starts on a key sent no key packets to the Host; a tap on Esc sent 2 (F64e, B39).
+- Frame rate at Match this screen: the log says screen_millihertz=120000 (fps=120), and the stats show 120 fps (F62, iPhone part).
+- Reduce Motion: with it on, three screenshots of the searching Host list are pixel-identical where the skeleton rows and the spinner are; with it off they differ (F64a).
+- A three-finger swipe up shows Stats in the first screenshot after it (B38b; Stream frames also redraw, so this does not prove the gesture's own redraw request).
