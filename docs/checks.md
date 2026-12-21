@@ -124,7 +124,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
   compositor's own shortcuts only when the compositor offers it the xwayland-keyboard-grab protocol
   (`zwp_xwayland_keyboard_grab_manager_v1`). sway 1.12 (wlroots 0.20.2) does not offer it, so sway acts on its
   Super+T, Alt+Tab and Super+Esc and the Host misses T, Tab and Esc, while A and Super reach it. XGrabKeyboard still returns success, so lumen
-  logs nothing. `scripts/desktop-check.sh` now starts Xwayland through a wrapper that keeps the list of what sway
+  logs no failure; since F66 it logs one line at the first grab that system keys may stay local. `scripts/desktop-check.sh` now starts Xwayland through a wrapper that keeps the list of what sway
   offers in `target/desktop-check/xwayland-globals.txt`. If the protocol is offered, the Xwayland Stream expects the
   same as the Wayland one; if not, it expects sway to act on all three and A and Super to reach the Host. The
   real X11 grab is covered by the Xvfb Stream. On a Wayland desktop lumen opens a Wayland window, where Input grab
