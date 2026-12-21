@@ -4,7 +4,8 @@
 # A person runs it (or an agent that holds the phone); it is never part of the test gate.
 #
 # Usage: scripts/iphone-check.sh [build|sign|host|phone|all]   (default: all)
-#   build  copy the source to the Mac (ssh mba), build the iOS app there, bring Lumen.ipa back
+#   build  copy the source to the Mac (ssh mba), build the iOS app there, bring Lumen.ipa back; when the Mac
+#          does not answer, build it on this machine with scripts/build-ios-linux.sh
 #   sign   sign it for the phone with the team's ad hoc profile (zsign), as com.ryha.lumen
 #   host   start the virtual test host, reachable at this machine's Tailscale address
 #   phone  install, launch, add the Host, pair, stream, tap and type, take screenshots
@@ -47,7 +48,17 @@ say() { echo "== $*"; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
 mkdir -p "$out" "$shots"
 
+# mac_answers: the Mac takes an ssh login within 10 s (it is off or away for days at a time).
+mac_answers() { ssh -o BatchMode=yes -o ConnectTimeout=10 "$mac" true 2>/dev/null; }
+
 build() {
+  if ! mac_answers; then
+    say "$mac does not answer: building the iOS app here, on Linux"
+    IOS_BUNDLE_ID="$bundle" "$here/build-ios-linux.sh" "$out/Lumen.ipa" >"$out/build-linux.log" 2>&1 ||
+      { tail -n 20 "$out/build-linux.log" >&2; fail "the iOS build on Linux failed ($out/build-linux.log)"; }
+    say "built $out/Lumen.ipa"
+    return 0
+  fi
   say "copying the source to $mac:$mac_dir"
   ssh "$mac" "mkdir -p '$mac_dir'"
   rsync -a --delete --exclude /target --exclude /ref --exclude /.git --exclude /.runner \
@@ -105,6 +116,10 @@ host() {
   # This machine reaches its own addresses past the firewall: ask another one (the Mac) instead.
   local port
   port="$(sed -n 's/^TEST_HOST_PORT=//p' "$here/test-host/state/host.env")"
+  if ! mac_answers; then
+    say "$mac does not answer: not checked that another machine reaches the test host at $bind:$port"
+    return 0
+  fi
   if ssh -o ConnectTimeout=10 "$mac" "curl -fs -m 8 -o /dev/null http://$bind:$port/serverinfo"; then
     say "$mac reaches the test host at $bind:$port"
   else
