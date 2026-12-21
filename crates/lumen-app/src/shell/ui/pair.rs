@@ -198,7 +198,12 @@ fn steps(ui: &mut egui::Ui, host: &str, address: &str) {
     let page = web_page(address);
     look::group(ui, |g| {
         let first = format!("1. On {host}, open its web page (Sunshine or Apollo):");
-        g.custom(|ui| ui.add(egui::Label::new(first).wrap()));
+        g.custom(|ui| {
+            // Two lines on a phone: keep them off the row's edges.
+            egui::Frame::new()
+                .inner_margin(egui::Margin::symmetric(0, 7))
+                .show(ui, |ui| ui.add(egui::Label::new(first).wrap()));
+        });
         let copy = g.tap_row(None, &page, None, |ui| look::pill(ui, "Copy", false));
         copy.widget_info(|| {
             egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Copy {page}"))

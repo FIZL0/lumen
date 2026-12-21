@@ -367,3 +367,10 @@ The shared pieces lumen's own screens are drawn with, in iOS 5's look.
 _Said_: the iOS 5 kit
 _In code_: shell/ui/look.rs, shell/ui/look/ios5.rs
 _Avoid_: theme, skin
+
+**Choice list**:
+A screen of its own with every choice of one setting, a checkmark on the chosen one, opened from the setting's row on the Settings screen.
+_Said_: the list of a setting
+_On screen_: Resolution, Frame rate, Touch, Key combo prefix (Settings)
+_In code_: shell/ui/settings.rs ChoiceList
+_Avoid_: drop-down, picker, menu

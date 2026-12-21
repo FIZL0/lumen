@@ -99,8 +99,8 @@ enum UserEvent {
     Discovered(Vec<DiscoveredHost>),
     /// Time to look for Hosts again ([`look_again`]: none was found on the LAN yet).
     LookAgain,
-    /// The client certificate a first pairing had to make is there: the PIN can be typed on the Host.
-    PinReady,
+    /// The client certificate a first pairing had to make is there: this PIN can be typed on the Host.
+    PinReady(String),
     Paired(Result<SavedHost, String>),
     Connected(Result<(Connected, App), String>),
     /// Wake was sent to the Host with this name: how many packets went out, or why none did.
