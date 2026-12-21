@@ -157,9 +157,10 @@ It exits 1 when:
 - The Host logged no Input packets.
 - lumen logged 10 or more lumen_audio warnings (0-9 pass).
 
-About the input round trip: the Test host has no `/dev/uinput` (on purpose), so input changes nothing on its screen,
-and an input-to-picture time cannot be measured there. Instead, lumen moves the pointer 8 px right and back every
-100 ms, and reports the Control stream's round trip while that input is sent. That is the time the Host takes to
+About the input round trip: the Test host has no `/dev/uinput` (on purpose), but input still changes its screen:
+Sunshine falls back to XTest, which acts on the container's Xvfb only. live-check does not measure input-to-picture
+time. Instead, lumen moves the pointer 8 px right and back every 100 ms, and reports the Control stream's round trip
+while that input is sent. That is the time the Host takes to
 acknowledge a packet on the path every Input packet takes. Delivery is checked separately, by counting the Host's
 debug log lines `--begin <kind> packet--`.
 
@@ -346,9 +347,12 @@ Shared code with `scripts/desktop-check.sh` is in `scripts/desktop-check/session
 ## Limits
 
 - No `/dev/uinput` is passed into the container, on purpose. Uinput devices would appear on this machine's real
-  desktop. Input sent from a stream reaches Sunshine. Sunshine's log shows its
-  libvirtualhid backend taking the mouse motion, buttons and scroll (`[libvirtualhid] mouse 2 relative motion x=10 y=-5`),
-  but nobody has checked whether the pointer moves on the Xvfb screen.
+  desktop. Input from a stream reaches the Xvfb screen through Sunshine's XTest fallback (libXtst), because the
+  container has no `/dev/uinput` or `/dev/uhid`. The log still says "linux-uhid-uinput backend", which is misleading.
+  Checked on 2026-12-21: typed text appeared in an xterm, a right click opened the openbox menu, and Super+D hid and
+  then showed all windows. Super reaches the Host only while lumen's Input grab is on (Key combo Ctrl+Alt+Shift+Z
+  toggles it); with the grab off, Super+D sends only D. Scroll, touch and pen were not checked. To check again, run
+  `scripts/app-user.sh`, then take a screenshot with `xwd` as in "Looking at the virtual screen".
 - Audio is a null sink. Nothing is heard.
 - Software encoding only.
 
