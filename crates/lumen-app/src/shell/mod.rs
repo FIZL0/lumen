@@ -55,6 +55,7 @@ mod paired;
 pub mod redraw;
 mod soft_keys;
 mod stream_focus;
+mod system_theme;
 mod x11_motion;
 pub(crate) mod ui {
     pub mod connecting;
@@ -136,6 +137,8 @@ enum UserEvent {
     Displays(u64, Result<Option<Vec<HostDisplay>>, String>),
     /// The Host clipboard's reply to a clipboard sync request.
     Clipboard(ClipboardReply),
+    /// iOS: the phone changed between light and dark ([`system_theme`]).
+    SystemTheme,
     /// A redraw asked for while a frame was drawn ([`redraw::RedrawLater`]).
     Redraw,
     /// A redraw of the Stream is held ([`pacing`]): wakes `about_to_wait`, which sets its time.

@@ -14,7 +14,7 @@ use super::gpu::Gpu;
 use super::host_list::find_saved;
 use super::pacing::Pacer;
 use super::stream_input::{modifier_state, set_picture};
-use super::{LumenApp, Screen, UserEvent, Window_, home_indicator, overlay, pacing, screen_time, soft_keys};
+use super::{LumenApp, Screen, UserEvent, Window_, home_indicator, overlay, pacing, screen_time, soft_keys, system_theme};
 use crate::portrait::PortraitChoice;
 use crate::stats::StatusNotice;
 
@@ -58,9 +58,13 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             egui::ViewportId::ROOT,
             &window,
             Some(window.scale_factor() as f32),
-            window.theme(),
+            system_theme::of(&window),
             None,
         );
+        let proxy = self.proxy.clone();
+        system_theme::watch(&window, move || {
+            let _ = proxy.send_event(UserEvent::SystemTheme);
+        });
         self.win = Some(Window_ {
             window,
             gpu,
@@ -109,6 +113,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                         self.stream_to_back();
                     } else {
                         self.stream_to_front();
+                        self.redraw();
                     }
                 }
             }
@@ -247,6 +252,12 @@ impl ApplicationHandler<UserEvent> for LumenApp {
         match event {
             UserEvent::Frame => self.draw_now(Pacer::frame),
             UserEvent::Redraw => self.redraw(),
+            // In the back iOS changes it to and fro for its app switcher pictures; the way back redraws.
+            UserEvent::SystemTheme => {
+                if !self.background.is_away() {
+                    self.redraw();
+                }
+            }
             UserEvent::Held => {}
             UserEvent::SoftKeys => {}
             UserEvent::RawMotion(dx, dy) => {

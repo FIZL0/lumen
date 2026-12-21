@@ -91,6 +91,11 @@ pub fn keyboard_visible() -> Option<bool> {
     Some(unsafe { GameActivity_isSoftwareKeyboardVisible(activity) })
 }
 
+/// The configuration's night mode (`ACONFIGURATION_UI_MODE_NIGHT_*`): 1 for light, 2 for dark.
+pub fn ui_mode_night() -> Option<i32> {
+    Some(APP.get()?.config().ui_mode_night().into())
+}
+
 /// Keeps the screen on while the activity's window shows, or lets it time out again. Not through
 /// `AndroidApp::set_window_flags`: android-activity 0.6 hands its flags to add and to remove to a C call that takes
 /// values and a mask (the header names them wrongly), so adding a flag changes nothing.

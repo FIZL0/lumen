@@ -53,6 +53,10 @@ impl Background {
         self.ended_by_it_until = None;
     }
 
+    pub fn is_away(&self) -> bool {
+        self.left_at.is_some()
+    }
+
     /// lumen is in the front again. True when its Stream must be started again.
     pub fn back(&mut self, now: SystemTime, at: Instant, session: SessionNow) -> bool {
         let Some(left_at) = self.left_at.take() else {
