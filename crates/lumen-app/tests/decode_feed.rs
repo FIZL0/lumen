@@ -317,7 +317,7 @@ fn an_error_instead_of_a_picture_asks_once_for_an_idr_frame_and_waits_for_it() {
 #[test]
 fn an_idr_frame_whose_picture_failed_is_asked_for_again() {
     let mut decoder = FakeDecoder {
-        outputs: vec![failed_picture(), failed_picture()].into(),
+        outputs: vec![failed_picture(), None, failed_picture()].into(),
         ..FakeDecoder::default()
     };
     let mut feeder = DecodeFeed::new();
@@ -346,4 +346,26 @@ fn an_error_while_a_full_decoder_is_emptied_loses_a_predicted_frame_but_not_an_i
     let mut feeder = DecodeFeed::new();
     assert_eq!(feed(&mut feeder, &mut decoder, 1, Idr), Fed::default());
     assert_eq!(decoder.taken, vec![1]);
+}
+
+#[test]
+fn errors_left_in_the_decoder_are_not_taken_for_the_next_idr_frames() {
+    let mut decoder = FakeDecoder {
+        outputs: vec![failed_picture(), failed_picture()].into(),
+        ..FakeDecoder::default()
+    };
+    let mut feeder = DecodeFeed::new();
+    assert!(feed(&mut feeder, &mut decoder, 1, Predicted).request_idr);
+    assert_eq!(feed(&mut feeder, &mut decoder, 2, Idr), Fed::default());
+}
+
+#[test]
+fn a_decoder_that_only_gives_errors_does_not_hang_the_step() {
+    let mut decoder = FakeDecoder {
+        outputs: (0..1000).map(|_| failed_picture()).collect(),
+        ..FakeDecoder::default()
+    };
+    let mut feeder = DecodeFeed::new();
+    assert!(feed(&mut feeder, &mut decoder, 1, Idr).request_idr);
+    assert!(decoder.outputs.len() > 900, "it stops after a few errors");
 }

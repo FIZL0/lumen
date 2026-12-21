@@ -18,6 +18,9 @@
 use lumen_decode::{DecodeError, DecodedFrame, EncodedFrame, VideoDecoder};
 use lumen_proto::video::{FrameKind, VideoFrame};
 
+/// How many errors are taken out of the decoder for one frame. A dead decoder may give nothing else.
+const MAX_ERRORS: usize = 16;
+
 /// What feeding one frame did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Fed {
@@ -150,23 +153,26 @@ impl DecodeFeed {
     }
 }
 
-/// Gives each picture `decoder` holds to `out`. False when an error came out instead of a picture.
+/// Gives each picture `decoder` holds to `out`. False when an error came out instead of a picture. It goes on
+/// after an error, so that one left behind is not taken for the next IDR frame's.
 fn take_pictures(
     decoder: &mut dyn VideoDecoder,
     fed: &mut Fed,
     out: &mut dyn FnMut(DecodedFrame),
 ) -> bool {
-    loop {
+    let mut errors = 0;
+    while errors < MAX_ERRORS {
         match decoder.receive() {
             Ok(Some(f)) => {
                 fed.decoded = true;
                 out(f);
             }
-            Ok(None) => return true,
+            Ok(None) => break,
             Err(e) => {
                 tracing::debug!("decode: {e} in place of a picture");
-                return false;
+                errors += 1;
             }
         }
     }
+    errors == 0
 }
