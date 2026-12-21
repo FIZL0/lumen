@@ -11,10 +11,11 @@ Task: queued fix tasks for the findings in docs/research/app-use-verdicts.md.
 - Tried and failed: nothing else.
 
 ## Priority
-- Set to later: M2 (stats wrap), M3 (no feedback with stats off), X1 (crash on close), L6 (short window). None stops use.
+- Set to later: M2 (stats wrap, words break but can be read), M3 (no feedback with stats off), X1 (crash as the window closes, nothing is lost), L6 (only a 700x320 window), L9 (grey text is faint but readable, and main has new palettes), A6 (stale address text shows before pairing). None stops use.
+- F64d got a note: its connect-failure alert covers part of A5; B51 has the rest.
 
 ## Notes for fix agents
-- Several new tasks carry an automatic "still broken after Bxx" line from agent-runner. It looks like a file-overlap match and is mostly unrelated: B46 -> B20 (Android decoder), B54 -> F62 (frame rate), B67 -> B15.
+- Several new tasks carry an automatic "still broken after Bxx" line from agent-runner. It looks like a file-overlap match and is mostly unrelated. B45, B46, B47, B54, B56, B63 and B67 got a plan note saying to ignore theirs.
 - Only B44 -> B11 is related.
 
 ## Not verified
