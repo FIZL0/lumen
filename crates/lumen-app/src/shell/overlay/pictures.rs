@@ -67,7 +67,7 @@ fn toolbar(ctx: &egui::Context, latched: bool, more: bool, height: f32) {
         ctx,
         &keys,
         &Bindings::default(),
-&combos(),
+        &combos(),
         height,
         &Refused::default(),
     );
@@ -106,7 +106,7 @@ fn overlay_pictures() {
                 ctx,
                 &MobileKeys::new(),
                 &Bindings::default(),
-&combos(),
+                &combos(),
                 0.0,
                 &Refused::default(),
             );
@@ -132,7 +132,7 @@ fn overlay_pictures() {
             combo_sheet::show(
                 ctx,
                 &Bindings::default(),
-&combos(),
+                &combos(),
                 &host_commands(None),
                 &Refused::default(),
             );

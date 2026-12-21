@@ -155,7 +155,7 @@ useful on desktop).
   pointer, Q quit. Artemis and VoidLink send host-side combos (Alt+F4, Win+D, Ctrl+Shift+Esc, Ctrl+Alt+Del
   style) from a menu: press keys in order with accumulating modifiers, then release in reverse after a delay
   (needed on slow links). Combos are user-editable lists of `VK_*` names or hex codes. Scancodes go to the host
-  as Win32 VK codes, with Command mapped to Meta.
+  as Win32 VK codes, with Command mapped to Meta. Lumen has them now too (F69), as the person's Host key combos.
 - **Verdict: adapt.** This is lumen's *Key combo* engine and *Input grab*: a configurable prefix plus action
   table (adopt moonlight-qt's actions), a host-combo list with auto-release, and grab modes off, fullscreen,
   always. Keep Alt+Tab, Super and Alt+F4 on the host while grabbed, with an always-reachable ungrab combo.

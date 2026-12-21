@@ -19,7 +19,8 @@ was built on A from the desktop milestone (F10) on. The mock-ups on the page are
   one-time code (OTP) when nobody sits at the Host. Cancel sends the unpair request.
 - **Settings screen, in groups.** Opened with the gear on the Host list. Display (Resolution, Portrait, Frame
   rate, Scaling, Virtual display), Quality (Codec, Colour: 4:4:4 when able or 4:2:0 only, Automatic bitrate),
-  Input (Touch, Input grab on desktop, Key combo prefix), Sound and clipboard, and Finding computers.
+  Input (Touch, Input grab on desktop, Key combo prefix, Host key combos), Sound and clipboard, and Finding
+  computers.
 - **Stats overlay.** Three steps: off, one line (fps · ping · loss · decode ms), and full (adds codec, bitrate,
   Host ms and drops, and a line of per-stage times: the median ms over the last second of packets (first packet to
   whole frame), queue (waiting for the decoder), decode, copy (a hardware decoder's picture to CPU memory), redraw (waiting for the window to
@@ -100,8 +101,11 @@ Built:
   rate (Match this screen, 30, 60 or 120; 60 by default; Match this screen not on Android, as winit cannot read the
   refresh rate there), Scaling mode, Virtual display, Codec (Auto, H.264, HEVC or AV1) and Colour (4:4:4 when able
   or 4:2:0 only; F47), Automatic bitrate (or a slider when off, with a round knob and a value that can be typed),
-  Touch, Input grab (desktop only), Key combo prefix, Clipboard sync, and Local network and Tailscale.
-- Key combo cheat sheet, shown after the prefix is held for 0.5 s (`combo_sheet::HOLD`).
+  Touch, Input grab (desktop only), Key combo prefix, Host key combos (a list of the person's own combos, each
+  with its own page; F69), Clipboard sync, and Local network and Tailscale.
+- Key combo cheat sheet, shown after the prefix is held for 0.5 s (`combo_sheet::HOLD`). It also lists the Host
+  key combos, each with a digit: prefix + digit sends it. Digits count down from 0 (0, 9, 8...), so a combo keeps
+  its digit on every Host unless a Host has many commands; digits bound to a Key combo or used by a Host command are skipped (F69).
 - Stats overlay in three steps: Off, One line, Full. Its Key combo or the three-finger swipe up (and the Stats row
   of the phone Edge menu) steps Off → One line → Full → Off. One line: fps · ping · drops · decode ms · latency,
   then the Stream's status (size, codec, decoder). Full: that line (drops included), then size · codec (decoder) ·
@@ -121,13 +125,16 @@ Built:
 - Phone keyboard (F42): a draggable keyboard handle on the Stream screen while the soft keyboard is hidden
   (`mobile_keys.rs` `KeyboardHandle`, `shell/overlay/handle.rs`). The ⋯ button on the toolbar opens the More
   keys as a second row of the same kind right above the first, scrolling by itself (B39): a button for each of
-  the person's Key combos, then Home, End, PgUp, PgDn, Insert, Delete, PrintScreen and F1 to F12, with the
+  the person's Host key combos (F69), one for each Key combo, then Home, End, PgUp, PgDn, Insert, Delete,
+  PrintScreen and F1 to F12, with the
   latched modifiers applied to these keys (`extra_keys.rs`).
 - Edge menu (F43): a swipe in from the left edge of the phone Stream screen opens an iOS 5 action sheet from the bottom
   edge (F64e; it was a panel on the left) with End Stream, Next display, Stats, Paste as typing, Ctrl+Alt+Del, Portrait and Fit
   picture, and Cancel, whether or not the person's bindings give each a Key combo. A tap on a row runs it and closes
   the menu; Cancel closes it, like a tap beside the sheet. A Touch gesture bound to Send Ctrl+Alt+Del, the Edge menu
-  and the Key combo all send the same keys. Input grab and fullscreen are left out as on the ⋯ panel. The recogniser is
+  and the Key combo all send the same keys. Input grab and fullscreen are left out as on the ⋯ panel. A Host key
+  combos section (F69) sits between lumen's actions and the Host commands; a combo there goes alone, latched
+  modifiers dropped. The recogniser is
   `EdgeSwipe` in `shell/touch.rs`: a finger that starts within 20 points of the edge is held back from the
   trackpad until it moves 40 points right, and a tap or a drag or a second finger hands it on, so edge taps still
   reach the Host (`crates/lumen-app/src/shell/overlay/edge_menu.rs`, tests in `crates/lumen-app/tests/edge_menu.rs`).

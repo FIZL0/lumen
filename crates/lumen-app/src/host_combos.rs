@@ -28,7 +28,8 @@ pub const MODIFIERS: [Modifier; 4] = [
 ];
 
 /// The digits that send a Host key combo with the prefix, first combo first. The Host commands count up from 1 and
-/// differ from Host to Host, so these count down from 0: a combo keeps its digit whatever the Host.
+/// differ from Host to Host, so these count down from 0: a combo keeps its digit on every Host, unless a
+/// Host has so many commands that the two meet.
 const DIGITS: [Key; 10] = [
     Key::Digit0,
     Key::Digit9,
