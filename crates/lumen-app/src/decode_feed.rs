@@ -7,6 +7,9 @@
 //! (flushed). A flush on the first stuck frame made a slow decoder (Android's emulator) flush every few frames
 //! and never show a picture (R20).
 //!
+//! A decoder can also take a frame and fail to decode it, and say so only where the picture should come out
+//! (VideoToolbox does). That frame is lost in the same way, with no reset (B76).
+//!
 //! A reset cannot bring back a decoder whose codec service died (Android kills or restarts
 //! `media.c2` services): its flush fails too, and every frame after it failed again. So when the decoder fails
 //! again before it took any frame since its reset, the step asks for a new decoder instead (B20);
@@ -20,7 +23,7 @@ use lumen_proto::video::{FrameKind, VideoFrame};
 pub struct Fed {
     /// At least one decoded frame came out.
     pub decoded: bool,
-    /// The frame did not reach the decoder.
+    /// The frame was lost: it did not reach the decoder, or an error came out in place of a picture.
     pub dropped: bool,
     /// The decoder lost its reference frames: ask the Host for an IDR frame.
     pub request_idr: bool,
@@ -75,9 +78,9 @@ impl DecodeFeed {
         let mut sent = decoder.send(&encoded);
         if matches!(sent, Err(DecodeError::Full)) {
             // Take what the decoder holds, then hand the frame over again.
-            while let Ok(Some(f)) = decoder.receive() {
-                fed.decoded = true;
-                out(f);
+            // An error here is an earlier frame's: a predicted frame needs that one, an IDR frame does not.
+            if !take_pictures(decoder, &mut fed, out) && frame.kind != FrameKind::Idr {
+                return self.lost(fed);
             }
             sent = decoder.send(&encoded);
         }
@@ -109,18 +112,8 @@ impl DecodeFeed {
                 return self.lost(fed);
             }
         }
-        loop {
-            match decoder.receive() {
-                Ok(Some(f)) => {
-                    fed.decoded = true;
-                    out(f);
-                }
-                Ok(None) => break,
-                Err(e) => {
-                    tracing::debug!("decode: {e}");
-                    break;
-                }
-            }
+        if !take_pictures(decoder, &mut fed, out) {
+            return self.lost(fed);
         }
         fed
     }
@@ -154,5 +147,26 @@ impl DecodeFeed {
         fed.request_idr = true;
         self.waiting_for_idr = true;
         fed
+    }
+}
+
+/// Gives each picture `decoder` holds to `out`. False when an error came out instead of a picture.
+fn take_pictures(
+    decoder: &mut dyn VideoDecoder,
+    fed: &mut Fed,
+    out: &mut dyn FnMut(DecodedFrame),
+) -> bool {
+    loop {
+        match decoder.receive() {
+            Ok(Some(f)) => {
+                fed.decoded = true;
+                out(f);
+            }
+            Ok(None) => return true,
+            Err(e) => {
+                tracing::debug!("decode: {e} in place of a picture");
+                return false;
+            }
+        }
     }
 }
