@@ -152,3 +152,129 @@ fn a_second_start_does_not_keep_the_notice_longer() {
     notice.picture_back(back + Duration::from_secs(4));
     assert_eq!(notice.until(), Some(back + NOTICE_FOR));
 }
+
+// B47: a Stream set up again after a Host freeze asks whether the app still runs, and resumes it.
+
+mod mock_host;
+
+use std::sync::Arc;
+
+use lumen_app::config::{ChromaChoice, CodecChoice};
+use lumen_app::frame_times::FrameTimes;
+use lumen_app::session::{Session, SessionSink, StreamRequest};
+use lumen_decode::CpuFrame;
+use lumen_proto::http::App;
+use mock_host::{Info, MockHost};
+use tokio::sync::mpsc;
+
+struct Events(mpsc::UnboundedSender<SessionEvent>);
+
+impl SessionSink for Events {
+    fn event(&self, event: SessionEvent) {
+        let _ = self.0.send(event);
+    }
+    fn frame(&self, _frame: CpuFrame, _times: FrameTimes) {}
+}
+
+/// Starts a Stream on `host`, as the window does after a drop: with the server info from connect time.
+fn start_stream(host: &MockHost) -> (Session, mpsc::UnboundedReceiver<SessionEvent>) {
+    let request = StreamRequest {
+        connected: host.connected.clone(),
+        app: App {
+            id: 881448767,
+            title: "Desktop".into(),
+            hdr_supported: false,
+            uuid: None,
+            idx: None,
+        },
+        width: 1280,
+        height: 720,
+        fps: 60,
+        bitrate_kbps: 10_000,
+        codec: CodecChoice::H264,
+        chroma: ChromaChoice::Yuv420,
+        virtual_display: false,
+        audio: false,
+        display: None,
+    };
+    let (tx, rx) = mpsc::unbounded_channel();
+    let runtime = tokio::runtime::Handle::current();
+    (Session::start(&runtime, request, Arc::new(Events(tx))), rx)
+}
+
+/// The Stream's next event, within a time no working setup comes near.
+async fn next(events: &mut mpsc::UnboundedReceiver<SessionEvent>) -> SessionEvent {
+    tokio::time::timeout(Duration::from_secs(25), events.recv())
+        .await
+        .expect("the Stream says something")
+        .expect("the Stream's sink is alive")
+}
+
+/// Starts a Stream on `host` and checks that it runs: it starts, and still sends statistics after.
+async fn assert_streams(host: &MockHost) {
+    let (_session, mut events) = start_stream(host);
+    let started = next(&mut events).await;
+    assert!(
+        matches!(started, SessionEvent::Started { .. }),
+        "the Stream starts again, got {started:?} after {:?}",
+        host.paths()
+    );
+    let running = next(&mut events).await;
+    assert!(
+        matches!(running, SessionEvent::Stats(_)),
+        "the Stream continues, got {running:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_that_answers_after_a_freeze_gets_a_resume() {
+    let host = MockHost::start(&[Info::Silent, Info::Running], true);
+    assert_streams(&host).await;
+    assert_eq!(host.paths(), ["/serverinfo", "/serverinfo", "/resume"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_that_hangs_up_a_few_times_gets_a_resume() {
+    let host = MockHost::start(&[Info::HangUp, Info::HangUp, Info::Running], true);
+    assert_streams(&host).await;
+    assert_eq!(host.paths().last().unwrap(), "/resume");
+    assert!(!host.paths().contains(&"/launch".to_string()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_launch_refused_for_a_running_app_becomes_a_resume() {
+    let host = MockHost::start(&[Info::Free], true);
+    assert_streams(&host).await;
+    assert_eq!(host.paths(), ["/serverinfo", "/launch", "/resume"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_with_no_app_running_gets_a_launch() {
+    let host = MockHost::start(&[Info::Free], false);
+    assert_streams(&host).await;
+    assert_eq!(host.paths(), ["/serverinfo", "/launch"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_that_refuses_this_client_ends_the_stream_at_once() {
+    let host = MockHost::start(&[Info::Unpaired], true);
+    let (_session, mut events) = start_stream(&host);
+    let end = next(&mut events).await;
+    assert!(
+        matches!(&end, SessionEvent::Ended(Err(why)) if why.contains("not authorized")),
+        "got {end:?}"
+    );
+    assert_eq!(host.paths(), ["/serverinfo"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ending_the_stream_while_the_host_is_silent_starts_nothing() {
+    let host = MockHost::start(&[Info::Silent], true);
+    let (session, mut events) = start_stream(&host);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let asked = Instant::now();
+    session.stop(false);
+    assert_eq!(next(&mut events).await, SessionEvent::Ended(Ok(())));
+    assert!(asked.elapsed() < Duration::from_secs(2));
+    assert!(host.paths().iter().all(|p| p == "/serverinfo"));
+}

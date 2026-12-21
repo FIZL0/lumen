@@ -15,7 +15,7 @@ use lumen_decode::{Acceleration, Codec, CpuFrame, DecoderConfig};
 use lumen_proto::audio::{AudioDepacketizer, AudioEvent, AudioKey};
 use lumen_proto::control::{ControlConfig, ControlEvent, ControlStream, TerminationReason};
 use lumen_proto::displays::HostDisplay;
-use lumen_proto::http::{App, HostError, HostKind, LaunchRequest};
+use lumen_proto::http::{App, HostClient, HostError, HostKind, LaunchRequest};
 use lumen_proto::input::InputPacket;
 use lumen_proto::rtsp::{
     EncryptionFlags, RtspError, StreamConfig, StreamSetup, VideoCodec, setup_stream,
@@ -31,6 +31,7 @@ use crate::decode_feed::DecodeFeed;
 use crate::frame_times::{FrameTimes, InDecoder};
 use crate::host_stop;
 use crate::hosts::Connected;
+use crate::launch_or_resume;
 use crate::remote::is_remote;
 use crate::stats::{StatsCounter, StreamStats};
 
@@ -372,28 +373,11 @@ pub fn stream_config(
 /// The Stream set up: the RTSP result, the media key and its id, the codec and whether it is 4:4:4.
 type Launched = (StreamSetup, AesKey, i32, VideoCodec, bool);
 
-async fn launch(request: &StreamRequest) -> Result<Launched, String> {
+async fn launch(request: &StreamRequest, app_runs: bool) -> Result<Launched, String> {
     let Connected { client, info, ip } = &request.connected;
     let (key, key_id) = random_key();
     let launch = launch_request(request, key.clone(), key_id);
-    // A fresh serverinfo: a Stream set up again after a resize finds the app still running.
-    let running = client
-        .server_info()
-        .await
-        .ok()
-        .and_then(|i| i.running_app())
-        .or(info.running_app());
-    let reply = if running.is_some() {
-        client
-            .resume(&launch)
-            .await
-            .map_err(|e| format!("resume: {e}"))?
-    } else {
-        client
-            .launch(&launch)
-            .await
-            .map_err(|e| format!("launch: {e}"))?
-    };
+    let reply = launch_or_resume::launch_or_resume(client, &launch, app_runs).await?;
 
     let mut codec = choose_codec(request.codec, info.codec_mode_support);
     // Cleared when the Host listed 4:4:4 but refused to set it up: the next try asks for 4:2:0.
@@ -439,13 +423,30 @@ async fn asked_to_stop(commands: &mut mpsc::UnboundedReceiver<Command>) -> bool 
     false
 }
 
+/// Asks the Host to end its app, with one short try: the Host may be away, and its app with it.
+async fn cancel_once(client: &HostClient) {
+    let _ = tokio::time::timeout(Duration::from_secs(1), client.cancel()).await;
+}
+
 /// Runs the Stream to its end, and gives the event that says how it ended (`Err`: it never got going).
 async fn run(
     request: StreamRequest,
     sink: Arc<dyn SessionSink>,
     mut commands: mpsc::UnboundedReceiver<Command>,
 ) -> Result<SessionEvent, String> {
-    let (setup, key, key_id, codec, yuv444) = launch(&request).await?;
+    // The Host may take a while to answer: the person can end the Stream meanwhile, and then nothing starts.
+    let client = &request.connected.client;
+    let app_runs = tokio::select! {
+        biased;
+        quit_app = asked_to_stop(&mut commands) => {
+            if quit_app {
+                cancel_once(client).await;
+            }
+            return Ok(SessionEvent::Ended(Ok(())));
+        }
+        app_runs = launch_or_resume::app_runs(client) => app_runs?,
+    };
+    let (setup, key, key_id, codec, yuv444) = launch(&request, app_runs).await?;
     let ip = request.connected.ip;
     let control_config = ControlConfig {
         addr: (ip, setup.control_port).into(),
@@ -653,8 +654,7 @@ async fn run(
         );
         let quit = async {
             if asked_to_stop(&mut commands).await {
-                // One short try: the Host may be away, and its app with it.
-                let _ = tokio::time::timeout(Duration::from_secs(1), client.cancel()).await;
+                cancel_once(client).await;
             }
         };
         return Ok(host_stop::end(watch, quit, why.clone()).await);
