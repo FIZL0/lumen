@@ -14,13 +14,15 @@ The list went from 15 checks in 14 entries (T94, B76, B71, B77 and, during the t
 - Added a plan note to T74a, and a line in the Android phone group, for B70.
 - Edited the live list in the main checkout's runner folder.
 - The list before and after the change is kept in this folder as by-hand.before.json and by-hand.after.json.
-- T94's check was merged into B72's line, and B71's into T56's iPhone sound line. Both checks are still there to do, in one sitting.
+- Merged B71's check into T56's iPhone sound line. Both are still there to do, in one sitting.
+- Dropped T94's check as stale: it only measures, like B38a, which T91 dropped, and the lag it was about is fixed (B38b).
 
 ## Where each entry went
 
 | Where | Entries |
 |---|---|
-| Kept on the list (9 checks in 8 entries) | B7 speakers; F50 Wake a sleeping computer; F56 touch feel on the iPhone; B26 Wi-Fi to mobile data; T56 iPhone sound (with B71's check) and home indicator swipe; F62 on Windows; B39 iPad; B72 (with T94's check) |
+| Kept on the list (9 checks in 8 entries) | B7 speakers; F50 Wake a sleeping computer; F56 touch feel on the iPhone; B26 Wi-Fi to mobile data; T56 iPhone sound (with B71's check) and home indicator swipe; F62 on Windows; B39 iPad; B72 on the person's own iPhone |
+| Dropped as stale | T94 Stats reading while a Stream feels laggy |
 | Moved to T103 (T490's own Sunshine) | B44 Paste as typing on a Linux Host with a real uinput keyboard |
 | Moved to T104 (iPhone 15 Pro) | B76 and B77 a real failed VideoToolbox decode |
 | Moved to T74a (Android phone) | B70 lumen follows light and dark at once |
@@ -32,5 +34,6 @@ The list went from 15 checks in 14 entries (T94, B76, B71, B77 and, during the t
 ## Not verified
 
 - The kept checks were not run.
+- A real MediaCodec failure (B77) has only a line in the Android phone group of docs/checks.md; it waits for T104's result.
 - The two new tasks have not run. Pairing with the T490's Sunshine from this desktop was not tried. Whether damaged frames make VideoToolbox fail is not known.
 - That the runner's page shows the new list after this lands.
