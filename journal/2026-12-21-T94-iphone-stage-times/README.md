@@ -8,9 +8,9 @@ Task: the check B38a left by hand. On the iPhone 15 Pro, open a Stream while it 
 
 ## Numbers
 
-At the start of the run, the Stage line (Full) read: packets 2.0, queue 0.1, decode 6.7, copy 0.9, redraw 0.0, upload 2.3, present 0.9 ms, 0 replaced. The picture is [full-stats.jpg](full-stats.jpg) in this folder.
+At the start of the run, the Stage line (Full) read: packets 2.0, queue 0.1, decode 6.7, copy 0.9, redraw 0.0, upload 2.3, present 0.9 ms, 0 replaced.
 
-About 50 s later it read: packets 2.0, queue 0.1, decode 6.8, copy 1.0, redraw 0.0, upload 2.1, present 0.8 ms, 2 replaced. The replaced count is for that last second.
+About 50 s later it read: packets 2.0, queue 0.1, decode 6.8, copy 1.0, redraw 0.0, upload 2.1, present 0.8 ms, 2 replaced. The replaced count is for that last second. This is the reading in [full-stats.jpg](full-stats.jpg).
 
 Whole run, one run of about 60 s, from lumen's log. Median / p95 / max, in ms:
 
