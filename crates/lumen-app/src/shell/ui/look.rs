@@ -18,13 +18,13 @@ pub const TARGET: f32 = 44.0;
 /// The content column's widest, so a desktop window does not stretch the rows across a wide screen.
 const COLUMN: f32 = 620.0;
 /// How high a row with a line under its title is.
-const ROW_WITH_DETAIL: f32 = 60.0;
+pub const ROW_WITH_DETAIL: f32 = 60.0;
 /// A sheet's widest.
 const SHEET: f32 = 520.0;
 /// Below this width (points) a sheet hangs from the bottom edge; at or above it, it is a centred dialog.
 pub const NARROW_WIDTH: f32 = 560.0;
 
-/// The space the screens leave above [`title_bar`] and [`back_bar`]; the bar covers it.
+/// The space the screens leave above [`back_bar`]; the bar covers it.
 const ABOVE_BAR: f32 = 4.0;
 /// The space between a group's edge and its rows' content.
 const ROW_PAD: f32 = 10.0;
@@ -127,6 +127,14 @@ pub fn note(ui: &mut Ui, text: &str) {
 fn inset(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     let space = ui.available_rect_before_wrap().shrink2(vec2(9.0, 0.0));
     ui.scope_builder(UiBuilder::new().max_rect(space), add);
+}
+
+/// What sits before the line under a row's title, in the same space, so the line stays put when it changes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Mark {
+    Dot(Color32),
+    /// Not known yet.
+    Spinner,
 }
 
 /// Rows drawn inside one grouped table, with a line between them.
@@ -234,7 +242,6 @@ impl Group<'_> {
     }
 
     /// A row still being looked for: grey bars where an icon, a title and a line will be, as high as such a row.
-    #[cfg_attr(not(test), allow(dead_code))] // the Host list while it searches (F64b)
     pub fn skeleton(&mut self) {
         self.next();
         let size = vec2(self.ui.available_width(), ROW_WITH_DETAIL);
@@ -266,6 +273,18 @@ impl Group<'_> {
         icon: Option<Icon>,
         title: &str,
         detail: Option<(&str, Option<Color32>)>,
+        trailing: impl FnOnce(&mut Ui),
+    ) -> Response {
+        let detail = detail.map(|(text, dot)| (text, dot.map(Mark::Dot)));
+        self.marked_row(icon, title, detail, trailing)
+    }
+
+    /// [`Group::tap_row`] with a dot or a small spinner before the line under its title.
+    pub fn marked_row(
+        &mut self,
+        icon: Option<Icon>,
+        title: &str,
+        detail: Option<(&str, Option<Mark>)>,
         trailing: impl FnOnce(&mut Ui),
     ) -> Response {
         self.next();
@@ -316,11 +335,25 @@ impl Group<'_> {
                 ui.add_space(((height - lines) / 2.0).max(0.0));
                 let bold = ios5::font(ui.ctx(), 17.0, true);
                 ui.add(egui::Label::new(egui::RichText::new(title).font(bold)).truncate());
-                if let Some((text, dot)) = detail {
+                if let Some((text, mark)) = detail {
                     ui.horizontal(|ui| {
-                        if let Some(dot) = dot {
-                            let (spot, _) = ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
-                            ui.painter().circle_filled(spot.center(), 3.5, dot);
+                        if let Some(mark) = mark {
+                            let (spot, seen) =
+                                ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
+                            match mark {
+                                Mark::Dot(colour) => {
+                                    ui.painter().circle_filled(spot.center(), 3.5, colour);
+                                }
+                                Mark::Spinner => {
+                                    seen.widget_info(|| {
+                                        let role = egui::Role::ProgressIndicator;
+                                        egui::WidgetInfo::labeled(role, true, "Working")
+                                    });
+                                    let on_dark = pressed || ui.visuals().dark_mode;
+                                    let spokes = (1.3, 2.8, 6.0);
+                                    ios5::paint_spinner(ui, spot.center(), spokes, on_dark);
+                                }
+                            }
                         }
                         ui.add(
                             egui::Label::new(
@@ -398,6 +431,16 @@ pub fn secondary(ui: &mut Ui, text: &str, danger: bool) -> Response {
     ios5::glossy(ui, text, gloss)
 }
 
+/// [`secondary`] while what it started still runs: a spinner beside its words, and it takes no taps.
+pub fn secondary_working(ui: &mut Ui, text: &str) {
+    let button = ui
+        .add_enabled_ui(false, |ui| secondary(ui, text, false))
+        .inner;
+    let words = ios5::fitted(ui.painter(), text, 18.0, button.rect.width() - 20.0);
+    let centre = button.rect.center() - vec2(words.size().x / 2.0 + 20.0, 0.0);
+    ios5::paint_spinner(ui, centre, (2.0, 6.0, 9.0), false);
+}
+
 /// The icons lumen draws itself, so they look the same with any font.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
@@ -406,7 +449,6 @@ pub enum Icon {
     Chevron,
     More,
     Computer,
-    Refresh,
 }
 
 /// An icon button with a 44-point target: a bar button in a nav bar, the bare icon anywhere else. `label` names it
@@ -511,27 +553,11 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: Icon, colour: Color
                 stroke,
             );
         }
-        Icon::Refresh => {
-            let shape = egui::epaint::PathShape::line(
-                (0..=20)
-                    .map(|i| {
-                        let a = 0.4 + i as f32 / 20.0 * 5.2;
-                        c + vec2(a.cos(), a.sin()) * r * 0.8
-                    })
-                    .collect(),
-                stroke,
-            );
-            painter.add(shape);
-            let end = c + vec2(5.6f32.cos(), 5.6f32.sin()) * r * 0.8;
-            painter.line_segment([end, end + vec2(0.0, -r * 0.5)], stroke);
-            painter.line_segment([end, end + vec2(-r * 0.5, 0.0)], stroke);
-        }
     }
 }
 
 /// A nav bar as wide as the window, at the top of the space left in `ui`: `left` and `right` hold its buttons (the
 /// right ones are drawn from the edge in), `title` sits in the middle.
-#[cfg_attr(not(test), allow(dead_code))] // the screens the kit's next users lay out (F64b, F64c)
 pub fn nav_bar<L, R>(
     ui: &mut Ui,
     title: &str,
@@ -573,11 +599,6 @@ fn nav_bar_over<L, R>(
     let room = (area.width() - 2.0 * (taken + 8.0)).max(0.0);
     ios5::nav_title(ui, bar, title, room);
     (l, r)
-}
-
-/// A screen's top bar: a nav bar with its title and `trailing` buttons on the right.
-pub fn title_bar(ui: &mut Ui, title: &str, trailing: impl FnOnce(&mut Ui)) {
-    nav_bar_over(ui, ABOVE_BAR, title, |_| {}, trailing);
 }
 
 /// A pushed screen's top bar: a pointed back button and the title. True when Back was tapped.

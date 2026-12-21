@@ -883,7 +883,15 @@ pub fn spinner(ui: &mut Ui, large: bool) {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
     response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ProgressIndicator, true, "Working"));
-    if !ui.is_rect_visible(rect) {
+    let on_dark = large || ui.visuals().dark_mode;
+    paint_spinner(ui, rect.center(), (width, from, to), on_dark);
+}
+
+/// The spinner's spokes around `centre`, `(width, from, to)` points wide and that far from it, white when they lie
+/// `on_dark`.
+pub fn paint_spinner(ui: &Ui, centre: Pos2, spokes: (f32, f32, f32), on_dark: bool) {
+    let (width, from, to) = spokes;
+    if !ui.is_rect_visible(Rect::from_center_size(centre, Vec2::splat(2.0 * to))) {
         return;
     }
     let turned = if motion::reduced(ui.ctx()) {
@@ -892,7 +900,6 @@ pub fn spinner(ui: &mut Ui, large: bool) {
         ui.ctx().request_repaint();
         spokes_turned(ui.input(|i| i.time))
     };
-    let on_dark = large || ui.visuals().dark_mode;
     // Half a cap of the round end each way.
     let bar = Rect::from_min_max(
         pos2(-width / 2.0, -to - width / 2.0),
@@ -909,7 +916,7 @@ pub fn spinner(ui: &mut Ui, large: bool) {
             egui::emath::Rot2::from_angle(std::f32::consts::TAU / 12.0 * (k + turned) as f32);
         let points = spoke
             .iter()
-            .map(|p| rect.center() + turn * p.to_vec2())
+            .map(|p| centre + turn * p.to_vec2())
             .collect();
         ui.painter()
             .add(PathShape::convex_polygon(points, colour, Stroke::NONE));

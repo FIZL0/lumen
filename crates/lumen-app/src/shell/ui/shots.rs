@@ -24,7 +24,7 @@ fn default_insets(size: egui::Vec2) -> Option<MarginF32> {
     (size.x < 600.0).then_some(PHONE_INSETS)
 }
 
-fn input_with(
+pub fn input_with(
     size: egui::Vec2,
     insets: Option<MarginF32>,
     time: f64,
