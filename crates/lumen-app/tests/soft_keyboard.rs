@@ -1,10 +1,11 @@
-//! The soft-keyboard bridge's queue and show/hide hook. One test, because the bridge is process-wide state
-//! and tests in one binary run in parallel.
+//! The soft-keyboard bridge: its queue, show/hide hook and reported height in one test, because they are
+//! process-wide state and tests in one binary run in parallel; and the height's slide by itself.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
-use lumen_app::soft_keyboard::{self, SoftKey};
+use lumen_app::soft_keyboard::{self, Curve, HeightSlide, SoftKey};
 
 static SHOWN: AtomicU8 = AtomicU8::new(0);
 
@@ -46,4 +47,58 @@ fn queue_waker_and_visibility_hook() {
         ]
     );
     assert!(soft_keyboard::drain().is_empty());
+
+    // A new height wakes the shell once; the same one again is no news.
+    assert!(!soft_keyboard::take_height_changed());
+    soft_keyboard::report_height(336.0, Duration::ZERO, Curve::LINEAR);
+    soft_keyboard::report_height(336.0, Duration::ZERO, Curve::LINEAR);
+    assert_eq!(wakes.load(Ordering::SeqCst), 4);
+    assert!(soft_keyboard::take_height_changed());
+    assert!(!soft_keyboard::take_height_changed());
+    assert_eq!(soft_keyboard::height(Instant::now()), (336.0, false));
+}
+
+#[test]
+fn the_height_slides_from_where_it_is_and_stays() {
+    let mut h = HeightSlide::HIDDEN;
+    let t = Instant::now();
+    let ms = Duration::from_millis;
+    assert_eq!(h.at(t), (0.0, false));
+    assert!(h.go(336.0, ms(200), Curve::LINEAR, t));
+    assert_eq!(h.at(t), (0.0, true));
+    let (half, moving) = h.at(t + ms(100));
+    assert!((half - 168.0).abs() < 0.5 && moving, "{half}");
+    assert_eq!(h.at(t + ms(200)), (336.0, false));
+    // The same height again (Android is asked every turn) does not start the slide over.
+    assert!(!h.go(336.0, ms(200), Curve::LINEAR, t + ms(50)));
+    assert!((h.at(t + ms(100)).0 - 168.0).abs() < 0.5);
+    // Turned round halfway up: down from there, with no jump.
+    assert!(h.go(0.0, ms(200), Curve::LINEAR, t + ms(100)));
+    assert!((h.at(t + ms(100)).0 - 168.0).abs() < 0.5);
+    assert!((h.at(t + ms(200)).0 - 84.0).abs() < 0.5);
+    assert_eq!(h.at(t + ms(300)), (0.0, false));
+    // No time at all (the phone turned): there at once. Nonsense is no keyboard.
+    assert!(h.go(291.0, Duration::ZERO, Curve::LINEAR, t + ms(300)));
+    assert_eq!(h.at(t + ms(300)), (291.0, false));
+    assert!(h.go(-5.0, Duration::ZERO, Curve::LINEAR, t + ms(300)));
+    assert_eq!(h.at(t + ms(300)), (0.0, false));
+}
+
+#[test]
+fn every_curve_starts_at_0_ends_at_1_and_never_goes_back() {
+    let ios = (0..=3).chain([7]).map(Curve::from_ios);
+    for curve in ios.chain([Curve::ANDROID_SHOW, Curve::ANDROID_HIDE]) {
+        assert_eq!((curve.at(0.0), curve.at(1.0)), (0.0, 1.0));
+        let mut last = 0.0;
+        for i in 1..=100 {
+            let at = curve.at(i as f32 / 100.0);
+            assert!(
+                (last - 0.001..=1.001).contains(&at),
+                "{curve:?} at {i}: {at}"
+            );
+            last = at;
+        }
+    }
+    assert!((Curve::LINEAR.at(0.3) - 0.3).abs() < 0.001);
+    assert!(Curve::from_ios(7).at(0.3) > 0.6, "the keyboard starts fast");
 }

@@ -25,6 +25,7 @@ struct ARect {
 
 // GameCommonInsetsType (GameActivity.h), a `uint8_t` enum.
 const INSETS_DISPLAY_CUTOUT: u8 = 1;
+const INSETS_IME: u8 = 2;
 const INSETS_SYSTEM_BARS: u8 = 6;
 
 unsafe extern "C" {
@@ -83,6 +84,16 @@ pub fn keyboard_visible() -> Option<bool> {
     // android-activity's glue has seen `android_main`'s thread finish, and this runs on that thread, so the
     // struct cannot be freed under it.
     Some(unsafe { GameActivity_isSoftwareKeyboardVisible(activity) })
+}
+
+/// How much of the window's bottom the docked soft keyboard covers, in physical pixels: 0 when it is hidden,
+/// floating, or a hardware keyboard types. During a slide this is already where the keyboard goes.
+pub fn keyboard_height() -> Option<i32> {
+    let activity = native_activity()?;
+    let mut r = ARect::default();
+    // SAFETY: as in `keyboard_visible`; the kind is a valid GameCommonInsetsType and `r` a writable ARect.
+    unsafe { GameActivity_getWindowInsets(activity, INSETS_IME, &mut r) };
+    Some(r.bottom)
 }
 
 /// Whether GameActivity's editor (its `GameTextInput`) exists yet, so that `AndroidApp::text_input_state` may

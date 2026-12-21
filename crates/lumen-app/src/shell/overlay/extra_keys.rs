@@ -1,16 +1,17 @@
 //! The phone Stream screen's keyboard toolbar. While the soft keyboard is hidden, only the keyboard handle
-//! (`overlay::handle`) is drawn. While it is shown: the extra-keys row ([`ExtraKey::ROW`]) with latched
-//! Ctrl/Alt/Super highlighted, the ⋯ button, and the button that hides the keyboard; ⋯ opens a panel under
-//! them with the person's Key combo buttons and F1 to F12 ([`more_keys`]).
+//! (`overlay::handle`) is drawn. While it is shown: one full-width row on top of it, with the extra-keys row
+//! ([`ExtraKey::ROW`], latched Ctrl/Alt/Super highlighted) and the ⋯ button, which scroll sideways under a
+//! finger, and at the right end, always in reach, the button that hides the keyboard. ⋯ opens a second row of
+//! the same kind above it, the More keys: the person's Key combo buttons and F1 to F12 ([`more_keys`]).
 //!
-//! It sits at the top right of the screen, where the soft keyboard (which comes up from the bottom) never
-//! covers it, and wraps onto more lines when a phone held upright is too narrow for one. egui's built-in
-//! fonts have no arrow, ellipsis or keyboard symbols, so those buttons are drawn as shapes.
+//! The rows go up and down with the soft keyboard ([`crate::soft_keyboard::height`]). egui's built-in fonts
+//! have no arrow, ellipsis or keyboard symbols, so those buttons are drawn as shapes.
 
 use lumen_input::Bindings;
 
 use super::handle::{self, HandleTap};
 use crate::mobile_keys::{ExtraKey, KeyboardHandle, MobileKeys, MoreKey, more_keys};
+use crate::soft_keyboard::toolbar_bottom;
 
 /// What a tap on the toolbar asks for.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -27,18 +28,24 @@ pub enum Tap {
     Handle(KeyboardHandle),
 }
 
-/// Big enough for a finger.
-const BUTTON: egui::Vec2 = egui::vec2(44.0, 36.0);
+/// A row's height and a button's least width: big enough for a finger.
+const ROW_HEIGHT: f32 = 44.0;
+/// How much smaller than its place a button is drawn, on each side. It takes taps over the whole place, so no
+/// tap falls between two buttons.
+const INSET: egui::Vec2 = egui::vec2(2.0, 4.0);
+/// Between a button's drawn edge and its text.
+const PADDING: f32 = 8.0;
 
-/// Draws the toolbar (or the keyboard handle while the soft keyboard is hidden): the button tapped in this
-/// frame, if any, and the drawn rect (in points), for the shell to keep touches that start on it from the
-/// Host.
+/// Draws the toolbar on top of a soft keyboard `height` points high now (or the keyboard handle once the soft
+/// keyboard is hidden and gone): the button tapped in this frame, if any, and the drawn rect (in points), for
+/// the shell to keep touches that start on it from the Host.
 pub fn show(
     ctx: &egui::Context,
     keys: &MobileKeys,
     bindings: &Bindings,
+    height: f32,
 ) -> (Option<Tap>, egui::Rect) {
-    if !keys.soft_keyboard_shown() {
+    if !keys.soft_keyboard_shown() && height <= 0.0 {
         let (tap, rect) = handle::show(ctx, keys.handle());
         let tap = tap.map(|t| match t {
             HandleTap::Open => Tap::Toggle,
@@ -46,80 +53,123 @@ pub fn show(
         });
         return (tap, rect);
     }
-    let (tap, _, rect) = show_buttons(ctx, keys, bindings);
+    let (tap, _, rect) = show_buttons(ctx, keys, bindings, height);
     (tap, rect)
 }
 
-/// The toolbar while the soft keyboard is shown, and where each button went.
+/// The toolbar's rows, and where each button went (scrolled out of sight ones too).
 fn show_buttons(
     ctx: &egui::Context,
     keys: &MobileKeys,
     bindings: &Bindings,
+    height: f32,
 ) -> (Option<Tap>, Vec<(Tap, egui::Rect)>, egui::Rect) {
-    let mut tap = None;
-    let mut buttons = Vec::new();
-    let width = (ctx.content_rect().width() - 24.0).max(BUTTON.x);
-    let area = egui::Area::new(egui::Id::unique("lumen-extra-keys"))
-        .anchor(egui::Align2::RIGHT_TOP, [-8.0, 8.0])
+    // The rows' background goes from edge to edge; their buttons stay clear of a cutout.
+    let screen = ctx.viewport_rect();
+    let safe = ctx.content_rect();
+    let bottom = toolbar_bottom(screen.bottom(), safe.bottom(), height);
+    let rows = if keys.more_shown() { 2.0 } else { 1.0 };
+    let toolbar = egui::Rect::from_min_max(
+        egui::pos2(screen.left(), bottom - rows * ROW_HEIGHT),
+        egui::pos2(screen.right(), bottom),
+    );
+    let mut buttons = Buttons::default();
+    egui::Area::new(egui::Id::unique("lumen-extra-keys"))
+        .fixed_pos(toolbar.min)
+        .constrain(false)
+        .fade_in(false)
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
             // Dark whatever the phone's theme, to stand out over the Host's desktop.
             ui.style_mut().visuals = egui::Visuals::dark();
-            egui::Frame::new()
-                .fill(egui::Color32::from_black_alpha(170))
-                .corner_radius(6.0)
-                .inner_margin(4.0)
-                .show(ui, |ui| {
-                    ui.set_max_width(width);
-                    ui.horizontal_wrapped(|ui| {
-                        let shown = keys.soft_keyboard_shown();
-                        let mut add = |ui: &mut egui::Ui, which: Tap, selected: bool| {
-                            let label = match which {
-                                Tap::Key(key) if !is_arrow(key) => key.label().to_string(),
-                                Tap::MoreKey(key) => key.label(),
-                                _ => String::new(),
-                            };
-                            let mut text = egui::RichText::new(label).size(16.0);
-                            if selected {
-                                text = text.strong();
-                            }
-                            let response =
-                                ui.add(egui::Button::new(text).selected(selected).min_size(BUTTON));
-                            let colour = ui
-                                .style()
-                                .interact_selectable(&response, selected)
-                                .fg_stroke
-                                .color;
-                            match which {
-                                Tap::Toggle => paint_keyboard(ui.painter(), response.rect, colour),
-                                Tap::Key(key) if is_arrow(key) => {
-                                    paint_arrow(ui.painter(), response.rect, key, colour)
-                                }
-                                Tap::More => paint_dots(ui.painter(), response.rect, colour),
-                                _ => {}
-                            }
-                            if response.clicked() {
-                                tap = Some(which);
-                            }
-                            buttons.push((which, response.rect));
-                        };
-                        if shown {
-                            for key in ExtraKey::ROW {
-                                add(ui, Tap::Key(key), keys.is_latched(key));
-                            }
-                            add(ui, Tap::More, keys.more_shown());
+            ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+            ui.set_clip_rect(toolbar);
+            ui.allocate_rect(toolbar, egui::Sense::hover());
+            ui.painter()
+                .rect_filled(toolbar, 0.0, egui::Color32::from_black_alpha(200));
+
+            let row = egui::Rect::from_min_max(
+                egui::pos2(safe.left(), bottom - ROW_HEIGHT),
+                egui::pos2(safe.right(), bottom),
+            );
+            let (scrolled, hide) =
+                row.split_left_right_at_x((row.right() - ROW_HEIGHT).max(row.left()));
+            scroll_row(ui, "row", scrolled, |ui| {
+                for key in ExtraKey::ROW {
+                    buttons.add(ui, Tap::Key(key), keys.is_latched(key));
+                }
+                buttons.add(ui, Tap::More, keys.more_shown());
+            });
+            ui.scope_builder(egui::UiBuilder::new().max_rect(hide), |ui| {
+                buttons.add(ui, Tap::Toggle, keys.soft_keyboard_shown());
+            });
+            if keys.more_shown() {
+                scroll_row(
+                    ui,
+                    "more",
+                    row.translate(egui::vec2(0.0, -ROW_HEIGHT)),
+                    |ui| {
+                        for key in more_keys(bindings) {
+                            buttons.add(ui, Tap::MoreKey(key), false);
                         }
-                        add(ui, Tap::Toggle, shown);
-                        if shown && keys.more_shown() {
-                            ui.end_row();
-                            for key in more_keys(bindings) {
-                                add(ui, Tap::MoreKey(key), false);
-                            }
-                        }
-                    });
-                });
+                    },
+                );
+            }
         });
-    (tap, buttons, area.response.rect)
+    (buttons.tap, buttons.drawn, toolbar)
+}
+
+/// One line of buttons in `rect` that a finger scrolls sideways, and that glides on after a flick.
+fn scroll_row(ui: &mut egui::Ui, name: &str, rect: egui::Rect, add: impl FnOnce(&mut egui::Ui)) {
+    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+        egui::ScrollArea::horizontal()
+            .id_salt(name)
+            .auto_shrink(false)
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+            .scroll_source(egui::scroll_area::ScrollSource::ALL)
+            .show(ui, |ui| ui.horizontal(add));
+    });
+}
+
+/// The buttons drawn so far in this frame, and the one tapped.
+#[derive(Default)]
+struct Buttons {
+    tap: Option<Tap>,
+    drawn: Vec<(Tap, egui::Rect)>,
+}
+
+impl Buttons {
+    fn add(&mut self, ui: &mut egui::Ui, which: Tap, selected: bool) {
+        let label = match which {
+            Tap::Key(key) if !is_arrow(key) => key.label().to_string(),
+            Tap::MoreKey(key) => key.label(),
+            _ => String::new(),
+        };
+        let text = ui.painter().layout_no_wrap(
+            label,
+            egui::FontId::proportional(16.0),
+            egui::Color32::PLACEHOLDER,
+        );
+        let width = (text.size().x + 2.0 * (PADDING + INSET.x)).max(ROW_HEIGHT);
+        let (rect, response) =
+            ui.allocate_exact_size(egui::vec2(width, ROW_HEIGHT), egui::Sense::click());
+        let visuals = ui.style().interact_selectable(&response, selected);
+        let colour = visuals.fg_stroke.color;
+        let painter = ui.painter();
+        painter.rect_filled(rect.shrink2(INSET), 6.0, visuals.weak_bg_fill);
+        match which {
+            Tap::Toggle => paint_keyboard(painter, rect, colour),
+            Tap::Key(key) if is_arrow(key) => paint_arrow(painter, rect, key, colour),
+            Tap::More => paint_dots(painter, rect, colour),
+            _ => {
+                painter.galley(rect.center() - text.size() / 2.0, text, colour);
+            }
+        }
+        if response.clicked() {
+            self.tap = Some(which);
+        }
+        self.drawn.push((which, rect));
+    }
 }
 
 fn is_arrow(key: ExtraKey) -> bool {
@@ -184,6 +234,9 @@ mod tests {
     /// An upright phone, in points.
     const SCREEN: egui::Vec2 = egui::vec2(390.0, 844.0);
 
+    /// Soft keyboard heights: none (a hardware keyboard), and a phone's without and with its suggestions.
+    const HEIGHTS: [f32; 3] = [0.0, 291.0, 336.0];
+
     fn input(events: Vec<egui::Event>) -> egui::RawInput {
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, SCREEN)),
@@ -192,19 +245,30 @@ mod tests {
         }
     }
 
-    /// One frame of the toolbar with these events: its tap, its buttons and what it drew.
+    /// One frame of the toolbar with the soft keyboard `height` high and these events: its tap, its buttons and
+    /// what it drew.
     fn frame(
         ctx: &egui::Context,
         keys: &MobileKeys,
+        height: f32,
         events: Vec<egui::Event>,
+    ) -> (Option<Tap>, Vec<(Tap, egui::Rect)>, egui::Rect) {
+        frame_in(ctx, keys, height, input(events))
+    }
+
+    fn frame_in(
+        ctx: &egui::Context,
+        keys: &MobileKeys,
+        height: f32,
+        input: egui::RawInput,
     ) -> (Option<Tap>, Vec<(Tap, egui::Rect)>, egui::Rect) {
         let mut got = (None, Vec::new(), egui::Rect::NOTHING);
         let bindings = Bindings::default();
-        let mut out = ctx.run_ui(input(events), |ui| {
-            got = if keys.soft_keyboard_shown() {
-                show_buttons(ui.ctx(), keys, &bindings)
+        let mut out = ctx.run_ui(input, |ui| {
+            got = if keys.soft_keyboard_shown() || height > 0.0 {
+                show_buttons(ui.ctx(), keys, &bindings, height)
             } else {
-                let (tap, rect) = show(ui.ctx(), keys, &bindings);
+                let (tap, rect) = show(ui.ctx(), keys, &bindings, height);
                 (tap, vec![(Tap::Toggle, rect)], rect)
             }
         });
@@ -213,38 +277,176 @@ mod tests {
         got
     }
 
-    /// The buttons once laid out (egui sizes an area in its first frame).
-    fn buttons(ctx: &egui::Context, keys: &MobileKeys) -> Vec<(Tap, egui::Rect)> {
-        frame(ctx, keys, vec![]);
-        let (_, buttons, toolbar) = frame(ctx, keys, vec![]);
-        // The toolbar's rect, which the shell keeps touches on, holds every button.
-        for (which, rect) in &buttons {
-            assert!(
-                toolbar.contains_rect(*rect),
-                "{which:?} outside the toolbar"
-            );
-        }
-        buttons
+    /// The buttons and the toolbar once laid out (egui sizes an area in its first frame).
+    fn laid_out(
+        ctx: &egui::Context,
+        keys: &MobileKeys,
+        height: f32,
+    ) -> (Vec<(Tap, egui::Rect)>, egui::Rect) {
+        frame(ctx, keys, height, vec![]);
+        let (_, buttons, toolbar) = frame(ctx, keys, height, vec![]);
+        (buttons, toolbar)
     }
 
-    /// A finger tap at `pos`: move there, press, release, each in a frame of its own.
-    fn tap_at(ctx: &egui::Context, keys: &MobileKeys, pos: egui::Pos2) -> Option<Tap> {
-        let button = |pressed| egui::Event::PointerButton {
+    fn rect_of(buttons: &[(Tap, egui::Rect)], which: Tap) -> egui::Rect {
+        buttons
+            .iter()
+            .find(|b| b.0 == which)
+            .unwrap_or_else(|| panic!("no {which:?}"))
+            .1
+    }
+
+    /// The buttons of the extra-keys row, without the More keys row.
+    fn row_of(buttons: &[(Tap, egui::Rect)]) -> Vec<(Tap, egui::Rect)> {
+        buttons
+            .iter()
+            .copied()
+            .filter(|b| !matches!(b.0, Tap::MoreKey(_)))
+            .collect()
+    }
+
+    fn press(pos: egui::Pos2, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton {
             pos,
             button: egui::PointerButton::Primary,
             pressed,
             modifiers: Default::default(),
-        };
+        }
+    }
+
+    /// A finger tap at `pos`: move there, press, release, each in a frame of its own.
+    fn tap_at(ctx: &egui::Context, keys: &MobileKeys, height: f32, pos: egui::Pos2) -> Option<Tap> {
         let mut tap = None;
         for events in [
             vec![egui::Event::PointerMoved(pos)],
-            vec![button(true)],
-            vec![button(false)],
+            vec![press(pos, true)],
+            vec![press(pos, false)],
             vec![egui::Event::PointerGone],
         ] {
-            tap = tap.or(frame(ctx, keys, events).0);
+            tap = tap.or(frame(ctx, keys, height, events).0);
         }
         tap
+    }
+
+    /// A finger drag from `from` by `dx` in ten steps, then let go: any tap it made. The finger rests before it
+    /// lets go unless `flick`.
+    fn drag(
+        ctx: &egui::Context,
+        keys: &MobileKeys,
+        height: f32,
+        from: egui::Pos2,
+        dx: f32,
+        flick: bool,
+    ) -> Option<Tap> {
+        let mut steps = vec![
+            vec![egui::Event::PointerMoved(from)],
+            vec![press(from, true)],
+        ];
+        let mut at = from;
+        for _ in 0..10 {
+            at.x += dx / 10.0;
+            steps.push(vec![egui::Event::PointerMoved(at)]);
+        }
+        if !flick {
+            steps.extend(vec![vec![]; 20]);
+        }
+        steps.push(vec![press(at, false)]);
+        steps.push(vec![egui::Event::PointerGone]);
+        let mut tap = None;
+        for events in steps {
+            tap = tap.or(frame(ctx, keys, height, events).0);
+        }
+        tap
+    }
+
+    #[test]
+    fn the_row_is_one_line_that_ends_at_the_keyboards_top() {
+        for height in HEIGHTS {
+            let ctx = egui::Context::default();
+            let mut keys = MobileKeys::new();
+            keys.toggle_soft_keyboard();
+            let (buttons, toolbar) = laid_out(&ctx, &keys, height);
+            let mut want: Vec<Tap> = ExtraKey::ROW.iter().map(|&k| Tap::Key(k)).collect();
+            want.push(Tap::More);
+            want.push(Tap::Toggle);
+            assert_eq!(buttons.iter().map(|b| b.0).collect::<Vec<_>>(), want);
+            assert_eq!(
+                toolbar,
+                egui::Rect::from_min_max(
+                    egui::pos2(0.0, SCREEN.y - height - 44.0),
+                    egui::pos2(SCREEN.x, SCREEN.y - height)
+                ),
+                "one full-width row on a keyboard {height} high"
+            );
+            for (which, rect) in &buttons {
+                assert_eq!(
+                    rect.y_range(),
+                    toolbar.y_range(),
+                    "{which:?} is not on the row's line with a keyboard {height} high"
+                );
+                assert!(rect.width() >= 44.0, "{which:?} is small");
+            }
+            let hide = rect_of(&buttons, Tap::Toggle);
+            assert_eq!(hide.right(), SCREEN.x, "hide is at the right end");
+        }
+    }
+
+    #[test]
+    fn a_sideways_drag_scrolls_the_row_and_taps_nothing() {
+        for height in HEIGHTS {
+            let ctx = egui::Context::default();
+            let mut keys = MobileKeys::new();
+            keys.toggle_soft_keyboard();
+            let (before, _) = laid_out(&ctx, &keys, height);
+            let hide = rect_of(&before, Tap::Toggle);
+            let more = rect_of(&before, Tap::More);
+            assert!(
+                more.right() > hide.left(),
+                "the row is wider than the phone"
+            );
+
+            // From a key in the middle, far to the left.
+            let from = rect_of(&before, Tap::Key(ExtraKey::Alt)).center();
+            assert_eq!(drag(&ctx, &keys, height, from, -300.0, false), None);
+            let (after, _) = laid_out(&ctx, &keys, height);
+            assert_eq!(
+                rect_of(&after, Tap::Toggle),
+                hide,
+                "hide stays where it was"
+            );
+            let more = rect_of(&after, Tap::More);
+            assert!(
+                more.right() <= hide.left() + 0.5,
+                "the last key is clear of the hide button: {more:?}"
+            );
+            assert_eq!(
+                tap_at(&ctx, &keys, height, more.center()),
+                Some(Tap::More),
+                "the last key can be tapped"
+            );
+            // And back.
+            assert_eq!(drag(&ctx, &keys, height, more.center(), 300.0, false), None);
+            let (back, _) = laid_out(&ctx, &keys, height);
+            let esc = rect_of(&back, Tap::Key(ExtraKey::Esc));
+            assert!(esc.left() >= 0.0, "the first key is back: {esc:?}");
+        }
+    }
+
+    #[test]
+    fn a_flick_keeps_scrolling_after_the_finger_lets_go() {
+        let ctx = egui::Context::default();
+        let mut keys = MobileKeys::new();
+        keys.toggle_soft_keyboard();
+        let left = |b: &[(Tap, egui::Rect)]| rect_of(b, Tap::Key(ExtraKey::Esc)).left();
+        let (before, _) = laid_out(&ctx, &keys, 336.0);
+        let from = rect_of(&before, Tap::Key(ExtraKey::Ctrl)).center();
+        assert_eq!(drag(&ctx, &keys, 336.0, from, -40.0, true), None);
+        let released = left(&frame(&ctx, &keys, 336.0, vec![]).1);
+        for _ in 0..10 {
+            frame(&ctx, &keys, 336.0, vec![]);
+        }
+        let later = left(&frame(&ctx, &keys, 336.0, vec![]).1);
+        assert!(later < released - 1.0, "{later} after {released}");
     }
 
     #[test]
@@ -252,7 +454,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut keys = MobileKeys::new();
         let mut kb = HostKeyboard::default();
-        let shown = buttons(&ctx, &keys);
+        let (shown, _) = laid_out(&ctx, &keys, 0.0);
         assert_eq!(
             shown.iter().map(|b| b.0).collect::<Vec<_>>(),
             [Tap::Toggle],
@@ -265,94 +467,114 @@ mod tests {
                 && handle.center().y < SCREEN.y * 0.7,
             "on the right edge, a little below the middle: {handle:?}"
         );
-        assert_eq!(tap_at(&ctx, &keys, handle.center()), Some(Tap::Toggle));
+        assert_eq!(tap_at(&ctx, &keys, 0.0, handle.center()), Some(Tap::Toggle));
 
         keys.toggle_soft_keyboard();
-        let shown = buttons(&ctx, &keys);
-        let mut want: Vec<Tap> = ExtraKey::ROW.iter().map(|&k| Tap::Key(k)).collect();
-        want.push(Tap::More);
-        want.push(Tap::Toggle);
-        assert_eq!(shown.iter().map(|b| b.0).collect::<Vec<_>>(), want);
-        let toggle = shown.last().unwrap().1;
-        assert!(
-            toggle.top() < 120.0,
-            "the toolbar is at the top: {toggle:?}"
-        );
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, SCREEN);
+        let (shown, _) = laid_out(&ctx, &keys, 336.0);
+        let hide = rect_of(&shown, Tap::Toggle);
         for (which, rect) in &shown {
-            assert!(
-                screen.contains_rect(*rect),
-                "{which:?} is off the screen: {rect:?}"
-            );
-            assert!(
-                rect.width() >= BUTTON.x && rect.height() >= BUTTON.y,
-                "{which:?} is small"
-            );
-        }
-        for (which, rect) in &shown {
-            assert_eq!(tap_at(&ctx, &keys, rect.center()), Some(*which));
+            // Those still under the hide button are reached by scrolling.
+            if *which == Tap::Toggle || rect.center().x < hide.left() {
+                assert_eq!(tap_at(&ctx, &keys, 336.0, rect.center()), Some(*which));
+            }
         }
         // A latched modifier stays tappable (to unlatch it).
         keys.press(ExtraKey::Ctrl, &mut kb);
-        let ctrl = buttons(&ctx, &keys)
-            .into_iter()
-            .find(|b| b.0 == Tap::Key(ExtraKey::Ctrl))
-            .unwrap()
-            .1;
+        let (shown, _) = laid_out(&ctx, &keys, 336.0);
+        let ctrl = rect_of(&shown, Tap::Key(ExtraKey::Ctrl));
         assert_eq!(
-            tap_at(&ctx, &keys, ctrl.center()),
+            tap_at(&ctx, &keys, 336.0, ctrl.center()),
             Some(Tap::Key(ExtraKey::Ctrl))
         );
         // A tap anywhere else is not the toolbar's.
-        assert_eq!(tap_at(&ctx, &keys, egui::pos2(100.0, 500.0)), None);
+        assert_eq!(tap_at(&ctx, &keys, 336.0, egui::pos2(100.0, 300.0)), None);
     }
 
     #[test]
-    fn more_opens_the_combo_buttons_and_f_keys_under_the_row() {
+    fn more_opens_a_second_row_above_that_scrolls_on_its_own() {
+        for height in HEIGHTS {
+            let ctx = egui::Context::default();
+            let mut keys = MobileKeys::new();
+            keys.toggle_soft_keyboard();
+            assert!(keys.toggle_more());
+            let (shown, toolbar) = laid_out(&ctx, &keys, height);
+            let want: Vec<Tap> = more_keys(&Bindings::default())
+                .into_iter()
+                .map(Tap::MoreKey)
+                .collect();
+            let more: Vec<(Tap, egui::Rect)> = shown
+                .iter()
+                .copied()
+                .filter(|b| matches!(b.0, Tap::MoreKey(_)))
+                .collect();
+            assert_eq!(more.iter().map(|b| b.0).collect::<Vec<_>>(), want);
+            let bottom = SCREEN.y - height;
+            assert_eq!(toolbar.y_range(), egui::Rangef::new(bottom - 88.0, bottom));
+            for (which, rect) in &more {
+                assert_eq!(
+                    rect.y_range(),
+                    egui::Rangef::new(bottom - 88.0, bottom - 44.0),
+                    "{which:?} is on the second row"
+                );
+            }
+            // To its end, a few drags on; the row under it stays.
+            let row = row_of(&shown);
+            let y = bottom - 66.0;
+            for _ in 0..8 {
+                let from = egui::pos2(370.0, y);
+                assert_eq!(drag(&ctx, &keys, height, from, -350.0, false), None);
+            }
+            let (end, _) = laid_out(&ctx, &keys, height);
+            assert_eq!(row_of(&end), row, "the row under it did not move");
+            let f12 = rect_of(&end, Tap::MoreKey(MoreKey::F(12)));
+            assert!(f12.right() <= SCREEN.x + 0.5, "{f12:?}");
+            assert_eq!(
+                tap_at(&ctx, &keys, height, f12.center()),
+                Some(Tap::MoreKey(MoreKey::F(12)))
+            );
+        }
+    }
+
+    #[test]
+    fn the_row_stays_clear_of_the_safe_area_and_rides_the_keyboard_down() {
         let ctx = egui::Context::default();
         let mut keys = MobileKeys::new();
         keys.toggle_soft_keyboard();
-        let row = buttons(&ctx, &keys);
-        let more = row.iter().find(|b| b.0 == Tap::More).unwrap().1;
-        assert_eq!(tap_at(&ctx, &keys, more.center()), Some(Tap::More));
-
-        assert!(keys.toggle_more());
-        let shown = buttons(&ctx, &keys);
-        let want: Vec<Tap> = more_keys(&Bindings::default())
-            .into_iter()
-            .map(Tap::MoreKey)
-            .collect();
-        let got: Vec<Tap> = shown
-            .iter()
-            .map(|b| b.0)
-            .filter(|t| matches!(t, Tap::MoreKey(_)))
-            .collect();
-        assert_eq!(got, want);
-        let row_bottom = shown
-            .iter()
-            .filter(|b| !matches!(b.0, Tap::MoreKey(_)))
-            .map(|b| b.1.bottom())
-            .fold(0.0, f32::max);
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, SCREEN);
-        for (which, rect) in shown.iter().filter(|b| matches!(b.0, Tap::MoreKey(_))) {
-            assert!(rect.top() >= row_bottom, "{which:?} is under the row");
-            assert!(screen.contains_rect(*rect), "{which:?} is off the screen");
-            assert!(rect.height() >= BUTTON.y, "{which:?} is small");
+        // A phone on its side: the cutout on the left and right, the home indicator at the bottom.
+        let size = egui::vec2(844.0, 390.0);
+        let sideways = || egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+            safe_area_insets: Some(egui::SafeAreaInsets(egui::epaint::MarginF32 {
+                left: 59.0,
+                right: 59.0,
+                top: 0.0,
+                bottom: 21.0,
+            })),
+            ..Default::default()
+        };
+        for (height, bottom) in [(0.0, 369.0), (12.0, 369.0), (209.0, 181.0)] {
+            frame_in(&ctx, &keys, height, sideways());
+            let (_, buttons, toolbar) = frame_in(&ctx, &keys, height, sideways());
+            assert_eq!(toolbar.bottom(), bottom, "a keyboard {height} high");
+            assert_eq!(toolbar.x_range(), egui::Rangef::new(0.0, size.x));
+            for (which, rect) in &buttons {
+                assert!(
+                    rect.left() >= 59.0 && rect.right() <= size.x - 59.0,
+                    "{which:?} is under the cutout: {rect:?}"
+                );
+            }
         }
-        let f4 = shown
-            .iter()
-            .find(|b| b.0 == Tap::MoreKey(MoreKey::F(4)))
-            .unwrap()
-            .1;
-        assert_eq!(
-            tap_at(&ctx, &keys, f4.center()),
-            Some(Tap::MoreKey(MoreKey::F(4)))
-        );
+        // Hidden, but still sliding down: the row rides on it, and the handle comes once it is gone.
+        keys.toggle_soft_keyboard();
+        let (row, toolbar) = laid_out(&ctx, &keys, 120.0);
+        assert!(row.len() > 1);
+        assert_eq!(toolbar.bottom(), SCREEN.y - 120.0);
+        assert_eq!(laid_out(&ctx, &keys, 0.0).0.len(), 1);
     }
 
     /// Pictures of the toolbar for a person to look at: hidden (the handle), shown, shown with Ctrl latched,
-    /// and with the ⋯ panel open, on an
-    /// upright phone at 3x. Needs a GPU adapter, so it is left out of the test gate; run it with
+    /// and with the More keys row open, on a phone at 3x, upright and sideways. A grey block stands in for the
+    /// soft keyboard. Needs a GPU adapter, so it is left out of the test gate; run it with
     /// `LUMEN_SHOT_DIR=<dir> cargo test -p lumen-app --lib extra_keys_pictures -- --ignored`.
     #[test]
     #[ignore = "needs a GPU adapter; writes PNG pictures to LUMEN_SHOT_DIR"]
@@ -372,157 +594,187 @@ mod tests {
         let mut renderer =
             egui_wgpu::Renderer::new(&device, format, egui_wgpu::RendererOptions::default());
         let ppp = 3.0;
-        // The whole screen: the handle sits halfway down, the toolbar at the top.
-        let points = SCREEN;
-        let (w, h) = ((points.x * ppp) as u32, (points.y * ppp) as u32);
+        // Each with the safe area and the soft keyboard height of an iPhone held that way.
+        let margins = |left, top, bottom| egui::epaint::MarginF32 {
+            left,
+            right: left,
+            top,
+            bottom,
+        };
+        let held = [
+            ("upright", SCREEN, margins(0.0, 59.0, 34.0), 336.0),
+            (
+                "sideways",
+                egui::vec2(SCREEN.y, SCREEN.x),
+                margins(59.0, 0.0, 21.0),
+                209.0,
+            ),
+        ];
+        for (way, points, insets, keyboard) in held {
+            let (w, h) = ((points.x * ppp) as u32, (points.y * ppp) as u32);
 
-        let mut keys = MobileKeys::new();
-        let mut kb = HostKeyboard::default();
-        let bindings = Bindings::default();
-        let ctx = egui::Context::default();
-        let mut time = 0.0;
-        for name in ["hidden", "shown", "ctrl-latched", "more"] {
-            match name {
-                "shown" => {
-                    keys.toggle_soft_keyboard();
+            let mut keys = MobileKeys::new();
+            let mut kb = HostKeyboard::default();
+            let bindings = Bindings::default();
+            let ctx = egui::Context::default();
+            let mut time = 0.0;
+            for name in ["hidden", "shown", "ctrl-latched", "more"] {
+                match name {
+                    "shown" => {
+                        keys.toggle_soft_keyboard();
+                    }
+                    "ctrl-latched" => {
+                        keys.press(ExtraKey::Ctrl, &mut kb);
+                    }
+                    "more" => {
+                        keys.toggle_more();
+                    }
+                    _ => {}
                 }
-                "ctrl-latched" => {
-                    keys.press(ExtraKey::Ctrl, &mut kb);
-                }
-                "more" => {
-                    keys.toggle_more();
-                }
-                _ => {}
-            }
-            let mut raw = || egui::RawInput {
-                // A second of frames, so the area's fade-in is over.
-                time: Some({
-                    time += 0.1;
-                    time
-                }),
-                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, points)),
-                viewports: std::iter::once((
-                    egui::ViewportId::ROOT,
-                    egui::ViewportInfo {
-                        native_pixels_per_point: Some(ppp),
-                        ..Default::default()
-                    },
-                ))
-                .collect(),
-                ..Default::default()
-            };
-            let mut out = egui::FullOutput::default();
-            for _ in 0..10 {
-                let next = ctx.run_ui(raw(), |ui| {
-                    show(ui.ctx(), &keys, &bindings);
-                });
-                out.append(next);
-            }
-            for (id, deltas) in &out.textures_delta.set {
-                for delta in deltas {
-                    renderer.update_texture(&device, &queue, *id, delta);
-                }
-            }
-            out.textures_delta.clear();
-            let jobs = ctx.tessellate(out.shapes, out.pixels_per_point);
-            let target = device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("extra keys picture"),
-                size: wgpu::Extent3d {
-                    width: w,
-                    height: h,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-                view_formats: &[],
-            });
-            let view = target.create_view(&Default::default());
-            let screen = egui_wgpu::ScreenDescriptor {
-                size_in_pixels: [w, h],
-                pixels_per_point: out.pixels_per_point,
-            };
-            let mut encoder = device.create_command_encoder(&Default::default());
-            let extra = renderer.update_buffers(&device, &queue, &mut encoder, &jobs, &screen);
-            {
-                let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("egui"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            // A light desktop behind, as a Stream often shows.
-                            load: wgpu::LoadOp::Clear(wgpu::Color {
-                                r: 0.75,
-                                g: 0.8,
-                                b: 0.85,
-                                a: 1.0,
-                            }),
-                            store: wgpu::StoreOp::Store,
+                let mut raw = || egui::RawInput {
+                    // A second of frames, so the area's fade-in is over.
+                    time: Some({
+                        time += 0.1;
+                        time
+                    }),
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, points)),
+                    safe_area_insets: Some(egui::SafeAreaInsets(insets)),
+                    viewports: std::iter::once((
+                        egui::ViewportId::ROOT,
+                        egui::ViewportInfo {
+                            native_pixels_per_point: Some(ppp),
+                            ..Default::default()
                         },
-                    })],
-                    depth_stencil_attachment: None,
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                let mut pass = pass.forget_lifetime();
-                renderer.render(&mut pass, &jobs, &screen);
-            }
-            let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("extra keys readback"),
-                size: u64::from(row * h),
-                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-                mapped_at_creation: false,
-            });
-            encoder.copy_texture_to_buffer(
-                target.as_image_copy(),
-                wgpu::TexelCopyBufferInfo {
-                    buffer: &buffer,
-                    layout: wgpu::TexelCopyBufferLayout {
-                        offset: 0,
-                        bytes_per_row: Some(row),
-                        rows_per_image: None,
+                    ))
+                    .collect(),
+                    ..Default::default()
+                };
+                let mut out = egui::FullOutput::default();
+                for _ in 0..10 {
+                    let next = ctx.run_ui(raw(), |ui| {
+                        let height = if keys.soft_keyboard_shown() {
+                            keyboard
+                        } else {
+                            0.0
+                        };
+                        let screen = ui.ctx().viewport_rect();
+                        let top = egui::pos2(0.0, screen.bottom() - height);
+                        egui::Painter::new(ui.ctx().clone(), egui::LayerId::background(), screen)
+                            .rect_filled(
+                                egui::Rect::from_min_max(top, screen.max),
+                                0.0,
+                                egui::Color32::GRAY,
+                            );
+                        show(ui.ctx(), &keys, &bindings, height);
+                    });
+                    out.append(next);
+                }
+                for (id, deltas) in &out.textures_delta.set {
+                    for delta in deltas {
+                        renderer.update_texture(&device, &queue, *id, delta);
+                    }
+                }
+                out.textures_delta.clear();
+                let jobs = ctx.tessellate(out.shapes, out.pixels_per_point);
+                let target = device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("extra keys picture"),
+                    size: wgpu::Extent3d {
+                        width: w,
+                        height: h,
+                        depth_or_array_layers: 1,
                     },
-                },
-                wgpu::Extent3d {
-                    width: w,
-                    height: h,
-                    depth_or_array_layers: 1,
-                },
-            );
-            queue.submit(extra.into_iter().chain([encoder.finish()]));
-            let slice = buffer.slice(..);
-            slice.map_async(wgpu::MapMode::Read, |r| r.expect("map readback"));
-            device
-                .poll(wgpu::PollType::wait_indefinitely())
-                .expect("poll");
-            let bytes = slice.get_mapped_range().expect("mapped readback");
-            let mut rgba = Vec::with_capacity((w * h * 4) as usize);
-            for y in 0..h {
-                let start = (y * row) as usize;
-                rgba.extend_from_slice(&bytes[start..start + (w * 4) as usize]);
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                    view_formats: &[],
+                });
+                let view = target.create_view(&Default::default());
+                let screen = egui_wgpu::ScreenDescriptor {
+                    size_in_pixels: [w, h],
+                    pixels_per_point: out.pixels_per_point,
+                };
+                let mut encoder = device.create_command_encoder(&Default::default());
+                let extra = renderer.update_buffers(&device, &queue, &mut encoder, &jobs, &screen);
+                {
+                    let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("egui"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                            view: &view,
+                            depth_slice: None,
+                            resolve_target: None,
+                            ops: wgpu::Operations {
+                                // A light desktop behind, as a Stream often shows.
+                                load: wgpu::LoadOp::Clear(wgpu::Color {
+                                    r: 0.75,
+                                    g: 0.8,
+                                    b: 0.85,
+                                    a: 1.0,
+                                }),
+                                store: wgpu::StoreOp::Store,
+                            },
+                        })],
+                        depth_stencil_attachment: None,
+                        timestamp_writes: None,
+                        occlusion_query_set: None,
+                        multiview_mask: None,
+                    });
+                    let mut pass = pass.forget_lifetime();
+                    renderer.render(&mut pass, &jobs, &screen);
+                }
+                let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+                let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("extra keys readback"),
+                    size: u64::from(row * h),
+                    usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                    mapped_at_creation: false,
+                });
+                encoder.copy_texture_to_buffer(
+                    target.as_image_copy(),
+                    wgpu::TexelCopyBufferInfo {
+                        buffer: &buffer,
+                        layout: wgpu::TexelCopyBufferLayout {
+                            offset: 0,
+                            bytes_per_row: Some(row),
+                            rows_per_image: None,
+                        },
+                    },
+                    wgpu::Extent3d {
+                        width: w,
+                        height: h,
+                        depth_or_array_layers: 1,
+                    },
+                );
+                queue.submit(extra.into_iter().chain([encoder.finish()]));
+                let slice = buffer.slice(..);
+                slice.map_async(wgpu::MapMode::Read, |r| r.expect("map readback"));
+                device
+                    .poll(wgpu::PollType::wait_indefinitely())
+                    .expect("poll");
+                let bytes = slice.get_mapped_range().expect("mapped readback");
+                let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+                for y in 0..h {
+                    let start = (y * row) as usize;
+                    rgba.extend_from_slice(&bytes[start..start + (w * 4) as usize]);
+                }
+                let file = std::fs::File::create(dir.join(format!("extra-keys-{way}-{name}.png")))
+                    .expect("create picture");
+                let mut png = png::Encoder::new(std::io::BufWriter::new(file), w, h);
+                png.set_color(png::ColorType::Rgba);
+                png.set_depth(png::BitDepth::Eight);
+                png.write_header()
+                    .expect("png header")
+                    .write_image_data(&rgba)
+                    .expect("png data");
             }
-            let file = std::fs::File::create(dir.join(format!("extra-keys-{name}.png")))
-                .expect("create picture");
-            let mut png = png::Encoder::new(std::io::BufWriter::new(file), w, h);
-            png.set_color(png::ColorType::Rgba);
-            png.set_depth(png::BitDepth::Eight);
-            png.write_header()
-                .expect("png header")
-                .write_image_data(&rgba)
-                .expect("png data");
         }
     }
 
     #[test]
     fn the_built_in_fonts_have_every_text_label() {
         let ctx = egui::Context::default();
-        frame(&ctx, &MobileKeys::new(), vec![]);
+        frame(&ctx, &MobileKeys::new(), 0.0, vec![]);
         ctx.fonts_mut(|f| {
             for key in ExtraKey::ROW.into_iter().filter(|&k| !is_arrow(k)) {
                 assert!(

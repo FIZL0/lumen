@@ -1,7 +1,8 @@
 //! The safe area: the part of a phone's screen that the status bar, the Dynamic Island, a camera cutout and the
 //! system bars leave free. The egui screens are laid out inside it.
 //!
-//! * iOS: egui-winit reads `UIWindow.safeAreaInsets` itself whenever the window resizes or comes to the front.
+//! * iOS: winit's inner size and position are the safe area's, read for each frame. egui-winit reads it only on
+//!   the resize events it is given, and during a Stream it gets none, so a turned phone kept the old one.
 //! * Android: winit 0.30 hands over the activity's content rectangle, which this module turns into insets.
 //!   GameActivity draws edge to edge, so that rectangle is the whole window and the status bar lies over it:
 //!   the system bars' and a cutout's insets come from GameActivity itself and widen them.
@@ -12,8 +13,11 @@ use egui::epaint::MarginF32;
 
 /// Insets, in egui points, from the window size and the visible content rectangle (`left`, `top`, `right`,
 /// `bottom`), both in physical pixels, at `scale` pixels per point. None when the rectangle is empty (not
-/// known yet). Only Android reports a content rectangle; the tests use it everywhere.
-#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+/// known yet). Only phones report a content rectangle; the tests use it everywhere.
+#[cfg_attr(
+    not(any(target_os = "android", target_os = "ios", test)),
+    allow(dead_code)
+)]
 pub fn from_content_rect(
     window: (u32, u32),
     rect: (i32, i32, i32, i32),
@@ -71,7 +75,24 @@ pub fn platform_insets(window: &winit::window::Window) -> Option<SafeAreaInsets>
             None => insets,
         }
     }
-    #[cfg(not(target_os = "android"))]
+    #[cfg(target_os = "ios")]
+    {
+        let (screen, safe) = (window.outer_size(), window.inner_size());
+        let from = window.outer_position().ok()?;
+        let at = window.inner_position().ok()?;
+        let (left, top) = (at.x - from.x, at.y - from.y);
+        from_content_rect(
+            (screen.width, screen.height),
+            (
+                left,
+                top,
+                left + safe.width as i32,
+                top + safe.height as i32,
+            ),
+            window.scale_factor(),
+        )
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         let _ = window;
         None
@@ -116,8 +137,10 @@ mod tests {
         assert!((i.0.bottom - 48.0).abs() < 1e-4);
         assert_eq!(i.0.left, 0.0);
         assert_eq!(i.0.right, 0.0);
-        // A Keyboard toolbar 8 points below the top now clears the status bar.
-        assert!(8.0 * 2.625 + i.0.top * 2.625 >= 128.0);
+        // So with no soft keyboard on the screen, the Keyboard toolbar ends above the navigation bar.
+        let screen = 2400.0 / 2.625;
+        let bottom = crate::soft_keyboard::toolbar_bottom(screen, screen - i.0.bottom, 0.0);
+        assert!((bottom * 2.625 - (2400.0 - 126.0)).abs() < 0.01);
     }
 
     #[test]

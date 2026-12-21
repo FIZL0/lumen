@@ -94,8 +94,10 @@ Built:
   has started, the status line shows whatever the step. It shows drops where the concept said loss, and adds
   latency (`StatsLevel` and `overlay_lines` in `crates/lumen-app/src/stats.rs`, tests in
   `crates/lumen-app/tests/stats_overlay.rs`).
-- Phone toolbar with Esc, Tab, Ctrl, Alt, Super and the arrows, where the modifiers latch (`extra_keys.rs`,
-  `mobile_keys.rs`).
+- Phone toolbar with Esc, Tab, Ctrl, Alt, Super and the arrows, where the modifiers latch: one full-width row
+  44 points high on top of the Soft keyboard, scrolling sideways with momentum (a drag never presses a key),
+  with the hide button fixed at the right end; it moves with the keyboard and rides down when it is hidden
+  (B39) (`extra_keys.rs`, `mobile_keys.rs`).
 - Trackpad mode: two-finger tap = right click, three-finger tap = show or hide the soft keyboard (it was the
   middle click; `three_finger_tap = "middle_click"` in the bindings file's `[gestures]` section brings that
   back), three-finger swipes = actions (`lumen-input` `gestures.rs`). Pinching zooms the picture and moving the
@@ -103,8 +105,8 @@ Built:
   picture again.
 - Phone keyboard (F42): a draggable keyboard handle on the Stream screen while the soft keyboard is hidden
   (`mobile_keys.rs` `KeyboardHandle`, `shell/overlay/handle.rs`). The ⋯ button on the toolbar opens the More
-  keys panel: a button for each of the person's Key combos, then F1 to F12, with the latched modifiers applied
-  to the F-keys (`extra_keys.rs`).
+  keys as a second row of the same kind right above the first, scrolling by itself (B39): a button for each of
+  the person's Key combos, then F1 to F12, with the latched modifiers applied to the F-keys (`extra_keys.rs`).
 - Edge menu (F43): a swipe in from the left edge of the phone Stream screen opens a panel on the left with End
   Stream, Next display, Stats, Paste as typing, Portrait and Fit picture, whether or not the person's bindings give each a Key
   combo. A tap on a row runs it and closes the menu; a tap beside the panel closes it. Ctrl+Alt+Del is left out

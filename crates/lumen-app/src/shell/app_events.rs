@@ -185,6 +185,11 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             self.system_grab = None;
             self.win = None;
             // The soft keyboard goes with the window.
+            crate::soft_keyboard::report_height(
+                0.0,
+                std::time::Duration::ZERO,
+                crate::soft_keyboard::Curve::LINEAR,
+            );
             if let Screen::Stream(s) = &mut self.screen {
                 s.soft_keys.keys.set_soft_keyboard(false);
                 s.soft_keys.focus_lost();

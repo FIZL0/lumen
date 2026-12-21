@@ -45,7 +45,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Phone keyboard, Edge menu, Settings, one-time PIN form and Touch modes as in the iPhone group (F42, F43, F44, F46, F49).
 - Trackpad mode: a finger moves the Host's pointer, taps click, two fingers scroll (F27, F38).
 - Keyboard toolbar and Soft keyboard in a Stream: show, hide, type, and tap the Extra-keys row (F37, F33, K1).
-- The keyboard button sits top right under the status bar; in landscape with a camera cutout nothing sits under the cutout (B14).
+- The Keyboard toolbar is one full-width row right on the Soft keyboard: its bottom edge touches the keyboard's top, it scrolls sideways under a finger (a drag never presses a key), and the hide button sits at the right end; in landscape with a camera cutout no button sits under the cutout (B14, B39).
 - Press back to hide the Soft keyboard while Ctrl is latched; one tap brings it back with Ctrl not latched (B8).
 - Delete on the Soft keyboard (Gboard) removes characters in Address and on the Host during a Stream (B13).
 - Quick taps on Pair and Cancel change the screen at once (B10).

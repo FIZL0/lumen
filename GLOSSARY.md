@@ -240,10 +240,10 @@ _In code_: HostDisplay, next_display, displays()
 _Avoid_: monitor, screen, output
 
 **Keyboard toolbar**:
-The phone Stream screen's top-right bar: one button that shows and hides the soft keyboard, and the extra-keys row while the keyboard is up
+The phone Stream screen's bar while the Soft keyboard is shown: one full-width scrolling row, 44 points high, on top of the Soft keyboard, holding the extra-keys row and the more button, with the button that hides the keyboard fixed at its right end
 _Said_: soft keyboard toolbar button
-_On screen_: a keyboard picture button at the top right of the Stream screen, with the extra-keys row in front of it while the soft keyboard is shown
-_In code_: overlay::extra_keys, extra_keys::Tap, soft_keys::SoftKeys
+_On screen_: a full-width row right on top of the Soft keyboard, scrolling sideways, with the keyboard picture button fixed at its right end; with the keyboard hidden it rides down and the Keyboard handle comes back
+_In code_: overlay::extra_keys, extra_keys::Tap, soft_keys::SoftKeys, soft_keyboard::height, soft_keyboard::toolbar_bottom
 _Avoid_: accessory bar, key bar, IME bar
 
 **Prefix hint**:

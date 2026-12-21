@@ -89,8 +89,16 @@ impl LumenApp {
                         overlay::hint::show(&ctx, &prefix);
                     }
                     if soft_keys::PHONE {
-                        let (tap, rect) =
-                            overlay::extra_keys::show(&ctx, &s.soft_keys.keys, s.engine.bindings());
+                        let (height, sliding) = crate::soft_keyboard::height(Instant::now());
+                        if sliding {
+                            ctx.request_repaint();
+                        }
+                        let (tap, rect) = overlay::extra_keys::show(
+                            &ctx,
+                            &s.soft_keys.keys,
+                            s.engine.bindings(),
+                            height,
+                        );
                         extra_keys_tap = tap;
                         toolbar = Some(rect);
                         if s.edge_menu {
