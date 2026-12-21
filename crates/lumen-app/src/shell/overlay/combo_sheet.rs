@@ -40,24 +40,22 @@ pub fn show(ctx: &egui::Context, bindings: &Bindings, host_commands: &HostComman
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
-            egui::Frame::popup(ui.style())
-                .inner_margin(16.0)
-                .show(ui, |ui| {
-                    ui.heading(format!("{} +", prefix_text(bindings)));
-                    ui.add_space(8.0);
-                    egui::Grid::new("combos")
-                        .num_columns(2)
-                        .spacing([24.0, 6.0])
-                        .show(ui, |ui| {
-                            for action in Action::ALL {
-                                if let Some(key) = bindings.key_for(action) {
-                                    ui.label(egui::RichText::new(key.name()).monospace().strong());
-                                    ui.label(describe(action));
-                                    ui.end_row();
-                                }
+            super::hud::show(ui, 14, |ui| {
+                ui.heading(format!("{} +", prefix_text(bindings)));
+                ui.add_space(8.0);
+                egui::Grid::new("combos")
+                    .num_columns(2)
+                    .spacing([24.0, 3.0])
+                    .show(ui, |ui| {
+                        for action in Action::ALL {
+                            if let Some(key) = bindings.key_for(action) {
+                                ui.label(egui::RichText::new(key.name()).monospace().strong());
+                                ui.label(describe(action));
+                                ui.end_row();
                             }
-                        });
-                    host_commands.sheet(ui);
-                });
+                        }
+                    });
+                host_commands.sheet(ui);
+            });
         });
 }

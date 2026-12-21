@@ -4,6 +4,8 @@
 
 use std::time::Duration;
 
+use crate::shell::ui::look::ios5;
+
 /// How long the hint stays once the Stream is up (it goes sooner when the prefix is held).
 pub const SHOW_FOR: Duration = Duration::from_secs(8);
 
@@ -18,16 +20,8 @@ pub fn show(ctx: &egui::Context, prefix: &str) {
         .order(egui::Order::Foreground)
         .interactable(false)
         .show(ctx, |ui| {
-            egui::Frame::new()
-                .fill(egui::Color32::from_black_alpha(190))
-                .corner_radius(6.0)
-                .inner_margin(10.0)
-                .show(ui, |ui| {
-                    ui.label(
-                        egui::RichText::new(text(prefix))
-                            .size(16.0)
-                            .color(egui::Color32::WHITE),
-                    );
-                });
+            super::hud::show(ui, 12, |ui| {
+                ui.label(egui::RichText::new(text(prefix)).font(ios5::font(ui.ctx(), 16.0, true)));
+            });
         });
 }

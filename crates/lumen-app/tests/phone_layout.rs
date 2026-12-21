@@ -750,13 +750,15 @@ fn server_commands_in_the_edge_menu_stay_inside_the_safe_area() {
             );
             save(&picture, &name);
             let safe = Rect::safe((picture.width, picture.height), insets, 1);
-            assert_only_inside(&picture, safe, &name);
+            assert_only_ground_outside(&picture, safe, &name);
         }
     }
 }
 
+/// The Edge menu is an action sheet: its panel and the dimmed Stream over it run to the screen's edges, and its
+/// buttons stay inside the safe area.
 #[test]
-fn the_edge_menu_opens_at_the_safe_area_edge() {
+fn the_edge_menu_hangs_from_the_bottom_edge_with_its_buttons_in_the_safe_area() {
     let Some(gpu) = gpu() else { return };
     for (hold, window, insets) in HOLDS {
         let size = points(window);
@@ -764,21 +766,13 @@ fn the_edge_menu_opens_at_the_safe_area_edge() {
         let name = format!("edge-menu-{hold}");
         save(&picture, &name);
         let safe = Rect::safe((picture.width, picture.height), insets, 1);
-        assert_only_inside(&picture, safe, &name);
-        // The panel and the dimmed backdrop reach the safe area's corners: the menu is not shifted or cut.
-        let background = picture.pixel(0, 0);
-        for (x, y) in [
-            (safe.left + 2, safe.top + 2),
-            (safe.right - 3, safe.top + 2),
-            (safe.left + 2, safe.bottom - 3),
-            (safe.right - 3, safe.bottom - 3),
-        ] {
-            assert!(
-                !same(picture.pixel(x, y), background),
-                "{name}: nothing drawn at ({x}, {y}) inside the safe area {safe:?}: {:?}",
-                picture.pixel(x, y)
-            );
-        }
+        assert_only_ground_outside(&picture, safe, &name);
+        // The panel reaches both bottom corners of the screen, and the dimmed Stream both top ones.
+        let (right, bottom) = (picture.width - 1, picture.height - 1);
+        let (dimmed, panel) = (picture.pixel(0, 0), picture.pixel(0, bottom));
+        assert!(!same(dimmed, panel), "{name}: no panel at the bottom: {panel:?}");
+        assert!(same(picture.pixel(right, 0), dimmed), "{name}: the dimmed Stream is cut");
+        assert!(same(picture.pixel(right, bottom), panel), "{name}: the panel is cut");
     }
 }
 
