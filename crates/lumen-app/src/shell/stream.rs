@@ -243,6 +243,12 @@ impl LumenApp {
                 self.send_local_clipboard();
             }
             SessionEvent::Stats(stats) => s.stats = Some(stats),
+            // The picture stands still until the Host is back and the Stream starts again: say why.
+            SessionEvent::HostStopped => {
+                let notice = StatusNotice::link_restart();
+                s.status = notice.text().to_string();
+                s.notice = Some(notice);
+            }
             ended @ (SessionEvent::Ended(_) | SessionEvent::Dropped { .. }) => {
                 s.session = None;
                 let after = s.restarts.after(&ended, Instant::now());
