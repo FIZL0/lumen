@@ -1,10 +1,12 @@
 //! The phone keyboard of option A (docs/ux.md): the ⋯ panel's keys, the keyboard handle's position, and the
-//! three-finger tap that opens the soft keyboard.
+//! three-finger tap that opens the soft keyboard. And where the keyboard toolbar sits for each keyboard height
+//! (its buttons and scrolling are tested where it is drawn, `shell/overlay/extra_keys.rs`).
 
 use lumen_app::keymap::HostKeyboard;
 use lumen_app::mobile_keys::{
     ExtraKey, HandleSide, KeyboardHandle, MobileKeys, MoreKey, more_keys,
 };
+use lumen_app::soft_keyboard::toolbar_bottom;
 use lumen_input::{Action, Bindings, Gesture, GestureMap, InputConfig, TouchCommand};
 use lumen_proto::input::{Key as HostKey, Modifiers, key_packet};
 
@@ -263,4 +265,19 @@ fn three_finger_tap_opens_the_keyboard_by_default() {
         cfg.gestures.resolve(Gesture::TwoFingerTap),
         Some(TouchCommand::ToggleKeyboard)
     );
+}
+
+#[test]
+fn the_toolbar_ends_at_the_keyboards_top_or_the_safe_area() {
+    // A 390x844 phone with a 34 point home indicator, and one with none.
+    for (height, with_indicator, without) in [
+        (0.0, 810.0, 844.0),
+        (291.0, 553.0, 553.0),
+        (336.0, 508.0, 508.0),
+    ] {
+        assert_eq!(toolbar_bottom(844.0, 810.0, height), with_indicator);
+        assert_eq!(toolbar_bottom(844.0, 844.0, height), without);
+    }
+    // A keyboard that has only begun to slide in is still under the safe area's edge.
+    assert_eq!(toolbar_bottom(844.0, 810.0, 20.0), 810.0);
 }

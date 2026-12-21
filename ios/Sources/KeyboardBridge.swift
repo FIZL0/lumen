@@ -77,6 +77,28 @@ enum KeyboardBridge {
         ) { _ in
             lumen_soft_keyboard_visible(false)
         }
+        // Every move of the keyboard: up, down, emoji or suggestions, and the phone turning.
+        center.addObserver(
+            forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main
+        ) { note in
+            reportHeight(note)
+        }
+    }
+
+    /// How much of the window the keyboard will cover, and how it slides there.
+    private static func reportHeight(_ note: Notification) {
+        guard let info = note.userInfo,
+            let end = (info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue,
+            let window = keyWindow()
+        else { return }
+        let frame = window.convert(end, from: window.screen.coordinateSpace)
+        // A floating or split iPad keyboard does not reach the bottom edge, and with a hardware keyboard the
+        // frame lies below the window: neither lifts the row.
+        let docked = frame.maxY >= window.bounds.maxY - 1 && frame.width >= window.bounds.width - 1
+        let height = docked ? max(0, window.bounds.maxY - frame.minY) : 0
+        let seconds = (info[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.floatValue ?? 0
+        let curve = (info[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.int32Value ?? 7
+        lumen_soft_keyboard_height(Float(height), seconds, curve)
     }
 
     static func setVisible(_ show: Bool) {

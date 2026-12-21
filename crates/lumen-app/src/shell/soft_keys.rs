@@ -167,6 +167,25 @@ pub fn take_platform_visibility(event_loop: &ActiveEventLoop) -> Vec<bool> {
     seen
 }
 
+/// Passes the soft keyboard's height on to [`crate::soft_keyboard::report_height`]. Android: the IME's window
+/// insets, which jump to where the keyboard goes when its slide begins, so the slide is Android's own for an app
+/// without an insets animation (200 ms). iOS's Swift host reports by itself.
+pub fn follow_height(window: &Window) {
+    #[cfg(target_os = "android")]
+    if let Some(px) = super::game_activity::keyboard_height() {
+        use crate::soft_keyboard::{Curve, height, report_height};
+        let points = (f64::from(px.max(0)) / window.scale_factor()) as f32;
+        let curve = if points > height(std::time::Instant::now()).0 {
+            Curve::ANDROID_SHOW
+        } else {
+            Curve::ANDROID_HIDE
+        };
+        report_height(points, std::time::Duration::from_millis(200), curve);
+    }
+    #[cfg(not(target_os = "android"))]
+    let _ = window;
+}
+
 /// Whether the window's insets hold the IME now (`WindowInsets.isVisible(Type.ime())`, Android 11 and up), over
 /// JNI through the activity android-activity records in ndk-context. None when it cannot be told (Android 10,
 /// no window yet). Not GameActivity's own `GameActivity_isSoftwareKeyboardVisible`: it takes the native

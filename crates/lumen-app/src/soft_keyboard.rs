@@ -5,11 +5,16 @@
 //! text packets for the Host. The shell asks the platform to show or hide the keyboard with
 //! [`set_visible`], which calls the hook the platform registered with [`set_visibility_hook`].
 //!
-//! On iOS the C functions `lumen_soft_key_text`, `lumen_soft_key_backspace` and
-//! `lumen_set_soft_keyboard_hook` (declared in `ios/Sources/lumen.h`) wrap these.
+//! The platform also says how high its keyboard is and how it slides there ([`report_height`]: iOS's
+//! `keyboardWillChangeFrame`, Android's IME window insets), so the Keyboard toolbar can sit on its top edge
+//! and move with it ([`height`]).
+//!
+//! On iOS the C functions `lumen_soft_key_text`, `lumen_soft_key_backspace`,
+//! `lumen_soft_keyboard_height` and `lumen_set_soft_keyboard_hook` (declared in `ios/Sources/lumen.h`) wrap these.
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 /// One thing typed on the soft keyboard.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,6 +33,138 @@ static HOOK: Mutex<Option<VisibilityHook>> = Mutex::new(None);
 static VISIBILITY: Mutex<Vec<bool>> = Mutex::new(Vec::new());
 #[allow(clippy::type_complexity)]
 static WAKER: Mutex<Option<Box<dyn Fn() + Send>>> = Mutex::new(None);
+static HEIGHT: Mutex<HeightSlide> = Mutex::new(HeightSlide::HIDDEN);
+
+/// How a slide of the soft keyboard speeds up and slows down: the two control points of a cubic Bezier from
+/// (0, 0) to (1, 1), as CSS writes it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Curve(pub f32, pub f32, pub f32, pub f32);
+
+impl Curve {
+    pub const LINEAR: Self = Self(0.0, 0.0, 1.0, 1.0);
+    /// Android's keyboard coming up (its linear-out-slow-in) and going away (fast-out-linear-in).
+    pub const ANDROID_SHOW: Self = Self(0.0, 0.0, 0.2, 1.0);
+    pub const ANDROID_HIDE: Self = Self(0.4, 0.0, 1.0, 1.0);
+
+    /// `UIView.AnimationCurve`'s raw value from the keyboard notification. The keyboard's own curve is a
+    /// private one (7) with no published shape; a steep ease-out stands in for it.
+    pub fn from_ios(raw: i32) -> Self {
+        match raw {
+            0 => Self(0.42, 0.0, 0.58, 1.0),
+            1 => Self(0.42, 0.0, 1.0, 1.0),
+            2 => Self(0.0, 0.0, 0.58, 1.0),
+            3 => Self::LINEAR,
+            _ => Self(0.23, 1.0, 0.32, 1.0),
+        }
+    }
+
+    /// How far the slide is (0 to 1) once this share (0 to 1) of its time is over.
+    pub fn at(self, share: f32) -> f32 {
+        let Self(x1, y1, x2, y2) = self;
+        let bezier = |a: f32, b: f32, t: f32| {
+            let u = 1.0 - t;
+            3.0 * u * u * t * a + 3.0 * u * t * t * b + t * t * t
+        };
+        if share <= 0.0 {
+            return 0.0;
+        }
+        if share >= 1.0 {
+            return 1.0;
+        }
+        // x only grows with t, so halving finds the t of this share.
+        let (mut low, mut high) = (0.0, 1.0);
+        for _ in 0..20 {
+            let mid = (low + high) / 2.0;
+            if bezier(x1, x2, mid) < share {
+                low = mid;
+            } else {
+                high = mid;
+            }
+        }
+        bezier(y1, y2, (low + high) / 2.0)
+    }
+}
+
+/// The soft keyboard's height, in points from the bottom of the window, sliding to where the platform said.
+#[derive(Debug, Clone, Copy)]
+pub struct HeightSlide {
+    from: f32,
+    to: f32,
+    /// When the slide began, how long it takes and its curve; None when it is where it goes.
+    slide: Option<(Instant, Duration, Curve)>,
+    /// A new height came since [`take_height_changed`] last looked.
+    changed: bool,
+}
+
+impl HeightSlide {
+    /// No keyboard on the screen.
+    pub const HIDDEN: Self = Self {
+        from: 0.0,
+        to: 0.0,
+        slide: None,
+        changed: false,
+    };
+
+    /// The keyboard goes to `height` (0: hidden, floating, or a hardware keyboard) from where it is now. False
+    /// when it is on its way there already, which leaves that slide be.
+    pub fn go(&mut self, height: f32, takes: Duration, curve: Curve, now: Instant) -> bool {
+        let height = if height.is_finite() {
+            height.max(0.0)
+        } else {
+            0.0
+        };
+        if height == self.to {
+            return false;
+        }
+        self.from = self.at(now).0;
+        self.to = height;
+        self.slide = (!takes.is_zero()).then_some((now, takes, curve));
+        self.changed = true;
+        true
+    }
+
+    /// The height now, and whether it is still moving.
+    pub fn at(&self, now: Instant) -> (f32, bool) {
+        match self.slide {
+            Some((start, takes, curve)) if now < start + takes => {
+                let share =
+                    now.saturating_duration_since(start).as_secs_f32() / takes.as_secs_f32();
+                (self.from + (self.to - self.from) * curve.at(share), true)
+            }
+            _ => (self.to, false),
+        }
+    }
+}
+
+/// Where the Keyboard toolbar's bottom edge goes on a screen that ends at `screen_bottom` and whose safe area
+/// ends at `safe_bottom`: the top of a soft keyboard `height` high, or the bottom of the safe area when that is
+/// higher up (no keyboard, or one that has only begun to slide in).
+pub fn toolbar_bottom(screen_bottom: f32, safe_bottom: f32, height: f32) -> f32 {
+    (screen_bottom - height).min(safe_bottom)
+}
+
+/// The platform says its soft keyboard goes to `height` points above the bottom of the window, over `takes`
+/// with `curve`; wakes the shell when that is news.
+pub fn report_height(height: f32, takes: Duration, curve: Curve) {
+    let news =
+        HEIGHT
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .go(height, takes, curve, Instant::now());
+    if news && let Some(wake) = WAKER.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        wake();
+    }
+}
+
+/// The soft keyboard's height at `now`, in points, and whether it is still moving (draw the next frame too).
+pub fn height(now: Instant) -> (f32, bool) {
+    HEIGHT.lock().unwrap_or_else(|e| e.into_inner()).at(now)
+}
+
+/// Whether a new height was reported since the last call.
+pub fn take_height_changed() -> bool {
+    std::mem::take(&mut HEIGHT.lock().unwrap_or_else(|e| e.into_inner()).changed)
+}
 
 /// Queue a key from the platform and wake the shell, if it registered a waker.
 pub fn push(key: SoftKey) {
@@ -122,6 +259,15 @@ pub extern "C" fn lumen_soft_key_backspace() {
 #[unsafe(no_mangle)]
 pub extern "C" fn lumen_soft_keyboard_visible(shown: bool) {
     report_visible(shown);
+}
+
+/// The Swift host's keyboard goes to `height` points above the bottom of the window (0: hidden or floating)
+/// over `seconds`, with this `UIView.AnimationCurve`: `keyboardWillChangeFrame`.
+#[cfg(target_os = "ios")]
+#[unsafe(no_mangle)]
+pub extern "C" fn lumen_soft_keyboard_height(height: f32, seconds: f32, curve: i32) {
+    let takes = Duration::try_from_secs_f32(seconds).unwrap_or_default();
+    report_height(height, takes, Curve::from_ios(curve));
 }
 
 /// The Swift host's show/hide function (null removes it).
