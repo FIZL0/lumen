@@ -393,11 +393,12 @@ impl LumenApp {
 
     /// Wake was sent, or could not be.
     pub(super) fn on_woke(&mut self, name: String, result: Result<usize, String>) {
+        let row = self.rows.iter().find(|r| r.name == name);
+        let then = self
+            .look_again
+            .after_wake(row.map_or("", |r| r.unique_id.as_str()));
         self.hosts_screen.message = Some(match result {
-            Ok(_) => format!(
-                "Wake sent to {name} ({}). Tap Look again once it has started.",
-                hosts::WAKE_LAN_ONLY
-            ),
+            Ok(_) => format!("Wake sent to {name} ({}). {then}", hosts::WAKE_LAN_ONLY),
             Err(e) => format!("Could not wake {name}: {e}"),
         });
         self.redraw();

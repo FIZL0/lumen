@@ -118,6 +118,8 @@ async fn a_host_lost_during_a_stream_and_back_again_shows_online_by_itself() {
     for _ in 0..10 {
         let (row, next) = look(&config, &mut look_again).await;
         assert!(row.offers_wake(), "the Host is off");
+        let after_wake = look_again.after_wake(&row.unique_id);
+        assert!(!after_wake.contains("Look again"), "{after_wake}");
         assert_eq!(next, Next::Later, "lumen stopped looking for the lost Host");
         assert_eq!(look_again.on_wait_ended(true, false), Next::Now);
     }
@@ -137,6 +139,7 @@ async fn a_stream_the_person_ended_starts_no_looks() {
     host.stop().await;
     let mut look_again = desktop();
     stream_ends(&mut look_again, Ok(()));
-    let (_, next) = look(&config, &mut look_again).await;
+    let (row, next) = look(&config, &mut look_again).await;
     assert_eq!(next, Next::Stop);
+    assert!(look_again.after_wake(&row.unique_id).contains("Look again"));
 }

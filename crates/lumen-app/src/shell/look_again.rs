@@ -67,6 +67,16 @@ impl LookAgain {
         self.lost.push(unique_id.to_string());
     }
 
+    /// What the Host list says to do after Wake was sent to the Host with this `uniqueid`: nothing when lumen looks for
+    /// it anyway.
+    pub fn after_wake(&self, unique_id: &str) -> &'static str {
+        if self.lost.iter().any(|l| l.eq_ignore_ascii_case(unique_id)) {
+            "It shows as on here once it has started."
+        } else {
+            "Tap Look again once it has started."
+        }
+    }
+
     /// The Host with this `uniqueid` answered, or the person forgot it.
     pub fn stop_waiting_for(&mut self, unique_id: &str) {
         self.lost.retain(|l| !l.eq_ignore_ascii_case(unique_id));
@@ -125,7 +135,11 @@ impl LookAgain {
 
     fn wait_for_lost(&mut self) -> Next {
         self.waiting |= !self.lost.is_empty();
-        if self.waiting { Next::Later } else { Next::Stop }
+        if self.waiting {
+            Next::Later
+        } else {
+            Next::Stop
+        }
     }
 }
 
