@@ -121,7 +121,7 @@ Set these in the environment:
 - `TEST_HOST_BIND`: the address the phone reaches the Host at (default: this machine's Tailscale IPv4).
 - `TEST_HOST_NAME`: the Test host's container name (default `lumen-test-host`).
 - `TEST_HOST_PORT`: the Test host's base port (default 57989). To run beside another worktree's Test host, set both
-  for every step, e.g. `TEST_HOST_NAME=lumen-test-host-b75 TEST_HOST_PORT=60989 scripts/iphone-check.sh all`. The
+  for every step, e.g. `TEST_HOST_NAME=lumen-test-host-b75 TEST_HOST_PORT=55989 scripts/iphone-check.sh all`. The
   Tailscale firewall rules (below) open only the default ports, so with another port use the LAN form
   (`TEST_HOST_BIND=<LAN address>`), or open those ports too.
 - `KEEP_HOST=1`: leave the Test host running after `all`.

@@ -112,7 +112,11 @@ sys.stdout.buffer.write(plistlib.dumps(e))' "$team" "$bundle" >"$tmp/ent.plist" 
 host_state() {
   docker container inspect -f '{{range .Mounts}}{{if eq .Destination "/state"}}{{.Source}}{{end}}{{end}}' "$host_name"
 }
-host_is_ours() { [ "$(host_state 2>/dev/null)" = "$(realpath -m "$here/test-host/state")" ]; }
+host_is_ours() {
+  local state
+  state="$(host_state 2>/dev/null)" && [ -n "$state" ] &&
+    [ "$(realpath -m "$state")" = "$(realpath -m "$here/test-host/state")" ]
+}
 # host_down: remove the test host, but only one this worktree started: another task may have its own by now.
 host_down() {
   if host_is_ours; then TEST_HOST_NAME="$host_name" "$here/test-host/down.sh" >/dev/null; fi

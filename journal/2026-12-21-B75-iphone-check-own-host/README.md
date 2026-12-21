@@ -16,6 +16,10 @@ that renames `lumen-test-host` to a dummy's name, and the old script could not r
 Also checked after the fix (after.log): the exit cleanup leaves another worktree's container alone; a Test host with a
 name and port of its own starts beside it, restarts, and is cleaned up. The whole check then passed on the iPhone (B63a).
 
+From the spec review: a worktree reached through a symlink is now seen as its own (a dummy started through one was
+removed as ours), and the docs' example port is one no other script uses. The dummy checks were run again after that;
+the iPhone run was before it.
+
 ## Decisions
 
 - Refuse, and say how to start one beside it, instead of silently taking another name and port. The Tailscale firewall
