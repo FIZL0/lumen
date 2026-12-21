@@ -166,11 +166,21 @@ impl LumenApp {
         let size = self.resize.initial(self.window_size());
         self.launch_stream(&mut s, size);
         self.screen = Screen::Stream(s);
-        let fullscreen = self
-            .win
-            .as_ref()
-            .is_some_and(|w| w.window.fullscreen().is_some());
-        self.apply_grab_choice(fullscreen);
+    }
+
+    /// True until the Stream being connected to shows its first picture (or the connect ends).
+    pub(super) fn connecting(&self) -> bool {
+        self.connect.as_ref().is_some_and(|c| c.waiting())
+    }
+
+    /// The first picture shows: the input is the Host's from here.
+    pub(super) fn on_first_picture(&mut self) {
+        // A window in the back takes Input grab when it gets focus.
+        let window = self.win.as_ref().map(|w| &w.window);
+        if let Some(window) = window.filter(|w| w.has_focus()) {
+            let fullscreen = window.fullscreen().is_some();
+            self.apply_grab_choice(fullscreen);
+        }
     }
 
     pub(super) fn end_stream(&mut self, message: Option<String>) {
@@ -186,6 +196,7 @@ impl LumenApp {
         self.screen = Screen::Hosts;
         self.hosts_screen.message = message;
         self.refresh();
+        self.redraw();
     }
 
     /// Frames show which decoder decodes them: the overlay names that one, not the one opened at the start.
@@ -202,6 +213,9 @@ impl LumenApp {
     }
 
     pub(super) fn on_session_event(&mut self, generation: u64, event: SessionEvent) {
+        if matches!(event, SessionEvent::Ended(_) | SessionEvent::Dropped { .. }) {
+            self.on_closed(generation);
+        }
         let Screen::Stream(s) = &mut self.screen else {
             return;
         };
@@ -257,6 +271,13 @@ impl LumenApp {
                             Some(AfterStream::End(why)) => why,
                             _ => None,
                         };
+                        if self.connecting() {
+                            self.end_stream(None);
+                            self.connect_failed(why.unwrap_or_else(|| {
+                                "The Stream ended before its first picture.".into()
+                            }));
+                            return;
+                        }
                         self.end_stream(why.map(|e| format!("Stream with {name} ended: {e}")));
                         return;
                     }

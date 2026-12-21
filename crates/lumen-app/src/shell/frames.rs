@@ -14,7 +14,8 @@ use crate::session::{SessionEvent, SessionSink};
 /// The newest decoded frame, waiting for the next redraw.
 #[derive(Default)]
 pub(super) struct FrameSlot {
-    pub(super) frame: Mutex<Option<(CpuFrame, FrameTimes)>>,
+    /// With the generation of the Stream it is from: a late one of the Stream before must not show.
+    pub(super) frame: Mutex<Option<(u64, CpuFrame, FrameTimes)>>,
     /// A [`UserEvent::Frame`] is on its way; no need for another.
     pub(super) signalled: AtomicBool,
     /// The times of the uploaded frame no redraw has presented yet, with when it was taken and uploaded.
@@ -35,8 +36,9 @@ impl SessionSink for Sink {
     }
 
     fn frame(&self, frame: CpuFrame, times: FrameTimes) {
-        let old = self.slot.frame.lock().unwrap().replace((frame, times));
-        if let Some((_, times)) = old {
+        let new = (self.generation, frame, times);
+        let old = self.slot.frame.lock().unwrap().replace(new);
+        if let Some((.., times)) = old {
             times.replaced();
         }
         if !self.slot.signalled.swap(true, Ordering::AcqRel) {

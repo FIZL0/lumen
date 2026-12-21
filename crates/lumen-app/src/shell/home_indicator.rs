@@ -27,7 +27,7 @@ impl Shown {
         match screen {
             Screen::Hosts => Shown::Hosts,
             Screen::Pairing { .. } => Shown::Pairing,
-            Screen::Connecting { .. } => Shown::Connecting,
+            Screen::Connecting => Shown::Connecting,
             Screen::Stream(_) => Shown::Stream,
         }
     }
@@ -47,10 +47,9 @@ pub(super) fn hidden_on(screen: &Screen) -> bool {
 }
 
 impl HomeIndicator {
-    /// Asks the system to hide or show the indicator for `screen`, when that differs from the last request.
+    /// Asks the system to hide the indicator (`hidden`) or show it, when that differs from the last request.
     /// Returns whether it asked.
-    pub(super) fn follow(&mut self, window: &winit::window::Window, screen: &Screen) -> bool {
-        let hidden = hidden_on(screen);
+    pub(super) fn follow(&mut self, window: &winit::window::Window, hidden: bool) -> bool {
         if !self.update(hidden) {
             return false;
         }
@@ -98,9 +97,7 @@ mod tests {
     fn hosts_and_connecting_keep_the_indicator() {
         assert_eq!(Shown::of(&Screen::Hosts), Shown::Hosts);
         assert!(!hidden_on(&Screen::Hosts));
-        assert!(!hidden_on(&Screen::Connecting {
-            host: "desk".into()
-        }));
+        assert!(!hidden_on(&Screen::Connecting));
     }
 
     #[test]

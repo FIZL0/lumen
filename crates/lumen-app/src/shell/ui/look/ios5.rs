@@ -17,6 +17,7 @@ use egui::{
 };
 
 use super::motion;
+use crate::shell::ui::transition::Enter;
 
 const fn rgb(hex: u32) -> Color32 {
     Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
@@ -1145,7 +1146,7 @@ pub fn alert(
 ) -> Option<usize> {
     let mut tapped = None;
     // A tap beside an alert does nothing.
-    let _ = super::veil(ui.ctx(), id, safe, 110);
+    let _ = super::veil(ui.ctx(), id, Enter::Pop, safe, 110);
     if super::back_pressed(ui.ctx()) {
         tapped = buttons.iter().position(|b| b.1 == AlertButton::Cancel);
     }
@@ -1153,6 +1154,7 @@ pub fn alert(
     super::over(
         ui.ctx(),
         id,
+        Enter::Pop,
         safe,
         (Align2::CENTER_CENTER, safe.center()),
         |ui| {
@@ -1275,10 +1277,11 @@ pub fn action_panel<R>(
     safe: Rect,
     body: impl FnOnce(&mut Ui) -> R,
 ) -> (bool, R) {
-    let beside = super::veil(ctx, id, safe, 102);
+    let beside = super::veil(ctx, id, Enter::Slide, safe, 102);
     let out = super::over(
         ctx,
         id,
+        Enter::Slide,
         safe,
         (Align2::CENTER_BOTTOM, safe.center_bottom()),
         |ui| {

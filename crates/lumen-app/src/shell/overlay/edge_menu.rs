@@ -153,7 +153,8 @@ mod tests {
     #[test]
     fn a_tap_on_a_button_runs_it_and_cancel_or_beside_closes() {
         let ctx = egui::Context::default();
-        for _ in 0..3 {
+        // Until it has slid up (a frame is 1/60 s here).
+        for _ in 0..30 {
             frame(&ctx, vec![]);
         }
         // From the bottom up: Cancel, then the actions from last to first, then the dimmed Stream.

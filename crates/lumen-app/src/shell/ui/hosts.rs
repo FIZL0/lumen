@@ -8,7 +8,7 @@ use crate::config::Settings;
 use crate::hosts::{HostRow, WAKE_LAN_ONLY};
 
 use super::look::{self, Icon, Mark, motion};
-use super::settings;
+use super::{settings, transition};
 
 /// What the person asked for on the Host list.
 #[derive(Clone, Debug, PartialEq)]
@@ -56,6 +56,11 @@ pub struct HostsScreen {
     sheet: Option<Sheet>,
     /// The found Hosts on the list, by their row's key, and when each came: they fade in.
     came: Vec<(String, f64)>,
+}
+
+/// What the slide between the list and the Settings screen is kept under.
+fn pages_id() -> egui::Id {
+    egui::Id::unique("hosts-pages")
 }
 
 /// How long a found Host's row takes to fade in, in seconds.
@@ -140,16 +145,37 @@ impl HostsScreen {
         rows: &[HostRow],
         settings: &mut Settings,
     ) -> Option<HostsAction> {
-        look::apply(ui);
-        if self.page == Page::Settings {
-            let out = settings::show(ui, settings);
-            if out.back {
-                self.page = Page::List;
-            }
-            return out.changed.then_some(HostsAction::SettingsChanged);
-        }
         let safe = ui.max_rect();
-        let mut action = self.list(ui, rows);
+        let page = self.page;
+        let mut action = transition::pages(
+            ui,
+            pages_id(),
+            page,
+            |page| *page as u8,
+            |ui, page, live| match page {
+                Page::List => {
+                    look::apply(ui);
+                    self.list(ui, rows)
+                }
+                Page::Settings if live => {
+                    let out = settings::show(ui, settings);
+                    if out.back {
+                        self.page = Page::List;
+                    }
+                    out.changed.then_some(HostsAction::SettingsChanged)
+                }
+                Page::Settings => {
+                    let _ = settings::show(ui, &mut settings.clone());
+                    None
+                }
+            },
+        );
+        if self.page != page {
+            ui.ctx().request_repaint();
+        }
+        if page == Page::Settings {
+            return action;
+        }
         let sheet_action = match self.sheet.clone() {
             None => None,
             Some(Sheet::Add { focused }) => self.add_sheet(ui, safe, focused),
@@ -161,10 +187,20 @@ impl HostsScreen {
         action
     }
 
-    /// The list alone, under the pairing sheet.
+    /// The list alone, under the pairing sheet or while lumen connects. It takes no taps.
     pub fn show_behind(&mut self, ui: &mut egui::Ui, rows: &[HostRow]) {
-        look::apply(ui);
-        let _ = self.list(ui, rows);
+        let id = pages_id();
+        transition::pages(
+            ui,
+            id,
+            Page::List,
+            |page| *page as u8,
+            |ui, _, _| {
+                look::apply(ui);
+                let _ = self.list(ui, rows);
+            },
+        );
+        transition::shield(ui, id);
     }
 
     /// The nav bar, and the list scrolling under it.
