@@ -130,7 +130,10 @@ Built:
   `EdgeSwipe` in `shell/touch.rs`: a finger that starts within 20 points of the edge is held back from the
   trackpad until it moves 40 points right, and a tap or a drag or a second finger hands it on, so edge taps still
   reach the Host (`crates/lumen-app/src/shell/overlay/edge_menu.rs`, tests in `crates/lumen-app/tests/edge_menu.rs`).
-  Not checked on a phone yet: iOS and Android may take the left-edge back swipe first on some setups.
+  While the Soft keyboard is up, the menu ends at the keyboard's top (over the Keyboard toolbar), and rows that do
+  not fit scroll while Cancel stays (B42).
+  The swipe opens it on the iPhone 15 Pro (B42a). Not checked on an Android phone yet: Android may take the
+  left-edge back swipe first on some setups.
 - Host permissions (F61): a notice for 6 seconds as the Stream's picture comes up, naming what the Host refuses
   (keyboard, mouse, touch, clipboard, with a direction where only one is refused). The Edge menu and the Key combo
   cheat sheet show the same line. Paste as typing is grey when the keyboard is refused, and by a Key combo or Touch
