@@ -23,6 +23,9 @@
 #   SIGNING_DIR      folder with adhoc.mobileprovision, cert.p12, p12-password.txt (default ~/sync/default/signing)
 #   ZSIGN            the zsign binary (default ~/.local/share/ifizbox-rig/zsign)
 #   TEST_HOST_BIND   the address the phone reaches the Host at (default: this machine's Tailscale IPv4)
+#   TEST_HOST_NAME   the test host's container (default lumen-test-host). One of that name started from another
+#                    worktree is never touched: the host step refuses, and says how to start one beside it
+#   TEST_HOST_PORT   the test host's base port (default 57989; up.sh reads it), for one beside another
 #   KEEP_HOST=1      leave the test host running after `all`
 #   LUMEN_LOG        lumen's log level on the phone (default debug); its lines go to target/iphone-check/lumen.log
 #   TEST_HOST_ENCODER=vaapi  the test host encodes on this machine's GPU, which also offers HEVC and AV1
@@ -41,6 +44,7 @@ signing="${SIGNING_DIR:-$HOME/sync/default/signing}"
 zsign="${ZSIGN:-$HOME/.local/share/ifizbox-rig/zsign}"
 bundle=com.ryha.lumen
 team=S8NFX3A2LT
+host_name="${TEST_HOST_NAME:-lumen-test-host}"
 # The string typed on the phone; Sunshine's debug log must show it as one unicode text packet each.
 typed="lumen-iphone-$(date +%H%M%S)"
 
@@ -104,12 +108,34 @@ sys.stdout.buffer.write(plistlib.dumps(e))' "$team" "$bundle" >"$tmp/ent.plist" 
   say "signed $out/Lumen-signed.ipa"
 }
 
+# host_state: the folder the running test host keeps its state in, which names the worktree that started it.
+host_state() {
+  docker container inspect -f '{{range .Mounts}}{{if eq .Destination "/state"}}{{.Source}}{{end}}{{end}}' "$host_name"
+}
+host_is_ours() {
+  local state
+  state="$(host_state 2>/dev/null)" && [ -n "$state" ] &&
+    [ "$(realpath -m "$state")" = "$(realpath -m "$here/test-host/state")" ]
+}
+# host_down: remove the test host, but only one this worktree started: another task may have its own by now.
+host_down() {
+  if host_is_ours; then TEST_HOST_NAME="$host_name" "$here/test-host/down.sh" >/dev/null; fi
+}
+# host_log SINCE: the test host's log from SINCE (seconds since the epoch) on.
+host_log() { docker logs --since "$1" "$host_name" 2>&1; }
+
 host() {
   local bind="${TEST_HOST_BIND:-$(tailscale ip -4 | head -1)}"
   [ -n "$bind" ] || fail "no Tailscale address on this machine"
-  if docker container inspect lumen-test-host >/dev/null 2>&1; then
+  if docker container inspect "$host_name" >/dev/null 2>&1; then
+    if ! host_is_ours; then
+      echo "The container $host_name was not started from this worktree (its state: $(host_state))." >&2
+      echo "  Another task may be using it, so it is left alone. Wait until it is gone, or start one beside it:" >&2
+      echo "  set TEST_HOST_NAME and TEST_HOST_PORT to a free name and base port, for every step (docs/iphone.md)." >&2
+      fail "$host_name belongs to another worktree"
+    fi
     say "the test host is already running; restarting it to publish on $bind"
-    "$here/test-host/down.sh" >/dev/null
+    host_down
   fi
   TEST_HOST_BIND="$bind" TEST_HOST_LOG_LEVEL=debug "$here/test-host/up.sh"
   echo "$bind" >"$out/host-address"
@@ -387,7 +413,7 @@ PY
 
   say "what the Host decoded"
   # Sunshine's debug log: "--begin <kind> packet--", the fields one per line, "--end <kind> packet--".
-  docker logs --since "$since" lumen-test-host 2>&1 |
+  host_log "$since" |
     sed -n '/--begin \(relative mouse move\|mouse button\|unicode\|keyboard\) packet--/,/--end .* packet--/p' \
       >"$out/host-input.log" || true
   local moves clicks text
@@ -443,7 +469,7 @@ on_exit() {
 }
 trap on_exit EXIT
 
-# Sourced (`. scripts/iphone-check.sh`): only the helpers above (tap, shot, ocr, wait_word, u), for a
+# Sourced (`. scripts/iphone-check.sh`): only the helpers above (tap, shot, ocr, wait_word, u, host_log), for a
 # session that drives the phone by hand while it holds the lock itself.
 if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then trap - EXIT; set +euo pipefail; return 0; fi
 
@@ -456,7 +482,7 @@ case "${1:-all}" in
     build
     sign
     host
-    [ "${KEEP_HOST:-0}" = 1 ] || cleanup+=('"$here/test-host/down.sh" >/dev/null')
+    [ "${KEEP_HOST:-0}" = 1 ] || cleanup+=('host_down')
     phone
     ;;
   *) echo "usage: $0 [build|sign|host|phone|all]" >&2; exit 2 ;;

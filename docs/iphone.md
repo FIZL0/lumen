@@ -74,7 +74,10 @@ Run `scripts/iphone-check.sh [build|sign|host|phone|all]`. The default is `all`.
 - `host`: starts the Test host with debug logging, bound to `TEST_HOST_BIND` (default: this desktop's Tailscale
   IPv4). Its client ports are published on that address too, and the web UI stays on 127.0.0.1. Then the Mac fetches
   serverinfo at that address, and the step warns if it cannot. When the Mac does not answer, the step says so and
-  skips that check.
+  skips that check. If a container named `TEST_HOST_NAME` (default `lumen-test-host`) already runs, the step restarts it
+  only when this worktree started it, which it tells from the folder mounted at `/state` (`scripts/test-host/state` of
+  this worktree). A Test host another worktree started is left running, and the step fails, naming that folder. It
+  used to remove any such Test host: on 2026-12-21 it removed the one another task was using.
 - `phone`: takes the phone's lock through iFizBox's `tools/ui-15.sh` (read only; it starts go-ios's tunnel, the disk
   image and WebDriverAgent). It uninstalls and installs lumen fresh, and accepts the Local Network prompt. Before it launches lumen, it starts
   streaming the phone's device log over USB (`ios syslog`, go-ios). It launches lumen through WebDriverAgent's app
@@ -83,16 +86,18 @@ Run `scripts/iphone-check.sh [build|sign|host|phone|all]`. The default is `all`.
   the lines of the Lumen process in `lumen.log`. This is how the touch debug lines (tracing target `touch`, added by
   T77) are read from a rig run. It finds
   words on screenshots with tesseract, because egui draws its own UI and WebDriverAgent sees no elements. It taps
-  Add by address, types the address into the field that already has focus (the retries tap the field 38 points under
-  the "Address" label), taps the sheet's Pair, reads the PIN off the screen, and enters it with
+  Add by address, types the address into the field that already has focus (since B63 the retries tap that field beside
+  the "Address" label, in the same row), taps the sheet's Pair, reads the PIN off the screen, and enters it with
   `scripts/test-host/pin.sh`. It then taps the Host's name in My computers (the second "lumen-test-host" on screen; the
   first is the "Paired with lumen-test-host" message), and compares two Stream screenshots 10 s apart (the xclock
   moves). The Stream has started when the "computers" heading (My computers) is gone. It drags and taps for Trackpad
   mode, taps the keyboard handle (the round button on the right edge, about halfway down), and types. Then it reads
   the Host's debug log. On exit it releases the phone's lock (`ui-15.sh unlock` closes apps and locks the screen).
-- `all`: runs the four steps in order, then stops the Test host. `KEEP_HOST=1` keeps it running.
+- `all`: runs the four steps in order, then stops the Test host, but only one this worktree started. `KEEP_HOST=1`
+  keeps it running.
 
-To drive the phone by hand with the same helpers (`tap`, `shot`, `ocr`, `wait_word`, and `u` for `ui-15.sh`),
+To drive the phone by hand with the same helpers (`tap`, `shot`, `ocr`, `wait_word`, `u` for `ui-15.sh`, and
+`host_log SINCE`, the Test host's log since that time in seconds since the epoch),
 take the lock with `ui-15.sh lock <task id>`, set `IPHONE_ME` to that id, and source the script in bash:
 `. scripts/iphone-check.sh`. Sourced, it runs no step and leaves the lock alone. T56 ran the iPhone group of
 `docs/checks.md` this way.
@@ -114,6 +119,11 @@ Set these in the environment:
 - `SIGNING_DIR`: the folder with `adhoc.mobileprovision`, `cert.p12` and `p12-password.txt` (default `~/sync/default/signing`).
 - `ZSIGN`: the zsign binary (default `~/.local/share/ifizbox-rig/zsign`).
 - `TEST_HOST_BIND`: the address the phone reaches the Host at (default: this machine's Tailscale IPv4).
+- `TEST_HOST_NAME`: the Test host's container name (default `lumen-test-host`).
+- `TEST_HOST_PORT`: the Test host's base port (default 57989). To run beside another worktree's Test host, set both
+  for every step, e.g. `TEST_HOST_NAME=lumen-test-host-b75 TEST_HOST_PORT=55989 scripts/iphone-check.sh all`. The
+  Tailscale firewall rules (below) open only the default ports, so with another port use the LAN form
+  (`TEST_HOST_BIND=<LAN address>`), or open those ports too.
 - `KEEP_HOST=1`: leave the Test host running after `all`.
 - `TEST_HOST_ENCODER=vaapi`: start the Test host on this desktop's GPU encoder, which also offers HEVC and AV1
   (`docs/test-host.md`). Pick AV1 under Settings > Quality > Codec on the phone for an AV1 Stream.
@@ -183,3 +193,6 @@ Found on the phone:
   clearing the field first.
 - The PIN is read with tesseract from a black-on-white crop of the tallest text band, scaled to about 100 px high.
   Full-size digits were misread (7469 as 7409).
+- "WebDriverAgent didn't answer" from `ui-15.sh`: the session that started WebDriverAgent may have ended and left its
+  app stuck on the phone. `ui-15.sh up` sees it in the process list and starts no new one. With the phone's lock held,
+  run `ios --udid=<UDID> kill com.ryha.wda.xctrunner` in the rig folder, then `ui-15.sh <task id> up` (seen in B63a).

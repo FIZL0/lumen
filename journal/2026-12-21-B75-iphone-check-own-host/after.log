@@ -1,0 +1,16 @@
+--- 1: host step, another worktree's lumen-test-host running
+The container lumen-test-host was not started from this worktree (its state: <another worktree>/scripts/test-host/state).
+  Another task may be using it, so it is left alone. Wait until it is gone, or start one beside it:
+  set TEST_HOST_NAME and TEST_HOST_PORT to a free name and base port, for every step (docs/iphone.md).
+FAIL: lumen-test-host belongs to another worktree
+b75-dummy: the same container still runs
+--- 2: TEST_HOST_NAME=b75-named: first line of the log read
+log-of-b75-named
+--- 3: exit cleanup against another worktree's container
+b75-dummy: the same container still runs
+--- 4: TEST_HOST_NAME=b75-own beside it: start, restart, clean up
+Test host is up.
+== the test host is already running; restarting it to publish on 127.0.0.2
+Test host is up.
+b75-own left: 0
+b75-dummy: the same container still runs
