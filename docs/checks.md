@@ -60,6 +60,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - The look of the Host list, Settings, Add a computer, the pairing sheet, the key row and the Edge menu, in light and dark (F64a, F64b, F64c, F64e; T74a).
 - Remove animations stops the spinner in the Host list (F64a; T74a).
 - The key row rises with the keyboard, a swipe on it presses no key, and the three-dot panel opens (F64e, B39; T74a).
+- Keep awake during a Stream (F67): leave a Stream untouched past the phone's screen timeout and the screen stays on; leave the Stream and it sleeps.
 
 ## Apollo (a Windows Host running Apollo; never the windows-vm on this desktop)
 
@@ -90,6 +91,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Agents can run this group on the `mac` shared tool (runner.toml `[run.tools.mac]`, free check `scripts/mac-tool.sh`): the MacBook Air must answer ssh, have its lid open, be unlocked, and be left alone for 5 minutes, since the check presses keys and Cmd+Tab on it. `scripts/mac-check.sh` builds lumen on the Mac, streams from its own Test host, screenshots the Host list and the Stream, and checks that A, Super (Cmd), Cmd+Tab and Ctrl+Esc reach the Host while lumen stays the front app. Its first run waits on T75a: on 2026-12-17 the Mac's lid was closed (it was on battery and asleep), so the script has not run yet. Limit: lumen started over ssh inherits the ssh server's Accessibility permission, so the first-run Accessibility prompt of a lumen started from Finder is not seen by the check; that stays by hand.
 - A 4:4:4 Stream that the GPU cannot decode: the Stats overlay names the software decoder (B33; T75a).
 - With Reduce Motion on, the Host list's spinner stands still (F64a; T75a).
+- Keep awake during a Stream (F67): leave a Stream untouched past the Mac's screen timeout and the screen stays on; leave the Stream and it sleeps.
 
 ## Windows computer (a real one with a GPU; not the windows-vm, and not CI's runner, which has no GPU)
 
@@ -99,6 +101,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Hear the Host's sound on Windows (F9).
 - Discovery on Windows: a Host on the same LAN shows in the Host list (F14).
 - Match this screen asks for the monitor's rate (F62), Animation effects off stops the spinner (F64a), and a 4:4:4 Stream the GPU cannot decode names the software decoder in the Stats overlay (B33).
+- Keep awake during a Stream (F67): leave a Stream untouched past the Windows screen timeout and the screen stays on; leave the Stream and it sleeps.
 
 ## This desktop, at the keyboard (Linux)
 
@@ -157,6 +160,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Done (T56, 2026-12-16): the iPhone group above, with the iPhone 15 Pro rig. What it could not run is still listed there, with the reason.
 - The Apollo group above, once T46's Apollo Host on the T490 is up (T58).
 - Done (T57, 2026-12-15): the busy-computer restart (F54a) in the app window against the Test host passes; the message shows only about 0.3 s (B21).
+- The keep-awake check on Linux, `scripts/keep-awake-check.sh` (F67): headless sway and Xvfb; the screen stays on during a Stream and idles with no lumen.
 
 ## On the runner's list
 

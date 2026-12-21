@@ -24,6 +24,9 @@ mod gpu;
 mod home_indicator;
 mod host_list;
 mod input_grab;
+/// Public for tests/keep_awake.rs only.
+#[doc(hidden)]
+pub mod keep_awake;
 mod keys;
 /// Public for tests/host_look_again.rs only.
 #[doc(hidden)]
@@ -248,6 +251,8 @@ struct LumenApp {
     raw_motion: Option<x11_motion::RawMotion>,
     /// The system-key grab for the window, made at the first input grab; dropped before the window goes.
     system_grab: Option<SystemKeyGrab<Box<dyn GrabBackend>>>,
+    /// The Client's screen stays awake while a Stream shows; given back before the window goes.
+    keep_awake: keep_awake::KeepAwake<keep_awake::Hold>,
     /// A saved Host to connect to as soon as the window is open (`lumen connect <host>`).
     connect_on_start: Option<String>,
     /// iOS: the soft keyboard for lumen's own text fields (the Address field), outside a Stream.
@@ -306,6 +311,7 @@ fn run_in(
         grabbed: false,
         raw_motion: None,
         system_grab: None,
+        keep_awake: keep_awake::KeepAwake::default(),
         connect_on_start: connect,
         field_keys: field_keys::FieldKeyboard::default(),
         redraw_later: redraw::RedrawLater::default(),

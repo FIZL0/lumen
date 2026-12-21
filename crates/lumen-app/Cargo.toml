@@ -68,11 +68,11 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["f
 jni = "0.21"
 ndk-context = "0.1"
 
-# Clipboard sync: the general UIPasteboard (egui-winit has no iOS clipboard).
+# Clipboard sync: the general UIPasteboard (egui-winit has no iOS clipboard). `shell/keep_awake.rs`: UIApplication.
 [target.'cfg(target_os = "ios")'.dependencies.objc2-ui-kit]
 version = "0.3"
 default-features = false
-features = ["std", "UIPasteboard"]
+features = ["std", "UIApplication", "UIPasteboard", "UIResponder"]
 
 [target.'cfg(target_os = "ios")'.dependencies.objc2-foundation]
 version = "0.3"
@@ -100,11 +100,16 @@ wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
 x11-dl = "2.21"
 # The X11 raw-motion reader (`shell/x11_motion.rs`) waits on its X connection with poll(2).
 libc = "0.2"
+# Keeping the screen awake on X11 (`shell/keep_awake.rs`): the X server's screensaver (x11rb is winit's own) and
+# the desktop's, over the session bus.
+x11rb = { version = "0.13", default-features = false, features = ["screensaver"] }
+zbus = { version = "5", default-features = false, features = ["blocking-api", "tokio"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.52", features = [
     "Win32_Foundation",
     "Win32_System_LibraryLoader",
+    "Win32_System_Power",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

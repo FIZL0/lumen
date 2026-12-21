@@ -1,5 +1,5 @@
 //! Android only: what GameActivity's C API knows and winit 0.30 does not hand over: whether the soft keyboard
-//! is up, and the window insets (status bar, navigation bar, camera cutout).
+//! is up, and the window insets (status bar, navigation bar, camera cutout). Also the window's keep-screen-on flag.
 //!
 //! The C calls take GameActivity's native struct, which the Java activity keeps in its static `nativeHandle`.
 //! `AndroidApp::activity_as_ptr` is the Java object (a JNI reference), not that struct: passing it in read a
@@ -28,12 +28,17 @@ const INSETS_DISPLAY_CUTOUT: u8 = 1;
 const INSETS_IME: u8 = 2;
 const INSETS_SYSTEM_BARS: u8 = 6;
 
+// `WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON`.
+const FLAG_KEEP_SCREEN_ON: u32 = 0x80;
+
 unsafe extern "C" {
     // GameActivity's C API, built into the app by android-activity (GameActivity.h). Both read state the
     // activity's UI thread keeps up to date from the window insets (which the back key's hide changes too).
     fn GameActivity_isSoftwareKeyboardVisible(activity: *mut c_void) -> bool;
     fn GameActivity_getWindowInsets(activity: *mut c_void, kind: u8, insets: *mut ARect);
     fn GameActivity_getTextInput(activity: *const c_void) -> *mut c_void;
+    // `Window.setFlags(values, mask)` on the activity's UI thread.
+    fn GameActivity_setWindowFlags(activity: *mut c_void, values: u32, mask: u32);
 }
 
 static APP: OnceLock<AndroidApp> = OnceLock::new();
@@ -84,6 +89,19 @@ pub fn keyboard_visible() -> Option<bool> {
     // android-activity's glue has seen `android_main`'s thread finish, and this runs on that thread, so the
     // struct cannot be freed under it.
     Some(unsafe { GameActivity_isSoftwareKeyboardVisible(activity) })
+}
+
+/// Keeps the screen on while the activity's window shows, or lets it time out again. Not through
+/// `AndroidApp::set_window_flags`: android-activity 0.6 hands its flags to add and to remove to a C call that takes
+/// values and a mask (the header names them wrongly), so adding a flag changes nothing.
+pub fn keep_screen_on(on: bool) {
+    let Some(activity) = native_activity() else {
+        tracing::warn!("keep awake: no activity");
+        return;
+    };
+    let values = if on { FLAG_KEEP_SCREEN_ON } else { 0 };
+    // SAFETY: as in `keyboard_visible`; the call only queues the change for the activity's UI thread.
+    unsafe { GameActivity_setWindowFlags(activity, values, FLAG_KEEP_SCREEN_ON) };
 }
 
 /// How much of the window's bottom the docked soft keyboard covers, in physical pixels: 0 when it is hidden,

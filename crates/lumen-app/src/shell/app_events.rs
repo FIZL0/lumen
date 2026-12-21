@@ -100,7 +100,12 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                 event_loop.exit();
                 return;
             }
+            WindowEvent::Occluded(covered) => self.keep_awake_for_window(!covered),
             WindowEvent::Resized(size) => {
+                // Windows sends no `Occluded`, but gives a minimized window no size.
+                if cfg!(windows) {
+                    self.keep_awake_for_window(size.width > 0 && size.height > 0);
+                }
                 if let Some(w) = &mut self.win {
                     w.gpu.resize(size.width, size.height);
                 }
@@ -188,9 +193,11 @@ impl ApplicationHandler<UserEvent> for LumenApp {
         }
     }
 
-    /// The system-key grab holds raw handles into the window and the event loop's display: let it go first.
+    /// The system-key grab and the keep-awake hold raw handles into the window and the event loop's display: let
+    /// them go first.
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
         self.system_grab = None;
+        self.keep_awake_for_stream(false);
     }
 
     /// Android takes the native window away when the app goes to the background; drop the surface with it, and
