@@ -13,6 +13,7 @@ Done: on a phone the Edge menu is a panel against the left edge, not an action s
 ## Decisions
 
 - The panel is 300 points wide and counts from the screen's edge. Sideways, the 59-point Dynamic Island strip is part of it, so the buttons are 209 wide.
+- The dimmed Stream closes the menu up to the screen's edges, outside the safe area too (the spec review found those strips dead).
 - One column in both orientations. Sideways the menu had two.
 - Cancel is pinned to the bottom, near the thumb.
 - The gloss is on the right side, so nothing needs clearing at the top. Sideways with the Soft keyboard up, more of a row shows.
@@ -34,4 +35,4 @@ Both are in the same order, left to right: light; dark with Host commands; light
 
 ## Not verified
 
-- On a real iPhone or Android phone: the slide after a real swipe. The iPhone shot is for the person to take on the device.
+- On a real iPhone or Android phone: the slide after a real swipe. The task's check is offline; the look on the iPhone 15 Pro is noted on F69a, which already opens the Edge menu there.

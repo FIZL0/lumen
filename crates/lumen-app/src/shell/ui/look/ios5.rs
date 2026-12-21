@@ -1373,10 +1373,13 @@ pub fn left_panel<R>(
     const SIDE: f32 = 16.0;
     // The pale gloss runs down the right side, so the text needs no room under a gloss at the top.
     const ENDS: f32 = 12.0;
-    let beside = super::veil(ctx, id, Enter::FromLeft, free, 102);
     let screen = ctx.viewport_rect();
     let (width, most) = LEFT_PANEL;
     let right = screen.left() + width.min(screen.width() * most);
+    // The dimmed Stream runs to every edge beside the panel, and takes taps there; the panel's own ground outside
+    // `free` does not.
+    let tapped = super::veil(ctx, id, Enter::FromLeft, screen, 102);
+    let beside = tapped && ctx.input(|i| i.pointer.interact_pos().is_some_and(|p| p.x > right));
     let at = (Align2::LEFT_TOP, free.left_top());
     let out = super::over(ctx, id, Enter::FromLeft, free, at, |ui| {
         // All of the panel in `free`, so that a tap between the buttons is not one beside it.

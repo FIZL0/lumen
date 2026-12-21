@@ -366,6 +366,12 @@ fn the_edge_menus_rows_cancel_and_beside_take_taps_with_the_keyboard_up_or_down(
             let beside = egui::pos2(320.0, bottom / 2.0);
             assert_eq!(tap(beside).as_deref(), Some("Close"));
             assert_eq!(tap(egui::pos2(296.0, bottom / 2.0)), None, "on the panel");
+            // The dimmed Stream closes it up to the screen's edges, the panel's ground nowhere.
+            for y in [5.0, size.y - 5.0] {
+                let beside = egui::pos2(size.x - 5.0, y);
+                assert_eq!(tap(beside).as_deref(), Some("Close"), "{beside:?}");
+                assert_eq!(tap(egui::pos2(5.0, y)), None, "on the panel at {y}");
+            }
         }
     }
 }
