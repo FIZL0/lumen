@@ -128,6 +128,10 @@ Built:
   restyled in egui, with the shared look in `shell/ui/look.rs` (larger type, 44-point touch targets, sheets that
   hang from the bottom of a phone's safe area and move up while a text field has the keyboard). Add by address is
   the Host list's last row, and + opens the same sheet. Checked with the picture tests and the iOS build; not yet on a phone.
+- The shared look is now the iOS 5 kit (F64a): buttons, sheets, alerts, the segmented control and the font, in
+  `shell/ui/look/ios5.rs` and `shell/ui/look/fonts/`. Light is iFizBox's Classic and dark is Gunmetal, and both follow
+  the device. Motion stops under the system's reduce-motion setting (`shell/ui/look/motion.rs`). Checked by
+  pictures; not yet on a phone.
 
 Still to build, with the follow-up task ids filed for them:
 

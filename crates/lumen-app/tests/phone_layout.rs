@@ -445,6 +445,45 @@ fn assert_only_inside(picture: &RgbPicture, safe: Rect, name: &str) {
     }
 }
 
+/// Outside the safe area only the screen's own ground shows: its status bar strip, nav bar and pinstripes, which
+/// run to every edge. They repeat every [`STRIPES`] points across, so anything else there (text, a table's side, a
+/// button) differs from the pixels that far beside it; and below the safe area no row differs from the last.
+fn assert_only_ground_outside(picture: &RgbPicture, safe: Rect, name: &str) {
+    assert!(!is_blank(picture), "{name} is blank");
+    let near = Rect {
+        left: safe.left.saturating_sub(1),
+        top: safe.top,
+        right: safe.right + 1,
+        bottom: safe.bottom + 1,
+    };
+    for y in 0..picture.height {
+        for x in 0..picture.width {
+            if near.contains(x, y) {
+                continue;
+            }
+            let here = picture.pixel(x, y);
+            let beside = x + STRIPES;
+            if beside < picture.width && !near.contains(beside, y) {
+                let there = picture.pixel(beside, y);
+                assert!(
+                    same(here, there),
+                    "{name}: drawn outside the safe area {safe:?} at ({x}, {y}): {here:?}, beside it {there:?}"
+                );
+            }
+            if y > safe.bottom {
+                let last = picture.pixel(x, picture.height - 1);
+                assert!(
+                    same(here, last),
+                    "{name}: drawn below the safe area {safe:?} at ({x}, {y}): {here:?}, ground {last:?}"
+                );
+            }
+        }
+    }
+}
+
+/// The period of the dark ground's pinstripes, in points.
+const STRIPES: u32 = 8;
+
 fn row(name: &str, paired: bool, online: bool) -> HostRow {
     HostRow {
         name: name.into(),
@@ -486,7 +525,7 @@ fn the_host_list_stays_inside_the_safe_area() {
         let name = format!("hosts-{hold}");
         save(&picture, &name);
         let safe = Rect::safe((picture.width, picture.height), insets, 1);
-        assert_only_inside(&picture, safe, &name);
+        assert_only_ground_outside(&picture, safe, &name);
     }
 }
 

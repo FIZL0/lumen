@@ -258,13 +258,13 @@ mod tests {
         // The switches are 44 points high.
         let switches = rects
             .iter()
-            .filter(|r| (r.width() - 56.0).abs() < 0.5)
+            .filter(|r| (r.width() - 77.0).abs() < 0.5)
             .count();
         assert!(switches >= 4, "{switches} switches");
         assert!(
             rects
                 .iter()
-                .filter(|r| (r.width() - 56.0).abs() < 0.5)
+                .filter(|r| (r.width() - 77.0).abs() < 0.5)
                 .all(|r| r.height() >= look::TARGET - 0.5)
         );
     }
