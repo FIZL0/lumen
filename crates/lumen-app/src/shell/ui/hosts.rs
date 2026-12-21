@@ -401,30 +401,41 @@ impl HostsScreen {
         if response.clicked() { tap } else { None }
     }
 
-    /// The Add a computer sheet: an address field, Pair, Pair with Apollo's one-time PIN, and Save without
-    /// pairing.
+    /// The Add a computer sheet: a nav bar with Cancel, an address field, Pair, Pair with Apollo's one-time PIN,
+    /// and Save without pairing. Left with none of them (Cancel, Escape, Back, a tap beside it), it forgets the
+    /// address.
     fn add_sheet(&mut self, ui: &egui::Ui, safe: egui::Rect, focused: bool) -> Option<HostsAction> {
         let id = egui::Id::unique("add-sheet");
-        let (action, dismiss) = look::sheet(ui, id, safe, |ui| {
+        let ((action, cancelled), dismiss) = look::sheet(ui, id, safe, |ui| {
             let mut action = None;
-            ui.vertical_centered(|ui| {
-                ui.label(egui::RichText::new("Add a computer").size(20.0).strong());
-            });
+            let cancelled = look::sheet_bar(ui, "Add a computer");
             ui.add_space(12.0);
-            ui.label("Address");
-            let field = ui.add(
-                egui::TextEdit::singleline(&mut self.address)
-                    .hint_text("Name or address, e.g. 100.64.1.7")
-                    .min_size(egui::vec2(0.0, look::TARGET))
-                    .desired_width(f32::INFINITY),
-            );
-            // The field takes the keyboard once, as the sheet opens: on a phone that shows the soft keyboard.
+            let field = look::group(ui, |g| {
+                g.custom(|ui| {
+                    let bold = look::ios5::font(ui.ctx(), 17.0, true);
+                    ui.label(egui::RichText::new("Address").font(bold));
+                    ui.add_space(6.0);
+                    // The row is the field's box.
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.address)
+                            .hint_text("e.g. 100.64.1.7")
+                            .frame(egui::Frame::NONE)
+                            .align(egui::Align2::LEFT_CENTER)
+                            .min_size(egui::vec2(0.0, look::TARGET))
+                            .desired_width(f32::INFINITY),
+                    )
+                })
+            });
+            // The field takes the keyboard once, as the sheet opens: on a phone that shows the soft keyboard. An
+            // address still there (its Pair failed) is selected, so typing replaces it.
             if !focused {
                 field.request_focus();
+                select_all(ui.ctx(), field.id, &self.address);
                 self.sheet = Some(Sheet::Add { focused: true });
             }
             let typed = !self.address.trim().is_empty();
             let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            ui.add_space(4.0);
             look::note(
                 ui,
                 "A name, or a LAN or Tailscale address. A port is only needed if the computer doesn't use 47989.",
@@ -443,10 +454,13 @@ impl HostsScreen {
                     action = Some(HostsAction::Add(self.address.trim().to_string()));
                 }
             });
-            action
+            (action, cancelled)
         });
-        if action.is_some() || dismiss == look::Dismiss::Outside {
+        if action.is_some() {
             self.sheet = None;
+        } else if cancelled || dismiss == look::Dismiss::Outside {
+            self.sheet = None;
+            self.address.clear();
         }
         action
     }
@@ -543,6 +557,17 @@ impl HostsScreen {
     }
 }
 
+/// Selects all of `text` in the text field `id`, with nothing to undo from the last time it showed.
+fn select_all(ctx: &egui::Context, id: egui::Id, text: &str) {
+    use egui::text::{CCursor, CCursorRange};
+    let mut state = egui::text_edit::TextEditState::default();
+    let end = CCursor::new(text.chars().count());
+    state
+        .cursor
+        .set_char_range(Some(CCursorRange::two(CCursor::new(0), end)));
+    state.store(ctx, id);
+}
+
 /// Dimmed text in a group, where rows would be.
 fn plain_text(ui: &mut egui::Ui, text: &str) {
     let text = egui::RichText::new(text).color(ui.visuals().weak_text_color());
@@ -572,6 +597,9 @@ fn virtual_display_host_ui(ui: &mut egui::Ui, s: &mut Settings, host: &HostRow) 
     }
     false
 }
+
+#[cfg(test)]
+mod add_sheet_tests;
 
 #[cfg(test)]
 mod tests {

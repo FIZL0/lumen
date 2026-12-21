@@ -389,6 +389,8 @@ impl LumenApp {
         self.screen = Screen::Hosts;
         match result {
             Ok(host) => {
+                // Add a computer is done with it; a failed Pair keeps it, to be corrected.
+                self.hosts_screen.address.clear();
                 self.hosts_screen.message = Some(format!("Paired with {}", host.name));
                 // Not save_config: it would rebuild the rows from discovery alone.
                 self.rows = paired::rows_after_pairing(&mut self.config, &self.discovered, host);
