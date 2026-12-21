@@ -3,6 +3,7 @@
 //! * [`clipboard`]: clipboard sync with Apollo's Host clipboard, and Paste as typing for any Host.
 //! * [`config`]: settings, saved Hosts and the paired identity in the platform config dir.
 //! * [`resolution`]: which Stream size to ask for, and when a window resize asks for a new one.
+//! * [`frame_rate`]: which frame rate to ask for: a fixed one, or the screen's.
 //! * [`more_settings`]: the choices under More: Scaling mode, Input grab, touch mode, Key combo prefix.
 //! * [`portrait`]: Portrait mode: the turned Stream size, or a turned picture on Hosts that cannot.
 //! * [`hosts`]: the Host list, discovery, pairing and the pinned HTTPS client.
@@ -19,6 +20,7 @@
 pub mod clipboard;
 pub mod config;
 pub mod decode_feed;
+pub mod frame_rate;
 pub mod grab;
 pub mod hosts;
 pub mod keymap;

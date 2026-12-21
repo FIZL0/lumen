@@ -543,11 +543,22 @@ impl LumenApp {
             .unwrap_or((1280, 720))
     }
 
+    /// The refresh rate of the screen the window is on, in thousandths of a hertz, when the platform says it.
+    fn screen_millihertz(&self) -> Option<u32> {
+        self.win
+            .as_ref()?
+            .window
+            .current_monitor()?
+            .refresh_rate_millihertz()
+    }
+
     /// Starts (or starts again) the Stream of `s` at `base` (the size from the resolution setting and the
     /// window), turned for Portrait mode or the device's rotation.
     fn launch_stream(&mut self, s: &mut Streaming, base: (u32, u32)) {
         self.generation += 1;
         let settings = &self.config.settings;
+        let screen_millihertz = self.screen_millihertz();
+        let fps = settings.fps.fps(screen_millihertz);
         let virtual_display = settings.virtual_display_for(&s.connected.info.unique_id);
         let strategy = Strategy::for_host(&s.connected.info, virtual_display);
         let plan = s.portrait.plan(
@@ -568,11 +579,11 @@ impl LumenApp {
             app: s.app.clone(),
             width: size.0,
             height: size.1,
-            fps: settings.fps,
+            fps,
             bitrate_kbps: if settings.bitrate_kbps > 0 {
                 settings.bitrate_kbps
             } else {
-                auto_bitrate_kbps(size.0, size.1, settings.fps)
+                auto_bitrate_kbps(size.0, size.1, fps)
             },
             codec: settings.codec,
             chroma: settings.chroma,
@@ -591,7 +602,7 @@ impl LumenApp {
         s.size = size;
         s.started = false;
         s.status = format!("Setting up {}x{}…", size.0, size.1);
-        tracing::info!(width = size.0, height = size.1, rotation = ?plan.rotation, "setting up the Stream");
+        tracing::info!(width = size.0, height = size.1, fps, screen_millihertz, rotation = ?plan.rotation, "setting up the Stream");
         self.resize.stream_started(base);
     }
 

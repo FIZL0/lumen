@@ -3,6 +3,7 @@
 //! A Host's own Virtual display choice lives in that Host's details sheet, not here.
 
 use crate::config::{ChromaChoice, CodecChoice, Settings};
+use crate::frame_rate::FrameRateChoice;
 use crate::more_settings::{GrabChoice, PrefixChoice, ScalingChoice, TouchChoice};
 use crate::portrait::PortraitChoice;
 use crate::resolution::ResolutionChoice;
@@ -123,7 +124,13 @@ fn groups(ui: &mut egui::Ui, s: &mut Settings) -> bool {
             });
         });
         g.setting("Frame rate", |ui| {
-            pick(ui, "fps", &mut s.fps, &[30, 60, 120], |f| format!("{f}"));
+            pick(
+                ui,
+                "fps",
+                &mut s.fps,
+                FrameRateChoice::SHOWN,
+                FrameRateChoice::label,
+            );
         });
         g.setting("Scaling", |ui| {
             pick(ui, "scaling", &mut s.scaling, &ScalingChoice::ALL, |c| {

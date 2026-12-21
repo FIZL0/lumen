@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::frame_rate::FrameRateChoice;
 use crate::more_settings::{GrabChoice, PrefixChoice, ScalingChoice, TouchChoice};
 use crate::portrait::PortraitChoice;
 use crate::resolution::ResolutionChoice;
@@ -68,7 +69,8 @@ pub enum ChromaChoice {
 pub struct Settings {
     /// `follow-window` (the default) or a fixed `WIDTHxHEIGHT`.
     pub resolution: ResolutionChoice,
-    pub fps: u32,
+    /// Frames a second to ask for: a fixed rate, or the screen's own.
+    pub fps: FrameRateChoice,
     /// 0 picks the bitrate from resolution and fps.
     pub bitrate_kbps: u32,
     pub codec: CodecChoice,
@@ -126,7 +128,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             resolution: ResolutionChoice::FollowWindow,
-            fps: 60,
+            fps: FrameRateChoice::default(),
             bitrate_kbps: 0,
             codec: CodecChoice::Auto,
             chroma: ChromaChoice::Auto,
