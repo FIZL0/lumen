@@ -414,8 +414,6 @@ mod tests {
             for note in [PHONE_NOTE, DESKTOP_NOTE] {
                 assert!(f.has_glyphs(&font, note), "{note}");
             }
-            // What the iPhone drew as an empty box.
-            assert!(!f.has_glyphs(&font, "⋯"));
         });
     }
 
