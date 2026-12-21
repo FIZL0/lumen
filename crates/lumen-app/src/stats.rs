@@ -43,6 +43,11 @@ impl StatusNotice {
         }
     }
 
+    /// The link is too slow for the Stream's bitrate, and lumen is starting it again at a lower one.
+    pub fn slow_link() -> StatusNotice {
+        StatusNotice::new("The connection is too slow for this picture: starting it again at a lower bitrate…")
+    }
+
     /// Why lumen is starting the Stream again after the Host stopped answering, `stalled` being how long lumen
     /// did not run before it (see [`crate::session::dropped_while_busy`]): this computer is blamed only then.
     pub fn restart(stalled: Duration) -> StatusNotice {

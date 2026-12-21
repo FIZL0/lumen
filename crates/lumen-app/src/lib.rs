@@ -45,6 +45,7 @@ pub mod resolution;
 pub mod server_commands;
 pub mod session;
 pub mod shell;
+pub mod slow_link;
 pub mod snapshot;
 pub mod soft_keyboard;
 pub mod stats;
