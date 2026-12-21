@@ -12,6 +12,7 @@ fn sample() -> StreamStats {
         frames_decoded: 60,
         frames_dropped: 1,
         idr_requests: 2,
+        idr_requests_for_loss: 2,
         rtt: Duration::from_millis(12),
         host_latency: Duration::from_micros(4500),
         decode_time: Duration::from_micros(2500),

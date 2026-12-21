@@ -21,6 +21,7 @@ use crate::server_commands::HostCommands;
 use crate::session::{
     AfterStream, Session, SessionEvent, StreamRequest, StreamRestarts, next_display,
 };
+use crate::slow_link::SlowLink;
 use crate::stats::{self, StatsLevel, StatusNotice};
 
 impl LumenApp {
@@ -61,11 +62,11 @@ impl LumenApp {
             width: size.0,
             height: size.1,
             fps,
-            bitrate_kbps: if settings.bitrate_kbps > 0 {
+            bitrate_kbps: s.slow_link.bitrate(if settings.bitrate_kbps > 0 {
                 settings.bitrate_kbps
             } else {
                 auto_bitrate_kbps(size.0, size.1, fps)
-            },
+            }),
             codec: settings.codec,
             chroma: settings.chroma,
             virtual_display,
@@ -117,6 +118,34 @@ impl LumenApp {
         }
     }
 
+    /// The picture stands still because the link is too slow for it: sets the Stream up again at the lower bitrate
+    /// [`SlowLink`] gives. The Host's app goes on: the size is the same, so not even Apollo needs a new `/launch`.
+    fn lower_bitrate(&mut self) {
+        let window = self.window_size();
+        let base = self
+            .resize
+            .current()
+            .unwrap_or_else(|| self.resize.initial(window));
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        // It is starting again already, at the lower bitrate too.
+        let (Some(session), None) = (&s.session, s.restart_at) else {
+            return;
+        };
+        tracing::warn!(
+            from_kbps = s.bitrate_kbps,
+            to_kbps = s.slow_link.bitrate(s.bitrate_kbps),
+            "the picture stands still: the link loses every IDR frame; starting the Stream again at a lower bitrate"
+        );
+        s.restart_at = Some(base);
+        session.stop(false);
+        let notice = StatusNotice::slow_link();
+        s.status = notice.text().to_string();
+        s.notice = Some(notice);
+        self.redraw();
+    }
+
     pub(super) fn begin_stream(&mut self, connected: Connected, app: App) {
         let host_name = connected.info.hostname.clone();
         let connected_kind = connected.info.kind();
@@ -143,6 +172,7 @@ impl LumenApp {
             stats: None,
             stats_level: StatsLevel::Off,
             bitrate_kbps: 0,
+            slow_link: SlowLink::default(),
             codec_text: String::new(),
             engine: ComboEngine::new(more_settings::with_prefix(
                 &self.input.combos,
@@ -268,7 +298,12 @@ impl LumenApp {
                 // The Host clipboard is reachable once the Stream is up: send it the local text.
                 self.send_local_clipboard();
             }
-            SessionEvent::Stats(stats) => s.stats = Some(stats),
+            SessionEvent::Stats(stats) => {
+                s.stats = Some(stats);
+                if s.slow_link.window(&stats, s.bitrate_kbps) {
+                    self.lower_bitrate();
+                }
+            }
             // The picture stands still until the Host is back and the Stream starts again: say why.
             SessionEvent::HostStopped => {
                 let notice = StatusNotice::link_restart();

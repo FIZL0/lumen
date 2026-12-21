@@ -8,8 +8,8 @@
 //!
 //! [`VideoDepacketizer`] takes packets in any order, rebuilds lost packets from parity where it can and emits
 //! each whole frame as a [`VideoEvent::Frame`]. When a frame cannot be rebuilt it emits
-//! [`VideoEvent::RequestIdr`] once and drops frames until the Host sends a new IDR frame, since later frames
-//! refer to the lost one. Decoding happens elsewhere. [`receive_video`] runs it over a UDP socket.
+//! [`VideoEvent::RequestIdr`], again every [`IDR_ASK_AGAIN`], and drops frames until the Host sends a new IDR frame,
+//! since later frames refer to the lost one. Decoding happens elsewhere. [`receive_video`] runs it over a UDP socket.
 //!
 //! With video encryption on, the Host builds each packet (data and parity) as above, then seals it on its own
 //! with AES-128-GCM under the Stream key, behind a 32-byte header: the IV it chose, the frame number in clear
@@ -284,6 +284,8 @@ pub struct VideoDepacketizer {
     idr_requested: bool,
     /// Whole frames dropped since the last IDR request.
     dropped_while_waiting: u32,
+    /// When the last IDR request was sent, when packets come with their time.
+    asked_at: Option<Instant>,
     warned_oversize: bool,
     /// Video encryption is on: every packet is opened with this before anything else.
     cipher: Option<Aes128Gcm>,
@@ -296,6 +298,11 @@ pub struct VideoDepacketizer {
 /// While waiting for an IDR frame, ask again after this many dropped frames (2 s at 60 fps).
 pub const IDR_REQUEST_REPEAT: u32 = 120;
 
+/// While waiting for an IDR frame, ask again after this long, whole frames or not: on a link too slow for the
+/// Stream the IDR frame is lost like the others, and the picture stands still until one arrives. On most
+/// links an IDR frame comes sooner than this; one that takes longer is asked for twice, which costs one more.
+pub const IDR_ASK_AGAIN: Duration = Duration::from_millis(500);
+
 impl VideoDepacketizer {
     pub fn new(config: VideoConfig) -> Self {
         Self {
@@ -306,6 +313,7 @@ impl VideoDepacketizer {
             waiting_for_idr: true,
             idr_requested: false,
             dropped_while_waiting: 0,
+            asked_at: None,
             warned_oversize: false,
             cipher: None,
             warned_unopened: false,
@@ -393,6 +401,14 @@ impl VideoDepacketizer {
             return;
         }
         let index = h.frame_index;
+        if self.waiting_for_idr
+            && self.idr_requested
+            && let Some(now) = self.arrived
+            // A request sent while no packet came ([`Self::expire`]) counts from the next one.
+            && now.saturating_duration_since(*self.asked_at.get_or_insert(now)) >= IDR_ASK_AGAIN
+        {
+            self.request_idr(index, out);
+        }
         if let Some(next) = self.next_frame
             && before32(index, next)
         {
@@ -573,6 +589,7 @@ impl VideoDepacketizer {
 
     fn request_idr(&mut self, lost_frame: u32, out: &mut Vec<VideoEvent>) {
         self.idr_requested = true;
+        self.asked_at = self.arrived;
         self.dropped_while_waiting = 0;
         out.push(VideoEvent::RequestIdr { lost_frame });
     }
