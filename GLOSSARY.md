@@ -395,3 +395,10 @@ _Said_: the connecting screen
 _On screen_: Connecting to NAME, Cancel
 _In code_: ui/connecting.rs Connect
 _Avoid_: loading screen, splash
+
+**Forgotten Host**:
+A saved Host that was paired but no longer knows this Client; it needs Pairing again.
+_Said_: the computer forgot lumen
+_On screen_: No longer knows this device
+_In code_: HostRow::forgot_us, AppConfig::host_forgot_us
+_Avoid_: unauthorized Host
