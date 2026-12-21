@@ -583,3 +583,17 @@ fn a_failure_in_send_and_one_in_the_picture_count_together() {
         assert!(again.reopen && !again.reset);
     }
 }
+
+#[test]
+fn a_predicted_frames_late_error_is_not_taken_for_the_next_idr_frames() {
+    use Step::{LateFailed, LatePicture, Picture};
+    let mut decoder = PictureDecoder::new(&[Picture, LateFailed, LatePicture], Picture);
+    let mut feeder = DecodeFeed::new();
+    feed_pictures(&mut feeder, &mut decoder, 1, Idr);
+    feed_pictures(&mut feeder, &mut decoder, 2, Predicted);
+    // Frame 2's error comes out here, before the IDR frame's own picture.
+    let fed = feed_pictures(&mut feeder, &mut decoder, 3, Idr);
+    assert!(fed.request_idr && !fed.reset && !fed.reopen);
+    assert!(feed_pictures(&mut feeder, &mut decoder, 4, Idr).decoded);
+    assert_eq!(decoder.resets, 0);
+}

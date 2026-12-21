@@ -16,11 +16,16 @@
 //! again before it gave any picture since its reset, the step asks for a new decoder instead (B20);
 //! [`DecodeFeed::feed_reopening`] makes it.
 
+use std::collections::VecDeque;
+
 use lumen_decode::{DecodeError, DecodedFrame, EncodedFrame, VideoDecoder};
 use lumen_proto::video::{FrameKind, VideoFrame};
 
 /// How many errors are taken out of the decoder for one frame. A dead decoder may give nothing else.
 const MAX_ERRORS: usize = 16;
+
+/// How many frames inside the decoder are remembered, for a decoder that takes frames and gives nothing back.
+const MAX_INSIDE: usize = 64;
 
 /// What feeding one frame did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -47,8 +52,11 @@ pub struct DecodeFeed {
     stuck: bool,
     /// The decoder was reset and has given no picture since. That it takes a frame does not prove it works.
     after_reset: bool,
-    /// The timestamp of the last IDR frame the decoder took, until its picture or a later one comes out.
-    idr_inside: Option<i64>,
+    /// The frames the decoder took whose picture or error has not come out: timestamp and kind, oldest first.
+    /// An error carries no timestamp, so it is taken for the oldest one's.
+    inside: VecDeque<(i64, FrameKind)>,
+    /// An IDR frame's error came out while pictures were last taken, and no picture after it.
+    idr_failed: bool,
 }
 
 impl DecodeFeed {
@@ -95,9 +103,10 @@ impl DecodeFeed {
         match sent {
             Ok(()) => {
                 self.stuck = false;
-                if frame.kind == FrameKind::Idr {
-                    self.idr_inside = Some(self.pts);
+                if self.inside.len() == MAX_INSIDE {
+                    self.inside.pop_front();
                 }
+                self.inside.push_back((self.pts, frame.kind));
             }
             Err(DecodeError::Full) if !self.stuck => {
                 // Lose this frame and wait for an IDR frame; the decoder may catch up meanwhile.
@@ -131,6 +140,7 @@ impl DecodeFeed {
                 Ok(new) => {
                     *decoder = new;
                     self.after_reset = false;
+                    self.inside.clear();
                 }
                 // Still dead: the next failure goes straight to `open` again.
                 Err(e) => tracing::warn!("decode: no new decoder: {e}"),
@@ -139,15 +149,15 @@ impl DecodeFeed {
         fed
     }
 
-    /// An error came out in place of a picture. While no picture has come out since the last IDR frame went in, it
-    /// is taken for that IDR frame's: the decoder failed. Otherwise only a predicted frame is lost.
+    /// An error came out in place of a picture. An IDR frame needs no other frame, so when it was an IDR frame's
+    /// the decoder failed. Otherwise only a predicted frame is lost.
     fn picture_failed(
         &mut self,
         decoder: &mut dyn VideoDecoder,
         fed: Fed,
         error: &DecodeError,
     ) -> Fed {
-        if self.idr_inside.is_some() {
+        if self.idr_failed {
             self.failed(decoder, fed, error)
         } else {
             self.lost(fed)
@@ -169,6 +179,7 @@ impl DecodeFeed {
     fn reset(&mut self, decoder: &mut dyn VideoDecoder, mut fed: Fed, error: &DecodeError) -> Fed {
         tracing::debug!("decode: {error}; resetting the decoder");
         decoder.reset();
+        self.inside.clear();
         self.stuck = false;
         self.after_reset = true;
         fed.reset = true;
@@ -179,7 +190,6 @@ impl DecodeFeed {
         fed.dropped = true;
         fed.request_idr = true;
         self.waiting_for_idr = true;
-        self.idr_inside = None;
         fed
     }
 
@@ -191,6 +201,7 @@ impl DecodeFeed {
         fed: &mut Fed,
         out: &mut dyn FnMut(DecodedFrame),
     ) -> Result<(), DecodeError> {
+        self.idr_failed = false;
         let mut result = Ok(());
         let mut errors = 0;
         while errors < MAX_ERRORS {
@@ -198,12 +209,11 @@ impl DecodeFeed {
                 Ok(Some(f)) => {
                     fed.decoded = true;
                     self.after_reset = false;
-                    // A picture from before the IDR frame says nothing about the IDR frame.
-                    if self
-                        .idr_inside
-                        .is_some_and(|idr| pts(&f).is_none_or(|p| p >= idr))
-                    {
-                        self.idr_inside = None;
+                    self.idr_failed = false;
+                    // Pictures come out in order: the frames before this one are done too.
+                    match pts(&f) {
+                        Some(pts) => self.inside.retain(|&(inside, _)| inside > pts),
+                        None => drop(self.inside.pop_front()),
                     }
                     out(f);
                 }
@@ -211,6 +221,9 @@ impl DecodeFeed {
                 Err(e) => {
                     tracing::debug!("decode: {e} in place of a picture");
                     errors += 1;
+                    if let Some((_, kind)) = self.inside.pop_front() {
+                        self.idr_failed |= kind == FrameKind::Idr;
+                    }
                     result = Err(e);
                 }
             }
