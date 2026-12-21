@@ -2,17 +2,32 @@
 
 use std::time::Instant;
 
-use lumen_input::{Action, Output};
+use lumen_input::{Action, ComboEngine, Output};
+use lumen_proto::input::InputPacket;
 use winit::window::Fullscreen;
 
 use super::{LumenApp, Screen, UserEvent};
 use crate::clipboard;
+use crate::keymap::HostKeyboard;
 use crate::permissions;
 use crate::session::no_display_list;
 use crate::stats::StatusNotice;
 
+/// The packets of Send Ctrl+Alt+Del for a Touch gesture or the Edge menu: the keys the Key combo sends, after a
+/// key-up for each key the engine still holds down on the Host.
+pub fn ctrl_alt_del(engine: &mut ComboEngine, keyboard: &mut HostKeyboard) -> Vec<InputPacket> {
+    engine
+        .run_action(Action::SendCtrlAltDel)
+        .into_iter()
+        .filter_map(|output| match output {
+            Output::Host(event) => keyboard.engine_event(event),
+            Output::Action(_) => None,
+        })
+        .collect()
+}
+
 impl LumenApp {
-    /// Runs a local action from a Key combo.
+    /// Runs a local action from a Key combo, a Touch gesture or the Edge menu.
     pub(super) fn run_action(&mut self, action: Action) {
         match action {
             Action::ToggleGrab => {
@@ -98,9 +113,13 @@ impl LumenApp {
                     });
                 }
             }
-            // Not built yet.
+            // A Key combo never gets here (the engine sends its keys); a Touch gesture and the Edge menu do.
             Action::SendCtrlAltDel => {
-                tracing::info!("{action} is not available yet");
+                let packets = match &mut self.screen {
+                    Screen::Stream(s) => ctrl_alt_del(&mut s.engine, &mut s.keyboard),
+                    _ => Vec::new(),
+                };
+                self.send(packets);
             }
         }
         self.redraw();

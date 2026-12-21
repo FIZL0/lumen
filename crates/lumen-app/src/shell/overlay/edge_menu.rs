@@ -1,6 +1,6 @@
 //! The edge menu on the phone Stream screen (option A of docs/ux.md): a swipe in from the left edge
 //! ([`crate::shell::touch::EdgeSwipe`]) opens an iOS 5 action sheet with lumen's actions (end the Stream, next
-//! display, stats, paste as typing, portrait). A tap on one runs it and closes the menu; Cancel or a tap beside
+//! display, stats, paste as typing, Ctrl+Alt+Del, portrait). A tap on one runs it and closes the menu; Cancel or a tap beside
 //! the sheet closes it.
 
 use lumen_input::Action;
@@ -12,6 +12,7 @@ use crate::shell::ui::look::{
     self,
     ios5::{self, Gloss},
 };
+use crate::soft_keyboard::toolbar_bottom;
 
 /// What the person did with the edge menu in this frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,17 +28,12 @@ pub enum EdgeMenuTap {
 /// The most the title, Cancel and the space around them take of the sheet's height, in points.
 const AROUND: f32 = 124.0;
 
-/// The menu's actions, in order. Input grab and fullscreen mean nothing on a phone; Ctrl+Alt+Del is left out
-/// until the shell can send it. Every action is here whether or not the person's bindings give it a Key combo.
+/// The menu's actions, in order. Input grab and fullscreen mean nothing on a phone. Every action is here
+/// whether or not the person's bindings give it a Key combo.
 pub fn actions() -> Vec<Action> {
     Action::ALL
         .into_iter()
-        .filter(|a| {
-            !matches!(
-                a,
-                Action::ToggleGrab | Action::ToggleFullscreen | Action::SendCtrlAltDel
-            )
-        })
+        .filter(|a| !matches!(a, Action::ToggleGrab | Action::ToggleFullscreen))
         .collect()
 }
 
@@ -47,14 +43,18 @@ pub fn label(action: Action) -> String {
 }
 
 /// Draws the open menu, with the Host's commands under lumen's actions (Apollo): what was tapped in this frame,
-/// if anything. What the Host refuses this Client stands under the title, and an action it refuses is grey and
-/// takes no tap. While a Host command's question is open, the sheet shows only the question.
+/// if anything. It ends at the top of a soft keyboard `keyboard` points high now (0 when hidden); rows that do
+/// not fit above it scroll. What the Host refuses this Client stands under the title, and an action it refuses
+/// is grey and takes no tap. While a Host command's question is open, the sheet shows only the question.
 pub fn show(
     ctx: &egui::Context,
+    keyboard: f32,
     host_commands: &HostCommands,
     refused: &Refused,
 ) -> Option<EdgeMenuTap> {
-    let safe = ctx.content_rect();
+    // The soft keyboard covers what is under its top, and the system draws it over lumen.
+    let mut safe = ctx.content_rect();
+    safe.max.y = toolbar_bottom(ctx.viewport_rect().bottom(), safe.bottom(), keyboard);
     // A phone held sideways has room for few rows, but for two buttons in each.
     let columns = if safe.width() > safe.height() { 2 } else { 1 };
     let id = egui::Id::unique("lumen-edge-menu");
@@ -125,7 +125,7 @@ mod tests {
         };
         let mut got = None;
         let mut out = ctx.run_ui(raw, |ui| {
-            got = show(ui.ctx(), &HostCommands::default(), refused)
+            got = show(ui.ctx(), 0.0, &HostCommands::default(), refused)
         });
         out.textures_delta.clear();
         got
@@ -163,6 +163,7 @@ mod tests {
                 Action::NextDisplay,
                 Action::ToggleStats,
                 Action::PasteAsTyping,
+                Action::SendCtrlAltDel,
                 Action::TogglePortrait,
                 Action::FitPicture,
             ]
@@ -213,5 +214,171 @@ mod tests {
         );
         want.push(Some(EdgeMenuTap::Close));
         assert_eq!(seen, want);
+    }
+
+    /// The menu on a phone whose soft keyboard is `keyboard` points high, under a finger.
+    struct OverKeyboard {
+        ctx: egui::Context,
+        size: egui::Vec2,
+        insets: egui::epaint::MarginF32,
+        keyboard: f32,
+        commands: HostCommands,
+    }
+
+    impl OverKeyboard {
+        fn frame(&self, events: Vec<egui::Event>) -> (Option<EdgeMenuTap>, egui::FullOutput) {
+            let raw = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, self.size)),
+                safe_area_insets: Some(egui::SafeAreaInsets(self.insets)),
+                events,
+                ..Default::default()
+            };
+            let mut tap = None;
+            let mut out = self.ctx.run_ui(raw, |ui| {
+                tap = show(ui.ctx(), self.keyboard, &self.commands, &Refused::default());
+            });
+            out.textures_delta.clear();
+            (tap, out)
+        }
+
+        /// Where Cancel, the menu's lowest button, ends.
+        fn cancel_bottom(&self) -> f32 {
+            crate::shell::phone_shots::painted(&self.frame(vec![]).1)
+                .iter()
+                .map(|(_, rect)| rect.center().y + look::TARGET / 2.0)
+                .fold(0.0, f32::max)
+        }
+
+        fn tap(&self, at: egui::Pos2) -> Option<EdgeMenuTap> {
+            self.finger(at, at)
+        }
+
+        /// A finger down at `from` that goes to `to`, rests there and lifts: what it tapped. As on a phone, each
+        /// step comes as a touch and as the pointer; without the touch egui does not scroll under a finger.
+        fn finger(&self, from: egui::Pos2, to: egui::Pos2) -> Option<EdgeMenuTap> {
+            let button = |pos, pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            let touch = |pos, phase| egui::Event::Touch {
+                device_id: egui::TouchDeviceId(0),
+                id: egui::TouchId(0),
+                phase,
+                pos,
+                force: None,
+            };
+            use egui::TouchPhase::{End, Move, Start};
+            let mut steps = vec![vec![
+                touch(from, Start),
+                egui::Event::PointerMoved(from),
+                button(from, true),
+            ]];
+            if from != to {
+                for i in 1..=10 {
+                    let at = from.lerp(to, i as f32 / 10.0);
+                    steps.push(vec![touch(at, Move), egui::Event::PointerMoved(at)]);
+                }
+                // Rested, so the rows do not fly on.
+                steps.extend(vec![vec![]; 20]);
+            }
+            steps.push(vec![touch(to, End), button(to, false)]);
+            steps.push(vec![egui::Event::PointerGone]);
+            steps
+                .into_iter()
+                .fold(None, |tap, events| tap.or(self.frame(events).0))
+        }
+
+        /// Everything a finger can tap above the keyboard, dragging the rows up to see them all.
+        fn reached(&self) -> Vec<EdgeMenuTap> {
+            // Until it has slid up.
+            for _ in 0..30 {
+                self.frame(vec![]);
+            }
+            let top = self.size.y - self.keyboard;
+            let mut seen = Vec::new();
+            for _ in 0..8 {
+                for x in [self.size.x * 0.35, self.size.x * 0.65] {
+                    for y in (4..top as i32).step_by(20) {
+                        if let Some(tap) = self.tap(egui::pos2(x, y as f32))
+                            && !seen.contains(&tap)
+                        {
+                            seen.push(tap);
+                        }
+                    }
+                }
+                // Drag from just above Cancel.
+                let from = egui::pos2(self.size.x / 2.0, top - 100.0);
+                self.finger(from, from - egui::vec2(0.0, 40.0));
+            }
+            seen
+        }
+    }
+
+    /// The iPhone 15 Pro upright and sideways, its soft keyboard up, with an Apollo Host's commands.
+    fn over_keyboard(asking: Option<u8>) -> [(&'static str, OverKeyboard); 2] {
+        let commands = || {
+            let mut all = HostCommands::new(
+                ["Lock screen", "Sleep"]
+                    .iter()
+                    .zip(0..)
+                    .map(|(name, index)| lumen_proto::server_commands::HostCommand {
+                        index,
+                        name: name.to_string(),
+                    })
+                    .collect(),
+            );
+            all.asking = asking;
+            all
+        };
+        let phone = |size, side, top, bottom, keyboard| OverKeyboard {
+            ctx: egui::Context::default(),
+            size,
+            insets: egui::epaint::MarginF32 {
+                left: side,
+                right: side,
+                top,
+                bottom,
+            },
+            keyboard,
+            commands: commands(),
+        };
+        [
+            (
+                "upright",
+                phone(egui::vec2(393.0, 852.0), 0.0, 59.0, 34.0, 336.0),
+            ),
+            (
+                "sideways",
+                phone(egui::vec2(852.0, 393.0), 59.0, 0.0, 21.0, 209.0),
+            ),
+        ]
+    }
+
+    #[test]
+    fn every_button_can_be_reached_above_the_soft_keyboard() {
+        for (hold, phone) in over_keyboard(None) {
+            let seen = phone.reached();
+            let mut want: Vec<_> = actions().into_iter().map(EdgeMenuTap::Run).collect();
+            want.extend([0, 1].map(|i| EdgeMenuTap::HostCommand(server_commands::Tap::Ask(i))));
+            let missed: Vec<_> = want.iter().filter(|t| !seen.contains(t)).collect();
+            assert!(missed.is_empty(), "{hold}: behind the keyboard: {missed:?}");
+            let top = phone.size.y - phone.keyboard;
+            let cancel = phone.cancel_bottom();
+            assert!(cancel <= top, "{hold}: Cancel ends at {cancel}, the keyboard starts at {top}");
+        }
+    }
+
+    #[test]
+    fn a_host_commands_question_stays_above_the_soft_keyboard() {
+        use server_commands::Tap;
+        for (hold, phone) in over_keyboard(Some(1)) {
+            let seen = phone.reached();
+            for tap in [Tap::Run(1), Tap::Back] {
+                let tap = EdgeMenuTap::HostCommand(tap);
+                assert!(seen.contains(&tap), "{hold}: behind the keyboard: {tap:?}");
+            }
+        }
     }
 }

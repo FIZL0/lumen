@@ -1,9 +1,17 @@
 //! The edge menu of option A (docs/ux.md): a swipe in from the left edge of the phone Stream screen opens it,
 //! and nothing of that swipe reaches the Host; taps and drags that only start at the edge still do.
 
+use lumen_app::keymap::HostKeyboard;
+use lumen_app::shell::actions::ctrl_alt_del;
+use lumen_app::shell::phone_shots;
 use lumen_app::shell::touch::{EDGE_WAIT_MS, EdgeStep, EdgeSwipe, TouchResult, TouchTrackpad};
-use lumen_input::{GestureMap, TouchEvent, TouchPhase as Phase, TrackpadConfig};
-use lumen_proto::input::{self as proto_input, MouseButton};
+use lumen_input::{
+    Action, Bindings, ComboEngine, Gesture, GestureMap, Key, KeyEvent, Output, TouchCommand,
+    TouchEvent, TouchPhase as Phase, TrackpadConfig,
+};
+use lumen_proto::input::{
+    self as proto_input, InputPacket, Key as HostKey, Modifiers, MouseButton, key_packet,
+};
 use winit::dpi::PhysicalPosition;
 use winit::event::{DeviceId, Touch, TouchPhase};
 
@@ -208,4 +216,70 @@ fn a_drag_down_from_the_edge_moves_the_pointer() {
     );
     assert!(!out.open_edge_menu);
     assert_eq!(out.packets, proto_input::mouse_motion_packets(0, 100));
+}
+
+/// Ctrl, Alt and Delete down, then up in the opposite order.
+fn ctrl_alt_del_keys() -> Vec<InputPacket> {
+    let both = Modifiers::CTRL | Modifiers::ALT;
+    vec![
+        key_packet(HostKey::LeftCtrl, true, Modifiers::CTRL),
+        key_packet(HostKey::LeftAlt, true, both),
+        key_packet(HostKey::Delete, true, both),
+        key_packet(HostKey::Delete, false, both),
+        key_packet(HostKey::LeftAlt, false, Modifiers::CTRL),
+        key_packet(HostKey::LeftCtrl, false, Modifiers::NONE),
+    ]
+}
+
+/// The packets the shell sends for `action` when nothing is held.
+fn sent_for(action: Action) -> Vec<InputPacket> {
+    assert_eq!(action, Action::SendCtrlAltDel);
+    let mut engine = ComboEngine::new(Bindings::default());
+    ctrl_alt_del(&mut engine, &mut HostKeyboard::default())
+}
+
+#[test]
+fn a_gesture_bound_to_ctrl_alt_del_sends_its_keys() {
+    let mut map = GestureMap::empty();
+    map.set(
+        Gesture::TwoFingerTap,
+        Some(TouchCommand::Action(Action::SendCtrlAltDel)),
+    );
+    let mut pad = TouchTrackpad::with_config(TrackpadConfig::default(), map, SCALE);
+    let out = feed(
+        &mut pad,
+        &[
+            (0, touch(1, TouchPhase::Started, 300.0, 300.0)),
+            (10, touch(2, TouchPhase::Started, 400.0, 300.0)),
+            (80, touch(1, TouchPhase::Ended, 300.0, 300.0)),
+            (90, touch(2, TouchPhase::Ended, 400.0, 300.0)),
+        ],
+    );
+    assert!(out.packets.is_empty(), "{:?}", out.packets);
+    assert_eq!(out.actions, [Action::SendCtrlAltDel]);
+    assert_eq!(sent_for(out.actions[0]), ctrl_alt_del_keys());
+}
+
+#[test]
+fn the_menus_ctrl_alt_del_sends_its_keys() {
+    let action = phone_shots::edge_menu_action(egui::vec2(393.0, 852.0), "Ctrl+Alt+Del");
+    assert_eq!(action, Some(Action::SendCtrlAltDel));
+    assert_eq!(sent_for(action.unwrap()), ctrl_alt_del_keys());
+}
+
+/// A key the Host still holds is let go first, as by the Key combo.
+#[test]
+fn ctrl_alt_del_lets_go_of_a_held_key_first() {
+    let mut engine = ComboEngine::new(Bindings::default());
+    let mut keyboard = HostKeyboard::default();
+    for output in engine.key(KeyEvent::down(Key::A)) {
+        let Output::Host(event) = output else {
+            panic!("{output:?}")
+        };
+        keyboard.engine_event(event);
+    }
+    let mut want = vec![key_packet(HostKey::A, false, Modifiers::NONE)];
+    want.extend(ctrl_alt_del_keys());
+    assert_eq!(ctrl_alt_del(&mut engine, &mut keyboard), want);
+    assert_eq!(keyboard.modifiers(), Modifiers::NONE);
 }
