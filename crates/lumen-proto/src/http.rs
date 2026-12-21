@@ -789,10 +789,12 @@ mod tests {
         assert_eq!(encode("abc-1.2_~"), "abc-1.2_~");
     }
 
-    const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/");
-
     fn fixture(name: &str) -> String {
-        std::fs::read_to_string(format!("{FIXTURES}{name}")).unwrap()
+        // Cargo sets this at run time too; the compiled path may be a checkout that is gone (T92).
+        let root = std::env::var("CARGO_MANIFEST_DIR")
+            .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_owned());
+        let path = format!("{root}/tests/fixtures/{name}");
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {path}: {e}"))
     }
 
     #[test]
