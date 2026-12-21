@@ -5,7 +5,7 @@ use std::net::IpAddr;
 use lumen_proto::discover::{self, DiscoverConfig, DiscoveredHost, Source, TailscaleSource};
 use lumen_proto::http::App;
 use lumen_proto::wake::MacAddress;
-use lumen_proto::{HostClient, ServerInfo, UniqueId};
+use lumen_proto::{HostClient, HostError, ServerInfo, UniqueId};
 use rand_core::{OsRng, RngCore};
 
 use crate::config::{AppConfig, ConfigStore, SavedHost};
@@ -25,6 +25,8 @@ pub struct HostRow {
     pub route: &'static str,
     pub saved: bool,
     pub paired: bool,
+    /// It was paired, but the Host no longer knows this Client: not `paired` until it is paired again.
+    pub forgot_us: bool,
     /// Answered the last discovery.
     pub online: bool,
     /// Busy streaming to someone (from the last discovery).
@@ -42,6 +44,10 @@ impl HostRow {
 
 /// What an offline row says beside Wake.
 pub const WAKE_LAN_ONLY: &str = "Wake works on a LAN only";
+
+/// Why a Host that was paired takes no Connect, in plain words.
+pub const FORGOT_US: &str =
+    "The computer no longer knows this device. Pair with it again to connect.";
 
 fn route_name(source: Source) -> &'static str {
     match source {
@@ -98,6 +104,7 @@ pub fn merge_hosts(config: &AppConfig, discovered: &[DiscoveredHost]) -> Vec<Hos
                 route: "added",
                 saved: true,
                 paired: h.paired,
+                forgot_us: !h.paired && config.forgot_us.contains(&h.unique_id),
                 online: d.is_some(),
                 busy: d.is_some_and(|d| d.info.busy()),
                 mac: h.mac.as_deref().and_then(|m| m.parse().ok()),
@@ -124,10 +131,26 @@ pub fn merge_hosts(config: &AppConfig, discovered: &[DiscoveredHost]) -> Vec<Hos
                 .unwrap_or("LAN"),
             saved: false,
             paired: false,
+            forgot_us: false,
             online: true,
             busy: d.info.busy(),
             mac: None,
         });
+    }
+    rows
+}
+
+/// The Host with this `uniqueid` answered 401: saves it as not paired and returns the Host list to show. The Host
+/// just answered, so its row is online even when the last discovery did not find it.
+pub fn host_forgot_us(
+    config: &mut AppConfig,
+    discovered: &[DiscoveredHost],
+    unique_id: &str,
+) -> Vec<HostRow> {
+    config.host_forgot_us(unique_id);
+    let mut rows = merge_hosts(config, discovered);
+    for row in rows.iter_mut().filter(|r| r.unique_id == unique_id) {
+        row.online = true;
     }
     rows
 }
@@ -159,6 +182,7 @@ fn fold_same_host(rows: &mut Vec<HostRow>, config: &AppConfig) {
             }
         }
         into.paired |= row.paired;
+        into.forgot_us = !into.paired && (into.forgot_us || row.forgot_us);
         into.online |= row.online;
         into.busy |= row.busy;
         if into.mac.is_none() {
@@ -300,14 +324,48 @@ pub struct Connected {
     pub ip: IpAddr,
 }
 
+/// Why a Host gave no Stream.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConnectError {
+    /// The Host no longer knows this Client: only pairing again helps.
+    ForgotUs,
+    /// Anything else, in words to show.
+    Other(String),
+}
+
+impl From<HostError> for ConnectError {
+    fn from(e: HostError) -> Self {
+        if e.host_forgot_us() {
+            ConnectError::ForgotUs
+        } else {
+            ConnectError::Other(e.to_string())
+        }
+    }
+}
+
+impl From<String> for ConnectError {
+    fn from(why: String) -> Self {
+        ConnectError::Other(why)
+    }
+}
+
+impl From<ConnectError> for String {
+    fn from(e: ConnectError) -> Self {
+        match e {
+            ConnectError::ForgotUs => FORGOT_US.to_string(),
+            ConnectError::Other(why) => why,
+        }
+    }
+}
+
 /// Reaches a paired Host on the first of its addresses that answers, over HTTPS pinned to its saved certificate.
 pub async fn connect(
     store: &ConfigStore,
     config: &AppConfig,
     host: &SavedHost,
-) -> Result<Connected, String> {
+) -> Result<Connected, ConnectError> {
     if !host.paired || host.unique_id.is_empty() {
-        return Err(format!("{} is not paired yet", host.name));
+        return Err(format!("{} is not paired yet", host.name).into());
     }
     let identity = store.identity().map_err(|e| e.to_string())?;
     let cert = store
@@ -319,23 +377,24 @@ pub async fn connect(
             let (name, port) = discover::parse_address(address).map_err(|e| e.to_string())?;
             let plain =
                 HostClient::new(&name, port, client_id(config)).map_err(|e| e.to_string())?;
+            // Over plain HTTP anyone may answer at this address: a 401 there is not the Host's.
             let http_info = plain.server_info_http().await.map_err(|e| e.to_string())?;
-            let client = plain
-                .pinned(&identity, &cert, http_info.https_port)
-                .map_err(|e| e.to_string())?;
-            let info = client.server_info().await.map_err(|e| e.to_string())?;
+            let client = plain.pinned(&identity, &cert, http_info.https_port)?;
+            let info = client.server_info().await?;
             if !info.paired {
-                return Err("the Host no longer knows this Client: pair again".to_string());
+                return Err(ConnectError::ForgotUs);
             }
             let ip = resolve(&name, port).await?;
-            Ok::<_, String>(Connected { client, info, ip })
+            Ok::<_, ConnectError>(Connected { client, info, ip })
         };
         match attempt.await {
             Ok(c) => return Ok(c),
-            Err(e) => last_error = format!("{address}: {e}"),
+            // It has the Host's certificate, so it is the Host: another address would say the same.
+            Err(ConnectError::ForgotUs) => return Err(ConnectError::ForgotUs),
+            Err(ConnectError::Other(e)) => last_error = format!("{address}: {e}"),
         }
     }
-    Err(last_error)
+    Err(last_error.into())
 }
 
 /// Sends Wake to the Host of `row`: the magic packet for its saved MAC, broadcast on the LAN and sent to
@@ -363,11 +422,11 @@ pub async fn wake_host(row: &HostRow) -> Result<usize, String> {
 }
 
 /// The app to stream: "Desktop" when the Host lists it, else the first app.
-pub async fn desktop_app(client: &HostClient) -> Result<App, String> {
-    let apps = client.app_list().await.map_err(|e| e.to_string())?;
+pub async fn desktop_app(client: &HostClient) -> Result<App, ConnectError> {
+    let apps = client.app_list().await?;
     pick_desktop(&apps)
         .cloned()
-        .ok_or_else(|| "the Host lists no app".to_string())
+        .ok_or_else(|| "the Host lists no app".to_string().into())
 }
 
 /// "Desktop" from an app list, else the first app.

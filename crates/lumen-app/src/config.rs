@@ -7,7 +7,7 @@
 //! * `hosts/<uniqueid>.der`: each paired Host's certificate, pinned for HTTPS.
 //! * `input.toml`: key combo bindings (lumen-input's file; missing means the defaults).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -176,6 +176,8 @@ pub struct AppConfig {
     pub hosts: Vec<SavedHost>,
     /// The one-time hint that names the Key combo prefix was shown at a first Stream (option A of docs/ux.md).
     pub prefix_hint_shown: bool,
+    /// The `uniqueid`s of saved Hosts that no longer know this Client (they answered 401), until it pairs again.
+    pub forgot_us: BTreeSet<String>,
 }
 
 impl AppConfig {
@@ -196,6 +198,9 @@ impl AppConfig {
     /// `uniqueid` yet, the same first address): new addresses go after the known ones, and the name, pairing
     /// and `uniqueid` take the new values when given. Returns the index of the entry.
     pub fn upsert_host(&mut self, host: SavedHost) -> usize {
+        if host.paired {
+            self.forgot_us.remove(&host.unique_id);
+        }
         let existing = self.hosts.iter().position(|h| {
             (!host.unique_id.is_empty() && h.unique_id == host.unique_id)
                 || (host.addresses.iter().any(|a| h.addresses.contains(a))
@@ -291,8 +296,25 @@ impl AppConfig {
         }
     }
 
+    /// The Host with this `uniqueid` no longer knows this Client: it is saved as not paired until it is paired
+    /// again. True when the saved Hosts changed (save the config then).
+    pub fn host_forgot_us(&mut self, unique_id: &str) -> bool {
+        let mut changed = false;
+        for h in &mut self.hosts {
+            if h.paired && !h.unique_id.is_empty() && h.unique_id == unique_id {
+                h.paired = false;
+                changed = true;
+            }
+        }
+        if changed {
+            self.forgot_us.insert(unique_id.to_string());
+        }
+        changed
+    }
+
     /// Removes the Host with this `uniqueid`; true when one was there.
     pub fn remove_host(&mut self, unique_id: &str) -> bool {
+        self.forgot_us.remove(unique_id);
         let before = self.hosts.len();
         self.hosts.retain(|h| h.unique_id != unique_id);
         before != self.hosts.len()

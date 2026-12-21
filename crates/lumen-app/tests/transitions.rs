@@ -103,6 +103,7 @@ impl Phone {
             route: "Tailscale",
             saved: true,
             paired: true,
+            forgot_us: false,
             online: true,
             busy: false,
             mac: None,

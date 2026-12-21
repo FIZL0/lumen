@@ -11,7 +11,8 @@ was built on A from the desktop milestone (F10) on. The mock-ups on the page are
   address. Discovery merges mDNS, Tailscale peers (F14) and added addresses, and dedupes them by uniqueid. A row
   shows its name and one plain line: the route lumen found it by, or Offline. Until the first search since launch
   ends, a saved Host says Looking… instead, and offers no Wake. An offline Host with a saved MAC address gets Wake,
-  which works on a LAN only, and Host details says so.
+  which works on a LAN only, and Host details says so. A Forgotten Host (one that answered 401) has an orange dot,
+  reads No longer knows this device, and offers Pair. Its Host details and the failed-connect alert say it in plain words.
 - **Pairing.** The PIN is shown big and lumen chooses it, so nobody types it on the phone. Apollo also accepts a
   one-time code (OTP) when nobody sits at the Host. Cancel sends the unpair request.
 - **Settings screen, in groups.** Opened with the gear on the Host list. Display (Resolution, Portrait, Frame

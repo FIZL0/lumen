@@ -5,7 +5,7 @@
 //! its details: the addresses, its own Virtual display choice, Wake and Forget.
 
 use crate::config::Settings;
-use crate::hosts::{HostRow, WAKE_LAN_ONLY};
+use crate::hosts::{FORGOT_US, HostRow, WAKE_LAN_ONLY};
 
 use super::look::{self, Icon, Mark, motion};
 use super::{settings, transition};
@@ -112,6 +112,9 @@ fn row_detail(row: &HostRow, unknown: bool) -> String {
         } else {
             "Offline".to_string()
         };
+    }
+    if row.forgot_us {
+        return "No longer knows this device".to_string();
     }
     let route = route_text(row.route);
     if row.busy {
@@ -362,7 +365,9 @@ impl HostsScreen {
     fn host_row(&mut self, g: &mut look::Group<'_>, row: &HostRow) -> Option<HostsAction> {
         let unknown = self.unknown(row);
         let detail = row_detail(row, unknown);
-        let mark = if row.online {
+        let mark = if row.online && row.forgot_us {
+            Mark::Dot(look::FORGOT_US)
+        } else if row.online {
             Mark::Dot(look::ONLINE)
         } else if self.searching {
             Mark::Spinner
@@ -500,6 +505,10 @@ impl HostsScreen {
                 }
             });
             ui.add_space(12.0);
+            if row.forgot_us {
+                look::note(ui, FORGOT_US);
+                ui.add_space(8.0);
+            }
             // The row's own tap, as a button.
             let tap = row_tap(row, unknown);
             let label = match &tap {
@@ -577,6 +586,7 @@ mod tests {
             route: "Tailscale",
             saved: true,
             paired,
+            forgot_us: false,
             online: true,
             busy: false,
             mac: None,

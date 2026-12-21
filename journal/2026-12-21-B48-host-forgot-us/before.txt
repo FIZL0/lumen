@@ -1,0 +1,22 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/host_forgot_us.rs (target/debug/deps/host_forgot_us-0e97a1c269f7860a)
+
+running 1 test
+test a_401_makes_the_row_unpaired_and_its_details_offer_pair ... FAILED
+
+failures:
+
+---- a_401_makes_the_row_unpaired_and_its_details_offer_pair stdout ----
+the alert says: 127.0.0.1:33389: the Host refused the request: 401 The client is not authorized. Certificate verification failed.
+
+thread 'a_401_makes_the_row_unpaired_and_its_details_offer_pair' (3586671) panicked at crates/lumen-app/tests/host_forgot_us.rs:255:5:
+the Host keeps its green dot
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_401_makes_the_row_unpaired_and_its_details_offer_pair
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.46s
+
+error: test failed, to rerun pass `-p lumen-app --test host_forgot_us`

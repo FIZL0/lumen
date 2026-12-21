@@ -1,0 +1,13 @@
+   Compiling lumen-app v0.1.0 (/home/ryha/runs/lumen/s1/crates/lumen-app)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.63s
+     Running tests/host_forgot_us.rs (target/debug/deps/host_forgot_us-0e97a1c269f7860a)
+
+running 5 tests
+test the_alert_offers_pair ... ok
+test a_401_over_plain_http_is_not_the_hosts ... ok
+test no_answer_is_not_forgotten ... ok
+test a_later_401_tells_too ... ok
+test a_401_makes_the_row_unpaired_and_its_details_offer_pair ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.36s
+

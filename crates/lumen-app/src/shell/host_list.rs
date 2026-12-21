@@ -7,7 +7,7 @@ use super::ui::connecting::Connect;
 use super::ui::hosts::HostsAction;
 use super::{LumenApp, Screen, UserEvent, look_again, paired, ui};
 use crate::config::{AppConfig, SavedHost};
-use crate::hosts::{self, Connected};
+use crate::hosts::{self, ConnectError, Connected};
 
 /// The saved, paired Host that `target` names: its name, its `uniqueid` or one of its addresses.
 pub(super) fn find_saved(config: &AppConfig, target: &str) -> Option<String> {
@@ -185,7 +185,7 @@ impl LumenApp {
             let result = async {
                 let connected = hosts::connect(&store, &config, &host).await?;
                 let app = hosts::desktop_app(&connected.client).await?;
-                Ok((connected, app))
+                Ok::<_, ConnectError>((connected, app))
             }
             .await;
             let _ = proxy.send_event(UserEvent::Connected(generation, result));
@@ -219,6 +219,33 @@ impl LumenApp {
             connect.fail(why);
         }
         self.redraw();
+    }
+
+    /// A request to the Host with this `uniqueid` got a 401: its row is not paired any more. While lumen connects
+    /// to it, that failed, and the alert offers Pair.
+    pub(super) fn host_forgot_us(&mut self, unique_id: &str) {
+        self.rows = hosts::host_forgot_us(&mut self.config, &self.discovered, unique_id);
+        // Not save_config: it would rebuild the rows from discovery alone.
+        if let Err(e) = self.store.save(&self.config) {
+            self.hosts_screen.message = Some(format!("Could not save settings: {e}"));
+        }
+        if self.connecting() {
+            self.screen = Screen::Hosts;
+            if let Some(connect) = &mut self.connect {
+                connect.fail_forgotten();
+            }
+        }
+        self.redraw();
+    }
+
+    /// The alert's Pair, after a connect to a Host that no longer knows this Client.
+    pub(super) fn pair_again(&mut self) {
+        let key = self.connect.as_ref().map(|c| c.key().to_string());
+        self.cancel_connect();
+        let host = key.and_then(|k| self.saved_host(&k));
+        if let Some(address) = host.and_then(|h| h.addresses.into_iter().next()) {
+            self.start_pairing(address);
+        }
     }
 
     /// A Stream ended: when it was the cancelled one a new connect waits for, that goes on now.
@@ -362,7 +389,7 @@ impl LumenApp {
     pub(super) fn on_connected(
         &mut self,
         generation: u64,
-        result: Result<(Connected, App), String>,
+        result: Result<(Connected, App), ConnectError>,
     ) {
         // The answer to a connect given up since is for nobody.
         if !matches!(self.screen, Screen::Connecting) || generation != self.generation {
@@ -379,7 +406,12 @@ impl LumenApp {
                 }
                 self.begin_stream(connected, app)
             }
-            Err(e) => self.connect_failed(e),
+            Err(ConnectError::ForgotUs) => {
+                let key = self.connect.as_ref().map(|c| c.key().to_string());
+                let host = key.and_then(|k| self.saved_host(&k));
+                self.host_forgot_us(&host.map(|h| h.unique_id).unwrap_or_default());
+            }
+            Err(ConnectError::Other(why)) => self.connect_failed(why),
         }
         self.redraw();
     }

@@ -494,6 +494,7 @@ fn row(name: &str, paired: bool, online: bool) -> HostRow {
         route: "Tailscale",
         saved: true,
         paired,
+        forgot_us: false,
         online,
         busy: false,
         mac: None,
