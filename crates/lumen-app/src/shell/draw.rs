@@ -56,11 +56,20 @@ impl LumenApp {
                         .show(ui, &self.rows, &mut self.config.settings);
                 }
                 Screen::Pairing {
-                    host, address, pin, ..
+                    host,
+                    address,
+                    pin,
+                    pin_ready,
+                    ..
                 } => {
                     // The pairing sheet slides over the Host list.
                     self.hosts_screen.show_behind(ui, &self.rows);
-                    pair_action = ui::pair::show(ui, host, address, pin.as_deref());
+                    let pin = match pin {
+                        None => ui::pair::Pin::OneTime,
+                        Some(pin) if *pin_ready => ui::pair::Pin::Ready(pin),
+                        Some(pin) => ui::pair::Pin::Making(pin),
+                    };
+                    pair_action = ui::pair::show(ui, host, address, pin);
                 }
                 Screen::Connecting { host } => {
                     ui.vertical_centered(|ui| {

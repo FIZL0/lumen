@@ -158,13 +158,19 @@ impl ClientIdentity {
         Self::from_pem(&cert, &key)
     }
 
+    /// True when `dir` holds an identity, so [`ClientIdentity::load_or_generate`] has no RSA key to make, which
+    /// is slow.
+    pub fn is_stored(dir: &Path) -> bool {
+        dir.join(CERT_FILE).exists()
+    }
+
     /// Load the identity from `dir`, or generate and save a new one when none is stored there yet.
     ///
     /// A stored identity that fails to parse is an error, not a reason to replace it: replacing it would
     /// silently unpair every Host. A key with no certificate (a save cut off half way) was never sent to a
     /// Host, so it is replaced.
     pub fn load_or_generate(dir: &Path) -> Result<Self, CryptoError> {
-        if dir.join(CERT_FILE).exists() {
+        if Self::is_stored(dir) {
             return Self::load(dir);
         }
         let identity = Self::generate()?;

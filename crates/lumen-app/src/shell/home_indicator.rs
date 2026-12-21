@@ -113,6 +113,7 @@ mod tests {
             host: "desk".into(),
             address: "10.0.0.2".into(),
             pin: None,
+            pin_ready: false,
             task,
         };
         assert!(!hidden_on(&screen));

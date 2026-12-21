@@ -67,6 +67,8 @@ pub struct Palette {
     pub field_edge: Color32,
     pub danger: Color32,
     pub chevron: Color32,
+    /// A slider's knob.
+    pub knob: Color32,
     /// The pinstripes: a colour and its width in points, over and over.
     stripes: &'static [(f32, Color32)],
     placeholder: Color32,
@@ -92,6 +94,7 @@ static LIGHT: Palette = Palette {
     field_edge: rgb(0xb7b9bd),
     danger: rgb(0xb5322c),
     chevron: rgb(0x7f7f7f),
+    knob: rgb(0xeeeeee),
     stripes: &[
         (4.0, rgb(0xc5ccd4)),
         (1.0, rgb(0xc6cdd3)),
@@ -119,6 +122,7 @@ static DARK: Palette = Palette {
     field_edge: rgb(0x15171a),
     danger: rgb(0xff7b6b),
     chevron: rgb(0xc3c8d0),
+    knob: rgb(0x6a6f78),
     stripes: &[(2.5, rgb(0x2b2e33)), (5.5, rgb(0x303338))],
     placeholder: rgb(0x535861),
     sheen: white(30),
@@ -490,7 +494,17 @@ pub fn paint_nav_bar(ui: &Ui, bar: Rect) {
     clip.max.x = screen.right();
     let painter = beyond(ui, clip);
     let rect = Rect::from_x_y_ranges(screen.x_range(), bar.y_range());
-    let outline = rounded(rect, 0.0);
+    paint_bar(&painter, p, rect, 0.0);
+}
+
+/// The nav bar across the top of a sheet, in `rect`: its top corners follow the sheet's.
+pub fn paint_sheet_bar(ui: &Ui, rect: Rect) {
+    paint_bar(ui.painter(), palette(ui), rect, 9.0);
+}
+
+/// A nav bar filling `rect`, its top corners rounded by `radius`.
+fn paint_bar(painter: &Painter, p: &Palette, rect: Rect, radius: f32) {
+    let outline = rounded_ends(rect, radius, 0.0);
     let (layers, shine, base): (&[&Stops], _, _) = if p.dark {
         (&[&NAV_DARK], rgb(0x7a808a), rgb(0x0b0c0e))
     } else {
@@ -499,9 +513,9 @@ pub fn paint_nav_bar(ui: &Ui, bar: Rect) {
     for layer in layers {
         painter.add(gradient(&outline, layer));
     }
-    let line = |y: f32, colour| painter.hline(rect.x_range(), y, Stroke::new(1.0, colour));
-    line(rect.top() + 0.5, shine);
-    line(rect.bottom() - 0.5, base);
+    let line = |x: egui::Rangef, y: f32, colour| painter.hline(x, y, Stroke::new(1.0, colour));
+    line(rect.x_range().shrink(radius), rect.top() + 0.5, shine);
+    line(rect.x_range(), rect.bottom() - 0.5, base);
     if p.dark {
         painter.add(gradient(&outline, &NAV_DARK_GLOSS));
     }
@@ -657,6 +671,30 @@ pub fn glossy(ui: &mut Ui, text: &str, gloss: Gloss) -> Response {
     };
     embossed(ui.painter(), rect.center(), galley, colour, emboss);
     response
+}
+
+/// An empty box for one digit, sunk into the ground.
+pub fn paint_digit_box(ui: &Ui, rect: Rect) {
+    let p = palette(ui);
+    let outline = rounded(rect.shrink(0.5), 7.0);
+    let under = outline.iter().map(|&q| q + vec2(0.0, 1.0)).collect();
+    let painter = ui.painter();
+    painter.add(edge(under, white(if p.dark { 26 } else { 150 })));
+    painter.add(PathShape::convex_polygon(
+        outline.clone(),
+        p.field,
+        Stroke::NONE,
+    ));
+    // The shadow its top edge throws inside it.
+    let deep = black(if p.dark { 110 } else { 48 });
+    let shadow = [
+        (0.0, deep),
+        (0.1, Color32::TRANSPARENT),
+        (1.0, Color32::TRANSPARENT),
+    ];
+    painter.add(gradient(&outline, &shadow));
+    let line = if p.dark { rgb(0x111111) } else { rgb(0x8a919c) };
+    painter.add(edge(outline, line));
 }
 
 /// A small glossy label on a row's right: blue, or (`quiet`) the slate of a bar button. The row is the target.
@@ -922,13 +960,18 @@ const SHEEN: f64 = 2.4;
 /// A row's bars before its text is known: an icon's tile, a title and a line under it, grey, with a slow sheen
 /// moving over them. `rect` is the row.
 pub fn paint_skeleton(ui: &Ui, rect: Rect) {
-    let p = palette(ui);
     let c = rect.center().y;
     let left = rect.left() + 38.0;
     let room = rect.right() - left;
     let tile = Rect::from_center_size(pos2(rect.left() + 14.5, c), Vec2::splat(29.0));
     let title = Rect::from_min_size(pos2(left, c - 15.0), vec2(room * 0.5, 13.0));
     let detail = Rect::from_min_size(pos2(left, c + 5.0), vec2(room * 0.72, 10.0));
+    paint_placeholders(ui, rect, &[(tile, 6.0), (title, 3.0), (detail, 3.0)]);
+}
+
+/// Grey `parts` (each with its corners' radius) where something will be, with a slow sheen moving across `rect`.
+pub fn paint_placeholders(ui: &Ui, rect: Rect, parts: &[(Rect, f32)]) {
+    let p = palette(ui);
     let sheen = (!motion::reduced(ui.ctx())).then(|| {
         ui.ctx().request_repaint();
         let t = (ui.input(|i| i.time) / SHEEN).rem_euclid(1.0) as f32;
@@ -941,7 +984,7 @@ pub fn paint_skeleton(ui: &Ui, rect: Rect) {
             (x + HALF, Color32::TRANSPARENT),
         ]
     });
-    for (part, radius) in [(tile, 6.0), (title, 3.0), (detail, 3.0)] {
+    for &(part, radius) in parts {
         let shape = rounded(part, radius);
         ui.painter().add(PathShape::convex_polygon(
             shape.clone(),

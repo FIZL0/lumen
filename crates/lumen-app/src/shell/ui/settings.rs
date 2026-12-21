@@ -47,42 +47,218 @@ fn chroma_text(c: ChromaChoice) -> &'static str {
     }
 }
 
-/// A drop-down of `choices` on the right of a setting's row.
-fn pick<T: Copy + PartialEq>(
-    ui: &mut egui::Ui,
-    id: &str,
+/// A setting whose choices are too many or too long for a segmented control: its row opens them as a list on a
+/// screen of its own, the chosen one with a checkmark.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ChoiceList {
+    Resolution,
+    FrameRate,
+    Touch,
+    KeyComboPrefix,
+}
+
+impl ChoiceList {
+    /// The setting's name: its row's, and the title of its list.
+    fn title(self) -> &'static str {
+        match self {
+            ChoiceList::Resolution => "Resolution",
+            ChoiceList::FrameRate => "Frame rate",
+            ChoiceList::Touch => "Touch",
+            ChoiceList::KeyComboPrefix => "Key combo prefix",
+        }
+    }
+
+    /// The chosen value, in the words its list has.
+    fn value(self, s: &Settings) -> String {
+        match self {
+            ChoiceList::Resolution => resolution_text(s.resolution),
+            ChoiceList::FrameRate => s.fps.label(),
+            ChoiceList::Touch => s.touch.label().to_string(),
+            ChoiceList::KeyComboPrefix => prefix_text(s.combo_prefix),
+        }
+    }
+
+    /// Every choice as a row; a tap takes it.
+    fn rows(self, g: &mut look::Group<'_>, s: &mut Settings) {
+        match self {
+            ChoiceList::Resolution => {
+                let mut all = vec![ResolutionChoice::FollowWindow];
+                all.extend(
+                    FIXED_SIZES.map(|(width, height)| ResolutionChoice::Fixed { width, height }),
+                );
+                check_rows(g, &mut s.resolution, &all, resolution_text);
+            }
+            ChoiceList::FrameRate => check_rows(
+                g,
+                &mut s.fps,
+                FrameRateChoice::SHOWN,
+                FrameRateChoice::label,
+            ),
+            ChoiceList::Touch => check_rows(g, &mut s.touch, &TouchChoice::ALL, |c| {
+                c.label().to_string()
+            }),
+            ChoiceList::KeyComboPrefix => {
+                let mut all = vec![None];
+                all.extend(PrefixChoice::ALL.map(Some));
+                check_rows(g, &mut s.combo_prefix, &all, prefix_text);
+            }
+        }
+    }
+}
+
+fn prefix_text(p: Option<PrefixChoice>) -> String {
+    p.map_or_else(|| "As in input.toml".to_string(), PrefixChoice::label)
+}
+
+/// Where the open list is kept while the Settings screen shows: in egui's memory.
+fn open_list_id() -> egui::Id {
+    egui::Id::unique("settings-open-list")
+}
+
+fn open_list(ctx: &egui::Context) -> Option<ChoiceList> {
+    ctx.data(|d| d.get_temp(open_list_id()))
+}
+
+fn set_open_list(ctx: &egui::Context, list: Option<ChoiceList>) {
+    ctx.data_mut(|d| match list {
+        Some(list) => {
+            d.insert_temp(open_list_id(), list);
+        }
+        None => d.remove::<ChoiceList>(open_list_id()),
+    });
+    ctx.request_repaint();
+}
+
+/// A row for each of `choices`, a checkmark on the one that is `value`.
+fn check_rows<T: Copy + PartialEq>(
+    g: &mut look::Group<'_>,
     value: &mut T,
     choices: &[T],
     text: impl Fn(T) -> String,
 ) {
-    egui::ComboBox::from_id_salt(id)
-        .selected_text(text(*value))
-        .show_ui(ui, |ui| {
-            for &c in choices {
-                ui.selectable_value(value, c, text(c));
+    for &choice in choices {
+        let chosen = *value == choice;
+        let text = text(choice);
+        let row = g.tap_row(None, &text, None, |ui| {
+            if chosen {
+                look::checkmark(ui);
             }
         });
+        row.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::RadioButton, true, chosen, &text)
+        });
+        if row.clicked() {
+            *value = choice;
+        }
+    }
 }
 
-/// Draws the Settings screen. Its own scroll area: on a phone the groups are taller than the screen.
-pub fn show(ui: &mut egui::Ui, s: &mut Settings) -> SettingsOutcome {
-    let mut out = SettingsOutcome::default();
-    look::apply(ui);
-    if look::back_pressed(ui.ctx()) {
-        out.back = true;
+/// The row of a setting with a list: its value and a chevron. A tap opens the list.
+fn list_row(g: &mut look::Group<'_>, list: ChoiceList, s: &Settings) {
+    let value = list.value(s);
+    let row = g.tap_row(None, list.title(), None, |ui| {
+        look::chevron(ui);
+        let mut text = egui::RichText::new(&value);
+        // On a pressed row the kit makes all text white.
+        if ui.visuals().override_text_color.is_none() {
+            text = text.color(look::ios5::palette(ui).detail);
+        }
+        ui.label(text);
+    });
+    row.widget_info(|| {
+        let label = format!("{}, {value}", list.title());
+        egui::WidgetInfo::labeled(egui::Role::Button, true, label)
+    });
+    if row.clicked() {
+        set_open_list(&g.ui.ctx().clone(), Some(list));
     }
+}
+
+/// The row of a setting with a few short choices: a segmented control on its right.
+fn segments_row<T: Copy + PartialEq>(
+    g: &mut look::Group<'_>,
+    name: &str,
+    value: &mut T,
+    choices: &[(T, &str)],
+) {
+    /// The controls' width, the same on every row so they line up.
+    const WIDTH: f32 = 252.0;
+    g.setting(name, |ui| {
+        let size = egui::vec2(WIDTH.min(ui.available_width()), look::TARGET);
+        ui.allocate_ui(size, |ui| look::ios5::segmented(ui, value, choices));
+    });
+}
+
+/// The bitrate's slider: a round knob, and the value at its right, which can be typed too.
+fn bitrate_slider(ui: &mut egui::Ui, kbps: &mut u32) {
+    const RANGE: std::ops::RangeInclusive<u32> = 2_000..=150_000;
+    /// Room for the longest value, "150000 kbps".
+    const VALUE: f32 = 112.0;
+    let p = look::ios5::palette(ui);
+    ui.spacing_mut().slider_width = (ui.available_width() - VALUE - 8.0).max(80.0);
+    ui.scope(|ui| {
+        let w = &mut ui.visuals_mut().widgets;
+        for state in [&mut w.inactive, &mut w.hovered, &mut w.active] {
+            state.bg_fill = p.knob;
+            state.fg_stroke.color = p.chevron;
+        }
+        ui.add(
+            egui::Slider::new(kbps, RANGE)
+                .logarithmic(true)
+                .show_value(false)
+                .handle_shape(egui::style::HandleShape::Circle),
+        );
+    });
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        look::value_style(ui);
+        ui.spacing_mut().button_padding.x = 0.0;
+        ui.add(
+            egui::DragValue::new(kbps)
+                .range(RANGE)
+                .suffix(" kbps")
+                .speed(100.0),
+        );
+    });
+}
+
+/// Draws the Settings screen, or the list of one setting's choices over it. Its own scroll area: on a phone the
+/// groups are taller than the screen.
+pub fn show(ui: &mut egui::Ui, s: &mut Settings) -> SettingsOutcome {
+    look::apply(ui);
+    let before = s.clone();
+    let list = open_list(ui.ctx());
+    let mut back = look::back_pressed(ui.ctx());
+    match list {
+        None => back |= page(ui, "Settings", "Back", |ui| groups(ui, s)),
+        Some(list) => {
+            back |= page(ui, list.title(), "Settings", |ui| {
+                ui.add_space(14.0);
+                look::group(ui, |g| list.rows(g, s));
+            });
+            if back {
+                set_open_list(ui.ctx(), None);
+            }
+        }
+    }
+    SettingsOutcome {
+        changed: *s != before,
+        // Back from a list goes to the Settings screen.
+        back: back && list.is_none(),
+    }
+}
+
+/// A screen with a back button that says `back`, and `body` scrolling under the bar. True when Back was tapped.
+fn page(ui: &mut egui::Ui, title: &str, back: &str, body: impl FnOnce(&mut egui::Ui)) -> bool {
     let narrow = ui.available_width() < look::NARROW_WIDTH;
     let margin = if narrow { 12 } else { 24 };
-    egui::Frame::new()
+    let tapped = egui::Frame::new()
         .inner_margin(egui::Margin::symmetric(margin, 4))
         .show(ui, |ui| {
-            look::column(ui, |ui| {
-                if look::back_bar(ui, "Settings") {
-                    out.back = true;
-                }
-            });
-        });
-    egui::ScrollArea::vertical().show(ui, |ui| {
+            look::column(ui, |ui| look::back_bar(ui, title, back))
+        })
+        .inner;
+    // One place scrolled to for each page: back from a list, Settings is where it was.
+    egui::ScrollArea::vertical().id_salt(title).show(ui, |ui| {
         egui::Frame::new()
             .inner_margin(egui::Margin {
                 left: margin,
@@ -90,53 +266,21 @@ pub fn show(ui: &mut egui::Ui, s: &mut Settings) -> SettingsOutcome {
                 top: 0,
                 bottom: 24,
             })
-            .show(ui, |ui| {
-                look::column(ui, |ui| out.changed = groups(ui, s));
-            });
+            .show(ui, |ui| look::column(ui, body));
     });
-    out
+    tapped
 }
 
-/// The groups of settings. True when one changed.
-fn groups(ui: &mut egui::Ui, s: &mut Settings) -> bool {
-    let before = s.clone();
-
+/// The groups of settings.
+fn groups(ui: &mut egui::Ui, s: &mut Settings) {
     look::section(ui, "Display");
     look::group(ui, |g| {
-        g.setting("Resolution", |ui| {
-            let mut choices = vec![ResolutionChoice::FollowWindow];
-            choices.extend(
-                FIXED_SIZES
-                    .iter()
-                    .map(|&(width, height)| ResolutionChoice::Fixed { width, height }),
-            );
-            pick(
-                ui,
-                "resolution",
-                &mut s.resolution,
-                &choices,
-                resolution_text,
-            );
-        });
-        g.setting("Portrait", |ui| {
-            pick(ui, "portrait", &mut s.portrait, &PortraitChoice::ALL, |c| {
-                c.label().to_string()
-            });
-        });
-        g.setting("Frame rate", |ui| {
-            pick(
-                ui,
-                "fps",
-                &mut s.fps,
-                FrameRateChoice::SHOWN,
-                FrameRateChoice::label,
-            );
-        });
-        g.setting("Scaling", |ui| {
-            pick(ui, "scaling", &mut s.scaling, &ScalingChoice::ALL, |c| {
-                c.label().to_string()
-            });
-        });
+        list_row(g, ChoiceList::Resolution, s);
+        let all = PortraitChoice::ALL.map(|c| (c, c.label()));
+        segments_row(g, "Portrait", &mut s.portrait, &all);
+        list_row(g, ChoiceList::FrameRate, s);
+        let all = ScalingChoice::ALL.map(|c| (c, c.label()));
+        segments_row(g, "Scaling", &mut s.scaling, &all);
         g.toggle("Virtual display", &mut s.virtual_display);
     });
     look::note(
@@ -147,37 +291,26 @@ fn groups(ui: &mut egui::Ui, s: &mut Settings) -> bool {
 
     look::section(ui, "Quality");
     look::group(ui, |g| {
-        g.setting("Codec", |ui| {
-            let all = [
-                CodecChoice::Auto,
-                CodecChoice::H264,
-                CodecChoice::Hevc,
-                CodecChoice::Av1,
-            ];
-            pick(ui, "codec", &mut s.codec, &all, |c| {
-                codec_text(c).to_string()
-            });
-        });
-        g.setting("Colour", |ui| {
-            let all = [ChromaChoice::Auto, ChromaChoice::Yuv420];
-            pick(ui, "chroma", &mut s.chroma, &all, |c| {
-                chroma_text(c).to_string()
-            });
-        });
+        let all = [
+            CodecChoice::Auto,
+            CodecChoice::H264,
+            CodecChoice::Hevc,
+            CodecChoice::Av1,
+        ];
+        segments_row(g, "Codec", &mut s.codec, &all.map(|c| (c, codec_text(c))));
+        let all = [ChromaChoice::Auto, ChromaChoice::Yuv420];
+        segments_row(
+            g,
+            "Colour",
+            &mut s.chroma,
+            &all.map(|c| (c, chroma_text(c))),
+        );
         let mut auto = s.bitrate_kbps == 0;
         if g.toggle("Automatic bitrate", &mut auto) {
             s.bitrate_kbps = if auto { 0 } else { 20_000 };
         }
         if !auto {
-            g.custom(|ui| {
-                // Room on the right for the value ("150000 kbps").
-                ui.spacing_mut().slider_width = (ui.available_width() - 140.0).max(80.0);
-                ui.add(
-                    egui::Slider::new(&mut s.bitrate_kbps, 2_000..=150_000)
-                        .suffix(" kbps")
-                        .logarithmic(true),
-                );
-            });
+            g.custom(|ui| bitrate_slider(ui, &mut s.bitrate_kbps));
         }
     });
     look::note(
@@ -187,27 +320,13 @@ fn groups(ui: &mut egui::Ui, s: &mut Settings) -> bool {
 
     look::section(ui, "Input");
     look::group(ui, |g| {
-        g.setting("Touch", |ui| {
-            pick(ui, "touch", &mut s.touch, &TouchChoice::ALL, |c| {
-                c.label().to_string()
-            });
-        });
+        list_row(g, ChoiceList::Touch, s);
         // Phones have no Input grab: the keyboard and touch already go to the Stream.
         if !PHONE {
-            g.setting("Input grab", |ui| {
-                pick(ui, "grab", &mut s.input_grab, &GrabChoice::ALL, |c| {
-                    c.label().to_string()
-                });
-            });
+            let all = GrabChoice::ALL.map(|c| (c, c.label()));
+            segments_row(g, "Input grab", &mut s.input_grab, &all);
         }
-        g.setting("Key combo prefix", |ui| {
-            let mut all = vec![None];
-            all.extend(PrefixChoice::ALL.map(Some));
-            pick(ui, "combo-prefix", &mut s.combo_prefix, &all, |p| match p {
-                None => "As in input.toml".to_string(),
-                Some(p) => p.label(),
-            });
-        });
+        list_row(g, ChoiceList::KeyComboPrefix, s);
     });
 
     look::section(ui, "Sound and clipboard");
@@ -225,14 +344,12 @@ fn groups(ui: &mut egui::Ui, s: &mut Settings) -> bool {
         g.toggle("Local network", &mut s.discover_lan);
         g.toggle("Tailscale", &mut s.discover_tailscale);
     });
-
-    *s != before
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shell::ui::shots::{PHONE as PHONE_SIZE, assert_inside, lay_out};
+    use crate::shell::ui::shots::{PHONE as PHONE_SIZE, assert_inside, lay_out, tap};
 
     #[test]
     fn settings_screen_fits_a_portrait_phone() {
@@ -269,23 +386,161 @@ mod tests {
         );
     }
 
-    #[test]
-    fn escape_goes_back() {
-        let ctx = egui::Context::default();
-        let mut settings = Settings::default();
-        let mut back = false;
-        let raw = egui::RawInput {
-            events: vec![egui::Event::Key {
+    /// The Settings screen on a phone, a second a frame.
+    struct Phone {
+        ctx: egui::Context,
+        settings: Settings,
+        time: f64,
+    }
+
+    impl Phone {
+        fn new() -> Phone {
+            let mut phone = Phone {
+                ctx: egui::Context::default(),
+                settings: Settings::default(),
+                time: 0.0,
+            };
+            for _ in 0..3 {
+                phone.frame(vec![]);
+            }
+            phone
+        }
+
+        fn frame(&mut self, events: Vec<egui::Event>) -> SettingsOutcome {
+            let raw = egui::RawInput {
+                time: Some(self.time),
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, PHONE_SIZE)),
+                events,
+                ..Default::default()
+            };
+            self.time += 1.0;
+            let mut out = SettingsOutcome::default();
+            self.ctx
+                .run_ui(raw, |ui| out = show(ui, &mut self.settings))
+                .drop_without_applying_deltas();
+            out
+        }
+
+        fn escape(&mut self) -> SettingsOutcome {
+            self.frame(vec![egui::Event::Key {
                 key: egui::Key::Escape,
                 physical_key: None,
                 pressed: true,
                 repeat: false,
                 modifiers: egui::Modifiers::NONE,
-            }],
-            ..Default::default()
-        };
-        ctx.run_ui(raw, |ui| back = show(ui, &mut settings).back)
-            .drop_without_applying_deltas();
-        assert!(back);
+            }])
+        }
+
+        /// Taps down the middle of the screen from `y` on until a tap does what `done` looks for.
+        fn tap_down(&mut self, y: f32, done: impl Fn(&Phone, SettingsOutcome) -> bool) {
+            for step in 0..60 {
+                let out = self.frame(tap(egui::pos2(60.0, y + step as f32 * 10.0)));
+                if done(self, out) {
+                    return;
+                }
+            }
+            panic!("no tap did it");
+        }
+    }
+
+    #[test]
+    fn escape_goes_back() {
+        assert!(Phone::new().escape().back);
+    }
+
+    #[test]
+    fn a_long_choice_is_a_list_of_its_own() {
+        let mut phone = Phone::new();
+        // Resolution is the first row.
+        phone.tap_down(50.0, |p, _| open_list(&p.ctx).is_some());
+        assert_eq!(open_list(&phone.ctx), Some(ChoiceList::Resolution));
+        assert_eq!(phone.settings, Settings::default());
+        // A tap on a choice takes it, and the list stays.
+        phone.frame(vec![]);
+        phone.tap_down(110.0, |_, out| out.changed);
+        let first = FIXED_SIZES[0];
+        assert_eq!(
+            phone.settings.resolution,
+            ResolutionChoice::Fixed {
+                width: first.0,
+                height: first.1
+            }
+        );
+        assert_eq!(open_list(&phone.ctx), Some(ChoiceList::Resolution));
+        // Escape goes back to the Settings screen first, then out of it.
+        assert!(!phone.escape().back);
+        assert_eq!(open_list(&phone.ctx), None);
+        assert!(phone.escape().back);
+    }
+
+    #[test]
+    fn the_back_button_leaves_a_list_for_the_settings() {
+        let mut phone = Phone::new();
+        set_open_list(&phone.ctx, Some(ChoiceList::KeyComboPrefix));
+        phone.frame(vec![]);
+        assert!(!phone.frame(tap(egui::pos2(30.0, 22.0))).back);
+        assert_eq!(open_list(&phone.ctx), None);
+        phone.frame(vec![]);
+        assert!(phone.frame(tap(egui::pos2(30.0, 22.0))).back);
+    }
+
+    #[test]
+    fn every_list_fits_a_portrait_phone() {
+        let mut settings = Settings::default();
+        for list in [
+            ChoiceList::Resolution,
+            ChoiceList::FrameRate,
+            ChoiceList::Touch,
+            ChoiceList::KeyComboPrefix,
+        ] {
+            let (rects, safe) = lay_out(PHONE_SIZE, |ui| {
+                set_open_list(ui.ctx(), Some(list));
+                assert!(!show(ui, &mut settings).back);
+            });
+            assert_inside(&rects, safe);
+        }
+    }
+}
+
+/// Pictures of the Settings screen and its lists, light and dark, for a look check by eye:
+/// `LUMEN_SHOT_DIR=<dir> cargo test -p lumen-app --lib settings_pictures -- --ignored`.
+#[cfg(test)]
+mod shot {
+    use super::*;
+    use crate::shell::ui::shots::{PHONE_INSETS, draw_as, gpu, shot_dir};
+    use crate::snapshot::{is_blank, write_png};
+
+    #[test]
+    #[ignore = "needs a GPU; a look check by eye"]
+    fn settings_pictures() {
+        let (gpu, dir) = (gpu(), shot_dir());
+        let phone = egui::vec2(390.0, 844.0);
+        let desk = egui::vec2(1280.0, 800.0);
+        let pages = [
+            ("phone", phone, None),
+            ("phone-whole", egui::vec2(390.0, 1420.0), None),
+            ("phone-resolution", phone, Some(ChoiceList::Resolution)),
+            ("phone-touch", phone, Some(ChoiceList::Touch)),
+            ("desktop", desk, None),
+            ("desktop-resolution", desk, Some(ChoiceList::Resolution)),
+        ];
+        for (theme_name, theme) in [("light", egui::Theme::Light), ("dark", egui::Theme::Dark)] {
+            for (name, size, list) in pages {
+                let mut settings = Settings {
+                    bitrate_kbps: 20_000,
+                    ..Settings::default()
+                };
+                let insets = (size.x < 600.0).then_some(PHONE_INSETS);
+                let frames = vec![vec![]; 4];
+                let picture = draw_as(&gpu, size, insets, theme, 2.0, &frames, |ui| {
+                    set_open_list(ui.ctx(), list);
+                    show(ui, &mut settings);
+                });
+                assert!(!is_blank(&picture), "{name} is blank");
+                let path = dir.join(format!("settings-{name}-{theme_name}.png"));
+                write_png(&picture, &path).unwrap();
+                eprintln!("wrote {}", path.display());
+            }
+        }
     }
 }
