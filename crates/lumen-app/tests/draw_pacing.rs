@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use lumen_app::shell::pacing::{LEAD, LOST, MARGIN, Pacer, REFRESH, SLACK};
+use lumen_app::shell::pacing::{FLOWING, LEAD, LOST, MARGIN, Pacer, REFRESH, SLACK};
 
 const TICK: Duration = Duration::from_micros(100);
 
@@ -31,7 +31,7 @@ fn run(arrivals: &[Duration], paced: bool) -> Vec<Duration> {
         let mut draw = false;
         while let Some(arrived) = arrivals.next_if(|t| *t <= now) {
             newest = Some(arrived);
-            draw = !paced || pacer.ask(start + now);
+            draw = !paced || pacer.frame(start + now);
         }
         if pacer.retry_at().is_some_and(|t| t <= start + now) {
             draw = pacer.ask(start + now);
@@ -125,6 +125,29 @@ fn frames_around_the_last_moment_for_a_refresh_are_not_held() {
         took.iter().all(|t| *t <= LEAD + REFRESH + SLACK),
         "{took:?}"
     );
+}
+
+#[test]
+fn a_redraw_with_no_frame_leaves_the_refresh_to_the_frame_that_is_due() {
+    let now = Instant::now();
+    let mut pacer = Pacer::default();
+    assert!(pacer.redraw(now), "no frame is due: drawn at once");
+    let taken = one_on_its_way(&mut pacer, now);
+    assert!(pacer.frame(taken - LEAD));
+    pacer.drawn(taken - LEAD);
+    let frame = taken - LEAD;
+    // A finger moves: a redraw at each refresh, until the next frame.
+    assert!(!pacer.redraw(frame + Duration::from_millis(8)));
+    assert_eq!(pacer.retry_at(), Some(frame + FLOWING));
+    assert!(
+        pacer.frame(frame + REFRESH),
+        "the frame is drawn on arrival"
+    );
+    pacer.drawn(frame + REFRESH);
+    // The Stream goes still: the last redraw is not lost, and later ones are not held.
+    assert!(!pacer.redraw(frame + 2 * REFRESH));
+    assert!(pacer.ask(pacer.retry_at().unwrap()));
+    assert!(pacer.redraw(frame + 6 * REFRESH));
 }
 
 #[test]

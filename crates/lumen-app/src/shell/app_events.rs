@@ -12,6 +12,7 @@ use winit::window::{Window, WindowId};
 
 use super::gpu::Gpu;
 use super::host_list::find_saved;
+use super::pacing::Pacer;
 use super::stream_input::{modifier_state, set_picture};
 use super::{LumenApp, Screen, UserEvent, Window_, home_indicator, overlay, pacing, screen_time, soft_keys};
 use crate::portrait::PortraitChoice;
@@ -127,7 +128,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                 // A Stream's redraw waits, as its frames do, while a picture waits for the screen.
                 if pacing::DRAW_ON_ARRIVAL
                     && matches!(self.screen, Screen::Stream(_))
-                    && !screen_time::may_draw(Instant::now())
+                    && !screen_time::may_draw(Pacer::redraw)
                 {
                     let _ = self.proxy.send_event(UserEvent::Held);
                     return;
@@ -226,7 +227,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
 
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
-            UserEvent::Frame => self.draw_arrived(),
+            UserEvent::Frame => self.draw_now(Pacer::frame),
             UserEvent::Redraw => self.redraw(),
             UserEvent::Held => {}
             UserEvent::SoftKeys => {}
@@ -282,7 +283,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             if t > now {
                 deadline = Some(deadline.map_or(t, |d| d.min(t)));
             } else {
-                self.draw_arrived();
+                self.draw_now(Pacer::ask);
             }
         }
         if let Screen::Stream(s) = &self.screen

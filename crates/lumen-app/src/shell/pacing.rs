@@ -6,6 +6,9 @@
 //! each a refresh late behind the one before, for as long as the Stream sends a frame per refresh. So a frame
 //! whose refresh is already taken is held: the next frame takes its place, or, when none comes, it is drawn just
 //! in time for the refresh after.
+//!
+//! A redraw for lumen's own controls comes with the refresh, for one at each move of a finger. Drawn then, it would
+//! take the refresh the next frame needs. So while frames are flowing it waits for that frame, which shows both.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -25,6 +28,9 @@ pub const LEAD: Duration = Duration::from_millis(22);
 /// late one leaves the refresh free that the early one takes.
 pub const SLACK: Duration = Duration::from_millis(3);
 
+/// Frames are flowing when the last one arrived less than this ago: the next one is due.
+pub const FLOWING: Duration = Duration::from_millis(25);
+
 /// A held redraw is drawn this much before the last moment for its refresh: the timer may be late.
 pub const MARGIN: Duration = Duration::from_millis(2);
 
@@ -40,6 +46,8 @@ pub struct Pacer {
     last: u64,
     /// When the screen took the newest picture it took so far.
     shown: Option<Instant>,
+    /// When the last frame arrived.
+    frame: Option<Instant>,
     /// When the redraw being drawn was asked for.
     began: Option<Instant>,
     /// When to draw a held redraw.
@@ -52,13 +60,31 @@ impl Pacer {
             waiting: VecDeque::new(),
             last: 0,
             shown: None,
+            frame: None,
             began: None,
             held: None,
         }
     }
 
-    /// A redraw of the Stream is wanted at `now`. True: draw. False: it is held until [`Pacer::retry_at`], unless
-    /// another is asked for before.
+    /// A frame arrived at `now`. True: draw it. False: it is held until [`Pacer::retry_at`], unless a newer one
+    /// comes before.
+    pub fn frame(&mut self, now: Instant) -> bool {
+        self.frame = Some(now);
+        self.ask(now)
+    }
+
+    /// The system wants the Stream redrawn at `now`, maybe with no new frame. True: draw. False: it is held, as in
+    /// [`Pacer::frame`].
+    pub fn redraw(&mut self, now: Instant) -> bool {
+        let due = self.frame.map(|t| t + FLOWING).filter(|due| now < *due);
+        let Some(due) = due else {
+            return self.ask(now);
+        };
+        self.held = Some(self.held.map_or(due, |held| held.min(due)));
+        false
+    }
+
+    /// The held redraw's time came at `now`. True: draw. False: it is held again.
     pub fn ask(&mut self, now: Instant) -> bool {
         self.waiting
             .retain(|(_, drawn)| now.saturating_duration_since(*drawn) < LOST);

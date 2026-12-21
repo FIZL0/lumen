@@ -3,6 +3,7 @@
 # signed IPA in target/iphone-check and a running Test host (docs/iphone.md, docs/test-host.md).
 #   phone-run.sh install ADDRESS:PORT   install the signed IPA fresh, add the Host, pair, start its busy terminal
 #   phone-run.sh run LABEL [SECS]       launch lumen, stream SECS (default 60), end; log in target/b41/LABEL.log
+#   phone-run.sh touch LABEL            the same with a finger moving for 8 s; only those seconds are read
 # LUMEN_DRAW is passed on to lumen: the experiment builds of B41 read it, the final one does not.
 cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
 . scripts/iphone-check.sh
@@ -40,16 +41,25 @@ case "$1" in
     docker exec -d -e DISPLAY=:99 lumen-test-host xterm -geometry 200x60+0+0 -fs 10 -e \
       sh -c 'while :; do head -c 3000 /dev/urandom | base64; sleep 0.016; done'
     ;;
-  run)
+  run|touch)
     log="$runs/$2.log"
     (cd "$rig" && exec ios --udid="$udid" syslog --nojson >"$runs/device.log" 2>/dev/null) & pid=$!
     app launch
     xy="$(wait_word lumen-test-host)"; tap $xy
-    sleep $((${3:-60} + 4))
+    if [ "$1" = touch ]; then
+      sleep 5; from="$(date -u +%H:%M:%S)"; u swipe 400 900 800 1900 8; to="$(date -u +%H:%M:%S)"
+    else
+      sleep $((${3:-60} + 4))
+    fi
     shot "$2"
     app terminate; sleep 1
     kill "$pid"; wait "$pid" 2>/dev/null
     grep -a -E ' Lumen(\([^)]*\))?\[[0-9]+\]' "$runs/device.log" >"$log"
+    if [ "$1" = touch ]; then
+      awk -v from="$from" -v to="$to" 'match($0, /T[0-9:.]+Z/) { t = substr($0, RSTART + 1, 8); if (t > from && t < to) print }' \
+        "$log" >"$runs/touch-$2.log"
+      log="$runs/touch-$2.log"; set -- "$1" "touch $2"
+    fi
     python3 journal/2026-12-21-B38b-stream-lag/stages.py "$log" "$2"
     python3 journal/2026-12-21-B41-draw-on-arrival/screen.py "$log"
     ;;

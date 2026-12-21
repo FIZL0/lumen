@@ -27,9 +27,9 @@ static WATCH: std::sync::Mutex<Watch> = std::sync::Mutex::new(Watch {
     frames: Vec::new(),
 });
 
-/// [`Pacer::ask`] for the window's Stream.
-pub fn may_draw(now: Instant) -> bool {
-    WATCH.lock().unwrap().pacer.ask(now)
+/// Asks the pacer of the window's Stream, with [`Pacer::frame`], [`Pacer::redraw`] or [`Pacer::ask`].
+pub fn may_draw(ask: fn(&mut Pacer, Instant) -> bool) -> bool {
+    ask(&mut WATCH.lock().unwrap().pacer, Instant::now())
 }
 
 /// [`Pacer::retry_at`] for the window's Stream.
