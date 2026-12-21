@@ -82,9 +82,10 @@ Built:
 - Pairing sheet with the PIN lumen chose shown in four boxes, the steps for Apollo's or Sunshine's web page, and
   Cancel (F55). A tap beside it does nothing.
 - Settings screen (F55) in groups, as above: Resolution (Follow window or fixed sizes), Portrait (Follow device,
-  Off or Always; shown on phones too), Frame rate, Scaling mode, Virtual display, Codec (Auto, H.264, HEVC
-  or AV1) and Colour (4:4:4 when able or 4:2:0 only; F47), Automatic bitrate (or a slider when off), Touch, Input grab
-  (desktop only), Key combo prefix, Clipboard sync, and Local network and Tailscale.
+  Off or Always; shown on phones too), Frame rate (Match this screen, 30, 60 or 120; 60 by default; Match this
+  screen not on Android, as winit cannot read the refresh rate there), Scaling mode, Virtual display, Codec (Auto,
+  H.264, HEVC or AV1) and Colour (4:4:4 when able or 4:2:0 only; F47), Automatic bitrate (or a slider when off),
+  Touch, Input grab (desktop only), Key combo prefix, Clipboard sync, and Local network and Tailscale.
 - Key combo cheat sheet, shown after the prefix is held for 0.5 s (`combo_sheet::HOLD`).
 - Stats overlay in three steps: Off, One line, Full. Its Key combo or the three-finger swipe up (and the Stats row
   of the phone Edge menu) steps Off → One line → Full → Off. One line: fps · ping · drops · decode ms · latency,
