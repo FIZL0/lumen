@@ -549,8 +549,8 @@ fn the_edge_menu_opens_at_the_safe_area_edge() {
     }
 }
 
-/// Why Portrait mode has no tall desktop on an Apollo Host with no ready Virtual display (F60): the line is
-/// drawn whole, inside the safe area, on the phone held upright.
+/// Why Portrait mode has no tall desktop on an Apollo Host with no ready Virtual display (F60): the line
+/// wraps inside the safe area on the phone held upright.
 #[test]
 fn the_portrait_notice_fits_the_upright_phone() {
     use lumen_app::portrait::{Orientation, no_tall_desktop_reason};

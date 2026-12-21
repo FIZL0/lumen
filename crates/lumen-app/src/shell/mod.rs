@@ -187,10 +187,10 @@ struct Streaming {
     sheet_visible: bool,
     /// Until when the one-time hint naming the prefix shows (the first Stream only; `overlay::hint`).
     hint_until: Option<Instant>,
-    /// Why the Stream started again (a busy-computer drop) or has no tall desktop, kept on screen a while after the picture is back.
+    /// Why the Stream started again (a busy-computer drop), kept on screen a while after the picture is back.
     notice: Option<StatusNotice>,
-    /// The person was told why Portrait mode has no tall desktop on this Host; said once a Stream.
-    portrait_explained: bool,
+    /// Why Portrait mode has no tall desktop on this Host; shown when no `notice` is.
+    portrait_notice: portrait::PortraitNotice,
     /// Phones: the soft keyboard toggle and the extra-keys row.
     soft_keys: soft_keys::SoftKeys,
     status: String,
@@ -220,25 +220,14 @@ fn set_picture(trackpad: &mut touch::TouchTrackpad, win: Option<&Window_>) {
     }
 }
 
-/// Says once a Stream why Portrait mode has no tall desktop on this Host
-/// ([`portrait::no_tall_desktop_reason`]). Before the picture is there, the notice's time starts with it.
+/// Says once a Stream why Portrait mode has no tall desktop on this Host, or takes that back when the Stream is
+/// no longer wanted tall ([`portrait::PortraitNotice`]).
 fn explain_portrait(s: &mut Streaming, virtual_display: bool, window: (u32, u32)) {
-    if s.portrait_explained {
-        return;
-    }
     let wanted = s.portrait.orientation(window);
-    let Some(reason) =
-        portrait::no_tall_desktop_reason(&s.connected.info, virtual_display, wanted)
-    else {
-        return;
-    };
-    tracing::info!("{reason}");
-    let mut notice = StatusNotice::new(reason);
-    if s.started {
-        notice.picture_back(Instant::now());
+    let reason = portrait::no_tall_desktop_reason(&s.connected.info, virtual_display, wanted);
+    if s.portrait_notice.update(reason) {
+        tracing::info!("{}", reason.unwrap_or_default());
     }
-    s.notice = Some(notice);
-    s.portrait_explained = true;
 }
 
 enum Screen {
@@ -652,9 +641,10 @@ impl LumenApp {
             if let Some(w) = &mut self.win {
                 w.gpu.presenter.rotation = plan.rotation;
             }
-            // Turned to portrait with no new Stream to say it at.
+            // Turned with no new Stream to say it at.
             explain_portrait(s, virtual_display, window);
             self.resize.stream_started(base);
+            self.redraw();
             return;
         }
         s.status = status;
@@ -720,7 +710,7 @@ impl LumenApp {
             sheet_visible: false,
             hint_until: None,
             notice: None,
-            portrait_explained: false,
+            portrait_notice: portrait::PortraitNotice::default(),
             soft_keys: soft_keys::SoftKeys::default(),
             status: String::new(),
             trackpad: touch::TouchTrackpad::for_choice(
@@ -1588,6 +1578,8 @@ impl LumenApp {
             {
                 s.notice = None;
             }
+            s.portrait_notice
+                .tick(s.started && s.notice.is_none(), Instant::now());
         }
         let ctx = self.egui_ctx.clone();
         // Screens stay clear of the status bar, the Dynamic Island, cutouts and system bars.
@@ -1622,7 +1614,10 @@ impl LumenApp {
                         &s.codec_text,
                         s.bitrate_kbps,
                         s.started,
-                        s.notice.as_ref().map(StatusNotice::text),
+                        s.notice
+                            .as_ref()
+                            .map(StatusNotice::text)
+                            .or(s.portrait_notice.text()),
                     );
                     if s.sheet_visible {
                         overlay::combo_sheet::show(&ctx, s.engine.bindings(), &s.host_commands);
@@ -2097,9 +2092,13 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                 self.redraw();
             }
         }
-        // The busy-restart notice: redraw when its time is up, so it goes.
+        // The busy-restart and Portrait notices: redraw when their time is up, so they go.
         if let Screen::Stream(s) = &self.screen
-            && let Some(t) = s.notice.as_ref().and_then(StatusNotice::until)
+            && let Some(t) = s
+                .notice
+                .as_ref()
+                .and_then(StatusNotice::until)
+                .or(s.portrait_notice.until())
         {
             if t > now {
                 deadline = Some(deadline.map_or(t, |d| d.min(t)));

@@ -11,8 +11,12 @@
 //! orientation ([`Orientation::wanted`]), and [`OrientationWatch`] says when a turn of the device needs a new
 //! Stream.
 
+use std::time::Instant;
+
 use lumen_proto::http::{HostKind, ServerInfo};
 use lumen_render::Rotation;
+
+use crate::stats::StatusNotice;
 
 /// The shape of a picture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -290,6 +294,58 @@ pub fn no_tall_desktop_reason(
     } else {
         "Portrait has no tall desktop here: the Host's virtual display driver is not ready. Check it in Apollo."
     })
+}
+
+/// The line over a Stream with [`no_tall_desktop_reason`]: said once a Stream, for a few seconds.
+#[derive(Clone, Debug, Default)]
+pub struct PortraitNotice {
+    notice: Option<StatusNotice>,
+    said: bool,
+}
+
+impl PortraitNotice {
+    /// The Stream was set up or turned, and this is now the reason (none: a wide Stream is wanted, or the Host
+    /// makes a tall desktop). True when the notice is new.
+    pub fn update(&mut self, reason: Option<&str>) -> bool {
+        match reason {
+            None => {
+                // Turned away before the picture came: not said yet.
+                if self.notice.take().is_some_and(|n| n.until().is_none()) {
+                    self.said = false;
+                }
+                false
+            }
+            Some(reason) if !self.said => {
+                self.notice = Some(StatusNotice::new(reason));
+                self.said = true;
+                true
+            }
+            Some(_) => false,
+        }
+    }
+
+    /// Called at each redraw. Its time runs once it is `seen`: the picture is there and no other notice is in
+    /// its place. It goes when the time is up.
+    pub fn tick(&mut self, seen: bool, now: Instant) {
+        if let Some(n) = &mut self.notice {
+            if seen {
+                n.picture_back(now);
+            }
+            if !n.showing(now) {
+                self.notice = None;
+            }
+        }
+    }
+
+    /// The line to show, if any.
+    pub fn text(&self) -> Option<&str> {
+        self.notice.as_ref().map(StatusNotice::text)
+    }
+
+    /// When the line goes; `None` while there is none or its time has not started.
+    pub fn until(&self) -> Option<Instant> {
+        self.notice.as_ref().and_then(StatusNotice::until)
+    }
 }
 
 /// What to ask the Host for and how to show it.

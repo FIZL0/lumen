@@ -349,3 +349,10 @@ _Said_: server commands, Apollo server commands
 _On screen_: Host commands (in the Edge menu and the Key combo cheat sheet); Run “Sleep” on the Host?
 _In code_: lumen_proto::server_commands, server_commands::HostCommands, HostCommand, Session::run_host_command
 _Avoid_: server commands, server cmds, macros
+
+**Portrait notice**:
+The line over the Stream saying why Portrait mode has no tall desktop on an Apollo Host that cannot make a Virtual display now; it shows once a Stream, for a few seconds
+_Said_: why is portrait wide
+_On screen_: Portrait has no tall desktop here: the Host's virtual display driver is not ready. Check it in Apollo.
+_In code_: portrait::no_tall_desktop_reason, portrait::PortraitNotice
+_Avoid_: toast, banner
