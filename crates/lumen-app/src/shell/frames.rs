@@ -2,6 +2,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use lumen_decode::CpuFrame;
 use winit::event_loop::EventLoopProxy;
@@ -16,6 +17,8 @@ pub(super) struct FrameSlot {
     pub(super) frame: Mutex<Option<(CpuFrame, FrameTimes)>>,
     /// A [`UserEvent::Frame`] is on its way; no need for another.
     pub(super) signalled: AtomicBool,
+    /// The times of the uploaded frame no redraw has presented yet, with when it was taken and uploaded.
+    pub(super) unshown: Mutex<Option<(FrameTimes, Instant, Instant)>>,
 }
 
 pub(super) struct Sink {

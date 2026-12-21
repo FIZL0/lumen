@@ -1,6 +1,6 @@
 # B38a: where a Stream's time goes (2026-12-21)
 
-Result: the lag was not reproduced on this desktop. From a frame's first packet to present takes 3 to 4 ms (p95 under 5 ms) at 60.0 fps. The biggest parts are software decode + upload, or with hardware decode the copy to CPU memory + upload (about 2.7 of 3.0 ms). Packet size makes no difference here. The iPhone was not measured.
+Result: the lag was not reproduced on this desktop. From a frame's first packet to present takes 3 to 4 ms (p95 under 5 ms) at 60 fps, with no frame replaced. The biggest parts are software decode + upload, or with hardware decode the copy to CPU memory + upload (about 2.7 of 3.0 ms). 1024-byte packets are no quicker or slower to arrive than 1392 here. The iPhone was not measured.
 
 Task: measure where a Stream's time goes, changing no behaviour. Successor B38b fixes the stages shown to be the lag.
 
@@ -14,47 +14,31 @@ Task: measure where a Stream's time goes, changing no behaviour. Successor B38b 
 
 ## Measurements
 
-2026-12-21, this desktop (Radeon RX 9070 XT). Test host at this desktop's own tailnet address (TEST_HOST_BIND). Lumen window 1920x1080 in a headless sway. Random text scrolling in a terminal on the Host. First 60 frames left out. Median / p95, ms.
+2026-12-21, this desktop (Radeon RX 9070 XT). Test host at this desktop's own tailnet address (TEST_HOST_BIND). lumen window 1920x1080 in a headless sway. Random text scrolling in a terminal on the Host. First 60 frames left out. 60 s at 60 fps each, load average 2 to 4. Median / p95, ms.
 
-60 s, Test host default (H.264 4:4:4, software decoder; load average 2 to 3):
+| stage   | software, 1024 | software, 1392 | hardware, 1024 | hardware, 1392 |
+|---------|----------------|----------------|----------------|----------------|
+| packets | 0.02 / 0.03 | 0.01 / 0.02 | 0.01 / 0.02 | 0.01 / 0.02 |
+| queue   | 0.03 / 0.04 | 0.02 / 0.03 | 0.01 / 0.02 | 0.01 / 0.02 |
+| decode  | 2.37 / 2.87 | 1.88 / 2.43 | 0.07 / 0.10 | 0.08 / 0.14 |
+| copy    | 0.00 / 0.00 | 0.00 / 0.00 | 2.08 / 2.21 | 2.10 / 2.27 |
+| redraw  | 0.03 / 0.04 | 0.02 / 0.03 | 0.01 / 0.02 | 0.01 / 0.02 |
+| upload  | 1.30 / 1.43 | 1.24 / 1.34 | 0.64 / 0.72 | 0.67 / 0.75 |
+| present | 0.27 / 0.41 | 0.21 / 0.32 | 0.16 / 0.25 | 0.20 / 0.32 |
+| total   | 4.05 / 4.68 | 3.41 / 4.05 | 2.99 / 3.30 | 3.05 / 3.49 |
+| shown / replaced | 3717 / 0 | 3715 / 0 | 3717 / 0 | 3718 / 0 |
 
-| stage   | 1024-byte   | 1392-byte   |
-|---------|-------------|-------------|
-| packets | 0.01 / 0.02 | 0.01 / 0.02 |
-| queue   | 0.02 / 0.03 | 0.02 / 0.03 |
-| decode  | 2.57 / 2.88 | 1.91 / 2.33 |
-| copy    | 0 / 0       | 0 / 0       |
-| redraw  | 0.02 / 0.02 | 0.02 / 0.02 |
-| upload  | 1.24 / 1.35 | 1.24 / 1.35 |
-| present | 0.29 / 0.41 | 0.16 / 0.28 |
-| total   | 4.18 / 4.55 | 3.40 / 3.89 |
-
-- Frames shown: 3719 at 60.0 fps, longest gap 20 ms (1024); 3635 at 60.0 fps, longest gap 21 ms (1392).
-- Copy is 0 because nothing is copied in software decode.
-- Replaced frames were not logged yet in these two runs. 60.0 fps and no gap over 30 ms say few or none.
-
-20 s, `TEST_HOST_ENCODER=vaapi` (HEVC 4:2:0, hardware decode), 1024-byte:
-
-| stage   | median / p95 |
-|---------|--------------|
-| packets | 0.01 / 0.02 |
-| queue   | 0.01 / 0.02 |
-| decode  | 0.07 / 0.10 |
-| copy    | 2.08 / 2.22 |
-| redraw  | 0.01 / 0.02 |
-| upload  | 0.65 / 0.71 |
-| present | 0.13 / 0.20 |
-| total   | 2.97 / 3.22 |
-
-- The first 1392 run of the same setup showed copy at 6.91 / 7.06.
-- Repeated 15 s runs in the order 1392, 1024, 1392, 1024 gave copy medians of 2.15, 2.09, 2.08, 2.05 and totals of 3.04, 3.00, 2.97, 2.94. So the 7 ms was a one-off (cause not found; perhaps the GPU's clock state), not packet size.
-- Replaced frames in those runs: 0, 0, 0, 1.
+- Software: the Test host's default, H.264 4:4:4. Hardware: `TEST_HOST_ENCODER=vaapi`, HEVC 4:2:0. The longest total was 12 ms.
+- A software decoder copies the picture out of its own memory before handing it over: that copy is inside decode, and the copy stage reads 0. With hardware decode, copy includes any wait for the GPU to finish decoding, so it is not all copying; these numbers cannot split the two.
+- Packet size: no difference with hardware decode. With software decode the 1024-byte runs decoded about 0.5 ms slower in all three pairs (both orders); the cause was not looked for.
+- In 2 of the 8 hardware runs at 1392, and none of the 8 at 1024, copy took 6.9 ms for the whole run. Not explained (perhaps the GPU's clock state): the other 1392 runs, in between and after, gave 2.1 ms.
 
 20 s, a throwaway build that presents in step with the screen (AutoVsync/Fifo, which the iPhone uses; this desktop uses Mailbox):
 
 - present 0.13 / 8.14, max 15.45
 - total 3.05 / 11.00, max 31.70
 - two gaps over 30 ms
+- Its log went to the disk, so the longest times may include log writes.
 - With Fifo the redraw waits for the screen on the thread that also handles touches.
 
 ## Which stages could be the lag (for B38b)
@@ -69,6 +53,7 @@ Not claimed as the phone's cause.
 
 ## Failed on the way
 
+- One earlier set of 60 s runs, with other work on the machine (load average 5 to 8), froze for 0.35 to 1.5 s once per run, and replaced 4 to 13 frames. The window and the decode thread stopped together, right at a log line. With lumen's log kept in memory (/tmp) the freezes were gone (the load was lower too). So they were most likely slow disk writes of the debug log, not the Stream; measure.sh now logs to /tmp. When reading `LUMEN_LOG=debug` output, remember that a slow log write stops the window.
 - The first trial used software decoding (the Test host offers 4:4:4, which the GPU cannot decode), so copy read 0. The vaapi runs were added for that.
 - The T490, a real second machine, did not answer ssh (timed out).
 - The 1392 runs used a throwaway build with `remote` forced off, since B36 gives tailnet Hosts 1024. The Host's log confirmed packetSize 1024 and 1392. Neither throwaway edit is committed.

@@ -32,7 +32,8 @@ address="$TEST_HOST_BIND:$TEST_HOST_PORT"
 pair_fresh 'audio = false'
 docker exec -d -e DISPLAY=:99 "$TEST_HOST_NAME" xterm -geometry 200x60+0+0 -fs 10 -e \
   sh -c 'while :; do head -c 3000 /dev/urandom | base64; sleep 0.016; done'
-LUMEN_LOG=debug "$lumen" connect "$address" >"$out/lumen.log" 2>&1 &
+# In /tmp (memory) while it runs: a slow write to a disk stops the window and the decode thread.
+LUMEN_LOG=debug "$lumen" connect "$address" >"$run/lumen.log" 2>&1 &
 lumen_pid=$!
 sleep 5
 # The stats Key combo twice: the Full overlay (keys as in scripts/desktop-check.sh).
@@ -43,6 +44,7 @@ done
 grim "$out/shot.png"
 sleep "$((seconds - 5))"
 kill "$lumen_pid"; wait "$lumen_pid" 2>/dev/null || true; lumen_pid=""
+cp "$run/lumen.log" "$out/lumen.log"
 docker logs "$TEST_HOST_NAME" 2>&1 | grep -o 'packetSize:[0-9]*' | tail -n1 || true
 uptime
 python3 -I - "$out/lumen.log" <<'PY'

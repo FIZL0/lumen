@@ -20,9 +20,11 @@ pub enum Stage {
     Packets,
     /// From the whole frame to the decoder taking it.
     Queue,
-    /// From the decoder taking it to the picture coming out.
+    /// From the decoder taking it to the picture coming out. A software decoder's copy out of its own memory is
+    /// in here; a hardware decoder can hand its picture out before the GPU has finished it.
     Decode,
-    /// Copying the picture to CPU memory (nothing to copy for a software decoder).
+    /// Getting a hardware decoder's picture into CPU memory, with any wait for the GPU to finish decoding it.
+    /// About zero for a software decoder.
     Copy,
     /// Waiting for the window to redraw.
     Redraw,
