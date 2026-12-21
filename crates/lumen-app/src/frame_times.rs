@@ -2,8 +2,8 @@
 //! frame through the decode thread to the redraw that shows it, and its stages are counted in the Stream's
 //! [`StatsCounter`]. Measuring only: nothing here decides what happens to a frame.
 //!
-//! Each frame that is shown also writes one debug log line (`frame times`, in milliseconds), so a whole Stream
-//! can be read back from the log.
+//! Each frame that is shown also writes one debug log line (`frame times`, in milliseconds), and each replaced
+//! one another, so a whole Stream can be read back from the log.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -148,7 +148,10 @@ impl FrameTimes {
         self.copied = copied;
         let mut counter = self.counter.lock().unwrap();
         if let Some(r) = self.received {
-            counter.stage(Stage::Packets, r.complete.saturating_duration_since(r.first));
+            counter.stage(
+                Stage::Packets,
+                r.complete.saturating_duration_since(r.first),
+            );
             counter.stage(
                 Stage::Queue,
                 self.decode_start.saturating_duration_since(r.complete),
@@ -164,6 +167,7 @@ impl FrameTimes {
     /// A newer frame took this one's place before the window showed it.
     pub fn replaced(&self) {
         self.counter.lock().unwrap().frame_replaced();
+        tracing::debug!("frame replaced before it was shown");
     }
 
     /// The window took the frame at `taken`, had it on the GPU at `uploaded` and presented it at `presented`.
@@ -276,7 +280,10 @@ mod tests {
             let start = t + Duration::from_millis(i);
             inside.enter(i as i64, FrameTimes::decoding(counter.clone(), None, start));
         }
-        assert_eq!(inside.leave(Some(1)).unwrap().decode_start, t + Duration::from_millis(1));
+        assert_eq!(
+            inside.leave(Some(1)).unwrap().decode_start,
+            t + Duration::from_millis(1)
+        );
         // Frame 0 never came out, and frame 1 is gone.
         assert!(inside.leave(Some(0)).is_none());
         assert!(inside.leave(Some(1)).is_none());

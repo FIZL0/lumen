@@ -658,10 +658,9 @@ fn decode_loop(
             FrameTimes::decoding(stats.clone(), frame.received, started),
         );
         // A decoder that fails again after its reset (its codec service died) is replaced by a new one.
-        let fed =
-            feeder.feed_reopening(&mut decoder, &mut open, &frame, &mut |f| {
-                deliver(f, &sink, &mut inside, &stats)
-            });
+        let fed = feeder.feed_reopening(&mut decoder, &mut open, &frame, &mut |f| {
+            deliver(f, &sink, &mut inside, &stats)
+        });
         if fed.decoded {
             stats.lock().unwrap().frame_decoded(started.elapsed());
             let backend = decoder.backend();

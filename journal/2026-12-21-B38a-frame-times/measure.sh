@@ -34,7 +34,12 @@ docker exec -d -e DISPLAY=:99 "$TEST_HOST_NAME" xterm -geometry 200x60+0+0 -fs 1
   sh -c 'while :; do head -c 3000 /dev/urandom | base64; sleep 0.016; done'
 LUMEN_LOG=debug "$lumen" connect "$address" >"$out/lumen.log" 2>&1 &
 lumen_pid=$!
-sleep 8
+sleep 5
+# The stats Key combo twice: the Full overlay (keys as in scripts/desktop-check.sh).
+for _ in 1 2; do
+  timeout 60 uv run -q --no-project --with pywayland python -I "$here/desktop-check/vkbd.py" \
+    down:29 down:56 down:42 tap:31 up:42 up:56 up:29 wait:800
+done
 grim "$out/shot.png"
 sleep "$((seconds - 5))"
 kill "$lumen_pid"; wait "$lumen_pid" 2>/dev/null || true; lumen_pid=""
@@ -43,12 +48,14 @@ uptime
 python3 -I - "$out/lumen.log" <<'PY'
 import re, sys
 rows = []
+replaced = 0
 for line in open(sys.argv[1], errors="replace"):
     line = re.sub(r"\x1b\[[0-9;]*m", "", line)
+    replaced += "frame replaced" in line
     if "frame times" in line:
         rows.append({k: float(v) for k, v in re.findall(r"(\w+)=([0-9.e-]+)", line)})
 rows = rows[60:]  # the first second: setup and the first IDR frame
-print(len(rows), "frames shown")
+print(len(rows), "frames shown,", replaced, "replaced")
 for k in ("packets", "queue", "decode", "copy", "redraw", "upload", "present", "total"):
     v = sorted(r[k] for r in rows)
     print(f"{k:8} median {v[len(v)//2]:7.2f}  p95 {v[int(len(v)*.95)]:7.2f}  max {v[-1]:7.2f} ms")
