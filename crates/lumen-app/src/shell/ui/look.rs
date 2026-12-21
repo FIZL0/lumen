@@ -641,7 +641,8 @@ pub enum Dismiss {
 }
 
 /// Dims the whole screen under the sheet `id`, status bar too, with black of `alpha`, which comes and goes with
-/// the sheet (`enter`). Only the safe area takes taps: true when it was tapped.
+/// the sheet (`enter`). Only `safe` takes taps, the safe area or the part of the screen that should: true when it
+/// was tapped.
 pub(super) fn veil(ctx: &egui::Context, id: Id, enter: Enter, safe: Rect, alpha: u8) -> bool {
     let alpha = transition::dim(ctx, id, enter, alpha);
     let id = id.with("veil");
@@ -652,7 +653,11 @@ pub(super) fn veil(ctx: &egui::Context, id: Id, enter: Enter, safe: Rect, alpha:
         .order(Order::Middle)
         .fixed_pos(safe.min)
         .constrain(false)
-        .show(ctx, |ui| ui.allocate_rect(safe, Sense::click()).clicked())
+        .show(ctx, |ui| {
+            // egui clips an Area to the safe area by itself, and `safe` can be more than that.
+            ui.set_clip_rect(safe);
+            ui.allocate_rect(safe, Sense::click()).clicked()
+        })
         .inner
 }
 

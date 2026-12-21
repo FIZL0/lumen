@@ -1,5 +1,5 @@
 //! Moves between lumen's own screens, as iOS 5 makes them: a pushed screen slides in from the right and back out
-//! ([`pages`]), sheets slide up, alerts pop and HUDs fade ([`Enter`]).
+//! ([`pages`]), sheets slide up, the Edge menu slides in from the left, alerts pop and HUDs fade ([`Enter`]).
 //!
 //! * Every move can be turned round halfway: it goes back from where it is, never from an end ([`Motion::turn`]).
 //! * Frames are asked for only while something moves.
@@ -214,6 +214,8 @@ pub fn shield(ui: &Ui, id: Id) {
 pub enum Enter {
     /// A sheet: up from below the screen, and down again.
     Slide,
+    /// The Edge menu: in from beyond the screen's left edge, and out again.
+    FromLeft,
     /// An alert: it grows a little too large, a little too small, and settles. It fades out.
     Pop,
     /// A HUD: it fades in and out.
@@ -224,14 +226,19 @@ impl Enter {
     fn secs(self) -> f64 {
         match self {
             Enter::Pop => POP,
-            Enter::Slide | Enter::Fade => MOVE,
+            Enter::Slide | Enter::FromLeft | Enter::Fade => MOVE,
         }
+    }
+
+    /// It only moves: it never fades, nor changes size.
+    fn slides(self) -> bool {
+        matches!(self, Enter::Slide | Enter::FromLeft)
     }
 
     /// How much of it shows, 0 to 1, on its way in.
     fn opacity(self, progress: f32) -> f32 {
         match self {
-            Enter::Slide => 1.0,
+            Enter::Slide | Enter::FromLeft => 1.0,
             Enter::Pop => (progress * 4.0).min(1.0),
             Enter::Fade => ease(progress),
         }
@@ -244,6 +251,10 @@ impl Enter {
             Enter::Slide => {
                 let below = (screen.bottom() - rect.top()).max(0.0);
                 TSTransform::from_translation(vec2(0.0, (1.0 - ease(progress)) * below))
+            }
+            Enter::FromLeft => {
+                let beyond = (rect.right() - screen.left()).max(0.0);
+                TSTransform::from_translation(vec2((ease(progress) - 1.0) * beyond, 0.0))
             }
             Enter::Pop => {
                 let centre = rect.center().to_vec2();
@@ -343,7 +354,7 @@ fn coming_in(ctx: &Context, id: Id, enter: Enter) -> (f32, Option<f32>) {
 /// The opacity `id` is drawn with in this frame.
 pub(super) fn opacity(ctx: &Context, id: Id, enter: Enter) -> f32 {
     match coming_in(ctx, id, enter) {
-        (progress, Some(held)) if enter != Enter::Slide => {
+        (progress, Some(held)) if !enter.slides() => {
             enter.opacity(held) * ease(progress) / ease(held)
         }
         (progress, _) => enter.opacity(progress),
@@ -364,7 +375,7 @@ pub(super) fn dim(ctx: &Context, id: Id, enter: Enter, dim: u8) -> u8 {
 /// `id` was drawn on `layer`, at `rect`: moves it (and where it takes taps) to where it is in this frame.
 pub(super) fn place(ctx: &Context, id: Id, enter: Enter, layer: LayerId, rect: Rect) {
     let at = match coming_in(ctx, id, enter) {
-        (_, Some(held)) if enter != Enter::Slide => held,
+        (_, Some(held)) if !enter.slides() => held,
         (progress, _) => progress,
     };
     ctx.set_transform_layer(layer, enter.place(at, rect, ctx.viewport_rect()));
@@ -392,7 +403,9 @@ pub fn end_frame(ctx: &Context) {
         let dim = (f32::from(over.dim) * ease(progress)) as u8;
         painter.rect_filled(screen, 0.0, Color32::from_black_alpha(dim));
         let (place, opacity) = match over.enter {
-            Enter::Slide => (over.enter.place(progress, over.rect, screen), 1.0),
+            Enter::Slide | Enter::FromLeft => {
+                (over.enter.place(progress, over.rect, screen), 1.0)
+            }
             // An alert fades at the size it had.
             Enter::Pop | Enter::Fade => (
                 over.enter

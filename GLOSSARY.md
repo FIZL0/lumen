@@ -297,8 +297,8 @@ _Avoid_: colour mode, YUV mode
 **Edge menu**:
 The list of lumen actions a swipe in from the left edge of the phone Stream screen opens
 _Said_: edge menu
-_On screen_: action sheet from the bottom with End Stream, Next display, Stats, Paste as typing, Portrait, Fit picture and Cancel
-_In code_: EdgeSwipe, shell::overlay::edge_menu, EdgeMenuTap
+_On screen_: panel from the left edge with End Stream, Next display, Stats, Paste as typing, Ctrl+Alt+Del, Portrait, Fit picture and Cancel
+_In code_: EdgeSwipe, shell::overlay::edge_menu, EdgeMenuTap, shell::ui::look::ios5::left_panel
 _Avoid_: action drawer, side menu
 
 **Wake**:

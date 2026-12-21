@@ -128,20 +128,24 @@ Built:
   the person's Host key combos (F69), one for each Key combo, then Home, End, PgUp, PgDn, Insert, Delete,
   PrintScreen and F1 to F12, with the
   latched modifiers applied to these keys (`extra_keys.rs`).
-- Edge menu (F43): a swipe in from the left edge of the phone Stream screen opens an iOS 5 action sheet from the bottom
-  edge (F64e; it was a panel on the left) with End Stream, Next display, Stats, Paste as typing, Ctrl+Alt+Del, Portrait and Fit
-  picture, and Cancel, whether or not the person's bindings give each a Key combo. A tap on a row runs it and closes
-  the menu; Cancel closes it, like a tap beside the sheet. A Touch gesture bound to Send Ctrl+Alt+Del, the Edge menu
-  and the Key combo all send the same keys. Input grab and fullscreen are left out as on the ⋯ panel. A Host key
-  combos section (F69) sits between lumen's actions and the Host commands; a combo there goes alone, latched
-  modifiers dropped. The recogniser is
-  `EdgeSwipe` in `shell/touch.rs`: a finger that starts within 20 points of the edge is held back from the
-  trackpad until it moves 40 points right, and a tap or a drag or a second finger hands it on, so edge taps still
-  reach the Host (`crates/lumen-app/src/shell/overlay/edge_menu.rs`, tests in `crates/lumen-app/tests/edge_menu.rs`).
-  While the Soft keyboard is up, the menu ends at the keyboard's top (over the Keyboard toolbar), and rows that do
-  not fit scroll while Cancel stays (B42).
-  The swipe opens it on the iPhone 15 Pro (B42a). Not checked on an Android phone yet: Android may take the
-  left-edge back swipe first on some setups.
+- Edge menu (F43, F71): a swipe in from the left edge of the phone Stream screen opens a panel against that edge,
+  the screen's full height and 300 points wide (at most 85% of the screen's width). It slides in from the left, and
+  out the same way, over the dimmed Stream (F71; it was an iOS 5 action sheet from the bottom edge, F64e). It lists
+  End Stream, Next display, Stats, Paste as typing, Ctrl+Alt+Del, Portrait and Fit picture, one to a row in both
+  orientations, and Cancel, whether or not the person's bindings give each a Key combo. A tap on a row runs it and
+  closes the menu; Cancel closes it, and so does a tap beside the panel. A tap on the panel between buttons does
+  nothing. Rows scroll when they do not fit (B42); Cancel stays pinned at the bottom of the safe area, or just above
+  the Soft keyboard. Rows stay clear of the Dynamic Island, home indicator and Soft keyboard, the panel's ground
+  running under them. Under reduce motion it appears in place. A Touch gesture bound to Send Ctrl+Alt+Del, the Edge
+  menu and the Key combo all send the same keys. Input grab and fullscreen are left out as on the ⋯ panel. A Host
+  key combos section (F69) sits between lumen's actions and the Host commands; a combo there goes alone, latched
+  modifiers dropped. The recogniser is `EdgeSwipe` in `shell/touch.rs`: a finger that starts within 20 points of
+  the edge is held back from the trackpad until it moves 40 points right, and a tap or a drag or a second finger
+  hands it on, so edge taps still reach the Host (`crates/lumen-app/src/shell/overlay/edge_menu.rs`, tests in
+  `crates/lumen-app/tests/edge_menu.rs`, and the panel's in `tests/transitions.rs` and `tests/phone_layout.rs`).
+  The swipe opened the old sheet on the iPhone 15 Pro (B42a). The panel is checked by pictures and offline tests;
+  not yet on a phone. Not checked on an Android phone yet: Android may take the left-edge back swipe first on some
+  setups.
 - Host permissions (F61): a notice for 6 seconds as the Stream's picture comes up, naming what the Host refuses
   (keyboard, mouse, touch, clipboard, with a direction where only one is refused). The Edge menu and the Key combo
   cheat sheet show the same line. Paste as typing is grey when the keyboard is refused, and by a Key combo or Touch
@@ -171,11 +175,13 @@ Built:
   nothing has answered. A saved Host not known to be on shows a spinner where its dot goes. Nothing found is plain
   text. Look again is a button, dimmed with a spinner while a search runs. Checked by pictures and, in dark, on the iPhone 15 Pro (T91).
 - The overlays over the Stream are in the iOS 5 kit too (F64e): the Keyboard toolbar rows, the Keyboard handle,
-  the Edge menu as an action sheet, and the Cheat sheet, Prefix hint and Stats overlay as dark see-through overlays.
-  Actions, gestures and texts are unchanged. Checked by pictures and, all but the Cheat sheet and Prefix hint, on the
-  iPhone 15 Pro (T91).
-- Moves and the connecting HUD (F64d): Settings and its lists push in and out, sheets and the Edge menu slide up,
-  alerts pop and fade out, and the HUD fades in. A tap on a computer shows a dark box with a spinner, "Connecting to
+  the Edge menu (a panel from the left edge since F71), and the Cheat sheet, Prefix hint and Stats overlay as dark
+  see-through overlays. Actions, gestures and texts are unchanged. Checked by pictures and, all but the Cheat sheet
+  and Prefix hint, on the iPhone 15 Pro (T91). The Edge menu panel (F71) is checked by pictures and offline tests;
+  not yet on a phone.
+- Moves and the connecting HUD (F64d): Settings and its lists push in and out, sheets slide up, the Edge menu
+  slides in from the left (F71), alerts pop and fade out, and the HUD fades in. A tap on a computer shows a dark box
+  with a spinner, "Connecting to
   NAME" and Cancel, until the first picture, then it fades into the Stream. A failed connect is an alert with Cancel
   and Try Again, and Cancel leaves no message on the Host list. Nothing moves under reduce motion. Checked by pictures
   and a live connect in a headless sway; not yet on a phone.

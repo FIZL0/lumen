@@ -1278,6 +1278,30 @@ pub fn action_title(ui: &mut Ui, title: &str) {
     ui.add_space(10.0);
 }
 
+/// The colours of a dark panel `deep` points from its free edge to the screen's: its gradient, as distances from
+/// the free edge, and the two lines along that edge, a dark one and a pale one inside it.
+fn panel_colours(dark: bool, deep: f32) -> (Vec<(f32, Color32)>, Color32, Color32) {
+    let slate = |r, g, b| Color32::from_rgba_unmultiplied(r, g, b, 235);
+    if dark {
+        let stops = vec![
+            (1.5, slate(106, 106, 106)),
+            (12.0, slate(81, 81, 81)),
+            (24.0, slate(44, 44, 44)),
+            (36.0, slate(9, 9, 9)),
+            (deep, slate(1, 1, 1)),
+        ];
+        (stops, rgb(0x232323), white(90))
+    } else {
+        let stops = vec![
+            (1.5, slate(172, 177, 185)),
+            (12.0, slate(142, 148, 158)),
+            (26.0, slate(107, 113, 123)),
+            (33.0, slate(92, 98, 109)),
+        ];
+        (stops, rgb(0x3f4347), white(150))
+    }
+}
+
 /// The dark panel of an action sheet with `body` on it, over the dimmed screen: whether the person tapped beside
 /// it, and what `body` gave.
 pub fn action_panel<R>(
@@ -1316,29 +1340,9 @@ pub fn action_panel<R>(
             let screen = ui.ctx().viewport_rect();
             let top = inner.response.rect.top();
             let rect = Rect::from_x_y_ranges(screen.x_range(), top..=screen.bottom());
-            let slate = |r, g, b| Color32::from_rgba_unmultiplied(r, g, b, 235);
-            let stops = if dark {
-                vec![
-                    (top + 1.5, slate(106, 106, 106)),
-                    (top + 12.0, slate(81, 81, 81)),
-                    (top + 24.0, slate(44, 44, 44)),
-                    (top + 36.0, slate(9, 9, 9)),
-                    (screen.bottom(), slate(1, 1, 1)),
-                ]
-            } else {
-                vec![
-                    (top + 1.5, slate(172, 177, 185)),
-                    (top + 12.0, slate(142, 148, 158)),
-                    (top + 26.0, slate(107, 113, 123)),
-                    (top + 33.0, slate(92, 98, 109)),
-                ]
-            };
+            let (stops, rim, shine) = panel_colours(dark, rect.height());
+            let stops: Vec<_> = stops.iter().map(|&(d, c)| (top + d, c)).collect();
             let line = |y: f32, colour| Shape::hline(rect.x_range(), y, Stroke::new(1.0, colour));
-            let (rim, shine) = if dark {
-                (rgb(0x232323), white(90))
-            } else {
-                (rgb(0x3f4347), white(150))
-            };
             let wide = beyond(ui, screen);
             wide.set(
                 panel,
@@ -1351,5 +1355,53 @@ pub fn action_panel<R>(
             inner.inner
         },
     );
+    (beside, out)
+}
+
+/// How wide [`left_panel`] is, in points, and the most of the screen's width it takes.
+const LEFT_PANEL: (f32, f32) = (300.0, 0.85);
+
+/// An action sheet's dark panel, turned to stand against the screen's left edge from top to bottom, with `body`
+/// on it over the dimmed screen: whether the person tapped beside it, and what `body` gave. It comes in from the
+/// left. `body` is laid out inside `free`, the part of the screen nothing covers, and is given its height there.
+pub fn left_panel<R>(
+    ctx: &Context,
+    id: Id,
+    free: Rect,
+    body: impl FnOnce(&mut Ui, f32) -> R,
+) -> (bool, R) {
+    const SIDE: f32 = 16.0;
+    // The pale gloss runs down the right side, so the text needs no room under a gloss at the top.
+    const ENDS: f32 = 12.0;
+    let screen = ctx.viewport_rect();
+    let (width, most) = LEFT_PANEL;
+    let right = screen.left() + width.min(screen.width() * most);
+    // The dimmed Stream runs to every edge beside the panel, and takes taps there; the panel's own ground outside
+    // `free` does not.
+    let tapped = super::veil(ctx, id, Enter::FromLeft, screen, 102);
+    let beside = tapped && ctx.input(|i| i.pointer.interact_pos().is_some_and(|p| p.x > right));
+    let at = (Align2::LEFT_TOP, free.left_top());
+    let out = super::over(ctx, id, Enter::FromLeft, free, at, |ui| {
+        // All of the panel in `free`, so that a tap between the buttons is not one beside it.
+        let size = vec2(right - free.left(), free.height());
+        let (rect, _) = ui.allocate_exact_size(size, Sense::click());
+        let (stops, rim, shine) = panel_colours(ui.visuals().dark_mode, right - screen.left());
+        let stops: Vec<_> = stops.iter().rev().map(|&(d, c)| (right - d, c)).collect();
+        let line = |x, colour| Shape::vline(x, screen.y_range(), Stroke::new(1.0, colour));
+        // The panel runs edge to edge, under the status bar, the home indicator and the soft keyboard too.
+        let panel = Rect::from_x_y_ranges(screen.left()..=right, screen.y_range());
+        beyond(ui, screen).add(Shape::Vec(vec![
+            bands(&rounded(panel, 0.0), true, &stops).into(),
+            line(right - 0.5, rim),
+            line(right - 1.5, shine),
+        ]));
+        let inner = rect.shrink2(vec2(SIDE, ENDS));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            ui.set_width(inner.width());
+            body(ui, inner.height())
+        })
+        .inner
+    });
     (beside, out)
 }
