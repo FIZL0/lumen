@@ -131,8 +131,8 @@ impl PortraitChoice {
     /// `phone` is whether the Stream follows the device ([`follows_device`]); both cases are the same now.
     ///
     /// When the Stream follows a narrow window (`base` is the window's own size), such a Host is asked for a size no
-    /// wider than 16:9 ([`no_wider_than_16_9`]), so its desktop reaches both sides of the window. The size is the
-    /// same whether the picture is turned or not, so the Portrait Key combo needs no new Stream.
+    /// wider than 16:9 ([`no_wider_than_16_9`]) for an upright picture, so a 16:9 or wider desktop reaches both
+    /// sides of the window. A turned picture keeps the window's sides swapped, which show 1:1.
     pub fn plan(
         self,
         base: (u32, u32),
@@ -146,6 +146,7 @@ impl PortraitChoice {
             strategy,
         );
         if strategy == Strategy::RotateLocally
+            && plan.rotation == Rotation::None
             && Orientation::of(base) == Orientation::Portrait
             && base == stream_size(ResolutionChoice::FollowWindow, window, Limits::DEFAULT)
         {

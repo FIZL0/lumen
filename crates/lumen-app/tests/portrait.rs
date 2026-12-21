@@ -361,9 +361,10 @@ fn a_wide_host_fills_the_width_of_a_narrow_window() {
             }
             assert_eq!(shown.size, size);
         }
-        // The Portrait Key combo asks for the same size, so it turns the picture without a new Stream.
+        // Turned a quarter (Always), the window's own size with its sides swapped still shows 1:1.
         let turned = PortraitChoice::Always.plan(base, window, phone, Strategy::RotateLocally);
-        assert_eq!((turned.size, turned.rotation), (size, Rotation::Cw90));
+        assert_eq!(turned.rotation, Rotation::Cw90);
+        assert_eq!(turned.size, (base.1, base.0));
     }
 }
 
