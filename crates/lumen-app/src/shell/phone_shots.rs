@@ -150,9 +150,7 @@ pub fn painted(out: &egui::FullOutput) -> Vec<(String, egui::Rect)> {
     fn add(shape: &egui::Shape, to: &mut Vec<(String, egui::Rect)>) {
         match shape {
             egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| add(s, to)),
-            egui::Shape::Text(t) => {
-                to.push((t.galley.text().to_string(), t.visual_bounding_rect()))
-            }
+            egui::Shape::Text(t) => to.push((t.galley.text().to_string(), t.visual_bounding_rect())),
             _ => {}
         }
     }

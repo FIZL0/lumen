@@ -43,7 +43,7 @@ fn sunshine_refuses_nothing_and_shows_nothing() {
 }
 
 #[test]
-fn the_recorded_apollo_host_refuses_touch_and_clipboard() {
+fn the_apollo_fixture_refuses_touch_and_clipboard() {
     let refused = Refused::by_host(&ServerInfo::parse(APOLLO).unwrap());
     assert_eq!(refused.names(), ["touch", "clipboard"]);
 }
