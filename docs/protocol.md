@@ -678,7 +678,7 @@ Each paired Client has a `PERM` bitmask the Host sets (`APO crypto.h enum class 
 
 Enforcement: `list` for `/applist` (otherwise the fake "Permission Denied" entry), `launch` for `/launch` and `/cancel` (403), `view` to join,
 input bits per packet class in `input::passthrough`, `server_cmd` / `clipboard_*` per feature. If `view` is revoked, the Host disconnects the
-device. lumen reads `Permission` once, when the Client connects (`crates/lumen-app/src/permissions.rs`), and says what is denied rather than hiding it: a notice as the Stream starts, a line in the Edge menu and the Key combo cheat sheet, and Paste as typing greyed when the keyboard is refused. Clipboard sync does not ask for a refused direction. Over plain Sunshine the field is absent, which means all allowed.
+device. lumen reads `Permission` once, when the Client connects (`crates/lumen-app/src/permissions.rs`), and says what is denied rather than hiding it: a notice as the Stream starts, a line in the Edge menu and the Key combo cheat sheet, and Paste as typing and Send Ctrl+Alt+Del greyed when the keyboard is refused (a Touch gesture bound to either says why in a notice). Clipboard sync does not ask for a refused direction. Over plain Sunshine the field is absent, which means all allowed.
 
 ### 9.3 Virtual display
 
