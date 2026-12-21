@@ -85,7 +85,7 @@ fn stats_lines(ctx: &egui::Context, level: StatsLevel, status: &str, started: bo
 #[ignore = "needs a GPU; a look check by eye"]
 fn overlay_pictures() {
     type Draw = fn(&egui::Context, f32);
-    let states: [(&str, Draw); 12] = [
+    let states: [(&str, Draw); 13] = [
         ("handle", |ctx, _| {
             extra_keys::show(
                 ctx,
@@ -99,13 +99,18 @@ fn overlay_pictures() {
         ("toolbar-ctrl", |ctx, h| toolbar(ctx, true, false, h)),
         ("toolbar-more", |ctx, h| toolbar(ctx, true, true, h)),
         ("edge-menu", |ctx, _| {
-            edge_menu::show(ctx, &HostCommands::default(), &Refused::default());
+            edge_menu::show(ctx, 0.0, &HostCommands::default(), &Refused::default());
         }),
         ("edge-menu-commands", |ctx, _| {
-            edge_menu::show(ctx, &host_commands(None), &Refused::default());
+            edge_menu::show(ctx, 0.0, &host_commands(None), &Refused::default());
         }),
         ("edge-menu-asking", |ctx, _| {
-            edge_menu::show(ctx, &host_commands(Some(1)), &Refused::default());
+            edge_menu::show(ctx, 0.0, &host_commands(Some(1)), &Refused::default());
+        }),
+        // Over the toolbar, on the soft keyboard.
+        ("edge-menu-keyboard", |ctx, h| {
+            toolbar(ctx, false, false, h);
+            edge_menu::show(ctx, h, &host_commands(None), &Refused::default());
         }),
         ("cheat-sheet", |ctx, _| {
             combo_sheet::show(

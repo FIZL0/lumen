@@ -148,8 +148,12 @@ impl LumenApp {
                         extra_keys_tap = tap;
                         toolbar = Some(rect);
                         if s.edge_menu {
-                            edge_menu_tap =
-                                overlay::edge_menu::show(&ctx, &s.host_commands, &s.refused);
+                            edge_menu_tap = overlay::edge_menu::show(
+                                &ctx,
+                                height,
+                                &s.host_commands,
+                                &s.refused,
+                            );
                         }
                     }
                 }

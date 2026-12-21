@@ -212,7 +212,7 @@ pub fn edge_menu_with(
 ) -> RgbPicture {
     let gpu = Gpu::from_parts(device, queue);
     draw_in(&gpu, size, Some(insets), &SETTLE, |ui| {
-        let _ = edge_menu::show(ui.ctx(), commands, &Refused::default());
+        let _ = edge_menu::show(ui.ctx(), 0.0, commands, &Refused::default());
     })
 }
 
@@ -222,7 +222,7 @@ pub fn edge_menu_action(size: egui::Vec2, label: &str) -> Option<lumen_input::Ac
     let frame = |time: f64, events| {
         let mut tap = None;
         let mut out = ctx.run_ui(input_with(size, None, time, events), |ui| {
-            tap = edge_menu::show(ui.ctx(), &HostCommands::default(), &Refused::default());
+            tap = edge_menu::show(ui.ctx(), 0.0, &HostCommands::default(), &Refused::default());
         });
         let texts = painted(&out);
         out.textures_delta.clear();
@@ -263,7 +263,7 @@ fn show_refused(ctx: &egui::Context, part: RefusedPart, refused: &Refused) {
     let bindings = lumen_input::Bindings::default();
     match part {
         RefusedPart::EdgeMenu => {
-            edge_menu::show(ctx, &HostCommands::default(), refused);
+            edge_menu::show(ctx, 0.0, &HostCommands::default(), refused);
         }
         RefusedPart::CheatSheet => {
             combo_sheet::show(ctx, &bindings, &HostCommands::default(), refused);
