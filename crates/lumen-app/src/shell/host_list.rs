@@ -226,6 +226,7 @@ impl LumenApp {
     /// A look for Hosts ended with these.
     pub(super) fn on_discovered(&mut self, found: Vec<DiscoveredHost>) {
         self.hosts_screen.searching = false;
+        self.hosts_screen.looked = true;
         // Saved Hosts learn their uniqueid and name when they answer.
         for d in &found {
             let addresses: Vec<String> = d

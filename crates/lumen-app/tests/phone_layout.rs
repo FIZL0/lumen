@@ -7,6 +7,8 @@
 //!   bright corner must be at its top left (upright), the black bars where Scaling puts them, and the picture
 //!   clear of the status bar and the Dynamic Island (it is drawn edge to edge, so held sideways it reaches
 //!   under the home indicator, as full-screen video does).
+//! * The Host list while lumen searches, with Hosts found and with none: what is on it and where, frame by frame
+//!   without a GPU, and pictures of each, light and dark, on a phone and in a desktop window.
 //! * The Host list and the Edge menu, upright and sideways: drawn, and nothing but the background outside the
 //!   safe area.
 //!
@@ -17,7 +19,7 @@ use egui::epaint::MarginF32;
 use lumen_app::hosts::HostRow;
 use lumen_app::more_settings::ScalingChoice;
 use lumen_app::portrait::{PortraitChoice, Strategy, StreamPlan};
-use lumen_app::shell::phone_shots;
+use lumen_app::shell::phone_shots::{self, HostListRun};
 use lumen_app::snapshot::{RgbPicture, is_blank, write_png};
 use lumen_render::{
     ColorMatrix, ColorRange, PixelLayout, Placement, Plane, Presenter, Rotation, YuvFrame,
@@ -526,6 +528,198 @@ fn the_host_list_stays_inside_the_safe_area() {
         save(&picture, &name);
         let safe = Rect::safe((picture.width, picture.height), insets, 1);
         assert_only_ground_outside(&picture, safe, &name);
+    }
+}
+
+/// The screens the Host list's three states are looked at on: a phone and a desktop window.
+const LIST_SCREENS: [(&str, egui::Vec2, MarginF32); 2] = [
+    ("390x844", egui::vec2(390.0, 844.0), UPRIGHT_INSETS),
+    ("1280x800", egui::vec2(1280.0, 800.0), MarginF32::ZERO),
+];
+
+const NOTHING_FOUND: &str =
+    "No computers found nearby. Check that yours is on and runs Sunshine or Apollo.";
+
+/// The rows while the first search runs, once it found Hosts, and once it found nothing: two saved Hosts, and
+/// (found) the first of them on and one more nearby.
+fn search_states() -> [(&'static str, bool, Vec<HostRow>); 3] {
+    let saved = |online| {
+        vec![
+            row("omarchy-desktop", true, online),
+            HostRow {
+                mac: "16:00:18:77:44:06".parse().ok(),
+                ..row("work-laptop", true, false)
+            },
+        ]
+    };
+    let nearby = HostRow {
+        saved: false,
+        route: "LAN",
+        ..row("living-room", false, true)
+    };
+    let mut found = saved(true);
+    found.push(nearby);
+    [
+        ("searching", true, saved(false)),
+        ("found", false, found),
+        ("nothing-found", false, saved(false)),
+    ]
+}
+
+#[test]
+fn the_host_list_keeps_its_places_while_searching_found_and_nothing_found() {
+    for (name, size, insets) in LIST_SCREENS {
+        let [searching, found, nothing] = search_states();
+        // Every order an answer can come in, on one screen: a search, its answer, Look again, the other answer.
+        for states in [
+            [&searching, &found, &searching, &nothing],
+            [&searching, &nothing, &searching, &found],
+        ] {
+            let mut run = HostListRun::new(size, insets);
+            let mut places = Vec::new();
+            let mut skeleton = egui::Rect::NOTHING;
+            for (i, (what, looking, rows)) in states.into_iter().enumerate() {
+                let mut last = None;
+                for f in 0..4 {
+                    last = Some(run.frame((i * 4 + f) as f64, *looking, rows, vec![]));
+                }
+                let frame = last.unwrap();
+                let one = |label: &str| {
+                    // The row or the button, not the words on it.
+                    let mut all = frame.all(label);
+                    all.retain(|r| r.height() >= 44.0);
+                    assert_eq!(all.len(), 1, "{name} {what}: {label} in {:?}", frame.parts);
+                    all[0]
+                };
+                places.push([
+                    one("omarchy-desktop"),
+                    one("work-laptop"),
+                    one("Look again"),
+                    one("Add by address"),
+                ]);
+                // A Host that answered has its dot; the others a spinner for as long as lumen looks.
+                let spinners = if *looking { 2 } else { 0 };
+                assert_eq!(frame.all("Working").len(), spinners, "{name} {what}");
+                let loading = frame.all("Loading");
+                assert_eq!(loading.len(), if *looking { 2 } else { 0 }, "{name} {what}");
+                skeleton = loading.first().copied().unwrap_or(skeleton);
+                let nothing_found = usize::from(*what == "nothing-found");
+                assert_eq!(frame.all(NOTHING_FOUND).len(), nothing_found, "{name} {what}");
+                if *what == "found" {
+                    assert_eq!(one("living-room"), skeleton, "{name}: in the first skeleton's place");
+                }
+                assert_eq!(frame.moving, *looking, "{name} {what}: frames only while it moves");
+            }
+            for later in &places[1..] {
+                assert_eq!(*later, places[0], "{name}: a row moved");
+            }
+        }
+    }
+}
+
+/// Before the first search ends lumen does not know that a saved Host is off, so it does not say so.
+#[test]
+fn a_saved_host_is_not_called_offline_before_the_first_search_ends() {
+    let (_, size, insets) = LIST_SCREENS[0];
+    let [(_, _, rows), ..] = search_states();
+    let mut run = HostListRun::new(size, insets);
+    let says = |frame: &phone_shots::HostListFrame, text: &str| {
+        frame.parts.iter().filter(|(l, _)| l.starts_with(text)).count()
+    };
+    let first = run.frame(0.0, true, &rows, vec![]);
+    assert_eq!((says(&first, "Offline"), says(&first, "Looking…")), (0, 2));
+    let ended = run.frame(1.0, false, &rows, vec![]);
+    assert_eq!((says(&ended, "Offline"), says(&ended, "Looking…")), (2, 0));
+    // Look again: the last answer stands until the next one.
+    let again = run.frame(2.0, true, &rows, vec![]);
+    assert_eq!((says(&again, "Offline"), says(&again, "Looking…")), (2, 0));
+}
+
+/// A flick on the list goes on after the finger has left, slows down and stops; the nav bar stays.
+#[test]
+fn a_flick_on_the_host_list_keeps_its_momentum() {
+    use egui::{Event, Modifiers, PointerButton, TouchPhase, pos2};
+    let (_, size, insets) = LIST_SCREENS[0];
+    let rows: Vec<HostRow> = (0..30).map(|i| row(&format!("host-{i}"), true, true)).collect();
+    let mut run = HostListRun::new(size, insets);
+    let mut time = 0.0;
+    let mut frame = |events: Vec<Event>| {
+        time += 1.0 / 60.0;
+        let frame = run.frame(time, false, &rows, events);
+        // The heading scrolls out of sight; the last row's own place is known all the same.
+        let bar = frame.all("lumen")[0].top();
+        (frame.all("host-29")[0].top(), bar, frame.moving)
+    };
+    let touch = |phase, y| Event::Touch {
+        device_id: egui::TouchDeviceId(0),
+        id: egui::TouchId(0),
+        phase,
+        pos: pos2(200.0, y),
+        force: None,
+    };
+    let button = |y, pressed| Event::PointerButton {
+        pos: pos2(200.0, y),
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    // A finger seen once tells egui this is a touch screen.
+    frame(vec![touch(TouchPhase::Start, 600.0), touch(TouchPhase::End, 600.0)]);
+    for _ in 0..3 {
+        frame(vec![]);
+    }
+    let (_, bar, _) = frame(vec![
+        touch(TouchPhase::Start, 600.0),
+        Event::PointerMoved(pos2(200.0, 600.0)),
+        button(600.0, true),
+    ]);
+    let mut y = 600.0;
+    for _ in 0..8 {
+        y -= 20.0;
+        frame(vec![touch(TouchPhase::Move, y), Event::PointerMoved(pos2(200.0, y))]);
+    }
+    let (left, ..) = frame(vec![touch(TouchPhase::End, y), button(y, false), Event::PointerGone]);
+    let mut tops = vec![left];
+    let mut stopped = false;
+    for _ in 0..600 {
+        let (top, now_bar, moving) = frame(vec![]);
+        assert_eq!(now_bar, bar, "the nav bar stays");
+        tops.push(top);
+        if !moving {
+            stopped = true;
+            break;
+        }
+    }
+    let gone = tops[0] - tops[tops.len() - 1];
+    assert!(gone > 100.0, "it went on only {gone} points: {tops:?}");
+    assert!(stopped, "it never came to rest");
+    let first = tops[1] - tops[2];
+    let late = tops[tops.len() - 3] - tops[tops.len() - 2];
+    assert!(first > late, "it slows down: {first} then {late}");
+}
+
+/// The three states of a search, light and dark, on a phone and in a desktop window. A found row halfway through
+/// its fade is not among them: each picture is of the screen at rest.
+#[test]
+fn the_host_lists_search_states_are_drawn_light_and_dark() {
+    let Some(gpu) = gpu() else { return };
+    for (screen, size, insets) in LIST_SCREENS {
+        for (tone, theme) in [("light", egui::Theme::Light), ("dark", egui::Theme::Dark)] {
+            for (what, searching, rows) in search_states() {
+                let picture = phone_shots::host_list_search(
+                    &gpu.device,
+                    &gpu.queue,
+                    size,
+                    insets,
+                    theme,
+                    searching,
+                    &rows,
+                );
+                let name = format!("hosts-{what}-{tone}-{screen}");
+                save(&picture, &name);
+                assert!(!is_blank(&picture), "{name} is blank");
+            }
+        }
     }
 }
 

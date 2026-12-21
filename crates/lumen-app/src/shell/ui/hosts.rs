@@ -1,12 +1,13 @@
-//! The Host list screen, a grouped list (concept K3, option B): My computers (the paired Hosts), then Found
-//! nearby (the rest, with the search's progress), then Add by address. A gear opens the Settings screen and +
-//! the Add a computer sheet. Tapping a row does what it offers (Connect, Pair or Wake); ⋯ or a long press opens
+//! The Host list screen, a grouped list (concept K3, option B) under a nav bar that stays put: My computers (the
+//! paired Hosts), then Found nearby (the rest), Look again and Add by address. The bar's gear opens the Settings
+//! screen and its + the Add a computer sheet. While lumen searches, nothing moves: saved Hosts have a spinner where
+//! their dot goes, and Found nearby has skeleton rows as high as what takes their place. Tapping a row does what it offers (Connect, Pair or Wake); ⋯ or a long press opens
 //! its details: the addresses, its own Virtual display choice, Wake and Forget.
 
 use crate::config::Settings;
 use crate::hosts::{HostRow, WAKE_LAN_ONLY};
 
-use super::look::{self, Icon};
+use super::look::{self, Icon, Mark, motion};
 use super::settings;
 
 /// What the person asked for on the Host list.
@@ -48,9 +49,23 @@ enum Sheet {
 pub struct HostsScreen {
     pub address: String,
     pub searching: bool,
+    /// A search has ended since lumen started: until then a saved Host that did not answer is not called Offline.
+    pub looked: bool,
     pub message: Option<String>,
     page: Page,
     sheet: Option<Sheet>,
+    /// The found Hosts on the list, by their row's key, and when each came: they fade in.
+    came: Vec<(String, f64)>,
+}
+
+/// How long a found Host's row takes to fade in, in seconds.
+const FADE: f64 = 0.25;
+/// How many skeleton rows Found nearby shows while nothing answered.
+const SKELETONS: usize = 2;
+
+/// The height of `rows` Host rows in a group, with the lines between them.
+fn rows_height(rows: usize) -> f32 {
+    rows as f32 * (look::ROW_WITH_DETAIL + 1.0) - 1.0
 }
 
 /// A row's key for actions: its `uniqueid`, else its first address.
@@ -81,8 +96,11 @@ fn route_text(route: &str) -> &str {
 }
 
 /// The one plain line under a row's name: how it is reached, or why it cannot be. No address: that is in the
-/// details.
-fn row_detail(row: &HostRow) -> String {
+/// details. `unknown`: the first search still runs and this Host has not answered.
+fn row_detail(row: &HostRow, unknown: bool) -> String {
+    if unknown {
+        return "Looking…".to_string();
+    }
     if !row.online {
         return if row.offers_wake() {
             "Offline · can be woken".to_string()
@@ -99,9 +117,12 @@ fn row_detail(row: &HostRow) -> String {
 }
 
 /// What a tap on the row does, if anything: Connect a paired online Host, Pair an unpaired online one, Wake an
-/// offline one with a saved MAC. Otherwise the tap opens the details.
-fn row_tap(row: &HostRow) -> Option<HostsAction> {
-    if row.offers_wake() {
+/// offline one with a saved MAC. Otherwise the tap opens the details. A paired Host the first search has not heard
+/// from yet (`unknown`) may well be on: Connect tries it.
+fn row_tap(row: &HostRow, unknown: bool) -> Option<HostsAction> {
+    if unknown {
+        row.paired.then(|| HostsAction::Connect(row_key(row)))
+    } else if row.offers_wake() {
         Some(HostsAction::Wake(row_key(row)))
     } else if !row.online {
         None
@@ -146,128 +167,188 @@ impl HostsScreen {
         let _ = self.list(ui, rows);
     }
 
+    /// The nav bar, and the list scrolling under it.
     fn list(&mut self, ui: &mut egui::Ui, rows: &[HostRow]) -> Option<HostsAction> {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let mut under_bar = ui.available_rect_before_wrap();
+        under_bar.min.y += look::ios5::BAR;
+        let mut body = ui.new_child(egui::UiBuilder::new().max_rect(under_bar));
+        body.spacing_mut().item_spacing.y = 6.0;
+        let action = self.scrolled(&mut body, rows);
+        // After the list, so the bar's shadow lies on the rows that scroll under it.
+        let (settings, add) = look::nav_bar(
+            ui,
+            "lumen",
+            |ui| look::icon_button(ui, Icon::Gear, "Settings").clicked(),
+            |ui| look::icon_button(ui, Icon::Plus, "Add a computer by its address").clicked(),
+        );
+        if settings {
+            self.page = Page::Settings;
+        }
+        if add {
+            self.sheet = Some(Sheet::Add { focused: false });
+        }
+        action
+    }
+
+    fn scrolled(&mut self, ui: &mut egui::Ui, rows: &[HostRow]) -> Option<HostsAction> {
         let mut action = None;
         let narrow = ui.available_width() < look::NARROW_WIDTH;
-        let margin = if narrow { 12 } else { 24 };
-        // A phone screen is short as well as narrow: the list scrolls.
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            egui::Frame::new()
-                .inner_margin(egui::Margin {
-                    left: margin,
-                    right: margin,
-                    top: 4,
-                    bottom: 24,
-                })
-                .show(ui, |ui| {
-                    look::column(ui, |ui| {
-                        look::title_bar(ui, "lumen", |ui| {
-                            if look::icon_button(ui, Icon::Gear, "Settings").clicked() {
-                                self.page = Page::Settings;
+        let margin = if narrow { 10 } else { 24 };
+        // A phone screen is short as well as narrow: the list scrolls, and a flick keeps going.
+        egui::ScrollArea::vertical()
+            .auto_shrink(false)
+            .show(ui, |ui| {
+                egui::Frame::new()
+                    .inner_margin(egui::Margin {
+                        left: margin,
+                        right: margin,
+                        top: 0,
+                        bottom: 24,
+                    })
+                    .show(ui, |ui| {
+                        look::column(ui, |ui| {
+                            if let Some(m) = &self.message {
+                                ui.add_space(10.0);
+                                look::banner(ui, m);
                             }
-                            if look::icon_button(ui, Icon::Plus, "Add a computer by its address")
-                                .clicked()
-                            {
-                                self.sheet = Some(Sheet::Add { focused: false });
-                            }
-                        });
-                        if let Some(m) = &self.message {
-                            ui.add_space(4.0);
-                            look::banner(ui, m);
-                        }
-                        let (mine, nearby): (Vec<&HostRow>, Vec<&HostRow>) =
-                            rows.iter().partition(|r| r.paired);
+                            let (mine, nearby): (Vec<&HostRow>, Vec<&HostRow>) =
+                                rows.iter().partition(|r| r.paired);
 
-                        look::section(ui, "My computers");
-                        look::group(ui, |g| {
-                            if mine.is_empty() {
-                                g.custom(|ui| {
-                                    ui.add(
-                                        egui::Label::new(
-                                            egui::RichText::new(
-                                                "None yet. Pair with one found nearby, or add one by its address.",
-                                            )
-                                            .color(ui.visuals().weak_text_color()),
-                                        )
-                                        .wrap(),
-                                    );
-                                });
-                            }
-                            for row in &mine {
-                                if let Some(a) = self.host_row(g, row) {
-                                    action = Some(a);
+                            look::section(ui, "My computers");
+                            look::group(ui, |g| {
+                                if mine.is_empty() {
+                                    let none = "None yet. Pair with one found nearby, or add one by its address.";
+                                    g.custom(|ui| plain_text(ui, none));
                                 }
-                            }
-                        });
+                                for row in &mine {
+                                    action = self.host_row(g, row).or(action.take());
+                                }
+                            });
 
-                        look::section(ui, "Found nearby");
-                        look::group(ui, |g| {
-                            for row in &nearby {
-                                if let Some(a) = self.host_row(g, row) {
-                                    action = Some(a);
-                                }
-                            }
+                            look::section(ui, "Found nearby");
+                            action = self.found_nearby(ui, &nearby).or(action.take());
+
+                            ui.add_space(10.0);
                             if self.searching {
-                                g.custom(|ui| {
-                                    look::spinner(ui);
-                                    ui.add(
-                                        egui::Label::new(
-                                            egui::RichText::new(
-                                                "Looking on the local network and Tailscale…",
-                                            )
-                                            .color(ui.visuals().weak_text_color()),
-                                        )
-                                        .wrap(),
-                                    );
-                                });
-                            } else if g
-                                .tap_row(Some(Icon::Refresh), "Look again", None, |_| {})
-                                .clicked()
-                            {
+                                look::secondary_working(ui, "Look again");
+                            } else if look::secondary(ui, "Look again", false).clicked() {
                                 action = Some(HostsAction::Refresh);
                             }
-                        });
 
-                        ui.add_space(20.0);
-                        look::group(ui, |g| {
-                            if g
-                                .tap_row(Some(Icon::Plus), "Add by address", None, look::chevron)
+                            ui.add_space(14.0);
+                            look::group(ui, |g| {
+                                if g.tap_row(
+                                    Some(Icon::Plus),
+                                    "Add by address",
+                                    None,
+                                    look::chevron,
+                                )
                                 .clicked()
-                            {
-                                self.sheet = Some(Sheet::Add { focused: false });
-                            }
+                                {
+                                    self.sheet = Some(Sheet::Add { focused: false });
+                                }
+                            });
                         });
                     });
-                });
-        });
+            });
         action
+    }
+
+    /// The Found nearby group: its rows, then, while none of them answered, skeleton rows (searching) or plain text
+    /// (nothing found) of the same height. A shorter answer keeps that height too, so what is below stays put.
+    fn found_nearby(&mut self, ui: &mut egui::Ui, nearby: &[&HostRow]) -> Option<HostsAction> {
+        let mut action = None;
+        let now = ui.input(|i| i.time);
+        self.came
+            .retain(|(key, _)| nearby.iter().any(|r| row_key(r) == *key));
+        let top = ui.cursor().top();
+        look::group(ui, |g| {
+            for row in nearby {
+                let shown = self.fade(g.ui, row, now);
+                let before = g.ui.opacity();
+                g.ui.multiply_opacity(shown);
+                action = self.host_row(g, row).or(action.take());
+                g.ui.set_opacity(before);
+            }
+            if nearby.iter().any(|r| r.online) {
+                return;
+            }
+            if self.searching {
+                for _ in 0..SKELETONS {
+                    g.skeleton();
+                }
+            } else {
+                g.custom(|ui| {
+                    ui.set_min_height(rows_height(SKELETONS));
+                    plain_text(
+                        ui,
+                        "No computers found nearby. Check that yours is on and runs Sunshine or Apollo.",
+                    );
+                });
+            }
+        });
+        let saved = nearby.iter().filter(|r| r.saved).count();
+        let least = top + rows_height(saved + SKELETONS);
+        ui.add_space((least - ui.min_rect().bottom()).max(0.0));
+        action
+    }
+
+    /// How much of a nearby row shows at `now`, 0 to 1: one that a search found fades in, a saved one is there at
+    /// once.
+    fn fade(&mut self, ui: &egui::Ui, row: &HostRow, now: f64) -> f32 {
+        if row.saved {
+            return 1.0;
+        }
+        let key = row_key(row);
+        let came = match self.came.iter().find(|(k, _)| *k == key) {
+            Some((_, at)) => *at,
+            None => {
+                self.came.push((key, now));
+                now
+            }
+        };
+        let shown = ((now - came) / FADE).clamp(0.0, 1.0) as f32;
+        if shown >= 1.0 || motion::reduced(ui.ctx()) {
+            return 1.0;
+        }
+        ui.ctx().request_repaint();
+        shown
+    }
+
+    /// True while the first search since lumen started runs and this Host has not answered: lumen cannot say yet
+    /// whether it is on.
+    fn unknown(&self, row: &HostRow) -> bool {
+        self.searching && !self.looked && !row.online
     }
 
     /// One Host's row. Its tap does what [`row_tap`] says; ⋯, a long press or a right click opens its details.
     fn host_row(&mut self, g: &mut look::Group<'_>, row: &HostRow) -> Option<HostsAction> {
-        let detail = row_detail(row);
-        let dot = if row.online {
-            look::ONLINE
+        let unknown = self.unknown(row);
+        let detail = row_detail(row, unknown);
+        let mark = if row.online {
+            Mark::Dot(look::ONLINE)
+        } else if self.searching {
+            Mark::Spinner
         } else {
-            egui::Color32::GRAY
+            Mark::Dot(egui::Color32::GRAY)
         };
+        let tap = row_tap(row, unknown);
         let mut more = false;
-        let response = g.tap_row(
+        let response = g.marked_row(
             Some(Icon::Computer),
             row_name(row),
-            Some((&detail, Some(dot))),
+            Some((&detail, Some(mark))),
             |ui| {
                 more = look::icon_button(ui, Icon::More, "Details").clicked();
-                if row.offers_wake() {
-                    look::pill(ui, "Wake", false);
-                } else if row.online && !row.paired {
-                    look::pill(ui, "Pair", true);
-                } else if row.online {
-                    look::chevron(ui);
+                match &tap {
+                    Some(HostsAction::Wake(_)) => look::pill(ui, "Wake", false),
+                    Some(HostsAction::Pair(_)) => look::pill(ui, "Pair", true),
+                    Some(_) => look::chevron(ui),
+                    None => {}
                 }
             },
         );
-        let tap = row_tap(row);
         if more
             || response.secondary_clicked()
             || response.long_touched()
@@ -344,6 +425,7 @@ impl HostsScreen {
             self.sheet = None;
             return None;
         };
+        let unknown = self.unknown(row);
         let id = egui::Id::unique("details-sheet");
         let mut close = false;
         let (action, dismiss) = look::sheet(ui, id, safe, |ui| {
@@ -354,7 +436,7 @@ impl HostsScreen {
                         .truncate(),
                 );
                 ui.label(
-                    egui::RichText::new(row_detail(row)).color(ui.visuals().weak_text_color()),
+                    egui::RichText::new(row_detail(row, unknown)).color(ui.visuals().weak_text_color()),
                 );
             });
             ui.add_space(10.0);
@@ -383,7 +465,7 @@ impl HostsScreen {
             });
             ui.add_space(12.0);
             // The row's own tap, as a button.
-            let tap = row_tap(row);
+            let tap = row_tap(row, unknown);
             let label = match &tap {
                 Some(HostsAction::Wake(_)) => Some("Wake"),
                 Some(HostsAction::Connect(_)) => Some("Connect"),
@@ -414,6 +496,12 @@ impl HostsScreen {
         }
         action
     }
+}
+
+/// Dimmed text in a group, where rows would be.
+fn plain_text(ui: &mut egui::Ui, text: &str) {
+    let text = egui::RichText::new(text).color(ui.visuals().weak_text_color());
+    ui.add(egui::Label::new(text).wrap());
 }
 
 /// A paired Host's own Virtual display choice: Default (the Settings screen's switch), On or Off. True when it
@@ -518,39 +606,81 @@ mod tests {
     #[test]
     fn rows_say_how_a_host_is_reached_not_its_address() {
         let rows = sample_rows();
-        assert_eq!(row_detail(&rows[0]), "Local network");
-        assert_eq!(row_detail(&rows[1]), "Tailscale");
-        assert_eq!(row_detail(&rows[2]), "Offline · can be woken");
+        assert_eq!(row_detail(&rows[0], false), "Local network");
+        assert_eq!(row_detail(&rows[1], false), "Tailscale");
+        assert_eq!(row_detail(&rows[2], false), "Offline · can be woken");
         let busy = HostRow {
             busy: true,
             ..row("x", true)
         };
-        assert_eq!(row_detail(&busy), "Tailscale · streaming to someone");
+        assert_eq!(row_detail(&busy, false), "Tailscale · streaming to someone");
         for r in &rows {
-            assert!(!row_detail(r).contains("100.101"));
+            assert!(!row_detail(r, false).contains("100.101"));
         }
+    }
+
+    /// Before the first search ends a paired Host may well be on: a tap tries it, and Wake is not offered.
+    #[test]
+    fn a_tap_during_the_first_search_connects() {
+        let rows = sample_rows();
+        let laptop = HostsAction::Connect("id-work-laptop".into());
+        assert_eq!(row_tap(&rows[2], true), Some(laptop.clone()));
+        let at = row_rects(&rows)[2];
+        let at = egui::pos2(at.left() + 80.0, at.center().y);
+        for (looked, want) in [
+            (false, laptop),
+            (true, HostsAction::Wake("id-work-laptop".into())),
+        ] {
+            let mut screen = HostsScreen {
+                searching: true,
+                looked,
+                ..Default::default()
+            };
+            let actions = run(&mut screen, &rows, &[vec![], tap(at)]);
+            assert_eq!(actions[1], Some(want), "looked: {looked}");
+        }
+    }
+
+    #[test]
+    fn a_found_host_fades_in_and_a_saved_one_is_there_at_once() {
+        let rows = sample_rows();
+        let (saved, found) = (&rows[0], &rows[3]);
+        let ctx = egui::Context::default();
+        let mut screen = HostsScreen::default();
+        let mut shown = |row: &HostRow, now: f64| {
+            let mut out = 0.0;
+            ctx.run_ui(Default::default(), |ui| out = screen.fade(ui, row, now))
+                .drop_without_applying_deltas();
+            out
+        };
+        assert_eq!(shown(saved, 5.0), 1.0);
+        assert_eq!(shown(found, 5.0), 0.0);
+        assert_eq!(shown(found, 5.0 + FADE / 2.0), 0.5);
+        assert_eq!(shown(found, 5.0 + FADE), 1.0);
+        motion::set_reduced(&ctx, true);
+        assert_eq!(shown(found, 5.0 + FADE / 2.0), 1.0, "less motion");
     }
 
     #[test]
     fn a_rows_tap_does_what_it_offers() {
         let rows = sample_rows();
         assert_eq!(
-            row_tap(&rows[0]),
+            row_tap(&rows[0], false),
             Some(HostsAction::Connect("id-omarchy-desktop".into()))
         );
         assert_eq!(
-            row_tap(&rows[2]),
+            row_tap(&rows[2], false),
             Some(HostsAction::Wake("id-work-laptop".into()))
         );
         assert_eq!(
-            row_tap(&rows[3]),
+            row_tap(&rows[3], false),
             Some(HostsAction::Pair("100.101.102.103:47989".into()))
         );
         let gone = HostRow {
             online: false,
             ..row("old", true)
         };
-        assert_eq!(row_tap(&gone), None);
+        assert_eq!(row_tap(&gone, false), None);
     }
 
     /// Runs the screen for one frame per entry of `frames` and returns the actions, and the rows' rectangles
@@ -654,8 +784,8 @@ mod tests {
     fn the_gear_opens_settings_and_back_returns() {
         let rows = sample_rows();
         let mut screen = HostsScreen::default();
-        // The gear is the title bar's rightmost button: 12 points of margin, then 44.
-        let gear = egui::pos2(PHONE.x - 12.0 - 22.0, 4.0 + 26.0);
+        // The gear is the nav bar's left button: 5 points of margin, then 44.
+        let gear = egui::pos2(5.0 + 22.0, 22.0);
         let back = egui::pos2(12.0 + 22.0, 4.0 + 26.0);
         run(&mut screen, &rows, &[vec![], tap(gear), vec![]]);
         assert_eq!(screen.page, Page::Settings);
