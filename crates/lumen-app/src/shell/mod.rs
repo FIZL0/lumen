@@ -96,6 +96,7 @@ use crate::portrait::{OrientationWatch, PortraitChoice, PortraitNotice};
 use crate::resolution::{Limits, ResizeTracker};
 use crate::server_commands::HostCommands;
 use crate::session::{Session, SessionEvent, StreamRestarts};
+use crate::slow_link::SlowLink;
 use crate::stats::{StatsLevel, StatusNotice, StreamStats};
 
 use clipboard_sync::{ClipboardQueue, ClipboardReply};
@@ -163,6 +164,8 @@ struct Streaming {
     stats_level: StatsLevel,
     /// The bitrate asked of the Host for this Stream, for the full stats overlay.
     bitrate_kbps: u32,
+    /// Lowers it when the link is too slow for it.
+    slow_link: SlowLink,
     /// Size, codec and decoder of the started Stream, for the full stats overlay; empty until it starts.
     codec_text: String,
     engine: ComboEngine,

@@ -217,9 +217,10 @@ mod tests {
             keyboard: true,
             ..Default::default()
         };
-        let paste = Some(EdgeMenuTap::Run(Action::PasteAsTyping));
-        assert!(all.contains(&paste));
-        let want: Vec<_> = all.into_iter().filter(|t| *t != paste).collect();
+        let off =
+            [Action::PasteAsTyping, Action::SendCtrlAltDel].map(|a| Some(EdgeMenuTap::Run(a)));
+        assert!(off.iter().all(|t| all.contains(t)));
+        let want: Vec<_> = all.into_iter().filter(|t| !off.contains(t)).collect();
         assert_eq!(taps_from_the_bottom(&refused), want);
     }
 

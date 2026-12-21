@@ -3,7 +3,7 @@
 
 use egui::epaint::MarginF32;
 use lumen_app::clipboard::{Clipboard, ClipboardMode, ClipboardSync, HostRequest};
-use lumen_app::permissions::Refused;
+use lumen_app::permissions::{NO_CTRL_ALT_DEL, Refused};
 use lumen_app::shell::phone_shots::{self, RefusedPart};
 use lumen_app::snapshot::{is_blank, write_png};
 use lumen_input::Action;
@@ -72,6 +72,20 @@ fn paste_as_typing_needs_the_keyboard_and_not_the_clipboard() {
     assert!(apollo(ALL & !KEYBOARD).refuses(Action::PasteAsTyping));
     assert!(!apollo(KEYBOARD).refuses(Action::PasteAsTyping));
     assert!(!apollo(0).refuses(Action::Quit));
+}
+
+#[test]
+fn send_ctrl_alt_del_needs_the_keyboard() {
+    let without = apollo(ALL & !KEYBOARD);
+    assert!(without.refuses(Action::SendCtrlAltDel));
+    assert_eq!(
+        without.why_not(Action::SendCtrlAltDel),
+        Some(NO_CTRL_ALT_DEL)
+    );
+    let with = apollo(KEYBOARD);
+    assert!(!with.refuses(Action::SendCtrlAltDel));
+    assert_eq!(with.why_not(Action::SendCtrlAltDel), None);
+    assert!(!Refused::default().refuses(Action::SendCtrlAltDel));
 }
 
 struct Copied;

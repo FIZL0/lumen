@@ -60,7 +60,8 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - The look of the Host list, Settings, Add a computer, the pairing sheet, the key row and the Edge menu, in light and dark (F64a, F64b, F64c, F64e; T74a).
 - Remove animations stops the spinner in the Host list (F64a; T74a).
 - The key row rises with the keyboard, a swipe on it presses no key, and the three-dot panel opens (F64e, B39; T74a).
-- Keep awake during a Stream (F67): leave a Stream untouched past the phone's screen timeout and the screen stays on; leave the Stream and it sleeps.
+- Edge menu with the Soft keyboard up: every button is above the Soft keyboard or scrolls into view (B42a; T74a).
+- Keep awake during a Stream (F67; T74a): leave a Stream untouched past the phone's screen timeout and the screen stays on; leave the Stream and it sleeps.
 
 ## Apollo (a Windows Host running Apollo; never the windows-vm on this desktop)
 
@@ -80,6 +81,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Freeze Apollo for about 25 s during a Stream: the Stream comes back (B47; T58).
 - Unpair lumen on Apollo, then Connect: lumen says it no longer knows this device and offers Pair (B48; T58).
 - Paste as typing arrives right on Windows (B44's Apollo part; T58).
+- Pair with Apollo's one-time PIN when the Host's first saved address is dead; lumen pairs over the second (B69; T58).
 
 ## Mac (the MacBook Air, at the Mac with the screen unlocked)
 
@@ -91,7 +93,8 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Agents can run this group on the `mac` shared tool (runner.toml `[run.tools.mac]`, free check `scripts/mac-tool.sh`): the MacBook Air must answer ssh, have its lid open, be unlocked, and be left alone for 5 minutes, since the check presses keys and Cmd+Tab on it. `scripts/mac-check.sh` builds lumen on the Mac, streams from its own Test host, screenshots the Host list and the Stream, and checks that A, Super (Cmd), Cmd+Tab and Ctrl+Esc reach the Host while lumen stays the front app. Its first run waits on T75a: on 2026-12-17 the Mac's lid was closed (it was on battery and asleep), so the script has not run yet. Limit: lumen started over ssh inherits the ssh server's Accessibility permission, so the first-run Accessibility prompt of a lumen started from Finder is not seen by the check; that stays by hand.
 - A 4:4:4 Stream that the GPU cannot decode: the Stats overlay names the software decoder (B33; T75a).
 - With Reduce Motion on, the Host list's spinner stands still (F64a; T75a).
-- Keep awake during a Stream (F67): leave a Stream untouched past the Mac's screen timeout and the screen stays on; leave the Stream and it sleeps.
+- Keep awake during a Stream (F67; T75a): leave a Stream untouched past the Mac's screen timeout and the screen stays on; leave the Stream and it sleeps.
+- The build and host steps of `scripts/iphone-check.sh`, with the Mac answering (T97; T75a).
 
 ## Windows computer (a real one with a GPU; not the windows-vm, and not CI's runner, which has no GPU)
 
@@ -124,7 +127,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
   compositor's own shortcuts only when the compositor offers it the xwayland-keyboard-grab protocol
   (`zwp_xwayland_keyboard_grab_manager_v1`). sway 1.12 (wlroots 0.20.2) does not offer it, so sway acts on its
   Super+T, Alt+Tab and Super+Esc and the Host misses T, Tab and Esc, while A and Super reach it. XGrabKeyboard still returns success, so lumen
-  logs nothing. `scripts/desktop-check.sh` now starts Xwayland through a wrapper that keeps the list of what sway
+  logs no failure; since F66 it logs one line at the first grab that system keys may stay local. `scripts/desktop-check.sh` now starts Xwayland through a wrapper that keeps the list of what sway
   offers in `target/desktop-check/xwayland-globals.txt`. If the protocol is offered, the Xwayland Stream expects the
   same as the Wayland one; if not, it expects sway to act on all three and A and Super to reach the Host. The
   real X11 grab is covered by the Xvfb Stream. On a Wayland desktop lumen opens a Wayland window, where Input grab
@@ -203,6 +206,8 @@ displays) waits on T79, because Foundation-Sunshine ships for Windows only.
 
 T91 (2026-12-21) cut the runner's list from 24 entries (28 checks) to nine, under its limit of ten. The nine that stay: B7 speakers; F50 Wake a sleeping computer (now also: the row turns online without Look again, and the same after a restart during a Stream, from B45); F56 touch feel on the iPhone (now also F64d's slides and F64b's flick); B26 Wi-Fi to mobile data; T56's iPhone sound and home indicator swipe; F62 on Windows (rate, F64a's Animation effects off, and B33's decoder name); B39 iPad; and B44 Paste as typing on the person's own Linux computer (R55 was the same check). The iPhone 15 Pro ran F64a, F64b, F64c, F64e, B38b and F62's iPhone part that day (see **Already covered**). The Apollo checks went to T58, the Mac ones to T75a, the Android ones to T74a, B37 and F64c's PIN skeleton to T78, and B40's Xcode build to T69, which passed it on to T75a because the Mac was off. Dropped: B38a (it only measured; T94 reads the numbers on the phone), and R55 (a duplicate of B44).
 
+T98 (2026-12-21) cut the runner's list from 17 checks in 14 entries, plus B72's, which landed during the task, down to 10 checks in 9 entries, under its limit of ten. Merged: B41's 120 Hz iPad Stream into B39's iPad line, and F67's Windows keep-awake check into F62's Windows line. Moved to T74a (Android phone): B42a (the Edge menu with the Soft keyboard up) and F67's Android keep-awake. Moved to T75a (Mac): F67's Mac keep-awake, and T97's build and host steps of `scripts/iphone-check.sh` with the Mac answering (its build step was already on T75a, so that is half a duplicate). Moved to T58 (Apollo on the T490): B69 (pairing with Apollo's one-time PIN when the Host's first saved address is dead). Kept unchanged: B7 speakers, F50, F56, B26, T56's two checks (iPhone sound and home indicator swipe), and B44. B68 (phone upright, Resolution at Follow window, Sunshine Host) passed on the iPhone and left the list. B72 landed during the task and joined it as a check only the person can do: on their own iPhone over Tailscale, where the Stream froze, the picture keeps changing, or a line says the connection is too slow and it moves again within seconds.
+
 ## Already covered
 
 These checks were run by a later task, or no longer apply. Nobody needs to do them.
@@ -268,3 +273,5 @@ F68 (2026-12-21) ran this on the iPhone 15 Pro against the Test host:
 - Keyboard toolbar's Shift and the More keys panel's Home to PrintScreen (F68): the Host's debug log showed Ctrl+Shift+Esc as one chord (key codes A2, A0, 1B, modifiers 03 on Esc), then Home, End, PgUp, PgDn, Insert, Delete, PrintScreen, Shift+Right, and Ctrl+Shift+T typed on the Soft keyboard. Each key went down and up. The journal (journal/2026-12-21-F68-phone-more-keys) has the pictures.
 
 F69a (2026-12-21) ran this on the iPhone 15 Pro: a Host key combo (Super+D) added on Settings > Input, sent from the More keys panel and the Edge menu in a Stream. The Host's log showed Super and D going down and up, and the Test host's windows hid, then came back. The combo was still there after lumen was restarted. The journal (journal/2026-12-21-F69a-host-key-combos-iphone) has the pictures.
+
+T98 (2026-12-21) ran B68 on the iPhone 15 Pro against the Test host (Sunshine, 1920x1080 desktop) over the LAN, with Resolution at Follow window, and it passed. Upright, lumen asked for 2556x1438 and the desktop filled the full 1179 px width. Turned sideways, lumen set up a new Stream at 2556x1178, 0.15 s after the setup. Turned back, it asked for 2556x1438 again, and that Stream started 0.25 s after the setup. Screenshots came about every 0.35 s, and the picture never went away. After the turn back, the first two still showed the old Stream with a side bar of about 107 px on each side. The third, about 1.4 s after the turn was asked for, filled the width. The turns went through WebDriverAgent's orientation endpoint, not a hand. The picture is journal/2026-12-21-T98-triage-by-hand-list/iphone-turn.jpg.
