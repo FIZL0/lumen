@@ -11,13 +11,16 @@ impl LumenApp {
         // The newest decoded frame, if one came since the last redraw.
         self.slot.signalled.store(false, Ordering::Release);
         let frame = self.slot.frame.lock().unwrap().take();
+        let taken = Instant::now();
         let Some(win) = self.win.as_mut() else { return };
         // Every screen change asks for a redraw, so the home indicator follows the screen from here.
         win.home_indicator.follow(&win.window, &self.screen);
-        if let Some(frame) = frame
-            && let Err(e) = win.gpu.upload(&frame)
-        {
-            tracing::warn!("present frame: {e}");
+        let mut uploaded = None;
+        if let Some((frame, times)) = frame {
+            match win.gpu.upload(&frame) {
+                Ok(()) => uploaded = Some((times, Instant::now())),
+                Err(e) => tracing::warn!("present frame: {e}"),
+            }
         }
 
         let mut raw = win.egui.take_egui_input(&win.window);
@@ -132,7 +135,10 @@ impl LumenApp {
             .viewport_output
             .values()
             .any(|v| v.repaint_delay.is_zero());
-        win.gpu.render(streaming, &ctx, output, ppp);
+        let presented = win.gpu.render(streaming, &ctx, output, ppp);
+        if presented && let Some((times, uploaded)) = uploaded {
+            times.presented(taken, uploaded, Instant::now());
+        }
         if repaint && self.redraw_later.ask() {
             win.window.request_redraw();
         }

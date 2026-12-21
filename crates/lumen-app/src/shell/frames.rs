@@ -7,12 +7,13 @@ use lumen_decode::CpuFrame;
 use winit::event_loop::EventLoopProxy;
 
 use super::UserEvent;
+use crate::frame_times::FrameTimes;
 use crate::session::{SessionEvent, SessionSink};
 
 /// The newest decoded frame, waiting for the next redraw.
 #[derive(Default)]
 pub(super) struct FrameSlot {
-    pub(super) frame: Mutex<Option<CpuFrame>>,
+    pub(super) frame: Mutex<Option<(CpuFrame, FrameTimes)>>,
     /// A [`UserEvent::Frame`] is on its way; no need for another.
     pub(super) signalled: AtomicBool,
 }
@@ -30,8 +31,11 @@ impl SessionSink for Sink {
             .send_event(UserEvent::Session(self.generation, Box::new(event)));
     }
 
-    fn frame(&self, frame: CpuFrame) {
-        *self.slot.frame.lock().unwrap() = Some(frame);
+    fn frame(&self, frame: CpuFrame, times: FrameTimes) {
+        let old = self.slot.frame.lock().unwrap().replace((frame, times));
+        if let Some((_, times)) = old {
+            times.replaced();
+        }
         if !self.slot.signalled.swap(true, Ordering::AcqRel) {
             let _ = self.proxy.send_event(UserEvent::Frame);
         }

@@ -192,6 +192,7 @@ fn frame(index: u32, kind: FrameKind, data: &[u8]) -> VideoEvent {
         rtp_timestamp: index.wrapping_mul(1500),
         host_latency: 0x1234,
         data: data.to_vec(),
+        received: None,
     })
 }
 

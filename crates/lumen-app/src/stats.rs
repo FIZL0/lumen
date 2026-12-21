@@ -2,6 +2,8 @@
 
 use std::time::{Duration, Instant};
 
+use crate::frame_times::{Stage, StageCounter, StageStats};
+
 /// How long a [`StatusNotice`] stays over the Stream once its picture is back.
 pub const NOTICE_FOR: Duration = Duration::from_secs(6);
 
@@ -105,6 +107,8 @@ pub struct StreamStats {
     pub decode_time: Duration,
     /// Audio packets the Host's FEC could not rebuild.
     pub audio_lost: u32,
+    /// The median time of each part of a frame's way to the window, and the frames replaced before that.
+    pub stages: StageStats,
 }
 
 impl StreamStats {
@@ -157,7 +161,8 @@ pub enum StatsLevel {
     /// One line: fps · ping · drops · decode ms · latency, then the Stream's status.
     OneLine,
     /// The one line (with drops), then size, codec, decoder, bitrate and Host ms, then received fps, IDR
-    /// frames asked and audio packets lost, then the status when it says something else.
+    /// frames asked and audio packets lost, then where a frame's time goes, then the status when it says
+    /// something else.
     Full,
 }
 
@@ -217,6 +222,7 @@ pub fn overlay_lines(
             }
             if let Some(s) = stats {
                 lines.push(s.recovery_line());
+                lines.push(s.stages.line());
             }
             if !status.is_empty() && status != codec {
                 lines.push(status.to_string());
@@ -272,6 +278,7 @@ pub struct StatsCounter {
     host_latency_sum: Duration,
     host_latency_count: u32,
     decode_sum: Duration,
+    stages: StageCounter,
 }
 
 impl StatsCounter {
@@ -301,6 +308,16 @@ impl StatsCounter {
         self.audio_lost += 1;
     }
 
+    /// A frame spent `took` in `stage`.
+    pub fn stage(&mut self, stage: Stage, took: Duration) {
+        self.stages.add(stage, took);
+    }
+
+    /// A decoded frame was replaced by a newer one before the window showed it.
+    pub fn frame_replaced(&mut self) {
+        self.stages.frame_replaced();
+    }
+
     /// The stats of the window that ends now, `window` long, with the link's `rtt`; starts a new window.
     pub fn take(&mut self, window: Duration, rtt: Duration) -> StreamStats {
         let avg = |sum: Duration, n: u32| if n == 0 { Duration::ZERO } else { sum / n };
@@ -314,6 +331,7 @@ impl StatsCounter {
             host_latency: avg(self.host_latency_sum, self.host_latency_count),
             decode_time: avg(self.decode_sum, self.frames_decoded),
             audio_lost: self.audio_lost,
+            stages: self.stages.stats(),
         };
         *self = StatsCounter::default();
         stats

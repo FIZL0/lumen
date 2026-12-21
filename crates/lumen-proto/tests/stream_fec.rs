@@ -5,11 +5,13 @@
 use aes::Aes128;
 use aes::cipher::{BlockEncrypt, KeyInit, generic_array::GenericArray};
 use lumen_crypto::AesKey;
+use std::time::{Duration, Instant};
+
 use lumen_proto::audio::{AudioDepacketizer, AudioEvent, AudioFrame, AudioKey, audio_iv};
 use lumen_proto::fec::{MAX_SHARDS, ReedSolomon};
 use lumen_proto::video::{
-    FrameKind, MAX_FEC_BLOCKS, VIDEO_PACKET_PREFIX_LEN, VideoConfig, VideoDepacketizer, VideoEvent,
-    VideoFrame, VideoPacketHeader,
+    FrameKind, MAX_FEC_BLOCKS, Received, VIDEO_PACKET_PREFIX_LEN, VideoConfig, VideoDepacketizer,
+    VideoEvent, VideoFrame, VideoPacketHeader,
 };
 
 /// A small deterministic generator, so failures repeat.
@@ -195,6 +197,7 @@ fn frame(index: u32, kind: FrameKind, data: &[u8]) -> VideoEvent {
         rtp_timestamp: index.wrapping_mul(1500),
         host_latency: 0x1234,
         data: data.to_vec(),
+        received: None,
     })
 }
 
@@ -235,6 +238,29 @@ fn video_drops_within_the_fec_limit_give_back_the_exact_frame() {
             "frame {index} of {size} bytes"
         );
     }
+}
+
+#[test]
+fn a_frame_says_when_its_first_and_last_packets_arrived() {
+    let mut rng = Rng(0x5eed_1234_abcd_0010);
+    let mut host = HostVideo::new(256);
+    let mut client = VideoDepacketizer::new(host.config());
+    let packets = host.packetize(0, 2, &rng.bytes(2000));
+    let start = Instant::now();
+    let mut out = Vec::new();
+    let mut last = start;
+    for (i, packet) in packets.iter().enumerate() {
+        if out.is_empty() {
+            last = start + Duration::from_millis(i as u64);
+        }
+        client.push_at(packet, start + Duration::from_millis(i as u64), &mut out);
+    }
+    let [VideoEvent::Frame(f)] = &out[..] else {
+        panic!("one frame expected: {out:?}");
+    };
+    assert!(last > start);
+    let want = Received { first: start, complete: last };
+    assert_eq!(f.received, Some(want));
 }
 
 #[test]

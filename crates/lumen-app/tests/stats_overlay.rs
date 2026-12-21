@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use lumen_app::frame_times::StageStats;
 use lumen_app::stats::{StatsLevel, StreamStats, overlay_lines};
 
 fn sample() -> StreamStats {
@@ -15,10 +16,15 @@ fn sample() -> StreamStats {
         host_latency: Duration::from_micros(4500),
         decode_time: Duration::from_micros(2500),
         audio_lost: 3,
+        stages: StageStats {
+            median: [400, 100, 2100, 900, 3000, 500, 1200].map(|us| Some(Duration::from_micros(us))),
+            replaced: 4,
+        },
     }
 }
 
 const STATUS: &str = "1920x1080 HEVC (vaapi)";
+const STAGES: &str = "packets 0.4 · queue 0.1 · decode 2.1 · copy 0.9 · redraw 3.0 · upload 0.5 · present 1.2 ms · 4 replaced";
 
 #[test]
 fn toggle_steps_off_one_line_full_and_back() {
@@ -75,6 +81,7 @@ fn full_adds_codec_bitrate_and_host_ms() {
             s.one_line(),
             "1920x1080 HEVC (vaapi) · 20.0 Mbps · 4.5 ms Host".to_string(),
             "61 fps received · 2 IDR asked · 3 audio lost".to_string(),
+            STAGES.to_string(),
         ]
     );
     let drops = lines.iter().filter(|l| l.contains("dropped")).count();
@@ -94,6 +101,22 @@ fn full_adds_received_fps_idr_asked_and_audio_lost() {
 }
 
 #[test]
+fn full_adds_where_a_frames_time_goes() {
+    let mut s = sample();
+    let lines = overlay_lines(StatsLevel::Full, Some(&s), STATUS, STATUS, 20_000, true);
+    assert_eq!(lines[3], STAGES);
+    let one = overlay_lines(StatsLevel::OneLine, Some(&s), STATUS, STATUS, 20_000, true);
+    assert!(!one[0].contains("replaced"), "for the full step only: {one:?}");
+    // Nothing shown in this window: the stages say so, not 0 ms.
+    s.stages = StageStats::default();
+    let lines = overlay_lines(StatsLevel::Full, Some(&s), STATUS, STATUS, 20_000, true);
+    assert_eq!(
+        lines[3],
+        "packets – · queue – · decode – · copy – · redraw – · upload – · present – ms · 0 replaced"
+    );
+}
+
+#[test]
 fn full_keeps_the_codec_when_the_status_says_something_else() {
     let s = sample();
     let lines = overlay_lines(
@@ -104,9 +127,9 @@ fn full_keeps_the_codec_when_the_status_says_something_else() {
         20_000,
         true,
     );
-    assert_eq!(lines.len(), 4, "{lines:?}");
+    assert_eq!(lines.len(), 5, "{lines:?}");
     assert_eq!(lines[1], "1920x1080 HEVC (vaapi) · 20.0 Mbps · 4.5 ms Host");
-    assert_eq!(lines[3], "Ending the Stream…");
+    assert_eq!(lines[4], "Ending the Stream…");
 }
 
 #[test]

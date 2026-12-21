@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 use lumen_decode::CpuFrame;
 
 use crate::config::{ConfigStore, SavedHost};
+use crate::frame_times::FrameTimes;
 use crate::hosts;
 use crate::portrait::{self, Orientation, Strategy};
 use crate::resolution::auto_bitrate_kbps;
@@ -179,7 +180,7 @@ impl SessionSink for Sink {
         self.counts.lock().unwrap().decoded_by = Some(decoder);
     }
 
-    fn frame(&self, frame: CpuFrame) {
+    fn frame(&self, frame: CpuFrame, _times: FrameTimes) {
         let mut c = self.counts.lock().unwrap();
         c.frames += 1;
         if self.keep_frame {

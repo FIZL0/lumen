@@ -27,6 +27,7 @@ use tokio::sync::mpsc;
 
 use crate::config::{ChromaChoice, CodecChoice};
 use crate::decode_feed::DecodeFeed;
+use crate::frame_times::{FrameTimes, InDecoder};
 use crate::hosts::Connected;
 use crate::remote::is_remote;
 use crate::stats::{StatsCounter, StreamStats};
@@ -154,8 +155,8 @@ pub enum AfterStream {
 /// Where a Stream's output goes. Called from the session's threads.
 pub trait SessionSink: Send + Sync + 'static {
     fn event(&self, event: SessionEvent);
-    /// A decoded frame, in CPU memory.
-    fn frame(&self, frame: CpuFrame);
+    /// A decoded frame, in CPU memory, and its times so far.
+    fn frame(&self, frame: CpuFrame, times: FrameTimes);
     /// The decoder that decoded frames: sent after the first decoded frame and again whenever it changes. It
     /// can differ from [`SessionEvent::Started`]'s, which names the decoder before any frame (a hardware
     /// decoder falls back to software on a stream the device cannot decode, such as 4:4:4).
@@ -648,12 +649,19 @@ fn decode_loop(
         }
     };
     let mut feeder = DecodeFeed::new();
+    let mut inside = InDecoder::default();
     let mut decoded_by = None;
     while let Ok(frame) = frames.recv() {
         let started = Instant::now();
+        inside.enter(
+            feeder.next_pts(),
+            FrameTimes::decoding(stats.clone(), frame.received, started),
+        );
         // A decoder that fails again after its reset (its codec service died) is replaced by a new one.
         let fed =
-            feeder.feed_reopening(&mut decoder, &mut open, &frame, &mut |f| deliver(f, &sink));
+            feeder.feed_reopening(&mut decoder, &mut open, &frame, &mut |f| {
+                deliver(f, &sink, &mut inside, &stats)
+            });
         if fed.decoded {
             stats.lock().unwrap().frame_decoded(started.elapsed());
             let backend = decoder.backend();
@@ -672,9 +680,26 @@ fn decode_loop(
     }
 }
 
-fn deliver(frame: lumen_decode::DecodedFrame, sink: &Arc<dyn SessionSink>) {
+fn deliver(
+    frame: lumen_decode::DecodedFrame,
+    sink: &Arc<dyn SessionSink>,
+    inside: &mut InDecoder,
+    stats: &Arc<Mutex<StatsCounter>>,
+) {
+    let decoded = Instant::now();
     match frame.into_cpu() {
-        Ok(cpu) => sink.frame(cpu),
+        Ok(cpu) => {
+            let copied = Instant::now();
+            // A picture whose timestamp matches no frame is still shown; its times start at the decoder's output.
+            let times = match inside.leave(cpu.pts) {
+                Some(mut times) => {
+                    times.decoded(decoded, copied);
+                    times
+                }
+                None => FrameTimes::decoding(stats.clone(), None, copied),
+            };
+            sink.frame(cpu, times);
+        }
         Err(e) => tracing::debug!("download decoded frame: {e}"),
     }
 }
