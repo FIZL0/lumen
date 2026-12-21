@@ -1,6 +1,6 @@
 # T94: which stage is large on the iPhone (2026-12-21)
 
-Result: decode is the largest stage, about 6.8 ms. No stage is large enough to feel. The Stream was not laggy during the run (60 fps, 0 dropped), so the "while it feels laggy" condition did not occur. These are a healthy Stream's numbers.
+Result: decode is the largest stage, about 6.8 ms. No stage's median is above 7 ms, less than half a frame at 60 fps; single frames took longer (up to 21 ms in one stage). The Stream was not laggy during the run (60 fps, 0 dropped), so the "while it feels laggy" condition did not occur. These are a healthy Stream's numbers.
 
 The longer wait is not on the Stage line. From present to the screen it is about 32 ms. The Stage line adds up to much less than that.
 
@@ -37,7 +37,7 @@ This is not on the overlay. These come from Metal's presentedTime ("frame on scr
 
 That is over twice all the overlay's stages together. B41 found and worked on this wait. Its after-run had a 27.06 ms wait, 39.19 ms to the screen, and a total of 12.32. B41 used a 2556x1178 picture and this run used 2556x1438. Each was one run at a different picture size, so the difference is not shown to be a regression.
 
-Before B38b, present was 28.99 ms with 1781 replaced. That was the large number when the lag was reported.
+Before B38b's fix, present was 28.99 ms (median) with 1781 replaced in 60 s (journal/2026-12-21-B38b-stream-lag). That was the large number when the lag was reported.
 
 ## Setup
 

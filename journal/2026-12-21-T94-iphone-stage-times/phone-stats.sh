@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# T94: one measured Stream on the iPhone 15 Pro, with the stats stepped to Full on the phone by hand gestures.
+# T94: one measured Stream on the iPhone 15 Pro, with the stats stepped to Full by a three-finger swipe.
 # Needs the phone's lock (ui-15.sh lock ID, IPHONE_ME=ID), a signed IPA in target/iphone-check (iphone-check.sh
 # build and sign) and this worktree's Test host (iphone-check.sh host, with the same TEST_HOST_NAME and _PORT).
 #   phone-stats.sh install       install the signed IPA fresh, add the Host, pair, start its busy terminal
