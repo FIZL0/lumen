@@ -18,8 +18,8 @@ This task turns the app-use research into one page a reader can open on its own:
 
 - Usable as a Linux remote desktop: yes, with limits.
 - Problems: 26 in all. That is the 23 from the two passes plus X1-X3.
-  - 5 fixed: H1, H2, M5, X2 and L1. Also the hover-highlight half of L10.
-  - 2 serious, queued: H3 (B45) and X3 (B47).
+  - 6 fixed: H1, H2, M5, X2, X3 and L1. Also the hover-highlight half of L10. (X3's fix, B47, reached main during this task; the spec review caught it.)
+  - 1 serious, queued: H3 (B45).
   - 19 parked.
 - The app user is not yet worth its cost.
 
@@ -31,5 +31,6 @@ This task turns the app-use research into one page a reader can open on its own:
 ## Not verified
 
 - The fixes on main were not re-run for this page.
-- The status is as of 2026-12-21. B45 and B47 may land after this.
+- The status is as of 2026-12-21. B45 may land after this.
+- Published with `agent-runner publish-page`: https://claude.ai/artifact/QKaaxqfffHSjQRediKi5Fa
 - Not tried on Apollo or on phones.
