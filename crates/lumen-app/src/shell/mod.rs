@@ -78,7 +78,7 @@ use crate::config::{AppConfig, ConfigStore, SavedHost};
 use crate::grab::{GrabBackend, SystemKeyGrab};
 use crate::hosts::{self, Connected, HostRow};
 use crate::keymap::HostKeyboard;
-use crate::portrait::{OrientationWatch, PortraitChoice};
+use crate::portrait::{OrientationWatch, PortraitChoice, PortraitNotice};
 use crate::resolution::{Limits, ResizeTracker};
 use crate::server_commands::HostCommands;
 use crate::session::{Session, SessionEvent, StreamRestarts};
@@ -154,10 +154,10 @@ struct Streaming {
     sheet_visible: bool,
     /// Until when the one-time hint naming the prefix shows (the first Stream only; `overlay::hint`).
     hint_until: Option<Instant>,
-    /// Why the Stream started again (a busy-computer drop) or has no tall desktop, kept on screen a while after the picture is back.
+    /// Why the Stream started again (a busy-computer drop), kept on screen a while after the picture is back.
     notice: Option<StatusNotice>,
-    /// The person was told why Portrait mode has no tall desktop on this Host; said once a Stream.
-    portrait_explained: bool,
+    /// Why Portrait mode has no tall desktop on this Host; shown when no `notice` is.
+    portrait_notice: PortraitNotice,
     /// Phones: the soft keyboard toggle and the extra-keys row.
     soft_keys: soft_keys::SoftKeys,
     status: String,

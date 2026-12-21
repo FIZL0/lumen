@@ -1,29 +1,16 @@
 //! Portrait mode in the running Stream: turning it on or off, following a turn, and saying why not.
 
-use std::time::Instant;
-
 use super::{LumenApp, Screen, Streaming};
 use crate::portrait::{self, Orientation, Strategy};
-use crate::stats::StatusNotice;
 
-/// Says once a Stream why Portrait mode has no tall desktop on this Host
-/// ([`portrait::no_tall_desktop_reason`]). Before the picture is there, the notice's time starts with it.
+/// Says once a Stream why Portrait mode has no tall desktop on this Host, or takes that back when the Stream is
+/// no longer wanted tall ([`portrait::PortraitNotice`]).
 pub(super) fn explain_portrait(s: &mut Streaming, virtual_display: bool, window: (u32, u32)) {
-    if s.portrait_explained {
-        return;
-    }
     let wanted = s.portrait.orientation(window);
-    let Some(reason) = portrait::no_tall_desktop_reason(&s.connected.info, virtual_display, wanted)
-    else {
-        return;
-    };
-    tracing::info!("{reason}");
-    let mut notice = StatusNotice::new(reason);
-    if s.started {
-        notice.picture_back(Instant::now());
+    let reason = portrait::no_tall_desktop_reason(&s.connected.info, virtual_display, wanted);
+    if s.portrait_notice.update(reason) {
+        tracing::info!("{}", reason.unwrap_or_default());
     }
-    s.notice = Some(notice);
-    s.portrait_explained = true;
 }
 
 impl LumenApp {
@@ -49,9 +36,10 @@ impl LumenApp {
             if let Some(w) = &mut self.win {
                 w.gpu.presenter.rotation = plan.rotation;
             }
-            // Turned to portrait with no new Stream to say it at.
+            // Turned with no new Stream to say it at.
             explain_portrait(s, virtual_display, window);
             self.resize.stream_started(base);
+            self.redraw();
             return;
         }
         s.status = status;

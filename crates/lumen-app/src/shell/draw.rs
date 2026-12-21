@@ -45,6 +45,8 @@ impl LumenApp {
             {
                 s.notice = None;
             }
+            s.portrait_notice
+                .tick(s.started && s.notice.is_none(), Instant::now());
         }
         let ctx = self.egui_ctx.clone();
         // Screens stay clear of the status bar, the Dynamic Island, cutouts and system bars.
@@ -88,7 +90,10 @@ impl LumenApp {
                         &s.codec_text,
                         s.bitrate_kbps,
                         s.started,
-                        s.notice.as_ref().map(StatusNotice::text),
+                        s.notice
+                            .as_ref()
+                            .map(StatusNotice::text)
+                            .or(s.portrait_notice.text()),
                     );
                     if s.sheet_visible {
                         overlay::combo_sheet::show(&ctx, s.engine.bindings(), &s.host_commands);

@@ -146,7 +146,7 @@ impl LumenApp {
             sheet_visible: false,
             hint_until: None,
             notice: None,
-            portrait_explained: false,
+            portrait_notice: portrait::PortraitNotice::default(),
             soft_keys: soft_keys::SoftKeys::default(),
             status: String::new(),
             trackpad: touch::TouchTrackpad::for_choice(

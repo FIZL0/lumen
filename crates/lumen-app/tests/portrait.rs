@@ -1,9 +1,12 @@
 //! Portrait mode: the Stream sizes asked for in landscape, in portrait and after the device turns, and the
 //! choice between a turned Host display and a picture turned here (Sunshine).
 
+use std::time::{Duration, Instant};
+
 use lumen_app::portrait::{self, Orientation, OrientationWatch, Strategy, StreamPlan, unrotate};
-use lumen_app::portrait::{PortraitChoice, no_tall_desktop_reason};
+use lumen_app::portrait::{PortraitChoice, PortraitNotice, no_tall_desktop_reason};
 use lumen_app::resolution::{Limits, ResolutionChoice, stream_size};
+use lumen_app::stats::NOTICE_FOR;
 use lumen_proto::http::{HostKind, ServerInfo};
 use lumen_render::Rotation;
 
@@ -366,4 +369,41 @@ fn hosts_that_turn_or_never_promised_to_say_nothing_about_portrait() {
     for host in [&ready, &older, &sunshine] {
         assert_eq!(no_tall_desktop_reason(host, true, tall), None);
     }
+}
+
+#[test]
+fn the_portrait_notice_shows_once_a_stream_for_its_time() {
+    let start = Instant::now();
+    let mut n = PortraitNotice::default();
+    assert!(n.update(Some("why")));
+    // It waits while the Stream is set up, or another notice is in its place, however long that takes.
+    n.tick(false, start + Duration::from_secs(60));
+    assert_eq!((n.text(), n.until()), (Some("why"), None));
+    // Then it has its whole time.
+    let seen = start + Duration::from_secs(60);
+    n.tick(true, seen);
+    assert_eq!(n.until(), Some(seen + NOTICE_FOR));
+    n.tick(true, seen + NOTICE_FOR - Duration::from_millis(1));
+    assert_eq!(n.text(), Some("why"));
+    n.tick(true, seen + NOTICE_FOR);
+    assert_eq!(n.text(), None);
+    // A resize or another turn does not say it again.
+    assert!(!n.update(Some("why")));
+    assert_eq!(n.text(), None);
+}
+
+#[test]
+fn the_portrait_notice_goes_when_the_stream_turns_wide() {
+    let now = Instant::now();
+    let mut n = PortraitNotice::default();
+    // Turned wide before the picture came: it goes, and is said when portrait is wanted again.
+    assert!(n.update(Some("why")));
+    assert!(!n.update(None));
+    assert_eq!(n.text(), None);
+    assert!(n.update(Some("why")));
+    // Turned wide while it shows: it goes, and was said.
+    n.tick(true, now);
+    n.update(None);
+    assert_eq!(n.text(), None);
+    assert!(!n.update(Some("why")));
 }
