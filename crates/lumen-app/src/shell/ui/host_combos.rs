@@ -12,6 +12,12 @@ use crate::shell::soft_keys::PHONE;
 /// The most characters in a name: a button's worth.
 const NAME_LENGTH: usize = 24;
 
+/// Where a phone's Stream has them. Its "…" is the kit's font's: the raised "⋯" the button is drawn as is in none.
+const PHONE_NOTE: &str = "Keys the Host gets together, such as Super+D or Alt+F4. In a Stream they are in the More \
+                          keys (the … button over the keyboard) and in the menu a swipe from the left edge opens.";
+const DESKTOP_NOTE: &str = "Keys the Host gets together, such as Super+D or Alt+F4. In a Stream, hold the Key combo \
+                            prefix to see the digit that sends each.";
+
 /// Which of the pages is open over the Settings screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -106,16 +112,7 @@ pub fn list(ui: &mut egui::Ui, combos: &[HostCombo]) {
             edit(&ctx, Draft::default());
         }
     });
-    look::note(
-        ui,
-        if PHONE {
-            "Keys the Host gets together, such as Super+D or Alt+F4. In a Stream they are in the More keys (the ⋯ \
-             button over the keyboard) and in the menu a swipe from the left edge opens."
-        } else {
-            "Keys the Host gets together, such as Super+D or Alt+F4. In a Stream, hold the Key combo prefix to see \
-             the digit that sends each."
-        },
-    );
+    look::note(ui, if PHONE { PHONE_NOTE } else { DESKTOP_NOTE });
 }
 
 /// The nav bar's Save on the [`Page::Edit`] page, grey until a key is chosen.
@@ -406,6 +403,20 @@ mod tests {
         want.retain(|k| k.modifier().is_none());
         want.sort();
         assert_eq!(keys, want);
+    }
+
+    #[test]
+    fn the_font_has_every_letter_of_the_notes() {
+        let phone = Phone::new(vec![]);
+        let font = ios5::font(&phone.ctx, 15.0, false);
+        assert_ne!(font.family, egui::FontFamily::Proportional, "the kit's");
+        phone.ctx.fonts_mut(|f| {
+            for note in [PHONE_NOTE, DESKTOP_NOTE] {
+                assert!(f.has_glyphs(&font, note), "{note}");
+            }
+            // What the iPhone drew as an empty box.
+            assert!(!f.has_glyphs(&font, "⋯"));
+        });
     }
 
     #[test]
