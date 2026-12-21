@@ -144,7 +144,10 @@ if mode == "pin":
     g = Image.open(png).convert("L")
     w, h = g.size
     px = g.load()
-    lit = [any(px[x, y] > 160 for x in range(0, w, 3)) for y in range(h)]
+    # A row lit across more than half the screen is one of the kit's light grey buttons, which are taller than
+    # the digits (F64a).
+    light = [sum(px[x, y] > 160 for x in range(0, w, 3)) for y in range(h)]
+    lit = [0 < n < w / 3 / 2 for n in light]
     best, start = (0, 0), None
     for y, on in enumerate(lit + [False]):
         if on and start is None:
@@ -174,11 +177,18 @@ if mode == "line":
     print(subprocess.run(["tesseract", "stdin", "stdout", "--psm", "7"], input=buf.getvalue(),
                          capture_output=True, check=True).stdout.decode().strip())
     sys.exit(0)
-buf = io.BytesIO(); img.save(buf, "PNG")
-tsv = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "11", "tsv"], input=buf.getvalue(),
-                     capture_output=True, check=True).stdout.decode()
-words = [r for r in csv.DictReader(io.StringIO(tsv), delimiter="\t", quoting=csv.QUOTE_NONE)
-         if r.get("text", "").strip() and float(r.get("conf", -1)) > 30]
+def words_in(picture):
+    buf = io.BytesIO(); picture.save(buf, "PNG")
+    tsv = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "11", "tsv"], input=buf.getvalue(),
+                         capture_output=True, check=True).stdout.decode()
+    return [r for r in csv.DictReader(io.StringIO(tsv), delimiter="\t", quoting=csv.QUOTE_NONE)
+            if r.get("text", "").strip() and float(r.get("conf", -1)) > 30]
+words = words_in(img)
+# tesseract misses the white words on the kit's glossy buttons (F64a): a second pass sees only what is near white,
+# and adds the words the first did not have at that place.
+def near(a, b):
+    return all(abs(int(a[k]) - int(b[k])) < 20 for k in ("left", "top"))
+words += [r for r in words_in(img.point(lambda v: 0 if v < 40 else 255)) if not any(near(r, w) for w in words)]
 words.sort(key=lambda r: (int(r["top"]), int(r["left"])))
 if mode == "find":
     want, n = sys.argv[3], int(sys.argv[4]) if len(sys.argv) > 4 else 1

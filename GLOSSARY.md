@@ -355,3 +355,15 @@ An agent that uses the real lumen like a person would, closed off from the perso
 _Said_: app user, app-use pass
 _In code_: [app_user] in runner.toml, scripts/app-user.sh
 _Avoid_: bot, tester
+
+**Skeleton row**:
+A grey stand-in for a row whose content is still being looked for.
+_Said_: skeleton
+_In code_: look.rs Group::skeleton
+_Avoid_: placeholder, shimmer
+
+**Kit**:
+The shared pieces lumen's own screens are drawn with, in iOS 5's look.
+_Said_: the iOS 5 kit
+_In code_: shell/ui/look.rs, shell/ui/look/ios5.rs
+_Avoid_: theme, skin
