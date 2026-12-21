@@ -7,7 +7,7 @@ Checked the two first-pass reports (R53 by hand, R54 app user) against lumen at 
 
 - Built lumen release from 54f9637 (crates unchanged). `scripts/app-user.sh` and `scripts/desktop-check/` taken from fc331c7.
 - Setup as in the verdicts doc. Each finding tried once unless its row says more.
-- Result: all 28 numbered findings real; 3 new findings (X1-X3) real; 2 false alarms ruled out; 9 shared root causes.
+- Result: all 28 numbered findings real; 3 new findings (X1-X3) real; 2 false alarms ruled out; 11 shared root causes.
 
 ## The split
 
