@@ -34,6 +34,9 @@ and about three quarters of the tokens, on a cheaper model. It stopped at 241,00
 Severity: **high** = cannot connect, stuck, wrong input or unreadable picture; **medium** = hides or misstates what
 happened, hard to read, or undoes something with no question; **low** = the rest.
 
+The app user's A5 and A10 each hold several problems, so their ids show in more than one row: A5 in three (raw text,
+colour, no close button), one problem each. Every problem is listed once.
+
 "Cause right?" is for the cause each report named: H = by hand, A = app user. "None" means the report named no cause.
 
 | Finding | By hand / app user ids | Found by | Severity | Cause right? |
