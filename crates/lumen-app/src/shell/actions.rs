@@ -14,7 +14,7 @@ use crate::session::no_display_list;
 use crate::stats::StatusNotice;
 
 /// The packets of Send Ctrl+Alt+Del for a Touch gesture or the Edge menu: the keys the Key combo sends, after a
-/// key-up for each key the Host still holds.
+/// key-up for each key the engine still holds down on the Host.
 pub fn ctrl_alt_del(engine: &mut ComboEngine, keyboard: &mut HostKeyboard) -> Vec<InputPacket> {
     engine
         .run_action(Action::SendCtrlAltDel)

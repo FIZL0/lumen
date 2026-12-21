@@ -121,10 +121,10 @@ Built:
   keys as a second row of the same kind right above the first, scrolling by itself (B39): a button for each of
   the person's Key combos, then F1 to F12, with the latched modifiers applied to the F-keys (`extra_keys.rs`).
 - Edge menu (F43): a swipe in from the left edge of the phone Stream screen opens an iOS 5 action sheet from the bottom
-  edge (F64e; it was a panel on the left) with End Stream, Next display, Stats, Paste as typing, Portrait and Fit
+  edge (F64e; it was a panel on the left) with End Stream, Next display, Stats, Paste as typing, Ctrl+Alt+Del, Portrait and Fit
   picture, and Cancel, whether or not the person's bindings give each a Key combo. A tap on a row runs it and closes
-  the menu; Cancel closes it, like a tap beside the sheet. Ctrl+Alt+Del is left out
-  until the shell can send it, and input grab and fullscreen are left out as on the ⋯ panel. The recogniser is
+  the menu; Cancel closes it, like a tap beside the sheet. A Touch gesture bound to Send Ctrl+Alt+Del, the Edge menu
+  and the Key combo all send the same keys. Input grab and fullscreen are left out as on the ⋯ panel. The recogniser is
   `EdgeSwipe` in `shell/touch.rs`: a finger that starts within 20 points of the edge is held back from the
   trackpad until it moves 40 points right, and a tap or a drag or a second finger hands it on, so edge taps still
   reach the Host (`crates/lumen-app/src/shell/overlay/edge_menu.rs`, tests in `crates/lumen-app/tests/edge_menu.rs`).
