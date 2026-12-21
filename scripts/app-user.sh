@@ -12,7 +12,7 @@
 #       move:DX,DY             relative motion: for a Stream with Input grab on, where the pointer is locked
 #       type:TEXT              quote it: "type:hello there" (printable ASCII)
 #       key:COMBO              key:enter  key:esc  key:ctrl+alt+shift+s  (names: KEYS in desktop-check/vkbd.py)
-#       down:KEY  up:KEY       hold a key and let it go
+#       down:KEY  up:KEY       hold a key and let it go (a name, not a digit)
 #       wait:MS                wait
 #   shot [FILE.png]  screenshot of the whole screen (default target/app-user/shot.png); prints the path
 #   stop             quit lumen and sway, remove the Test host and delete the identity; also right when none runs
@@ -126,7 +126,14 @@ input() {
       feed vpointer "$step"
     elif [[ "$step" =~ ^wait:[0-9]{1,5}$ ]]; then
       sleep "$(printf '%d.%03d' $((10#$at / 1000)) $((10#$at % 1000)))"
-    elif [[ "$step" =~ ^(type|key|down|up):. && "$step" != *$'\n'* ]]; then
+    elif [[ "$step" == type:?* && "$step" != *$'\n'* ]]; then
+      # In pieces, so that a long text is not taken for a keyboard that does not answer.
+      while [ -n "$at" ]; do
+        feed vkbd "type:${at:0:100}" || break
+        at="${at:100}"
+      done
+      [ -z "$at" ]
+    elif [[ "$step" =~ ^(key:.+|(down|up):.*[^0-9].*)$ && "$step" != *$'\n'* ]]; then
       feed vkbd "$step"
     else
       fail "bad step: $step (see the top of scripts/app-user.sh)"

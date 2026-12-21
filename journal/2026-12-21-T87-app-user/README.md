@@ -23,7 +23,7 @@ steps from a pipe; it knows key names, `key:COMBO` and `type:TEXT`, and sends mo
 ## What failed on the way
 
 - The task was first blocked: agent-runner 0.130.0 had no app_user; 0.133.0 does.
-- The first run typed "hello" for "Hello", and Ctrl+A typed an a, because the missing modifiers. The same
+- The first run typed "hello" for "Hello", and Ctrl+A typed an a, because of the missing modifiers. The same
   cause made desktop-check's Wayland shortcut lines prove nothing (0 of 3 with the old vkbd.py, 3 of 3 with the
   fixed one).
 
@@ -40,9 +40,17 @@ By the commands alone, looking at each screenshot:
 - stop (also twice) leaves no container, service, runtime folder or listening port.
 - Nothing opened on the person's desktop (window list looked at while it ran).
 - In lumen's network namespace: only lo; 1.1.1.1 and this desktop's own port 47989 refuse to connect.
-- desktop-check.sh re-run after the change: RESULT_PENDING
+- A 453-character text arrives whole; Shift held with `down:` selects.
+- With Local network, Tailscale and Play sound turned on in Settings, "Look again" found no other Host, and a
+  Stream logged that there is no audio device.
+- The test gate passed.
+- desktop-check.sh run twice after the change: everything passes on Wayland and Xvfb, and 6 Xwayland lines fail
+  both times, so it ends with exit 1. These lines passed before only because the shortcuts could not fire; filed
+  as T88. In the first run the Xvfb "no grab" control also failed once (the X server dropped the connection while
+  starting, with the test gate running beside it); it passed in the second.
 
 ## Not verified
 
 - An actual app-use pass by agent-runner (it queues those itself after the merge).
+- Why Xwayland fails: that sway lacks the protocol for it is a likely cause, not proven (T88).
 - The 3-hour limit was seen set on the service, not waited for.

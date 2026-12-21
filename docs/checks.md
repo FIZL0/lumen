@@ -102,7 +102,10 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - T87 (2026-12-21) found that `scripts/desktop-check/vkbd.py` never told sway which modifiers were held (a
   virtual keyboard must say so itself), so sway's own Super+T, Alt+Tab and Super+Esc could not fire in the
   Wayland and Xwayland Streams of the earlier runs, and their "sway did not act" lines proved nothing. A control
-  with no lumen: 0 of 3 shortcuts fired with the old vkbd.py, 3 of 3 with the fixed one. Re-run result: RESULT_PENDING
+  with no lumen: 0 of 3 shortcuts fired with the old vkbd.py, 3 of 3 with the fixed one. Re-run
+  with the fixed one: on Wayland, Input grab does hold all three back and the Host gets the keys. Under sway's
+  Xwayland it does not: sway acts on them, and the Host misses T, Tab and Esc, so the check ends with exit 1 there
+  (T88). The Xvfb Stream passes.
 
 ## Ears (speakers on this desktop)
 
