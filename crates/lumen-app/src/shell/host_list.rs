@@ -207,6 +207,8 @@ impl LumenApp {
             self.end_stream(None);
         }
         self.screen = Screen::Hosts;
+        // Nothing of the failure stays on the Host list.
+        self.hosts_screen.message = None;
         self.redraw();
     }
 
