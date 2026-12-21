@@ -5,10 +5,11 @@
 use std::time::Duration;
 
 use egui::epaint::MarginF32;
-use lumen_input::Bindings;
+use lumen_input::{Bindings, Key, Modifier};
 use lumen_proto::server_commands::HostCommand;
 
 use super::{combo_sheet, edge_menu, extra_keys, hint, stats};
+use crate::host_combos::HostCombo;
 use crate::keymap::HostKeyboard;
 use crate::mobile_keys::{ExtraKey, MobileKeys};
 use crate::permissions::Refused;
@@ -29,6 +30,19 @@ fn host_commands(asking: Option<u8>) -> HostCommands {
     );
     all.asking = asking;
     all
+}
+
+/// One with a name, one without.
+fn combos() -> Vec<HostCombo> {
+    let combo = |name: &str, modifier, key| HostCombo {
+        name: name.to_string(),
+        modifiers: [modifier].into(),
+        key: Some(key),
+    };
+    vec![
+        combo("Show desktop", Modifier::Super, Key::D),
+        combo("", Modifier::Alt, Key::F4),
+    ]
 }
 
 /// The toolbar on a stand-in for the soft keyboard, `height` high.
@@ -53,6 +67,7 @@ fn toolbar(ctx: &egui::Context, latched: bool, more: bool, height: f32) {
         ctx,
         &keys,
         &Bindings::default(),
+&combos(),
         height,
         &Refused::default(),
     );
@@ -91,6 +106,7 @@ fn overlay_pictures() {
                 ctx,
                 &MobileKeys::new(),
                 &Bindings::default(),
+&combos(),
                 0.0,
                 &Refused::default(),
             );
@@ -99,23 +115,24 @@ fn overlay_pictures() {
         ("toolbar-ctrl", |ctx, h| toolbar(ctx, true, false, h)),
         ("toolbar-more", |ctx, h| toolbar(ctx, true, true, h)),
         ("edge-menu", |ctx, _| {
-            edge_menu::show(ctx, 0.0, &HostCommands::default(), &Refused::default());
+            edge_menu::show(ctx, 0.0, &combos(), &HostCommands::default(), &Refused::default());
         }),
         ("edge-menu-commands", |ctx, _| {
-            edge_menu::show(ctx, 0.0, &host_commands(None), &Refused::default());
+            edge_menu::show(ctx, 0.0, &combos(), &host_commands(None), &Refused::default());
         }),
         ("edge-menu-asking", |ctx, _| {
-            edge_menu::show(ctx, 0.0, &host_commands(Some(1)), &Refused::default());
+            edge_menu::show(ctx, 0.0, &combos(), &host_commands(Some(1)), &Refused::default());
         }),
         // Over the toolbar, on the soft keyboard.
         ("edge-menu-keyboard", |ctx, h| {
             toolbar(ctx, false, false, h);
-            edge_menu::show(ctx, h, &host_commands(None), &Refused::default());
+            edge_menu::show(ctx, h, &combos(), &host_commands(None), &Refused::default());
         }),
         ("cheat-sheet", |ctx, _| {
             combo_sheet::show(
                 ctx,
                 &Bindings::default(),
+&combos(),
                 &host_commands(None),
                 &Refused::default(),
             );

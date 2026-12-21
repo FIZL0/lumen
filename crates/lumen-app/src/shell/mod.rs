@@ -55,6 +55,7 @@ mod stream_focus;
 mod x11_motion;
 pub(crate) mod ui {
     pub mod connecting;
+    pub mod host_combos;
     pub mod hosts;
     pub mod look;
     pub mod pair;

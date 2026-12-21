@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use lumen_input::{Action, Bindings, Modifier};
 
+use crate::host_combos::{HostCombo, chord_keys};
 use crate::permissions::Refused;
 use crate::server_commands::HostCommands;
 
@@ -38,11 +39,12 @@ pub fn prefix_text(bindings: &Bindings) -> String {
         .join("+")
 }
 
-/// Draws the sheet: the Key combos (grey when the Host refuses what they do), what the Host refuses, then the
-/// Host's commands with their digit (Apollo).
+/// Draws the sheet: the Key combos (grey when the Host refuses what they do), what the Host refuses, the
+/// person's Host key combos with their digit, then the Host's commands with theirs (Apollo).
 pub fn show(
     ctx: &egui::Context,
     bindings: &Bindings,
+    combos: &[HostCombo],
     host_commands: &HostCommands,
     refused: &Refused,
 ) {
@@ -76,7 +78,82 @@ pub fn show(
                     ui.set_max_width(ui.min_rect().width().max(260.0));
                     ui.label(egui::RichText::new(line).size(13.0));
                 }
+                combo_rows(ui, bindings, combos, host_commands);
                 host_commands.sheet(ui);
             });
         });
+}
+
+/// The person's Host key combos, each with the digit that sends it (nothing when there are none).
+fn combo_rows(
+    ui: &mut egui::Ui,
+    bindings: &Bindings,
+    combos: &[HostCombo],
+    host_commands: &HostCommands,
+) {
+    if combos.is_empty() {
+        return;
+    }
+    ui.add_space(12.0);
+    ui.label(egui::RichText::new("Host key combos").strong());
+    ui.add_space(4.0);
+    let digits = chord_keys(combos.len(), bindings, host_commands);
+    egui::Grid::new("host-key-combos")
+        .num_columns(2)
+        .spacing([24.0, 3.0])
+        .show(ui, |ui| {
+            for (combo, digit) in combos.iter().zip(digits) {
+                let digit = digit.map_or("", lumen_input::Key::name);
+                ui.label(egui::RichText::new(digit).monospace().strong());
+                ui.label(if combo.name.is_empty() {
+                    combo.keys_text()
+                } else {
+                    format!("{} ({})", combo.name, combo.keys_text())
+                });
+                ui.end_row();
+            }
+        });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumen_input::Key;
+
+    #[test]
+    fn lists_the_host_key_combos_with_their_digits() {
+        let combo = |name: &str, modifier, key| HostCombo {
+            name: name.to_string(),
+            modifiers: [modifier].into(),
+            key: Some(key),
+        };
+        let combos = [
+            combo("Show desktop", Modifier::Super, Key::D),
+            combo("", Modifier::Alt, Key::F4),
+        ];
+        let ctx = egui::Context::default();
+        let mut texts = Vec::new();
+        for _ in 0..2 {
+            let mut out = ctx.run_ui(Default::default(), |ui| {
+                show(
+                    ui.ctx(),
+                    &Bindings::default(),
+                    &combos,
+                    &HostCommands::default(),
+                    &Refused::default(),
+                );
+            });
+            texts = crate::shell::phone_shots::painted(&out);
+            out.textures_delta.clear();
+        }
+        let texts: Vec<&str> = texts.iter().map(|(t, _)| t.as_str()).collect();
+        let want = [
+            "Host key combos",
+            "0",
+            "Show desktop (Super+D)",
+            "9",
+            "Alt+F4",
+        ];
+        assert!(texts.windows(5).any(|w| w == want), "{texts:?}");
+    }
 }
