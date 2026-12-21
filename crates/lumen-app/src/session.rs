@@ -680,7 +680,7 @@ fn decode_loop(
 }
 
 /// Hands a decoded picture to the window. With `show` false a newer frame waits already: the picture is left out
-/// before its copy, so the decoder catches up.
+/// before its copy, so the decoder catches up. A picture already in CPU memory has no copy to save, and goes on.
 fn deliver(
     frame: lumen_decode::DecodedFrame,
     show: bool,
@@ -688,12 +688,8 @@ fn deliver(
     inside: &mut InDecoder,
     stats: &Arc<Mutex<StatsCounter>>,
 ) {
-    if !show {
-        let pts = match &frame {
-            lumen_decode::DecodedFrame::Cpu(f) => f.pts,
-            lumen_decode::DecodedFrame::Gpu(f) => f.pts,
-        };
-        if let Some(times) = inside.leave(pts) {
+    if !show && let lumen_decode::DecodedFrame::Gpu(gpu) = &frame {
+        if let Some(times) = inside.leave(gpu.pts) {
             times.replaced();
         }
         return;

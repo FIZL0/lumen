@@ -264,8 +264,13 @@ impl LumenApp {
                         self.redraw();
                     }
                     self.send(result.packets);
+                    let acted = !result.actions.is_empty();
                     for action in result.actions {
                         self.run_action(action);
+                    }
+                    if acted {
+                        // An action may change an overlay (Stats), and a touch alone asks for no redraw.
+                        self.redraw();
                     }
                     if result.toggle_keyboard && soft_keys::PHONE {
                         self.toggle_soft_keyboard();
