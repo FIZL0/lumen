@@ -13,7 +13,7 @@ Task: fix the stages that are the Stream's lag. Repeats the person's report B38 
 
 ## Reproduced
 
-Yes, on main before the fix (main's code, e7f3c34). Setup: iPhone 15 Pro (iOS 27.0.1), built on Linux with `ios-linux-build.sh` (unsigned IPA, Taildrop to the phone), Wi-Fi, Test host on this desktop's LAN address, `TEST_HOST_ENCODER=vaapi` (HEVC), 1920x1080 at 60 fps, busy random-text terminal on the Host. 60 s without touch, then a finger moving (before: 24 s, after: 8 s).
+Yes, on main before the fix (main's code, e7f3c34). Setup: iPhone 15 Pro (iOS 27.0.1), built on Linux with `ios-linux-build.sh` (signed with `scripts/iphone-check.sh sign`, installed over USB), Wi-Fi, Test host on this desktop's LAN address, `TEST_HOST_ENCODER=vaapi` (HEVC), 1920x1080 at 60 fps, busy random-text terminal on the Host. 60 s without touch, then a finger moving (before: 24 s, after: 8 s).
 
 One 60 s run each, median / p95 in ms, from `stages.py`:
 
