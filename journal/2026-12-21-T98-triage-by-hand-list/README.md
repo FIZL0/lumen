@@ -7,7 +7,8 @@ The list went from 17 checks in 14 entries, plus B72's, which landed during the 
 - Changed docs/checks.md: a line for B42a and F67's Android keep-awake (T74a) in the Android phone group; a line for F67's Mac keep-awake and one for the `scripts/iphone-check.sh` build and host steps (T97; T75a) in the Mac group; a line for B69 (T58) in the Apollo group; a T98 paragraph under "On the runner's list"; and a T98 paragraph at the end for B68's pass.
 - Added plan notes to T74a, T75a and T58 for the moved checks.
 - Edited the live list: B68 left it, and B72 is on it.
-- The list before the change is kept in this folder as by-hand.before.json.
+- The list before and after the change is kept in this folder as by-hand.before.json and by-hand.after.json.
+- The two merged lines are not duplicates: each joins checks for one device, so a person does them in one sitting, but every check is still there to do.
 
 ## Where each entry went
 
@@ -26,9 +27,7 @@ The list went from 17 checks in 14 entries, plus B72's, which landed during the 
 
 ## Pictures
 
-- iphone-turn.jpg: upright, the desktop filling the 1179 px width at 2556x1438.
-- Six screenshots after turning sideways, about 0.35 s apart.
-- Six screenshots after turning back, about 0.35 s apart.
+- iphone-turn.jpg: one sheet of 13 screenshots. Top row: upright, with the desktop filling the 1179 px width, then six after turning sideways. Bottom row: six after turning back. Each six are about 0.35 s apart.
 
 ## Not verified
 
@@ -37,4 +36,3 @@ The list went from 17 checks in 14 entries, plus B72's, which landed during the 
 - The kept checks were not run.
 - The moved checks have not run yet: the Mac is off, no Android phone is attached, and the Apollo Host on the T490 is offline.
 - That the runner's page shows the new list after this lands.
-</content>
