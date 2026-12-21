@@ -750,30 +750,45 @@ fn server_commands_in_the_edge_menu_stay_inside_the_safe_area() {
                 if asking.is_some() { "-asking" } else { "" }
             );
             save(&picture, &name);
-            let safe = Rect::safe((picture.width, picture.height), insets, 1);
-            assert_only_ground_outside(&picture, safe, &name);
+            assert_edge_menu(&picture, insets, &name);
         }
     }
 }
 
-/// The Edge menu is an action sheet: its panel and the dimmed Stream over it run to the screen's edges, and its
-/// buttons stay inside the safe area.
+/// The Edge menu's panel stands against the left edge from the screen's top to its bottom, the dimmed Stream
+/// beside it, and nothing but those two is outside the safe area: each column there has one colour.
+fn assert_edge_menu(picture: &RgbPicture, insets: MarginF32, name: &str) {
+    assert!(!is_blank(picture), "{name} is blank");
+    let safe = Rect::safe((picture.width, picture.height), insets, 1);
+    let bottom = picture.height - 1;
+    for x in 0..picture.width {
+        let ground = picture.pixel(x, bottom);
+        for y in (0..picture.height).filter(|&y| !safe.contains(x, y)) {
+            let here = picture.pixel(x, y);
+            assert!(
+                same(here, ground),
+                "{name}: drawn outside the safe area {safe:?} at ({x}, {y}): {here:?}, ground {ground:?}"
+            );
+        }
+    }
+    let (panel, dimmed) = (picture.pixel(150, bottom), picture.pixel(310, bottom));
+    assert!(!same(panel, dimmed), "{name}: no panel: {panel:?}");
+    // The panel is a slow gradient across, so near columns are alike.
+    let (left, beside) = (picture.pixel(0, bottom), picture.pixel(8, bottom));
+    assert!(same(left, beside), "{name}: the panel starts away from the edge");
+    let right = picture.pixel(picture.width - 1, bottom);
+    assert!(same(right, dimmed), "{name}: the dimmed Stream is cut");
+}
+
 #[test]
-fn the_edge_menu_hangs_from_the_bottom_edge_with_its_buttons_in_the_safe_area() {
+fn the_edge_menu_stands_against_the_left_edge_with_its_buttons_in_the_safe_area() {
     let Some(gpu) = gpu() else { return };
     for (hold, window, insets) in HOLDS {
         let size = points(window);
         let picture = phone_shots::edge_menu(&gpu.device, &gpu.queue, size, insets);
         let name = format!("edge-menu-{hold}");
         save(&picture, &name);
-        let safe = Rect::safe((picture.width, picture.height), insets, 1);
-        assert_only_ground_outside(&picture, safe, &name);
-        // The panel reaches both bottom corners of the screen, and the dimmed Stream both top ones.
-        let (right, bottom) = (picture.width - 1, picture.height - 1);
-        let (dimmed, panel) = (picture.pixel(0, 0), picture.pixel(0, bottom));
-        assert!(!same(dimmed, panel), "{name}: no panel at the bottom: {panel:?}");
-        assert!(same(picture.pixel(right, 0), dimmed), "{name}: the dimmed Stream is cut");
-        assert!(same(picture.pixel(right, bottom), panel), "{name}: the panel is cut");
+        assert_edge_menu(&picture, insets, &name);
     }
 }
 

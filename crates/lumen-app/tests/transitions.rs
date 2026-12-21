@@ -5,7 +5,7 @@
 use egui::epaint::MarginF32;
 use lumen_app::hosts::HostRow;
 use lumen_app::shell::connecting::{Answer, Connect};
-use lumen_app::shell::phone_shots::{HostListFrame, HostListRun, painted};
+use lumen_app::shell::phone_shots::{EdgeMenuFrame, EdgeMenuRun, HostListFrame, HostListRun, painted};
 use lumen_app::shell::transition::{self, MOVE, Motion, ease, pop_scale};
 
 /// An upright phone, in points.
@@ -263,6 +263,111 @@ fn a_sheet_closed_halfway_goes_down_from_there() {
     let turned = phone.after(0.0, vec![]);
     assert!(close(top(&turned, "Close").unwrap(), at), "no jump");
     assert_eq!(top(&phone.after(0.2, vec![]), "Close"), None);
+}
+
+// ---- The Edge menu ----
+
+/// A phone's safe area upright and sideways, and how high its soft keyboard is.
+const EDGE_MENU_HOLDS: [(egui::Vec2, MarginF32, f32); 2] = [
+    (
+        SCREEN,
+        MarginF32 {
+            left: 0.0,
+            right: 0.0,
+            top: 59.0,
+            bottom: 34.0,
+        },
+        336.0,
+    ),
+    (
+        egui::vec2(844.0, 390.0),
+        MarginF32 {
+            left: 59.0,
+            right: 59.0,
+            top: 0.0,
+            bottom: 21.0,
+        },
+        209.0,
+    ),
+];
+
+fn close_to(a: egui::Rect, b: egui::Rect) -> bool {
+    close(a.left(), b.left())
+        && close(a.right(), b.right())
+        && close(a.top(), b.top())
+        && close(a.bottom(), b.bottom())
+}
+
+#[test]
+fn the_edge_menu_slides_in_from_the_left_and_out_again() {
+    for (size, insets, _) in EDGE_MENU_HOLDS {
+        let mut run = EdgeMenuRun::new(size, insets);
+        let rest = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, size.y));
+        let left_by = |by: f32| rest.translate(egui::vec2(-by, 0.0));
+        let at = |f: &EdgeMenuFrame| f.panel.expect("the panel is drawn");
+        let quit = |f: &EdgeMenuFrame| {
+            let found = f.painted.iter().find(|(t, _)| t == "End Stream");
+            found.expect("End Stream").1
+        };
+
+        let start = run.frame(0.0, true, 0.0, vec![]);
+        assert!(start.moving);
+        assert!(start.panel.is_none(), "nothing shows yet: {:?}", start.panel);
+        let half = run.frame(MOVE / 2.0, true, 0.0, vec![]);
+        assert!(close_to(at(&half), left_by(150.0)), "{:?}", half.panel);
+        let end = run.frame(1.0, true, 0.0, vec![]);
+        assert!(close_to(at(&end), rest), "{:?}", end.panel);
+        assert!(close(quit(&half).top(), quit(&end).top()), "only sideways");
+        assert!(close(quit(&half).left(), quit(&end).left() - 150.0));
+        run.frame(1.1, true, 0.0, vec![]);
+        assert!(!run.frame(1.2, true, 0.0, vec![]).moving);
+
+        // Closed: out the same way, then nothing is left and no frame is asked for.
+        run.frame(2.0, false, 0.0, vec![]);
+        let leaving = run.frame(2.0 + MOVE / 2.0, false, 0.0, vec![]);
+        assert!(leaving.moving);
+        assert!(close_to(at(&leaving), left_by(150.0)), "{:?}", leaving.panel);
+        let gone = run.frame(3.0, false, 0.0, vec![]);
+        assert!(gone.panel.is_none() && gone.painted.is_empty());
+        assert!(!run.frame(3.1, false, 0.0, vec![]).moving);
+    }
+}
+
+#[test]
+fn the_edge_menu_takes_at_most_85_percent_of_a_narrow_screen() {
+    let mut run = EdgeMenuRun::new(egui::vec2(320.0, 568.0), MarginF32::ZERO);
+    run.frame(0.0, true, 0.0, vec![]);
+    let panel = run.frame(1.0, true, 0.0, vec![]).panel.unwrap();
+    assert!(close(panel.right(), 272.0), "{panel:?}");
+}
+
+#[test]
+fn the_edge_menus_rows_cancel_and_beside_take_taps_with_the_keyboard_up_or_down() {
+    for (size, insets, keyboard) in EDGE_MENU_HOLDS {
+        for keyboard in [0.0, keyboard] {
+            let mut run = EdgeMenuRun::new(size, insets);
+            run.frame(0.0, true, keyboard, vec![]);
+            let there = run.frame(1.0, true, keyboard, vec![]);
+            let mut time = 1.0;
+            let mut tap = |at: egui::Pos2| {
+                time += 1.0;
+                run.frame(time, true, keyboard, click(at)).tap
+            };
+            // The first row and Cancel always show; the others can wait under a scroll.
+            let place = |text: &str| there.painted.iter().find(|(t, _)| t == text).unwrap().1;
+            let (row, cancel) = (place("End Stream"), place("Cancel"));
+            let bottom = (size.y - keyboard).min(size.y - insets.bottom);
+            for at in [row, cancel] {
+                assert!(at.left() >= insets.left && at.top() >= insets.top, "{at:?}");
+                assert!(at.right() <= 300.0 && at.bottom() <= bottom, "{at:?}");
+            }
+            assert_eq!(tap(row.center()).as_deref(), Some("End Stream"));
+            assert_eq!(tap(cancel.center()).as_deref(), Some("Close"));
+            let beside = egui::pos2(320.0, bottom / 2.0);
+            assert_eq!(tap(beside).as_deref(), Some("Close"));
+            assert_eq!(tap(egui::pos2(296.0, bottom / 2.0)), None, "on the panel");
+        }
+    }
 }
 
 // ---- Connecting ----

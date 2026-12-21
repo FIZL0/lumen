@@ -229,7 +229,7 @@ pub fn edge_menu_action(size: egui::Vec2, label: &str) -> Option<lumen_input::Ac
         out.textures_delta.clear();
         (tap, texts)
     };
-    // The menu has slid up by the last of these.
+    // The menu has slid in by the last of these.
     let mut texts = Vec::new();
     for i in 0..3 {
         texts = frame(f64::from(i), vec![]).1;
@@ -246,6 +246,86 @@ pub fn edge_menu_action(size: egui::Vec2, label: &str) -> Option<lumen_input::Ac
     match frame(3.2, vec![button(false)]).0 {
         Some(edge_menu::EdgeMenuTap::Run(action)) => Some(action),
         _ => None,
+    }
+}
+
+/// The dark panel of the Edge menu or an action sheet in `out`, where it is painted: the largest shape that is
+/// filled with a gradient.
+pub fn panel(out: &egui::FullOutput) -> Option<egui::Rect> {
+    fn add(shape: &egui::Shape, to: &mut Vec<egui::Rect>) {
+        match shape {
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| add(s, to)),
+            egui::Shape::Mesh(m) => to.push(m.calc_bounds()),
+            _ => {}
+        }
+    }
+    let mut meshes = Vec::new();
+    for clipped in &out.shapes {
+        add(&clipped.shape, &mut meshes);
+    }
+    meshes
+        .into_iter()
+        .max_by(|a, b| a.area().total_cmp(&b.area()))
+}
+
+/// One frame of [`EdgeMenuRun`].
+pub struct EdgeMenuFrame {
+    /// Where the panel is painted, on its way in or out included.
+    pub panel: Option<egui::Rect>,
+    /// Every text painted and where.
+    pub painted: Vec<(String, egui::Rect)>,
+    /// What was tapped: a row's label, or "Close" for Cancel or beside the panel.
+    pub tap: Option<String>,
+    pub moving: bool,
+}
+
+/// The Edge menu drawn frame after frame without a GPU, as it opens, is tapped and closes.
+pub struct EdgeMenuRun {
+    ctx: egui::Context,
+    size: egui::Vec2,
+    insets: MarginF32,
+}
+
+impl EdgeMenuRun {
+    pub fn new(size: egui::Vec2, insets: MarginF32) -> Self {
+        Self {
+            ctx: egui::Context::default(),
+            size,
+            insets,
+        }
+    }
+
+    /// The frame at `time` (seconds), the menu `open` or not and the soft keyboard `keyboard` points high.
+    pub fn frame(
+        &mut self,
+        time: f64,
+        open: bool,
+        keyboard: f32,
+        events: Vec<egui::Event>,
+    ) -> EdgeMenuFrame {
+        let raw = input_with(self.size, Some(self.insets), time, events);
+        let (commands, refused) = (HostCommands::default(), Refused::default());
+        let mut tap = None;
+        let mut out = self.ctx.run_ui(raw, |ui| {
+            if open {
+                tap = edge_menu::show(ui.ctx(), keyboard, &[], &commands, &refused);
+            }
+            super::ui::transition::end_frame(ui.ctx());
+        });
+        std::mem::take(&mut out.textures_delta).clear();
+        EdgeMenuFrame {
+            panel: panel(&out),
+            painted: painted(&out),
+            tap: tap.map(|t| match t {
+                edge_menu::EdgeMenuTap::Run(action) => edge_menu::label(action),
+                edge_menu::EdgeMenuTap::Close => "Close".into(),
+                other => format!("{other:?}"),
+            }),
+            moving: out
+                .viewport_output
+                .values()
+                .any(|v| v.repaint_delay.is_zero()),
+        }
     }
 }
 
