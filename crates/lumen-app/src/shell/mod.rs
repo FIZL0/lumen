@@ -12,7 +12,7 @@
 //! [`host_list`], [`stream`], [`portrait_mode`], [`frames`], [`draw`], [`stream_input`], [`input_grab`],
 //! [`actions`], [`phone_keys`] and [`clipboard_sync`].
 
-mod actions;
+pub mod actions;
 mod app_events;
 mod clipboard_sync;
 mod draw;

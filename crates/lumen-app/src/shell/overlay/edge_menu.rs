@@ -1,6 +1,6 @@
 //! The edge menu on the phone Stream screen (option A of docs/ux.md): a swipe in from the left edge
 //! ([`crate::shell::touch::EdgeSwipe`]) opens an iOS 5 action sheet with lumen's actions (end the Stream, next
-//! display, stats, paste as typing, portrait). A tap on one runs it and closes the menu; Cancel or a tap beside
+//! display, stats, paste as typing, Ctrl+Alt+Del, portrait). A tap on one runs it and closes the menu; Cancel or a tap beside
 //! the sheet closes it.
 
 use lumen_input::Action;
@@ -27,17 +27,12 @@ pub enum EdgeMenuTap {
 /// The most the title, Cancel and the space around them take of the sheet's height, in points.
 const AROUND: f32 = 124.0;
 
-/// The menu's actions, in order. Input grab and fullscreen mean nothing on a phone; Ctrl+Alt+Del is left out
-/// until the shell can send it. Every action is here whether or not the person's bindings give it a Key combo.
+/// The menu's actions, in order. Input grab and fullscreen mean nothing on a phone. Every action is here
+/// whether or not the person's bindings give it a Key combo.
 pub fn actions() -> Vec<Action> {
     Action::ALL
         .into_iter()
-        .filter(|a| {
-            !matches!(
-                a,
-                Action::ToggleGrab | Action::ToggleFullscreen | Action::SendCtrlAltDel
-            )
-        })
+        .filter(|a| !matches!(a, Action::ToggleGrab | Action::ToggleFullscreen))
         .collect()
 }
 
@@ -163,6 +158,7 @@ mod tests {
                 Action::NextDisplay,
                 Action::ToggleStats,
                 Action::PasteAsTyping,
+                Action::SendCtrlAltDel,
                 Action::TogglePortrait,
                 Action::FitPicture,
             ]

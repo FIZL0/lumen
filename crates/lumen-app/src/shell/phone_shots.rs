@@ -216,6 +216,38 @@ pub fn edge_menu_with(
     })
 }
 
+/// The action the Edge menu runs for a tap on its button called `label`, without a GPU.
+pub fn edge_menu_action(size: egui::Vec2, label: &str) -> Option<lumen_input::Action> {
+    let ctx = egui::Context::default();
+    let frame = |time: f64, events| {
+        let mut tap = None;
+        let mut out = ctx.run_ui(input_with(size, None, time, events), |ui| {
+            tap = edge_menu::show(ui.ctx(), &HostCommands::default(), &Refused::default());
+        });
+        let texts = painted(&out);
+        out.textures_delta.clear();
+        (tap, texts)
+    };
+    // The menu has slid up by the last of these.
+    let mut texts = Vec::new();
+    for i in 0..3 {
+        texts = frame(f64::from(i), vec![]).1;
+    }
+    let (_, rect) = texts.into_iter().find(|(text, _)| text == label)?;
+    let button = |pressed| egui::Event::PointerButton {
+        pos: rect.center(),
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    frame(3.0, vec![egui::Event::PointerMoved(rect.center())]);
+    frame(3.1, vec![button(true)]);
+    match frame(3.2, vec![button(false)]).0 {
+        Some(edge_menu::EdgeMenuTap::Run(action)) => Some(action),
+        _ => None,
+    }
+}
+
 /// A part of the Stream screen that shows what the Host refuses.
 #[derive(Clone, Copy, Debug)]
 pub enum RefusedPart {
