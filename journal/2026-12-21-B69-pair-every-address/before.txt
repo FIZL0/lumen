@@ -1,0 +1,22 @@
+   Compiling lumen-app v0.1.0 (/home/ryha/runs/lumen/s1/crates/lumen-app)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.61s
+     Running tests/pair_addresses.rs (target/debug/deps/pair_addresses-25f40fa1fa203d81)
+
+running 1 test
+test pair_reaches_the_host_on_its_second_address ... FAILED
+
+failures:
+
+---- pair_reaches_the_host_on_its_second_address stdout ----
+
+thread 'pair_reaches_the_host_on_its_second_address' (4059141) panicked at crates/lumen-app/tests/pair_addresses.rs:215:49:
+Pair gave up: "could not reach the Host: error sending request: client error (Connect): tcp connect error: Connection refused (os error 111)"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    pair_reaches_the_host_on_its_second_address
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.05s
+
+error: test failed, to rerun pass `-p lumen-app --test pair_addresses`

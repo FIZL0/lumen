@@ -7,7 +7,7 @@ use super::ui::connecting::Connect;
 use super::ui::hosts::HostsAction;
 use super::{LumenApp, Screen, UserEvent, look_again, paired, ui};
 use crate::config::{AppConfig, SavedHost};
-use crate::hosts::{self, ConnectError, Connected};
+use crate::hosts::{self, ConnectError, Connected, PairTarget};
 
 /// The saved, paired Host that `target` names: its name, its `uniqueid` or one of its addresses.
 pub(super) fn find_saved(config: &AppConfig, target: &str) -> Option<String> {
@@ -83,7 +83,7 @@ impl LumenApp {
             self.proxy.clone(),
             pin.clone(),
         );
-        let addr = address.clone();
+        let target = PairTarget::new(&self.rows, &address);
         // The first pairing makes lumen's client certificate before it asks the Host to pair, and the Host refuses
         // a PIN typed before that: the PIN shows once it is made.
         let pin_ready = self.store.has_identity();
@@ -93,7 +93,10 @@ impl LumenApp {
                 let _ = store.identity();
                 let _ = proxy.send_event(UserEvent::PinReady(p.clone()));
             }
-            let result = hosts::pair_host(&store, &config, &addr, &p).await;
+            let result = match hosts::address_to_pair(&config, &target).await {
+                Ok(addr) => hosts::pair_host(&store, &config, &addr, &p).await,
+                Err(e) => Err(e),
+            };
             let _ = proxy.send_event(UserEvent::Paired(result));
         });
         let host = self
@@ -112,7 +115,7 @@ impl LumenApp {
     }
 
     /// Pairs with Apollo's one-time PIN instead of the PIN shown: the PIN pairing is given up (its cancel
-    /// request goes to the Host) and a one-time PIN pairing starts on the same address.
+    /// request goes to the Host) and a one-time PIN pairing starts on the same Host.
     pub(super) fn start_one_time_pin_pairing(&mut self, otp: String, passphrase: String) {
         let Screen::Pairing {
             host,
@@ -124,17 +127,18 @@ impl LumenApp {
             return;
         };
         pin_task.abort();
-        let (store, config, proxy, addr) = (
-            self.store.clone(),
-            self.config.clone(),
-            self.proxy.clone(),
-            address.clone(),
-        );
+        let (store, config, proxy) = (self.store.clone(), self.config.clone(), self.proxy.clone());
+        let target = PairTarget::new(&self.rows, &address);
         let task = self.runtime.spawn(async move {
             // Once the PIN pairing is dropped its cancel request is on its way; the one-time PIN pairing
             // waits for it (lumen_proto::pair), so it cannot end the new session on the Host.
             let _ = pin_task.await;
-            let result = hosts::pair_host_otp(&store, &config, &addr, &otp, &passphrase).await;
+            let result = match hosts::address_to_pair(&config, &target).await {
+                Ok(addr) => {
+                    hosts::pair_host_otp(&store, &config, &addr, &otp, &passphrase).await
+                }
+                Err(e) => Err(e),
+            };
             let _ = proxy.send_event(UserEvent::Paired(result));
         });
         self.screen = Screen::Pairing {

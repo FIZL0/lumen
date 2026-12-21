@@ -245,6 +245,57 @@ pub async fn resolve(host: &str, port: u16) -> Result<IpAddr, String> {
         .ok_or_else(|| format!("resolve {host}: no address"))
 }
 
+/// Where Pair looks for a Host: the addresses to try, in order, and the `uniqueid` of its row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PairTarget {
+    pub addresses: Vec<String>,
+    /// Empty when no row has the address, or its Host never answered yet.
+    pub unique_id: String,
+}
+
+impl PairTarget {
+    /// Pair with `address`: itself first, then the other addresses of the row that has it, in the row's order.
+    pub fn new(rows: &[HostRow], address: &str) -> PairTarget {
+        let row = rows
+            .iter()
+            .find(|r| r.addresses.iter().any(|a| a == address));
+        let others = row.iter().flat_map(|r| &r.addresses);
+        let others = others.filter(|a| *a != address).cloned();
+        PairTarget {
+            addresses: std::iter::once(address.to_string()).chain(others).collect(),
+            unique_id: row.map(|r| r.unique_id.clone()).unwrap_or_default(),
+        }
+    }
+}
+
+/// The address to pair on: the first of `target` where its Host answers. Another Host may answer at an address of
+/// the row (a LAN address on somebody else's LAN): it is taken only when the row's own Host answers nowhere, as a
+/// Host that was installed again has a new `uniqueid`.
+pub async fn address_to_pair(config: &AppConfig, target: &PairTarget) -> Result<String, String> {
+    // Nothing to choose: pairing itself says what is wrong with the address.
+    if let [only] = target.addresses.as_slice() {
+        return Ok(only.clone());
+    }
+    let mut other_host = None;
+    let mut last_error = "the Host has no address".to_string();
+    for address in &target.addresses {
+        let attempt = async {
+            let (name, port) = discover::parse_address(address).map_err(|e| e.to_string())?;
+            let client =
+                HostClient::new(&name, port, client_id(config)).map_err(|e| e.to_string())?;
+            client.server_info_http().await.map_err(|e| e.to_string())
+        };
+        match attempt.await {
+            Ok(info) if target.unique_id.is_empty() || info.unique_id == target.unique_id => {
+                return Ok(address.clone());
+            }
+            Ok(_) => other_host = other_host.or_else(|| Some(address.clone())),
+            Err(e) => last_error = format!("{address}: {e}"),
+        }
+    }
+    other_host.ok_or(last_error)
+}
+
 /// Pairs with the Host at `address` using `pin` (which the person types on the Host), saves the Host
 /// certificate and returns the Host to save in the list. Waits for as long as the person takes; dropping the
 /// future cancels the pairing on the Host.
