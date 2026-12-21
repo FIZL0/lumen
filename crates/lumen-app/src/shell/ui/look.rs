@@ -183,6 +183,9 @@ pub fn group<R>(ui: &mut Ui, body: impl FnOnce(&mut Group<'_>) -> R) -> R {
         };
         ui.painter().set(lit.under, fill);
     }
+    let top = rect.left() + RADIUS..=rect.right() - RADIUS;
+    let inset = Stroke::new(1.0, p.table_inset);
+    ui.painter().hline(top, rect.top() + 1.0, inset);
     ui.painter().add(ios5::edge(outline, p.table_edge));
     out
 }

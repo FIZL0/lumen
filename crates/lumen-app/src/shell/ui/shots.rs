@@ -375,6 +375,15 @@ mod kit {
                     ui.add_space(8.0);
                 }
                 look::primary(ui, "Blue, disabled", false);
+                ui.add_space(8.0);
+                // The large spinner, on the dark box it is for.
+                ui.vertical_centered(|ui| {
+                    egui::Frame::new()
+                        .fill(egui::Color32::from_black_alpha(180))
+                        .corner_radius(10.0)
+                        .inner_margin(16.0)
+                        .show(ui, |ui| ios5::spinner(ui, true));
+                });
             });
     }
 
@@ -470,6 +479,38 @@ mod kit {
             assert!(!still(false, add), "it moves");
             assert!(still(true, add), "it stands still, and asks for no frames");
         }
+    }
+
+    #[test]
+    fn a_switch_jumps_when_the_system_asks_for_less_motion() {
+        // The frame after the tap: still sliding, or already there with nothing more to draw.
+        let slides = |reduced: bool| {
+            let ctx = egui::Context::default();
+            motion::set_reduced(&ctx, reduced);
+            let mut on = false;
+            let at = egui::pos2(20.0, PHONE_INSETS.top + 22.0);
+            let mut frame = |time: f64, events| {
+                let mut out = ctx.run_ui(input(PHONE, time, events), |ui| {
+                    crate::shell::safe_area::inside(ui, |ui| {
+                        look::toggle(ui, &mut on, "Play sound");
+                    });
+                });
+                std::mem::take(&mut out.textures_delta).clear();
+                wants_repaint(&out)
+            };
+            for i in 0..4 {
+                frame(f64::from(i), vec![]);
+            }
+            frame(4.0, tap(at));
+            // A pointer event asks for a frame or two of its own.
+            frame(4.01, vec![]);
+            frame(4.02, vec![]);
+            let moving = frame(4.03, vec![]);
+            assert!(on, "the tap flipped it");
+            moving
+        };
+        assert!(slides(false));
+        assert!(!slides(true));
     }
 
     fn escape() -> Vec<egui::Event> {
@@ -568,7 +609,7 @@ mod kit {
     fn kit_pictures() {
         let gpu = gpu();
         let dir = shot_dir();
-        let tall = egui::vec2(PHONE.x, 1050.0);
+        let tall = egui::vec2(PHONE.x, 1110.0);
         // A finger on the second row.
         let mut held = tap(egui::pos2(120.0, 262.0));
         held.pop();

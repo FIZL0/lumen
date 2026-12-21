@@ -29,8 +29,13 @@ Done: the shared pieces in `crates/lumen-app/src/shell/ui/look.rs` are drawn in 
 - `shots::draw_as` draws a picture in light or dark at any scale.
 - Kit pictures: `LUMEN_SHOT_DIR=<dir> cargo test -p lumen-app --lib kit_pictures -- --ignored`
 
+- For F64d: the spinner changes every 80 ms but asks for every frame, because `draw.rs` ignores delayed repaints
+  (only a zero delay redraws). Once it honours them, `ios5::spinner` can use `request_repaint_after`.
+
 ## Decisions
 
+- A skeleton row's greys are a step stronger than iFizBox's `--placeholder` colours: its dark one is nearly the
+  table's own colour.
 - Sheets are a pinstriped panel with a black edge, like an iOS 5 form sheet. They are not the navy alert, so the dark text and the groups in them stay readable.
 - Messages use a pale yellow box, which is iFizBox's warning row.
 - Rows get a faint blue under a mouse pointer. iOS had no hover, but lumen is for desktops first.
