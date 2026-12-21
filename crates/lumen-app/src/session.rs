@@ -28,6 +28,7 @@ use tokio::sync::mpsc;
 use crate::config::{ChromaChoice, CodecChoice};
 use crate::decode_feed::DecodeFeed;
 use crate::hosts::Connected;
+use crate::remote::is_remote;
 use crate::stats::{StatsCounter, StreamStats};
 
 /// `ServerCodecModeSupport` bit for HEVC Main.
@@ -344,6 +345,27 @@ pub fn launch_request(request: &StreamRequest, key: AesKey, key_id: i32) -> Laun
     launch
 }
 
+/// The Stream settings asked of the Host over RTSP for `request`, with this codec and chroma choice.
+pub fn stream_config(
+    request: &StreamRequest,
+    codec: VideoCodec,
+    chroma: ChromaChoice,
+) -> StreamConfig {
+    let mut config = StreamConfig::new(
+        request.width,
+        request.height,
+        request.fps,
+        request.bitrate_kbps,
+        codec,
+    );
+    // Ask for video and audio encryption whenever the Host offers it.
+    config.encrypt_media = true;
+    config.remote = is_remote(request.connected.ip);
+    let support = request.connected.info.codec_mode_support;
+    config.yuv444 = choose_yuv444(chroma, codec, support, DECODER_TAKES_444);
+    config
+}
+
 /// `/launch` (or `/resume` when the Host runs an app already) and the RTSP handshake.
 /// The Stream set up: the RTSP result, the media key and its id, the codec and whether it is 4:4:4.
 type Launched = (StreamSetup, AesKey, i32, VideoCodec, bool);
@@ -375,23 +397,21 @@ async fn launch(request: &StreamRequest) -> Result<Launched, String> {
     // Cleared when the Host listed 4:4:4 but refused to set it up: the next try asks for 4:2:0.
     let mut chroma = request.chroma;
     loop {
-        let mut config = StreamConfig::new(
-            request.width,
-            request.height,
-            request.fps,
-            request.bitrate_kbps,
-            codec,
-        );
-        // Ask for video and audio encryption whenever the Host offers it.
-        config.encrypt_media = true;
-        config.yuv444 = choose_yuv444(chroma, codec, info.codec_mode_support, DECODER_TAKES_444);
+        let config = stream_config(request, codec, chroma);
         tracing::info!(
             %codec,
             chroma = if config.yuv444 { "4:4:4" } else { "4:2:0" },
             "asking the Host for the video"
         );
         match setup_stream(*ip, &reply.session_url, &key, &config).await {
-            Ok(setup) => return Ok((setup, key, key_id, codec, config.yuv444)),
+            Ok(setup) => {
+                tracing::info!(
+                    remote = config.remote,
+                    packet_size = setup.packet_size,
+                    "video packets"
+                );
+                return Ok((setup, key, key_id, codec, config.yuv444));
+            }
             Err(RtspError::CodecUnsupported(c))
                 if c != VideoCodec::H264 && request.codec == CodecChoice::Auto =>
             {
