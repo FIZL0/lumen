@@ -401,3 +401,27 @@ fn a_failure_is_an_alert_with_try_again_and_cancel() {
     assert_eq!(c.after(1.0, click(again)).answer, Some(Answer::TryAgain));
     assert_eq!(c.after(1.0, click(cancel)).answer, Some(Answer::Cancel));
 }
+
+/// Try Again fails at once: the alert comes back while the last one still fades.
+#[test]
+fn an_alert_that_comes_back_while_it_fades_does_not_jump() {
+    let mut c = Connecting::new();
+    c.connect.fail("No.".into());
+    c.after(1.0, vec![]);
+    c.after(1.0, vec![]);
+    let size = |f: &Frame| {
+        let title = "Cannot Connect to studio";
+        f.texts.iter().find(|(t, _)| t == title).unwrap().1.width()
+    };
+    let full = size(&c.after(1.0, vec![]));
+    c.connect = Connect::new("id-studio".into(), "studio".into());
+    c.after(FRAME, vec![]);
+    assert!(
+        close(size(&c.after(0.2, vec![])), full),
+        "it fades at its size"
+    );
+    c.connect.fail("No.".into());
+    for _ in 0..20 {
+        assert!(close(size(&c.after(FRAME, vec![])), full));
+    }
+}

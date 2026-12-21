@@ -154,6 +154,11 @@ Built:
 - The overlays over the Stream are in the iOS 5 kit too (F64e): the Keyboard toolbar rows, the Keyboard handle,
   the Edge menu as an action sheet, and the Cheat sheet, Prefix hint and Stats overlay as dark see-through overlays.
   Actions, gestures and texts are unchanged. Checked by pictures; not yet on a phone.
+- Moves and the connecting HUD (F64d): Settings and its lists push in and out, sheets and the Edge menu slide up,
+  alerts pop and fade out, and the HUD fades in. A tap on a computer shows a dark box with a spinner, "Connecting to
+  NAME" and Cancel, until the first picture, then it fades into the Stream. A failed connect is an alert with Cancel
+  and Try Again, and Cancel leaves no message on the Host list. Nothing moves under reduce motion. Checked by pictures
+  and a live connect in a headless sway; not yet on a phone.
 
 Still to build, with the follow-up task ids filed for them:
 

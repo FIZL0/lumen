@@ -277,6 +277,9 @@ struct Over {
     seen: u64,
     /// Where its motion was when it was no longer drawn: it is on its way out.
     left_at: Option<f32>,
+    /// How far in it was when it first left: until it is that far in again it keeps that size and only fades, so
+    /// an alert that comes back while it fades does not jump.
+    held: Option<f32>,
     /// The black over the screen behind it, as strong as it gets (an alpha).
     dim: u8,
     /// What it last painted, and where.
@@ -296,10 +299,10 @@ fn with_overs<R>(ctx: &Context, f: impl FnOnce(&mut Vec<Over>) -> R) -> R {
 }
 
 /// `id` is drawn in this frame: how far in it is, 0 to 1. The first time it starts to come in; one on its way out
-/// turns round.
-fn coming_in(ctx: &Context, id: Id, enter: Enter) -> f32 {
+/// turns round. And [`Over::held`], while that counts.
+fn coming_in(ctx: &Context, id: Id, enter: Enter) -> (f32, Option<f32>) {
     let (now, pass) = (now(ctx), ctx.cumulative_pass_nr());
-    let (progress, moving) = with_overs(ctx, |overs| {
+    let (progress, held, moving) = with_overs(ctx, |overs| {
         let at = match overs.iter().position(|o| o.id == id) {
             Some(at) => at,
             None => {
@@ -309,6 +312,7 @@ fn coming_in(ctx: &Context, id: Id, enter: Enter) -> f32 {
                     motion: Motion::new(0.0, 1.0, now, enter.secs()),
                     seen: pass,
                     left_at: None,
+                    held: None,
                     dim: 0,
                     layer: None,
                     shapes: Vec::new(),
@@ -322,25 +326,33 @@ fn coming_in(ctx: &Context, id: Id, enter: Enter) -> f32 {
             over.motion.turn(1.0, now);
         } else if over.seen + 1 < pass {
             over.motion = Motion::new(0.0, 1.0, now, enter.secs());
+            over.held = None;
         }
         over.motion.at_once_if_reduced(ctx);
         over.seen = pass;
-        (over.motion.progress(now), over.motion.moving(now))
+        let progress = over.motion.progress(now);
+        over.held = over.held.filter(|&held| progress < held);
+        (progress, over.held, over.motion.moving(now))
     });
     if moving {
         ctx.request_repaint();
     }
-    progress
+    (progress, held)
 }
 
 /// The opacity `id` is drawn with in this frame.
 pub(super) fn opacity(ctx: &Context, id: Id, enter: Enter) -> f32 {
-    enter.opacity(coming_in(ctx, id, enter))
+    match coming_in(ctx, id, enter) {
+        (progress, Some(held)) if enter != Enter::Slide => {
+            enter.opacity(held) * ease(progress) / ease(held)
+        }
+        (progress, _) => enter.opacity(progress),
+    }
 }
 
 /// The alpha of the black behind `id` in this frame, `dim` once it is there.
 pub(super) fn dim(ctx: &Context, id: Id, enter: Enter, dim: u8) -> u8 {
-    let progress = coming_in(ctx, id, enter);
+    let (progress, _) = coming_in(ctx, id, enter);
     with_overs(ctx, |overs| {
         if let Some(over) = overs.iter_mut().find(|o| o.id == id) {
             over.dim = dim;
@@ -351,8 +363,11 @@ pub(super) fn dim(ctx: &Context, id: Id, enter: Enter, dim: u8) -> u8 {
 
 /// `id` was drawn on `layer`, at `rect`: moves it (and where it takes taps) to where it is in this frame.
 pub(super) fn place(ctx: &Context, id: Id, enter: Enter, layer: LayerId, rect: Rect) {
-    let progress = coming_in(ctx, id, enter);
-    ctx.set_transform_layer(layer, enter.place(progress, rect, ctx.viewport_rect()));
+    let at = match coming_in(ctx, id, enter) {
+        (_, Some(held)) if enter != Enter::Slide => held,
+        (progress, _) => progress,
+    };
+    ctx.set_transform_layer(layer, enter.place(at, rect, ctx.viewport_rect()));
     let shapes = ctx.graphics(|g| {
         g.get(layer)
             .map(|list| list.all_entries().cloned().collect())
@@ -380,7 +395,8 @@ pub fn end_frame(ctx: &Context) {
             Enter::Slide => (over.enter.place(progress, over.rect, screen), 1.0),
             // An alert fades at the size it had.
             Enter::Pop | Enter::Fade => (
-                over.enter.place(left_at, over.rect, screen),
+                over.enter
+                    .place(over.held.unwrap_or(left_at), over.rect, screen),
                 ease(progress) / ease(left_at),
             ),
         };
@@ -403,7 +419,9 @@ pub fn end_frame(ctx: &Context) {
                 if let Some(layer) = over.layer {
                     ctx.set_transform_layer(layer, TSTransform::IDENTITY);
                 }
-                over.motion.progress(now)
+                let progress = over.motion.progress(now);
+                over.held.get_or_insert(progress);
+                progress
             });
             if !over.motion.moving(now) {
                 return false;
