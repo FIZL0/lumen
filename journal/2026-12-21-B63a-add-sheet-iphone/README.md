@@ -33,3 +33,6 @@ as after every iPhone check. No combo was saved.
 - The app as Xcode builds it: the Mac did not answer, so the app was built on Linux.
 - Over Tailscale: only the LAN was used.
 - A real finger: these were WebDriverAgent's touches.
+
+Reproduced: there was no fault to reproduce. The task was a check of B63 on the phone, so `done` was given
+`--reproduced obvious`.
