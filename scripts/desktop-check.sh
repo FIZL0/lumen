@@ -20,7 +20,10 @@
 #      the Host's debug log must show relative mouse moves, a left button down and up, and a scroll.
 #   4. Second Stream: a screenshot at 4 s, where the hint must not show.
 #   5. X11: a third Stream with no Wayland display, so lumen opens its window through sway's Xwayland and grabs
-#      the keys with XGrabKeyboard. The same keys must reach the Host, and lumen must log no grab failure.
+#      the keys with XGrabKeyboard. Xwayland can only hold back sway's shortcuts when sway offers it the
+#      xwayland-keyboard-grab protocol, so the check reads what sway offers. Offered: as in the first Stream.
+#      Not offered (sway 1.12): sway must act on its three shortcuts, and A and Super must still reach the Host.
+#      Either way lumen must log no grab failure. The grab on a real X server is step 6's.
 #   6. X11 on a standalone X server: a fourth Stream on an Xvfb of its own (no Wayland, no window manager).
 #      Keys and the mouse go in through XTEST (scripts/desktop-check/x11input.py); a passive key grab on the
 #      root window stands in for a window manager's Super+T, Alt+Tab and Super+Esc. First, with no Stream,
@@ -115,6 +118,15 @@ say "building lumen"
 lumen="$root/target/release/lumen"
 
 say "starting a headless sway"
+# sway starts Xwayland through this wrapper, which keeps the list of protocols sway offers it (a compositor may
+# offer some to Xwayland alone, so no other client can ask) and passes on Xwayland's own messages.
+cat >"$run/xwayland" <<WRAPPER
+#!/usr/bin/env bash
+WAYLAND_DEBUG=client exec Xwayland "\$@" 2> >(sed -u -n -e '/wl_registry.*\.global(/w $out/xwayland-globals.txt' -e '/^\[[0-9:. ]*\]/!p' >&2)
+WRAPPER
+chmod +x "$run/xwayland"
+rm -f "$out/xwayland-globals.txt"
+export WLR_XWAYLAND="$run/xwayland"
 start_sway "bindsym Mod4+t exec touch $out/marker-super-t
 bindsym Mod1+Tab exec touch $out/marker-alt-tab
 bindsym Mod4+Escape exec touch $out/marker-super-esc
@@ -171,32 +183,39 @@ check "$(above "$(differs stats-1 stats-2 $corner)" 0.02)" "stats combo 2: the o
 check "$(above 0.02 "$(differs stats-0 stats-3 $corner)")" "stats combo 3: the overlay is gone"
 
 # The keys A, Super+T, Alt+Tab and Super+Esc, and what sway and the Host made of them. $1 names the run in the
-# pass lines ("" for Wayland, "X11: " for the X11 run) and the file the Host's key packets go to.
+# pass lines ("" for Wayland, "X11: " for the X11 run), $2 the file the Host's key packets go to, and $3 who gets
+# the shortcuts: "host" (the grab holds them back from sway) or "sway" (it cannot).
 key_part() {
-  local tag="$1" file="$out/host-keys$2.txt" since
+  local tag="$1" file="$out/host-keys$2.txt" to="$3" since
   rm -f "$out"/marker-*
   since="$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)"
   # KEY_A 30, KEY_LEFTMETA 125, KEY_T 20, KEY_TAB 15, KEY_ESC 1.
   keys tap:30 wait:300 down:125 tap:20 up:125 wait:300 down:56 tap:15 up:56 wait:300 down:125 tap:1 up:125 wait:800
   for marker in super-t alt-tab super-esc; do
     [ ! -e "$out/marker-$marker" ] && kept=1 || kept=0
-    check "$kept" "${tag}with Input grab on, sway did not act on ${marker}"
+    if [ "$to" = host ]; then
+      check "$kept" "${tag}with Input grab on, sway did not act on ${marker}"
+    else
+      check "$((1 - kept))" "${tag}sway, which cannot give Xwayland the grab, acted on ${marker}"
+    fi
   done
-  host_keys "$tag" "$file" "$since"
+  host_keys "$tag" "$file" "$since" "$to"
 }
-# The keys the Host got since $3 (A, Super, Super+T, Alt+Tab, Esc), kept in $2; $1 tags the pass lines.
+# The keys the Host got since $3 (A, Super, Super+T, Alt+Tab, Esc), kept in $2; $1 tags the pass lines. With $4
+# "sway" the shortcuts went to sway, so only A and Super are looked for.
 host_keys() {
-  local tag="$1" file="$2" since="$3"
+  local tag="$1" file="$2" since="$3" to="$4"
   docker logs --since "$since" "$TEST_HOST_NAME" 2>&1 | grep -A4 -- '--begin keyboard packet--' |
     grep -E 'keyAction|keyCode|modifiers' | paste - - - >"$file" || true
   got() { grep -q "keyAction \[00000003\].*keyCode \[$1\].*modifiers \[$2\]" "$file" && echo 1 || echo 0; }
   check "$(got 8041 00)" "${tag}the Host got A"
   check "$(got 805B '[0-9A-F]*')" "${tag}the Host got Super (LeftSuper)"
+  [ "$to" = host ] || return 0
   check "$(got 8054 08)" "${tag}the Host got T with Super held"
   check "$(got 8009 04)" "${tag}the Host got Tab with Alt held"
   check "$(got 801B '[0-9A-F]*')" "${tag}the Host got Esc"
 }
-key_part "" ""
+key_part "" "" host
 
 # Steps for the virtual pointer; returns once it has run them (it prints "done" per line).
 pointer() { feed vpointer "$*" || true; }
@@ -260,7 +279,15 @@ else
   shot x11
   grep -q 'winit::platform_impl::linux::x11' "$out/stream-x11.log" && x11=1 || x11=0
   check "$x11" "X11: lumen opened its window through X11 (winit's x11 backend in its log)"
-  key_part "X11: " "-x11"
+  [ -s "$out/xwayland-globals.txt" ] && listed=1 || listed=0
+  check "$listed" "X11: Xwayland's list of what sway offers it was read"
+  if grep -q '"zwp_xwayland_keyboard_grab_manager_v1"' "$out/xwayland-globals.txt" 2>/dev/null; then
+    to=host
+  else
+    to=sway
+    echo "   (note: this sway has no xwayland-keyboard-grab protocol, so it keeps its shortcuts under Xwayland)"
+  fi
+  key_part "X11: " "-x11" "$to"
   grep -q 'system-key grab' "$out/stream-x11.log" && failed=1 || failed=0
   check "$((1 - failed))" "X11: lumen logged no system-key grab failure"
   kill "$lumen_pid"
@@ -309,7 +336,7 @@ else
     grep -q "^fired:$marker" "$out/xvfb-keys.txt" && kept=0 || kept=1
     check "$kept" "Xvfb: with Input grab on, the stand-in shortcut $marker did not fire"
   done
-  host_keys "Xvfb: " "$out/host-keys-xvfb.txt" "$since"
+  host_keys "Xvfb: " "$out/host-keys-xvfb.txt" "$since" host
   grep -q 'system-key grab' "$out/stream-xvfb.log" && failed=1 || failed=0
   check "$((1 - failed))" "Xvfb: lumen logged no system-key grab failure"
   # The mouse, which the Xwayland run cannot drive: steps of 2, under X's acceleration threshold. Known: the
