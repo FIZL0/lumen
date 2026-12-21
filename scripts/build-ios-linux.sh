@@ -21,7 +21,7 @@ bundle="${IOS_BUNDLE_ID:-com.ryha.lumen}"
 
 missing() { echo "build-ios-linux.sh: $*" >&2; exit 69; }
 # newest GLOB...: the highest version among the folders that exist
-newest() { local d; for d in "$@"; do [ -d "$d" ] && echo "$d"; done | sort -V | tail -1; }
+newest() { local d; for d in "$@"; do if [ -d "$d" ]; then echo "$d"; fi; done | sort -V | tail -1; }
 
 tc="${SWIFT_TOOLCHAIN:-$(newest "$HOME"/.local/share/swift/swift-*)}"
 [ -x "$tc/usr/bin/swiftc" ] || missing "no Swift toolchain (swift.org, for Linux) in ~/.local/share/swift; or set SWIFT_TOOLCHAIN"

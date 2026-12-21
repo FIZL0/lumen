@@ -2,7 +2,7 @@
 
 Done: `scripts/iphone-check.sh build` falls back to a Linux build when the Mac does not answer. The IPA it makes is for Live checks.
 
-PHONE CHECK: pending
+PHONE CHECK: passed (2026-12-21, T69): the Linux-built IPA ran the whole `iphone-check.sh all` on the iPhone 15 Pro. See journal/2026-12-21-T69-iphone-check-pass.
 
 ## What was done
 
@@ -19,6 +19,8 @@ PHONE CHECK: pending
 ## Checked
 
 - Mac off: ssh timed out. `scripts/iphone-check.sh build` fell back and built the IPA. `sign` signed it.
+- Phone (T69, 2026-12-21, Mac still off): `IPHONE_ME=T69 TEST_HOST_BIND=<this desktop's LAN address> scripts/iphone-check.sh all` exited 0 with its PASS line on the first run, in 2 min 16 s, on the iPhone 15 Pro over the LAN. The host step passed with the Mac off, and the phone step passed.
+- With no Swift toolchain or no iOS SDK in the default folders, `build-ios-linux.sh` exits 69 and names what is missing. The spec review found that it used to stop with no message; fixed. This machine's environment sets SWIFT_TOOLCHAIN and IOS_SDK, so a build with both unset was run too: it finds them and builds.
 
 ## Not verified
 
