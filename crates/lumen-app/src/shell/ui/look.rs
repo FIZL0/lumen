@@ -595,10 +595,9 @@ pub fn title_bar(ui: &mut Ui, title: &str, trailing: impl FnOnce(&mut Ui)) {
     nav_bar_over(ui, ABOVE_BAR, title, |_| {}, trailing);
 }
 
-/// A pushed screen's top bar: a pointed back button with `back` on it, and the title. True when the button was
-/// tapped.
-pub fn back_bar(ui: &mut Ui, title: &str, back: &str) -> bool {
-    let back = |ui: &mut Ui| ios5::back_button(ui, back).clicked();
+/// A pushed screen's top bar: a pointed back button and the title. True when Back was tapped.
+pub fn back_bar(ui: &mut Ui, title: &str) -> bool {
+    let back = |ui: &mut Ui| ios5::back_button(ui, "Back").clicked();
     nav_bar_over(ui, ABOVE_BAR, title, back, |_| {}).0
 }
 

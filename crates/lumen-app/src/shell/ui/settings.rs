@@ -229,9 +229,9 @@ pub fn show(ui: &mut egui::Ui, s: &mut Settings) -> SettingsOutcome {
     let list = open_list(ui.ctx());
     let mut back = look::back_pressed(ui.ctx());
     match list {
-        None => back |= page(ui, "Settings", "Back", |ui| groups(ui, s)),
+        None => back |= page(ui, "Settings", false, |ui| groups(ui, s)),
         Some(list) => {
-            back |= page(ui, list.title(), "Settings", |ui| {
+            back |= page(ui, list.title(), true, |ui| {
                 ui.add_space(14.0);
                 look::group(ui, |g| list.rows(g, s));
             });
@@ -247,14 +247,29 @@ pub fn show(ui: &mut egui::Ui, s: &mut Settings) -> SettingsOutcome {
     }
 }
 
-/// A screen with a back button that says `back`, and `body` scrolling under the bar. True when Back was tapped.
-fn page(ui: &mut egui::Ui, title: &str, back: &str, body: impl FnOnce(&mut egui::Ui)) -> bool {
+/// The Settings screen itself (`list` is false) or a list of choices, whose back button says Settings: `body` scrolls
+/// under the bar. True when the back button was tapped.
+fn page(ui: &mut egui::Ui, title: &str, list: bool, body: impl FnOnce(&mut egui::Ui)) -> bool {
     let narrow = ui.available_width() < look::NARROW_WIDTH;
     let margin = if narrow { 12 } else { 24 };
+    let bar = egui::Margin {
+        left: margin,
+        right: margin,
+        // `back_bar` covers 4 points above it, `nav_bar` none.
+        top: if list { 0 } else { 4 },
+        bottom: 4,
+    };
     let tapped = egui::Frame::new()
-        .inner_margin(egui::Margin::symmetric(margin, 4))
+        .inner_margin(bar)
         .show(ui, |ui| {
-            look::column(ui, |ui| look::back_bar(ui, title, back))
+            look::column(ui, |ui| {
+                if list {
+                    let back = |ui: &mut egui::Ui| look::ios5::back_button(ui, "Settings");
+                    look::nav_bar(ui, title, back, |_| {}).0.clicked()
+                } else {
+                    look::back_bar(ui, title)
+                }
+            })
         })
         .inner;
     // One place scrolled to for each page: back from a list, Settings is where it was.
