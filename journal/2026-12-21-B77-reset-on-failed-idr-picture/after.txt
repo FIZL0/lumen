@@ -1,0 +1,26 @@
+     Running tests/decode_feed.rs (target/debug/deps/decode_feed-0ee0fe28928aee61)
+
+running 20 tests
+test a_dead_decoder_is_replaced_by_a_new_one_that_starts_at_an_idr_frame ... ok
+test a_decoder_error_flushes_and_waits_for_an_idr_frame ... ok
+test a_decoder_that_cannot_be_made_again_is_tried_again_on_the_next_failure ... ok
+test a_decoder_that_fails_again_after_its_reset_is_not_reset_for_ever ... ok
+test a_decoder_that_gave_a_picture_since_its_reset_is_reset_again_and_not_replaced ... ok
+test a_decoder_that_only_takes_frames_after_its_reset_is_replaced ... ok
+test a_decoder_that_works_after_its_reset_is_kept ... ok
+test a_decoder_whose_every_picture_fails_is_reset_once_and_then_replaced ... ok
+test a_decoder_whose_every_picture_fails_late_is_reset_once_and_then_replaced ... ok
+test a_failure_in_send_and_one_in_the_picture_count_together ... ok
+test a_predicted_frame_whose_picture_failed_does_not_reset_the_decoder ... ok
+test a_predicted_frames_late_error_is_not_taken_for_the_next_idr_frames ... ok
+test a_decoder_that_only_gives_errors_does_not_hang_the_step ... ok
+test a_second_repeated_full_flushes_and_then_waits_for_an_idr_frame ... ok
+test an_error_instead_of_a_picture_asks_once_for_an_idr_frame_and_waits_for_it ... ok
+test an_idr_frame_whose_picture_failed_is_asked_for_again ... ok
+test an_error_while_a_full_decoder_is_emptied_loses_a_predicted_frame_but_not_an_idr_frame ... ok
+test frames_that_go_in_are_not_dropped ... ok
+test errors_left_in_the_decoder_are_not_taken_for_the_next_idr_frames ... ok
+test full_twice_asks_for_an_idr_frame_and_drops_predicted_frames_until_it_comes ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
