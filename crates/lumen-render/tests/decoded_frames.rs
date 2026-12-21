@@ -52,7 +52,10 @@ fn skip(why: &str) -> Option<Gpu> {
 }
 
 fn fixture(name: &str) -> Vec<u8> {
-    let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+    // Cargo sets this at run time too; the compiled path may be a checkout that is gone (T92).
+    let root = std::env::var("CARGO_MANIFEST_DIR")
+        .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_owned());
+    let path = format!("{root}/tests/fixtures/{name}");
     std::fs::read(&path).unwrap_or_else(|e| panic!("read {path}: {e}"))
 }
 
