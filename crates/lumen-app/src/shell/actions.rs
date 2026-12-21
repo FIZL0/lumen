@@ -42,9 +42,13 @@ impl LumenApp {
                 }
             }
             Action::PasteAsTyping => {
-                let typed = self.win.as_mut().map(|w| {
-                    clipboard::paste_as_typing(&mut clipboard::system_clipboard(&mut w.egui))
-                });
+                let typed = match (&mut self.win, &mut self.screen) {
+                    (Some(w), Screen::Stream(s)) => Some(clipboard::paste_as_typing(
+                        &mut clipboard::system_clipboard(&mut w.egui),
+                        &mut s.keyboard,
+                    )),
+                    _ => None,
+                };
                 match typed {
                     Some(Ok(packets)) => self.send(packets),
                     Some(Err(why)) => tracing::info!("Paste as typing: {why}"),

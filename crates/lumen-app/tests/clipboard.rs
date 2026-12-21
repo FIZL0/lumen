@@ -6,8 +6,9 @@ use lumen_app::clipboard::{
     Clipboard, ClipboardMode, ClipboardSync, HostRequest, MAX_SYNC_BYTES, MAX_TYPING_BYTES,
     PasteRefusal, paste_as_typing,
 };
+use lumen_app::keymap::HostKeyboard;
 use lumen_proto::http::{ClipboardRefusal, HostError, HostKind};
-use lumen_proto::input::text_packets;
+use lumen_proto::input::{InputPacket, Key, Modifiers, key_packet, magic, text_packets};
 
 /// A local clipboard that counts its writes.
 #[derive(Default)]
@@ -218,29 +219,111 @@ fn the_setting_off_syncs_nothing_with_apollo() {
     assert_eq!(sync.focus_lost(), None);
 }
 
-#[test]
-fn sunshine_fallback_types_the_clipboard() {
-    let mut local = FakeClipboard::with("héllo ✓");
-    let packets = paste_as_typing(&mut local).unwrap();
-    assert_eq!(packets, text_packets("héllo ✓"));
-    assert!(!packets.is_empty());
+/// What Paste as typing sends for a clipboard holding `text`.
+fn pasted(text: &str) -> Vec<InputPacket> {
+    let mut local = FakeClipboard::with(text);
+    let packets = paste_as_typing(&mut local, &mut HostKeyboard::default()).unwrap();
     assert_eq!(local.sets, 0, "typing leaves the clipboard alone");
+    packets
+}
+
+fn is_text(p: &InputPacket) -> bool {
+    p.bytes[4..8] == magic::UTF8_TEXT.to_le_bytes()
+}
+
+/// A key pressed and let go, with Shift around it when `shift`.
+fn tap(key: Key, shift: bool) -> Vec<InputPacket> {
+    let held = if shift {
+        Modifiers::SHIFT
+    } else {
+        Modifiers::NONE
+    };
+    let mut packets = vec![key_packet(key, true, held), key_packet(key, false, held)];
+    if shift {
+        packets.insert(0, key_packet(Key::LeftShift, true, held));
+        packets.push(key_packet(Key::LeftShift, false, Modifiers::NONE));
+    }
+    packets
+}
+
+// B44: Sunshine on Linux types a text packet as Ctrl+Shift+U, hex digits, Enter, so a shell ran "65", "63", ...
+#[test]
+fn plain_ascii_is_pasted_as_key_presses() {
+    use Key::*;
+    let want: Vec<_> = [E, C, H, O, Space, P, A, S, T, E, D]
+        .into_iter()
+        .flat_map(|k| tap(k, false))
+        .collect();
+    let got = pasted("echo pasted");
+    assert!(!got.iter().any(is_text), "a Unicode packet was sent");
+    assert_eq!(got, want);
+}
+
+#[test]
+fn shifted_characters_enter_and_tab_are_pasted_as_key_presses() {
+    let want: Vec<_> = [
+        (Key::H, true),
+        (Key::I, false),
+        (Key::Digit1, true),
+        (Key::Tab, false),
+        (Key::Slash, false),
+        (Key::Enter, false),
+        (Key::Enter, false),
+    ]
+    .into_iter()
+    .flat_map(|(k, shift)| tap(k, shift))
+    .collect();
+    assert_eq!(pasted("Hi!\t/\r\n\n"), want);
+}
+
+#[test]
+fn every_printable_ascii_character_is_pasted_without_a_unicode_packet() {
+    let ascii: String = (' '..='~').collect();
+    assert!(!pasted(&ascii).iter().any(is_text));
+}
+
+#[test]
+fn other_characters_are_pasted_as_unicode_packets() {
+    let mut want = tap(Key::H, false);
+    want.extend(text_packets("é"));
+    want.extend(tap(Key::L, false));
+    want.extend(text_packets("✓"));
+    assert_eq!(pasted("hél✓"), want);
+}
+
+#[test]
+fn keys_the_host_still_holds_are_let_go_before_the_paste() {
+    let mut kb = HostKeyboard::default();
+    kb.packet(Key::LeftCtrl, true);
+    let mut want = vec![key_packet(Key::LeftCtrl, false, Modifiers::NONE)];
+    want.extend(tap(Key::C, false));
+    assert_eq!(
+        paste_as_typing(&mut FakeClipboard::with("c"), &mut kb),
+        Ok(want)
+    );
 }
 
 #[test]
 fn sunshine_fallback_refuses_empty_and_too_long_texts() {
+    let mut kb = HostKeyboard::default();
     assert_eq!(
-        paste_as_typing(&mut FakeClipboard::default()),
+        paste_as_typing(&mut FakeClipboard::default(), &mut kb),
         Err(PasteRefusal::Empty)
     );
     assert_eq!(
-        paste_as_typing(&mut FakeClipboard::with("")),
+        paste_as_typing(&mut FakeClipboard::with(""), &mut kb),
         Err(PasteRefusal::Empty)
     );
     let long = "z".repeat(MAX_TYPING_BYTES + 1);
     assert_eq!(
-        paste_as_typing(&mut FakeClipboard::with(&long)),
+        paste_as_typing(&mut FakeClipboard::with(&long), &mut kb),
         Err(PasteRefusal::TooLong(MAX_TYPING_BYTES + 1))
     );
-    assert!(paste_as_typing(&mut FakeClipboard::with(&"z".repeat(MAX_TYPING_BYTES))).is_ok());
+    assert!(
+        paste_as_typing(
+            &mut FakeClipboard::with(&"z".repeat(MAX_TYPING_BYTES)),
+            &mut kb
+        )
+        .is_ok()
+    );
 }

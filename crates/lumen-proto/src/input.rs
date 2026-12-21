@@ -14,7 +14,7 @@
 //! Clipboard: docs/protocol.md section 9.5 lists Apollo's clipboard as the HTTPS `/actions/clipboard` pair, not
 //! an input or control message (control message `0x3001` is a logging stub on the Host and stays out of the
 //! base client), so this module has nothing to encode for it. Typing text into the Host, the fallback for plain
-//! Sunshine, is [`text_packets`].
+//! Sunshine, is [`key_packet`] for the characters a US keyboard has and [`text_packets`] for the rest.
 
 use crate::control::channel;
 
@@ -246,6 +246,9 @@ pub fn key_packet(key: Key, down: bool, modifiers: Modifiers) -> InputPacket {
 
 /// Text typed into the Host as UTF-8, split into packets of at most [`TEXT_CHUNK_MAX`] bytes that never cut a
 /// character in two. Empty text gives no packets.
+///
+/// Sunshine on Linux types each character as Ctrl+Shift+U, its hex digits and Enter, which many apps show as
+/// they are: send a character that has a key as [`key_packet`]s instead.
 pub fn text_packets(text: &str) -> Vec<InputPacket> {
     let mut packets = Vec::new();
     let mut start = 0;
