@@ -13,13 +13,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     /// Watch for winit's window. Call before `lumen_main`.
     static func install() {
-        // Posted from inside winit's makeKeyAndVisible, so the window has its scene before Rust first draws in it.
-        // No queue: the block must run there and then.
+        // Posted from inside winit's makeKeyAndVisible. No queue, so the block runs there and then: with a scene
+        // already connected (the usual order), the window is in it before Rust first draws.
         NotificationCenter.default.addObserver(
             forName: UIWindow.didBecomeVisibleNotification, object: nil, queue: nil
         ) { note in
             // By name, as iOS opens windows of its own (the soft keyboard's).
-            guard let window = note.object as? UIWindow, appWindow == nil,
+            guard let window = note.object as? UIWindow,
                 NSStringFromClass(type(of: window)) == "WinitUIWindow"
             else { return }
             appWindow = window

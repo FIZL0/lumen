@@ -22,6 +22,8 @@ Done: the iOS app has a scene lifecycle, so built with the iOS 27 SDK it opens o
 - after-iphone.jpg: launch, the Add a computer sheet with typed text, after Home and back, sideways, then upright again. The names of the person's computers are painted over.
 - The same code linked with SDK version 26.0 (as Xcode 26.3 on the Mac does) also launches and stays in front (state 4).
 
+- After the spec review, a new winit window replaces the remembered one. The final code, linked as SDK 27.1, passed the same phone check again (launch, typing, Home and back, turning both ways).
+
 ## Decisions
 
 - Adopt the scene lifecycle rather than pin the SDK version, because a pin only postpones the break.
@@ -36,7 +38,7 @@ Done: the iOS app has a scene lifecycle, so built with the iOS 27 SDK it opens o
 
 - winit logs many "processing non RedrawRequested event after the main event loop: AboutToWait" warnings. They were in B39's log from before this change too, so they are not new.
 - The build recipe is B39's. The build script was scratch and is not committed; a follow-up task is filed for it.
-- Left as found: the phone is unlocked for others. lumen (the fixed build, linked as SDK 26.0) is installed over the earlier one. Saved data is kept.
+- Left behind: the phone's shared lock is released and its screen is off. lumen (the final code, linked as SDK 27.1) is installed over the earlier one. Saved data is kept.
 
 ## Not verified
 
