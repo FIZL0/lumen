@@ -1,0 +1,147 @@
+//! Draws a frame: the screens, the overlays and what was tapped on them.
+
+use std::sync::atomic::Ordering;
+use std::time::Instant;
+
+use super::{LumenApp, Screen, field_keys, overlay, safe_area, soft_keys, ui};
+use crate::stats::StatusNotice;
+
+impl LumenApp {
+    pub(super) fn draw(&mut self) {
+        // The newest decoded frame, if one came since the last redraw.
+        self.slot.signalled.store(false, Ordering::Release);
+        let frame = self.slot.frame.lock().unwrap().take();
+        let Some(win) = self.win.as_mut() else { return };
+        // Every screen change asks for a redraw, so the home indicator follows the screen from here.
+        win.home_indicator.follow(&win.window, &self.screen);
+        if let Some(frame) = frame
+            && let Err(e) = win.gpu.upload(&frame)
+        {
+            tracing::warn!("present frame: {e}");
+        }
+
+        let mut raw = win.egui.take_egui_input(&win.window);
+        raw.events.extend(self.field_keys.take_events());
+        if let Some(insets) = safe_area::platform_insets(&win.window) {
+            raw.safe_area_insets = Some(insets);
+        }
+        let mut action = None;
+        let mut pair_action = ui::pair::Action::None;
+        let mut extra_keys_tap = None;
+        let mut edge_menu_tap = None;
+        let mut toolbar = None;
+        let streaming = matches!(self.screen, Screen::Stream(_));
+        if let Screen::Stream(s) = &mut self.screen {
+            s.sheet_visible = s
+                .prefix_since
+                .is_some_and(|t| t.elapsed() >= overlay::combo_sheet::HOLD);
+            // The hint goes after its time, or once the prefix is held (the cheat sheet takes over).
+            if s.prefix_since.is_some() || s.hint_until.is_some_and(|t| Instant::now() >= t) {
+                s.hint_until = None;
+            }
+            if s.notice
+                .as_ref()
+                .is_some_and(|n| !n.showing(Instant::now()))
+            {
+                s.notice = None;
+            }
+        }
+        let ctx = self.egui_ctx.clone();
+        // Screens stay clear of the status bar, the Dynamic Island, cutouts and system bars.
+        let output = ctx.run_ui(raw, |ui| {
+            safe_area::inside(ui, |ui| match &self.screen {
+                Screen::Hosts => {
+                    action = self
+                        .hosts_screen
+                        .show(ui, &self.rows, &mut self.config.settings);
+                }
+                Screen::Pairing {
+                    host, address, pin, ..
+                } => {
+                    // The pairing sheet slides over the Host list.
+                    self.hosts_screen.show_behind(ui, &self.rows);
+                    pair_action = ui::pair::show(ui, host, address, pin.as_deref());
+                }
+                Screen::Connecting { host } => {
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(ui.available_height() * 0.4);
+                        ui.spinner();
+                        ui.label(format!("Connecting to {host}…"));
+                    });
+                }
+                Screen::Stream(s) => {
+                    let ctx = ui.ctx().clone();
+                    overlay::stats::show(
+                        &ctx,
+                        s.stats_level,
+                        s.stats.as_ref(),
+                        &s.status,
+                        &s.codec_text,
+                        s.bitrate_kbps,
+                        s.started,
+                        s.notice.as_ref().map(StatusNotice::text),
+                    );
+                    if s.sheet_visible {
+                        overlay::combo_sheet::show(&ctx, s.engine.bindings(), &s.host_commands);
+                    }
+                    if s.hint_until.is_some() {
+                        let prefix = overlay::combo_sheet::prefix_text(s.engine.bindings());
+                        overlay::hint::show(&ctx, &prefix);
+                    }
+                    if soft_keys::PHONE {
+                        let (tap, rect) =
+                            overlay::extra_keys::show(&ctx, &s.soft_keys.keys, s.engine.bindings());
+                        extra_keys_tap = tap;
+                        toolbar = Some(rect);
+                        if s.edge_menu {
+                            edge_menu_tap = overlay::edge_menu::show(&ctx, &s.host_commands);
+                        }
+                    }
+                }
+            })
+        });
+        if let Screen::Stream(s) = &mut self.screen {
+            s.soft_keys.toolbar = toolbar;
+        }
+        win.egui
+            .handle_platform_output(&win.window, output.platform_output.clone());
+        if field_keys::NEEDED {
+            self.field_keys
+                .update(!streaming && output.platform_output.ime.is_some());
+        }
+        self.field_keys.note_focus(ctx.memory(|m| m.focused()));
+        let ppp = output.pixels_per_point;
+        let repaint = output
+            .viewport_output
+            .values()
+            .any(|v| v.repaint_delay.is_zero());
+        win.gpu.render(streaming, &ctx, output, ppp);
+        if repaint && self.redraw_later.ask() {
+            win.window.request_redraw();
+        }
+
+        match pair_action {
+            ui::pair::Action::None => {}
+            ui::pair::Action::Cancel => {
+                if let Screen::Pairing { task, .. } = &self.screen {
+                    // Dropping the pairing future sends the pairing cancel request to the Host.
+                    task.abort();
+                    self.screen = Screen::Hosts;
+                    self.redraw();
+                }
+            }
+            ui::pair::Action::UseOneTimePin { pin, passphrase } => {
+                self.start_one_time_pin_pairing(pin, passphrase)
+            }
+        }
+        if let Some(action) = action {
+            self.hosts_action(action);
+        }
+        if let Some(tap) = extra_keys_tap {
+            self.extra_keys_tap(tap);
+        }
+        if let Some(tap) = edge_menu_tap {
+            self.edge_menu_tap(tap);
+        }
+    }
+}

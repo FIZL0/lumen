@@ -7,7 +7,7 @@
 //!
 //! What a person wants: the Stream notices (through `link_watch`), the window says it is reconnecting, and a new
 //! Stream starts without the person picking the Host again. The window shows its reconnecting notice and starts
-//! the Stream again exactly when [`StreamRestarts::after`] answers [`AfterStream::Restart`] (shell/mod.rs), so
+//! the Stream again exactly when [`StreamRestarts::after`] answers [`AfterStream::Restart`] (shell/stream.rs), so
 //! that answer stands in for the window here: the shell itself needs a real window.
 
 use std::net::{SocketAddr, UdpSocket};

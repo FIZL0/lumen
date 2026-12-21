@@ -1,0 +1,302 @@
+//! The Host list and what starts from it: discovery, pairing, Wake and connecting.
+
+use lumen_proto::discover::DiscoveredHost;
+use lumen_proto::http::App;
+
+use super::ui::hosts::HostsAction;
+use super::{LumenApp, Screen, UserEvent, look_again, paired, ui};
+use crate::config::{AppConfig, SavedHost};
+use crate::hosts::{self, Connected};
+
+/// The saved, paired Host that `target` names: its name, its `uniqueid` or one of its addresses.
+pub(super) fn find_saved(config: &AppConfig, target: &str) -> Option<String> {
+    let joined = lumen_proto::discover::parse_address(target)
+        .ok()
+        .map(|(h, p)| hosts::join_address(&h, p));
+    config
+        .hosts
+        .iter()
+        .find(|h| {
+            h.paired
+                && (h.name.eq_ignore_ascii_case(target)
+                    || h.unique_id == target
+                    || joined.as_ref().is_some_and(|j| h.addresses.contains(j)))
+        })
+        .map(|h| h.unique_id.clone())
+}
+
+impl LumenApp {
+    pub(super) fn refresh(&mut self) {
+        self.hosts_screen.searching = true;
+        let config = self.config.clone();
+        let proxy = self.proxy.clone();
+        self.runtime.spawn(async move {
+            let found = hosts::discover_hosts(&config).await;
+            let _ = proxy.send_event(UserEvent::Discovered(found));
+        });
+    }
+
+    /// A look for Hosts ended: look again now, a little later, or not ([`look_again`]).
+    pub(super) fn after_look(&mut self) {
+        let on_host_list = matches!(self.screen, Screen::Hosts);
+        let found_nearby = self.discovered.iter().any(|d| {
+            d.addresses
+                .iter()
+                .any(|a| matches!(a.source, lumen_proto::discover::Source::Mdns))
+        });
+        match self.look_again.on_look_ended(on_host_list, found_nearby) {
+            look_again::Next::Now => self.refresh(),
+            look_again::Next::Later => {
+                let proxy = self.proxy.clone();
+                self.runtime.spawn(async move {
+                    tokio::time::sleep(look_again::LOOK_AGAIN_AFTER).await;
+                    let _ = proxy.send_event(UserEvent::LookAgain);
+                });
+            }
+            look_again::Next::Stop => {}
+        }
+    }
+
+    pub(super) fn start_pairing(&mut self, address: String) {
+        let pin = hosts::generate_pin();
+        let (store, config, proxy, p) = (
+            self.store.clone(),
+            self.config.clone(),
+            self.proxy.clone(),
+            pin.clone(),
+        );
+        let addr = address.clone();
+        let task = self.runtime.spawn(async move {
+            let result = hosts::pair_host(&store, &config, &addr, &p).await;
+            let _ = proxy.send_event(UserEvent::Paired(result));
+        });
+        let host = self
+            .rows
+            .iter()
+            .find(|r| r.addresses.contains(&address))
+            .map(|r| r.name.clone())
+            .unwrap_or_else(|| address.clone());
+        self.screen = Screen::Pairing {
+            host,
+            address,
+            pin: Some(pin),
+            task,
+        };
+    }
+
+    /// Pairs with Apollo's one-time PIN instead of the PIN shown: the PIN pairing is given up (its cancel
+    /// request goes to the Host) and a one-time PIN pairing starts on the same address.
+    pub(super) fn start_one_time_pin_pairing(&mut self, otp: String, passphrase: String) {
+        let Screen::Pairing {
+            host,
+            address,
+            task: pin_task,
+            ..
+        } = std::mem::replace(&mut self.screen, Screen::Hosts)
+        else {
+            return;
+        };
+        pin_task.abort();
+        let (store, config, proxy, addr) = (
+            self.store.clone(),
+            self.config.clone(),
+            self.proxy.clone(),
+            address.clone(),
+        );
+        let task = self.runtime.spawn(async move {
+            // Once the PIN pairing is dropped its cancel request is on its way; the one-time PIN pairing
+            // waits for it (lumen_proto::pair), so it cannot end the new session on the Host.
+            let _ = pin_task.await;
+            let result = hosts::pair_host_otp(&store, &config, &addr, &otp, &passphrase).await;
+            let _ = proxy.send_event(UserEvent::Paired(result));
+        });
+        self.screen = Screen::Pairing {
+            host,
+            address,
+            pin: None,
+            task,
+        };
+        self.redraw();
+    }
+
+    pub(super) fn saved_host(&self, key: &str) -> Option<SavedHost> {
+        self.config.host(key).cloned().or_else(|| {
+            let row = self.rows.iter().find(|r| {
+                r.unique_id == key || r.addresses.first().map(String::as_str) == Some(key)
+            })?;
+            Some(SavedHost {
+                name: row.name.clone(),
+                unique_id: row.unique_id.clone(),
+                addresses: row.addresses.clone(),
+                paired: row.paired,
+                mac: row.mac.map(|m| m.to_string()),
+            })
+        })
+    }
+
+    pub(super) fn start_connect(&mut self, key: String) {
+        let Some(mut host) = self.saved_host(&key) else {
+            return;
+        };
+        // Discovery may know more addresses (a LAN address and a Tailscale one): try them all.
+        if let Some(row) = self.rows.iter().find(|r| r.unique_id == host.unique_id) {
+            for a in &row.addresses {
+                if !host.addresses.contains(a) {
+                    host.addresses.push(a.clone());
+                }
+            }
+        }
+        let (store, config, proxy) = (self.store.clone(), self.config.clone(), self.proxy.clone());
+        self.screen = Screen::Connecting {
+            host: host.name.clone(),
+        };
+        self.runtime.spawn(async move {
+            let result = async {
+                let connected = hosts::connect(&store, &config, &host).await?;
+                let app = hosts::desktop_app(&connected.client).await?;
+                Ok((connected, app))
+            }
+            .await;
+            let _ = proxy.send_event(UserEvent::Connected(result));
+        });
+    }
+
+    /// Sends Wake to the offline Host of the row with this key; the Host list says how it went.
+    pub(super) fn start_wake(&mut self, key: String) {
+        let Some(row) = self
+            .rows
+            .iter()
+            .find(|r| r.unique_id == key || r.addresses.first().map(String::as_str) == Some(&key))
+            .cloned()
+        else {
+            return;
+        };
+        let proxy = self.proxy.clone();
+        self.runtime.spawn(async move {
+            let result = hosts::wake_host(&row).await;
+            let _ = proxy.send_event(UserEvent::Woke(row.name, result));
+        });
+    }
+
+    pub(super) fn hosts_action(&mut self, action: HostsAction) {
+        self.hosts_screen.message = None;
+        match action {
+            HostsAction::Refresh => self.refresh(),
+            HostsAction::Pair(address) => self.start_pairing(address),
+            HostsAction::PairOneTimePin(address) => {
+                self.start_pairing(address);
+                // The pairing sheet opens on Apollo's one-time PIN form instead of the PIN.
+                if let Screen::Pairing { pin: Some(pin), .. } = &self.screen {
+                    ui::pair::open_one_time_pin_form(&self.egui_ctx, pin);
+                }
+            }
+            HostsAction::Add(address) => match lumen_proto::discover::parse_address(&address) {
+                Ok((host, port)) => {
+                    let joined = hosts::join_address(&host, port);
+                    self.config.upsert_host(SavedHost {
+                        name: String::new(),
+                        unique_id: String::new(),
+                        addresses: vec![joined],
+                        paired: false,
+                        mac: None,
+                    });
+                    self.hosts_screen.address.clear();
+                    self.save_config();
+                    self.refresh();
+                }
+                Err(e) => self.hosts_screen.message = Some(e.to_string()),
+            },
+            HostsAction::Connect(key) => self.start_connect(key),
+            HostsAction::Forget(key) => {
+                if self.config.remove_host(&key) {
+                    let _ = self.store.remove_host_cert(&key);
+                } else {
+                    self.config
+                        .hosts
+                        .retain(|h| h.addresses.first() != Some(&key));
+                }
+                self.save_config();
+            }
+            HostsAction::Wake(key) => self.start_wake(key),
+            HostsAction::SettingsChanged => self.save_config(),
+        }
+        self.redraw();
+    }
+
+    /// A look for Hosts ended with these.
+    pub(super) fn on_discovered(&mut self, found: Vec<DiscoveredHost>) {
+        self.hosts_screen.searching = false;
+        // Saved Hosts learn their uniqueid and name when they answer.
+        for d in &found {
+            let addresses: Vec<String> = d
+                .addresses
+                .iter()
+                .map(|a| hosts::join_address(&a.address, a.port))
+                .collect();
+            self.config
+                .learn_host(&d.unique_id, &d.info.hostname, &addresses);
+        }
+        self.discovered = found;
+        self.save_config();
+        self.redraw();
+        self.after_look();
+    }
+
+    /// A pairing ended.
+    pub(super) fn on_paired(&mut self, result: Result<SavedHost, String>) {
+        if !matches!(self.screen, Screen::Pairing { .. }) {
+            return;
+        }
+        self.screen = Screen::Hosts;
+        match result {
+            Ok(host) => {
+                self.hosts_screen.message = Some(format!("Paired with {}", host.name));
+                // Not save_config: it would rebuild the rows from discovery alone.
+                self.rows = paired::rows_after_pairing(&mut self.config, &self.discovered, host);
+                if let Err(e) = self.store.save(&self.config) {
+                    self.hosts_screen.message = Some(format!("Could not save settings: {e}"));
+                }
+                // Discovery now looks at the saved address too, so the row stays online.
+                self.refresh();
+            }
+            Err(e) => self.hosts_screen.message = Some(format!("Pairing failed: {e}")),
+        }
+        self.redraw();
+    }
+
+    /// Wake was sent, or could not be.
+    pub(super) fn on_woke(&mut self, name: String, result: Result<usize, String>) {
+        self.hosts_screen.message = Some(match result {
+            Ok(_) => format!(
+                "Wake sent to {name} ({}). Tap Look again once it has started.",
+                hosts::WAKE_LAN_ONLY
+            ),
+            Err(e) => format!("Could not wake {name}: {e}"),
+        });
+        self.redraw();
+    }
+
+    /// The Host answered a connect, with the app to stream.
+    pub(super) fn on_connected(&mut self, result: Result<(Connected, App), String>) {
+        if !matches!(self.screen, Screen::Connecting { .. }) {
+            return;
+        }
+        match result {
+            Ok((connected, app)) => {
+                // Over pinned HTTPS the Host gives its MAC: keep it for Wake.
+                if self
+                    .config
+                    .remember_mac(&connected.info.unique_id, connected.info.mac.as_deref())
+                {
+                    self.save_config();
+                }
+                self.begin_stream(connected, app)
+            }
+            Err(e) => {
+                self.screen = Screen::Hosts;
+                self.hosts_screen.message = Some(format!("Could not connect: {e}"));
+            }
+        }
+        self.redraw();
+    }
+}

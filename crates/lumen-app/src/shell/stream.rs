@@ -1,0 +1,352 @@
+//! The Stream's life: setting it up, its session events, setting it up again and ending it.
+
+use std::sync::Arc;
+use std::time::Instant;
+
+use lumen_input::ComboEngine;
+use lumen_proto::displays::HostDisplay;
+use lumen_proto::http::App;
+
+use super::frames::Sink;
+use super::portrait_mode::explain_portrait;
+use super::{LumenApp, Screen, Streaming, overlay, soft_keys, touch};
+use crate::clipboard::{ClipboardMode, ClipboardSync};
+use crate::hosts::Connected;
+use crate::keymap::HostKeyboard;
+use crate::more_settings;
+use crate::portrait::{self, Strategy};
+use crate::resolution::{Limits, ResizeTracker, auto_bitrate_kbps, restart_needs_relaunch};
+use crate::server_commands::HostCommands;
+use crate::session::{
+    AfterStream, Session, SessionEvent, StreamRequest, StreamRestarts, next_display,
+};
+use crate::stats::{self, StatsLevel, StatusNotice};
+
+impl LumenApp {
+    /// The refresh rate of the screen the window is on, in thousandths of a hertz, when the platform says it.
+    pub(super) fn screen_millihertz(&self) -> Option<u32> {
+        self.win
+            .as_ref()?
+            .window
+            .current_monitor()?
+            .refresh_rate_millihertz()
+    }
+
+    /// Starts (or starts again) the Stream of `s` at `base` (the size from the resolution setting and the
+    /// window), turned for Portrait mode or the device's rotation.
+    pub(super) fn launch_stream(&mut self, s: &mut Streaming, base: (u32, u32)) {
+        self.generation += 1;
+        let settings = &self.config.settings;
+        let screen_millihertz = self.screen_millihertz();
+        let fps = settings.fps.fps(screen_millihertz);
+        let virtual_display = settings.virtual_display_for(&s.connected.info.unique_id);
+        let strategy = Strategy::for_host(&s.connected.info, virtual_display);
+        let plan = s.portrait.plan(
+            base,
+            self.window_size(),
+            portrait::follows_device(),
+            strategy,
+        );
+        let size = plan.size;
+        if let Some(w) = &mut self.win {
+            w.gpu.presenter.rotation = plan.rotation;
+            w.gpu.presenter.scaling = settings.scaling.mode();
+            // A new Stream starts fitted; the same Stream started again keeps its picture zoom.
+            w.gpu.presenter.zoom = s.trackpad.zoom();
+        }
+        let request = StreamRequest {
+            connected: s.connected.clone(),
+            app: s.app.clone(),
+            width: size.0,
+            height: size.1,
+            fps,
+            bitrate_kbps: if settings.bitrate_kbps > 0 {
+                settings.bitrate_kbps
+            } else {
+                auto_bitrate_kbps(size.0, size.1, fps)
+            },
+            codec: settings.codec,
+            chroma: settings.chroma,
+            virtual_display,
+            audio: settings.audio,
+            display: s.display.clone(),
+        };
+        s.bitrate_kbps = request.bitrate_kbps;
+        let sink = Arc::new(Sink {
+            generation: self.generation,
+            proxy: self.proxy.clone(),
+            slot: self.slot.clone(),
+        });
+        s.session = Some(Session::start(self.runtime.handle(), request, sink));
+        s.generation = self.generation;
+        s.size = size;
+        s.started = false;
+        s.status = format!("Setting up {}x{}…", size.0, size.1);
+        tracing::info!(width = size.0, height = size.1, fps, screen_millihertz, rotation = ?plan.rotation, "setting up the Stream");
+        explain_portrait(s, virtual_display, self.window_size());
+        self.resize.stream_started(base);
+    }
+
+    /// Sets the running Stream up again at `base` (a new window size, or Portrait mode turned on or off).
+    pub(super) fn restart_stream(&mut self, base: (u32, u32)) {
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        s.restart_at = Some(base);
+        // Apollo makes its virtual display when the app starts and keeps its size on `/resume`: end the
+        // app so the next `/launch` makes a display of the new size. Other Hosts take the new size on
+        // `/resume` (Sunshine sets its display mode when no Stream is active).
+        let relaunch = restart_needs_relaunch(
+            s.connected.info.kind(),
+            self.config
+                .settings
+                .virtual_display_for(&s.connected.info.unique_id),
+        );
+        match &s.session {
+            Some(session) => session.stop(relaunch),
+            None => {
+                let Screen::Stream(mut s) = std::mem::replace(&mut self.screen, Screen::Hosts)
+                else {
+                    unreachable!()
+                };
+                s.restart_at = None;
+                self.launch_stream(&mut s, base);
+                self.screen = Screen::Stream(s);
+            }
+        }
+    }
+
+    pub(super) fn begin_stream(&mut self, connected: Connected, app: App) {
+        let host_name = connected.info.hostname.clone();
+        let connected_kind = connected.info.kind();
+        let host_commands = HostCommands::for_host(&connected.info);
+        let clipboard_queue = self.clipboard_worker(connected.client.clone());
+        let mut s = Box::new(Streaming {
+            host_name,
+            connected,
+            app,
+            session: None,
+            generation: 0,
+            size: (0, 0),
+            started: false,
+            restart_at: None,
+            restarts: StreamRestarts::new(),
+            portrait: self.config.settings.portrait,
+            display: None,
+            stats: None,
+            stats_level: StatsLevel::Off,
+            bitrate_kbps: 0,
+            codec_text: String::new(),
+            engine: ComboEngine::new(more_settings::with_prefix(
+                &self.input.combos,
+                self.config.settings.combo_prefix,
+            )),
+            keyboard: HostKeyboard::default(),
+            prefix_since: None,
+            sheet_visible: false,
+            hint_until: None,
+            notice: None,
+            portrait_explained: false,
+            soft_keys: soft_keys::SoftKeys::default(),
+            status: String::new(),
+            trackpad: touch::TouchTrackpad::for_choice(
+                self.config.settings.touch,
+                self.input.gestures.clone(),
+                self.win.as_ref().map_or(1.0, |w| w.window.scale_factor()),
+            ),
+            edge_menu: false,
+            clipboard: ClipboardSync::new(ClipboardMode::for_host(
+                connected_kind,
+                self.config.settings.clipboard_sync,
+            )),
+            clipboard_queue,
+            host_commands,
+        });
+        self.resize = ResizeTracker::new(self.config.settings.resolution, Limits::default());
+        let size = self.resize.initial(self.window_size());
+        self.launch_stream(&mut s, size);
+        self.screen = Screen::Stream(s);
+        let fullscreen = self
+            .win
+            .as_ref()
+            .is_some_and(|w| w.window.fullscreen().is_some());
+        self.apply_grab_choice(fullscreen);
+    }
+
+    pub(super) fn end_stream(&mut self, message: Option<String>) {
+        self.set_grab(false);
+        if let Some(w) = &self.win {
+            w.window.set_fullscreen(None);
+            if let Screen::Stream(s) = &self.screen
+                && s.soft_keys.keys.soft_keyboard_shown()
+            {
+                soft_keys::show(&w.window, false);
+            }
+        }
+        self.screen = Screen::Hosts;
+        self.hosts_screen.message = message;
+        self.refresh();
+    }
+
+    /// Frames show which decoder decodes them: the overlay names that one, not the one opened at the start.
+    pub(super) fn on_decoded_by(&mut self, generation: u64, decoder: &str) {
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        if generation != s.generation {
+            return;
+        }
+        if stats::follow_decoder(&mut s.codec_text, &mut s.status, decoder) {
+            tracing::info!("frames are decoded by {decoder}");
+        }
+    }
+
+    pub(super) fn on_session_event(&mut self, generation: u64, event: SessionEvent) {
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        if generation != s.generation {
+            return;
+        }
+        match event {
+            SessionEvent::Started {
+                width,
+                height,
+                codec,
+                decoder,
+                pen_touch,
+            } => {
+                s.started = true;
+                // Touch passthrough on a Host without pen and touch support is Direct touch.
+                let released = s.trackpad.host_takes_touch(pen_touch);
+                if let Some(session) = &s.session {
+                    for p in released {
+                        session.send_input(p);
+                    }
+                }
+                s.codec_text = stats::codec_text(width, height, codec, &decoder);
+                s.status = s.codec_text.clone();
+                tracing::info!("the Stream started");
+                // A Stream started again after a busy drop: say why the picture froze for a while longer.
+                if let Some(notice) = &mut s.notice {
+                    notice.picture_back(Instant::now());
+                }
+                // The first Stream ever names the Key combo prefix once. Phones skip it: their Streams are
+                // driven by touch, and the prefix needs a hardware keyboard.
+                if !soft_keys::PHONE && self.config.take_prefix_hint() {
+                    s.hint_until = Some(Instant::now() + overlay::hint::SHOW_FOR);
+                    if let Err(e) = self.store.save(&self.config) {
+                        tracing::warn!("could not remember the prefix hint: {e}");
+                    }
+                }
+                // The Host clipboard is reachable once the Stream is up: send it the local text.
+                self.send_local_clipboard();
+            }
+            SessionEvent::Stats(stats) => s.stats = Some(stats),
+            ended @ (SessionEvent::Ended(_) | SessionEvent::Dropped { .. }) => {
+                s.session = None;
+                let after = s.restarts.after(&ended, Instant::now());
+                let size = match (s.restart_at.take(), after) {
+                    (Some(size), _) => Some(size),
+                    // The Host dropped the Stream while this computer was too busy: start it again (the app
+                    // still runs on the Host, so this is a `/resume`) at the size it had.
+                    (None, Some(AfterStream::Restart)) => None,
+                    (None, after) => {
+                        let name = s.host_name.clone();
+                        let why = match after {
+                            Some(AfterStream::End(why)) => why,
+                            _ => None,
+                        };
+                        self.end_stream(why.map(|e| format!("Stream with {name} ended: {e}")));
+                        return;
+                    }
+                };
+                let busy_drop = size.is_none();
+                let window = self.window_size();
+                let size = size.unwrap_or_else(|| {
+                    self.resize
+                        .current()
+                        .unwrap_or_else(|| self.resize.initial(window))
+                });
+                let Screen::Stream(mut s) = std::mem::replace(&mut self.screen, Screen::Hosts)
+                else {
+                    unreachable!()
+                };
+                self.launch_stream(&mut s, size);
+                if busy_drop {
+                    let stalled = match ended {
+                        SessionEvent::Dropped { stalled } => stalled,
+                        _ => std::time::Duration::ZERO,
+                    };
+                    if crate::session::dropped_while_busy(stalled) {
+                        tracing::info!(
+                            "the Host dropped the Stream while this computer was busy; starting it again"
+                        );
+                    } else {
+                        tracing::info!(
+                            "the Host stopped answering (a restart or a network change); starting the Stream again"
+                        );
+                    }
+                    let notice = StatusNotice::restart(stalled);
+                    s.status = notice.text().to_string();
+                    s.notice = Some(notice);
+                }
+                self.screen = Screen::Stream(s);
+                self.redraw();
+                return;
+            }
+        }
+        self.redraw();
+    }
+
+    /// The Host's display list came for the next display Key combo: set the Stream up again on the display
+    /// after the current one. Hosts without a display list (Apollo, Sunshine) answer with an error.
+    pub(super) fn switch_display(
+        &mut self,
+        generation: u64,
+        result: Result<Option<Vec<HostDisplay>>, String>,
+    ) {
+        let window = self.window_size();
+        let base = self
+            .resize
+            .current()
+            .unwrap_or_else(|| self.resize.initial(window));
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        if s.generation != generation || s.restart_at.is_some() {
+            return;
+        }
+        let displays = match result {
+            Ok(Some(d)) => d,
+            Ok(None) => {
+                s.status = "This Host cannot switch displays".into();
+                self.redraw();
+                return;
+            }
+            Err(e) => {
+                s.status = format!("Could not get the Host's displays: {e}");
+                self.redraw();
+                return;
+            }
+        };
+        let Some(next) = next_display(&displays, s.display.as_deref()) else {
+            s.status = "The Host has only one display".into();
+            self.redraw();
+            return;
+        };
+        tracing::info!(display = %next.name, "switching the Host display");
+        s.display = Some(next.id.clone());
+        s.status = format!("Switching to {}…", next.name);
+        // End the app too, so the Stream comes back with `/launch`: the Host picks its display when the app
+        // starts, and `/resume` may keep the old one.
+        match &s.session {
+            Some(session) => {
+                s.restart_at = Some(base);
+                session.stop(true);
+            }
+            None => self.restart_stream(base),
+        }
+        self.redraw();
+    }
+}
