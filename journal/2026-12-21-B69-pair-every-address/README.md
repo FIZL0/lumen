@@ -28,12 +28,19 @@ Yes. On main's code, the new test `pair_reaches_the_host_on_its_second_address` 
 
 All 5 tests of `pair_addresses.rs` pass. The log is `after.txt`.
 
+## Live check
+
+Done on the release build from `scripts/app-user.sh`, with headless sway and the Sunshine Test host. For this check only, the script saved a silent address (it takes a connection and never answers) before the Host's own.
+
+- The Test host forgot lumen. Connect gave the alert, and its Pair opened the sheet.
+- The sheet waited (`waiting.png`), then showed the PIN, and the web page port changed to the port of the address that answered.
+- The PIN typed on the Test host was accepted, and the row is paired again (`paired.png`).
+
 ## Limits
 
 - A silent address takes up to 5 s to give up on (the request timeout). With several addresses, the sheet says "Making a PIN…" until one answers.
 
 ## Not verified
 
-- The taps in the running app, and the PIN waiting for the address. The test calls the same functions the Host list calls, but does not draw the shell.
-- Pairing over real LAN and Tailscale addresses with a real Host.
+- Pairing over real LAN and Tailscale addresses (the live check used two local ones).
 - One-time PIN pairing with a real Apollo. It shares the address choice.
