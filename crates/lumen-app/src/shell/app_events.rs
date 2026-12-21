@@ -14,7 +14,7 @@ use super::gpu::Gpu;
 use super::host_list::find_saved;
 use super::pacing::Pacer;
 use super::stream_input::{modifier_state, set_picture};
-use super::{LumenApp, Screen, UserEvent, Window_, home_indicator, overlay, pacing, screen_time, soft_keys};
+use super::{LumenApp, Screen, UserEvent, Window_, home_indicator, overlay, pacing, refresh_rate, screen_time, soft_keys};
 use crate::portrait::PortraitChoice;
 use crate::stats::StatusNotice;
 
@@ -66,6 +66,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             gpu,
             egui,
             home_indicator: home_indicator::HomeIndicator::default(),
+            refresh_rate: refresh_rate::RefreshRate::default(),
         });
         if soft_keys::PHONE {
             soft_keys::setup(event_loop);
@@ -99,6 +100,12 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                 }
                 event_loop.exit();
                 return;
+            }
+            WindowEvent::Touch(t) => {
+                if let Some(w) = &mut self.win {
+                    w.refresh_rate.wanted.touch(t.id, t.phase);
+                    w.refresh_rate.follow(&w.window);
+                }
             }
             WindowEvent::Occluded(covered) => self.keep_awake_for_window(!covered),
             WindowEvent::Resized(size) => {

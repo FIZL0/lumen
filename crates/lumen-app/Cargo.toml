@@ -77,13 +77,14 @@ features = ["std", "UIApplication", "UIPasteboard", "UIResponder"]
 [target.'cfg(target_os = "ios")'.dependencies.objc2-foundation]
 version = "0.3"
 default-features = false
-features = ["std", "NSString"]
+features = ["std", "NSRunLoop", "NSString"]
 
 # When the screen takes each picture (`shell/screen_time.rs`): Metal's presented handler, on wgpu's own layer.
+# `shell/refresh_rate.rs`: the display link.
 [target.'cfg(target_os = "ios")'.dependencies.objc2-quartz-core]
 version = "0.3"
 default-features = false
-features = ["std", "CABase", "CALayer", "CAMetalLayer", "objc2-core-foundation", "objc2-metal"]
+features = ["std", "CABase", "CADisplayLink", "CAFrameRateRange", "CALayer", "CAMetalLayer", "objc2-core-foundation", "objc2-metal"]
 
 [target.'cfg(target_os = "ios")'.dependencies.objc2-metal]
 version = "0.3"

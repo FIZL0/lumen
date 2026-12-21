@@ -4,7 +4,15 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use lumen_app::shell::pacing::{LATE, LEAD, LOST, MARGIN, Pacer, REFRESH, SLACK};
+use lumen_app::shell::pacing::{LATE, LOST, MARGIN, Pacer, REFRESH, SLACK, lead};
+use lumen_app::shell::refresh_rate::Wanted;
+use winit::event::TouchPhase;
+
+/// [`lead`] at 60 Hz.
+const LEAD: Duration = lead(REFRESH);
+
+/// A 120 Hz screen's refresh.
+const FAST: Duration = Duration::from_nanos(8_333_333);
 
 const TICK: Duration = Duration::from_micros(100);
 
@@ -18,6 +26,7 @@ fn run(arrivals: &[Duration], paced: bool) -> Vec<Duration> {
 fn run_on(arrivals: &[Duration], paced: bool, every: Duration, lead: Duration) -> Vec<Duration> {
     let start = Instant::now();
     let mut pacer = Pacer::default();
+    pacer.refresh_every(every);
     // Pictures on their way: number, its frame's arrival, when it was drawn.
     let mut queue: VecDeque<(u64, Duration, Duration)> = VecDeque::new();
     let (mut newest, mut took) = (None, Vec::new());
@@ -187,12 +196,11 @@ fn a_redraw_held_again_has_a_new_time() {
 
 #[test]
 fn a_screen_twice_as_fast_shows_every_frame_and_none_later() {
-    let fast = REFRESH / 2;
     for ms in 0..16 {
         let arrivals = steady(Duration::from_millis(ms));
-        let took = run_on(&arrivals, true, fast, LEAD - fast);
+        let took = run_on(&arrivals, true, FAST, lead(FAST));
         assert_eq!(took.len(), 60, "frames {ms} ms after a refresh");
-        assert!(took.iter().all(|t| *t <= LEAD + TICK), "{took:?}");
+        assert!(took.iter().all(|t| *t <= lead(FAST) + FAST + TICK), "{took:?}");
     }
 }
 
@@ -227,4 +235,59 @@ fn a_picture_the_screen_never_showed_holds_nothing_for_long() {
     let id = pacer.drawn(now + LOST);
     pacer.on_screen(id, None);
     assert!(pacer.ask(now + LOST));
+}
+
+#[test]
+fn a_120_fps_stream_on_a_120_hz_screen_shows_every_frame_with_none_left_waiting() {
+    for tenths in 0..83 {
+        let phase = Duration::from_micros(100 * tenths);
+        let mut arrivals: Vec<Duration> = (1..=120).map(|i| i * FAST + phase).collect();
+        let took = run_on(&arrivals, true, FAST, lead(FAST));
+        assert_eq!(took.len(), 120, "frames {phase:?} after a refresh");
+        assert!(took.iter().all(|t| *t <= lead(FAST) + FAST + TICK));
+        // One more frame within a refresh: soon none is behind.
+        arrivals.push(10 * FAST + phase + Duration::from_millis(3));
+        arrivals.sort_unstable();
+        let took = run_on(&arrivals, true, FAST, lead(FAST));
+        assert!(*took.last().unwrap() <= lead(FAST) + FAST + TICK);
+    }
+}
+
+#[test]
+fn the_pacer_counts_with_the_screens_real_refresh_time() {
+    // One picture on its way: the time a second one is held until, on a screen of this speed.
+    let held = |refresh: Duration| {
+        let now = Instant::now();
+        let mut pacer = Pacer::default();
+        pacer.refresh_every(refresh);
+        // No refresh time: the last real one counts still.
+        pacer.refresh_every(Duration::ZERO);
+        pacer.refresh_every(Duration::from_secs(1));
+        let first = pacer.drawn(now - 2 * refresh);
+        pacer.on_screen(first, Some(now));
+        assert!(pacer.ask(now));
+        pacer.drawn(now);
+        assert!(!pacer.ask(now));
+        pacer.retry_at().unwrap() - now
+    };
+    // Both are drawn for the refresh after the one the picture on its way takes, the second.
+    assert_eq!(held(REFRESH), 3 * REFRESH - LEAD - MARGIN);
+    assert_eq!(held(FAST), 3 * FAST - lead(FAST) - MARGIN);
+}
+
+#[test]
+fn the_top_rate_is_asked_for_only_while_something_moves() {
+    let mut wanted = Wanted::default();
+    assert!(!wanted.now(), "an idle screen");
+    wanted.touch(1, TouchPhase::Started);
+    assert!(wanted.now(), "a finger is down, before anything moved");
+    wanted.touch(2, TouchPhase::Started);
+    wanted.touch(1, TouchPhase::Ended);
+    wanted.drawn(true, false);
+    wanted.touch(2, TouchPhase::Cancelled);
+    assert!(wanted.now(), "a sheet slides on");
+    wanted.drawn(false, false);
+    assert!(!wanted.now(), "it came to rest");
+    wanted.drawn(false, true);
+    assert!(wanted.now(), "a Stream shows");
 }

@@ -208,6 +208,8 @@ impl LumenApp {
             .viewport_output
             .values()
             .any(|v| v.repaint_delay.is_zero());
+        win.refresh_rate.wanted.drawn(repaint, streaming);
+        win.refresh_rate.follow(&win.window);
         let presented = win.gpu.render(streaming, &ctx, output, ppp);
         if presented && streaming {
             let shown = self.slot.unshown.lock().unwrap().take();
