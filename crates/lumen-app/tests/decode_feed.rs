@@ -12,6 +12,8 @@ use lumen_proto::video::{FrameKind, VideoFrame};
 #[derive(Default)]
 struct FakeDecoder {
     answers: VecDeque<Result<(), DecodeError>>,
+    /// What each `receive` answers: an error, or no picture yet (also once the script is empty).
+    outputs: VecDeque<Option<DecodeError>>,
     /// The first byte of each frame the decoder took.
     taken: Vec<u8>,
     resets: usize,
@@ -41,7 +43,10 @@ impl VideoDecoder for FakeDecoder {
         answer
     }
     fn receive(&mut self) -> Result<Option<DecodedFrame>, DecodeError> {
-        Ok(None)
+        match self.outputs.pop_front().flatten() {
+            Some(e) => Err(e),
+            None => Ok(None),
+        }
     }
     fn flush(&mut self) -> Result<(), DecodeError> {
         Ok(())
@@ -269,4 +274,98 @@ fn a_decoder_that_works_after_its_reset_is_kept() {
         later.reset && !later.reopen,
         "a frame went in since the reset: reset, not remade"
     );
+}
+
+/// A decode that failed in the decoder's output, as VideoToolbox reports it.
+fn failed_picture() -> Option<DecodeError> {
+    Some(DecodeError::Backend("VideoToolbox decode failed".into()))
+}
+
+#[test]
+fn an_error_instead_of_a_picture_asks_once_for_an_idr_frame_and_waits_for_it() {
+    // Frame 1 is fine; frame 2 goes in, and its picture is an error.
+    let mut decoder = FakeDecoder {
+        outputs: vec![None, failed_picture()].into(),
+        ..FakeDecoder::default()
+    };
+    let mut feeder = DecodeFeed::new();
+
+    assert!(!feed(&mut feeder, &mut decoder, 1, Idr).dropped);
+    let failed = feed(&mut feeder, &mut decoder, 2, Predicted);
+    assert!(
+        failed.request_idr,
+        "a picture that failed breaks the next ones: ask for an IDR frame"
+    );
+    assert!(failed.dropped);
+
+    for index in 3..=5 {
+        let fed = feed(&mut feeder, &mut decoder, index, Predicted);
+        assert!(
+            fed.dropped,
+            "predicted frame {index} must wait for the IDR frame"
+        );
+        assert!(!fed.request_idr, "one IDR request is enough");
+    }
+    assert_eq!(feed(&mut feeder, &mut decoder, 6, Idr), Fed::default());
+    assert_eq!(
+        feed(&mut feeder, &mut decoder, 7, Predicted),
+        Fed::default()
+    );
+    assert_eq!(decoder.taken, vec![1, 2, 6, 7]);
+}
+
+#[test]
+fn an_idr_frame_whose_picture_failed_is_asked_for_again() {
+    let mut decoder = FakeDecoder {
+        outputs: vec![failed_picture(), None, failed_picture()].into(),
+        ..FakeDecoder::default()
+    };
+    let mut feeder = DecodeFeed::new();
+    assert!(feed(&mut feeder, &mut decoder, 1, Predicted).request_idr);
+    assert!(feed(&mut feeder, &mut decoder, 2, Idr).request_idr);
+    assert!(feed(&mut feeder, &mut decoder, 3, Predicted).dropped);
+    assert_eq!(feed(&mut feeder, &mut decoder, 4, Idr), Fed::default());
+}
+
+#[test]
+fn an_error_while_a_full_decoder_is_emptied_loses_a_predicted_frame_but_not_an_idr_frame() {
+    let full_with_a_failed_picture = || FakeDecoder {
+        answers: vec![Err(DecodeError::Full)].into(),
+        outputs: vec![failed_picture()].into(),
+        ..FakeDecoder::default()
+    };
+
+    let mut decoder = full_with_a_failed_picture();
+    let mut feeder = DecodeFeed::new();
+    let failed = feed(&mut feeder, &mut decoder, 1, Predicted);
+    assert!(failed.dropped && failed.request_idr);
+    assert!(decoder.taken.is_empty(), "its reference frame failed");
+
+    // The error is an earlier frame's: an IDR frame does not need that one.
+    let mut decoder = full_with_a_failed_picture();
+    let mut feeder = DecodeFeed::new();
+    assert_eq!(feed(&mut feeder, &mut decoder, 1, Idr), Fed::default());
+    assert_eq!(decoder.taken, vec![1]);
+}
+
+#[test]
+fn errors_left_in_the_decoder_are_not_taken_for_the_next_idr_frames() {
+    let mut decoder = FakeDecoder {
+        outputs: vec![failed_picture(), failed_picture()].into(),
+        ..FakeDecoder::default()
+    };
+    let mut feeder = DecodeFeed::new();
+    assert!(feed(&mut feeder, &mut decoder, 1, Predicted).request_idr);
+    assert_eq!(feed(&mut feeder, &mut decoder, 2, Idr), Fed::default());
+}
+
+#[test]
+fn a_decoder_that_only_gives_errors_does_not_hang_the_step() {
+    let mut decoder = FakeDecoder {
+        outputs: (0..1000).map(|_| failed_picture()).collect(),
+        ..FakeDecoder::default()
+    };
+    let mut feeder = DecodeFeed::new();
+    assert!(feed(&mut feeder, &mut decoder, 1, Idr).request_idr);
+    assert!(decoder.outputs.len() > 900, "it stops after a few errors");
 }
