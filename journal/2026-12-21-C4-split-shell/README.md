@@ -23,7 +23,8 @@ Done: `crates/lumen-app/src/shell/mod.rs` (2125 lines) is split by area with no 
 - Two one-off scripts, kept in the session scratchpad and not committed: one cut the files by line ranges; the other compared old and new code lines. The only differences are the method wrappers, mod lines and re-wraps.
 - `cargo clippy -p lumen-app --all-targets`: clean.
 - `scripts/check-targets.sh`: no errors or warnings. It runs `cargo check` only (no build, link or run) for the host, aarch64-apple-ios, aarch64-linux-android, x86_64-pc-windows-gnu and aarch64-apple-darwin.
-- Test gate: `cargo test --locked --workspace`, run before done.
+- Test gate: `cargo test --locked --workspace` passed.
+- Spec review: no behaviour change found. It noted a stale line reference in B37, now covered by a `plan note`.
 
 ## Not verified
 
