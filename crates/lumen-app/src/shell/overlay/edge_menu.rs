@@ -24,7 +24,7 @@ pub enum EdgeMenuTap {
 }
 
 /// The most the title, Cancel and the space around them take of the sheet's height, in points.
-const AROUND: f32 = 120.0;
+const AROUND: f32 = 124.0;
 
 /// The menu's actions, in order. Input grab and fullscreen mean nothing on a phone; Ctrl+Alt+Del is left out
 /// until the shell can send it. Every action is here whether or not the person's bindings give it a Key combo.

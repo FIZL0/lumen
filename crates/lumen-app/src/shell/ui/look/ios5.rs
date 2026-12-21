@@ -1214,7 +1214,7 @@ pub fn action_title(ui: &mut Ui, title: &str) {
     let small = font(ui.ctx(), 13.0, false);
     let emboss = (-1.0, black(128));
     paragraph(ui, title, small, Color32::WHITE, emboss, Align::Center);
-    ui.add_space(13.0);
+    ui.add_space(10.0);
 }
 
 /// The dark panel of an action sheet with `body` on it, over the dimmed screen: whether the person tapped beside
@@ -1242,7 +1242,8 @@ pub fn action_panel<R>(
                 let column = ui.max_rect().shrink2(vec2(side, 0.0));
                 ui.scope_builder(egui::UiBuilder::new().max_rect(column), |ui| {
                     ui.set_width(column.width());
-                    ui.add_space(15.0);
+                    // Clear of the pale gloss at the top, so white text is readable.
+                    ui.add_space(22.0);
                     let out = body(ui);
                     ui.add_space(22.0);
                     out
