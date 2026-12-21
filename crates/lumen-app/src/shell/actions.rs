@@ -8,6 +8,7 @@ use winit::window::Fullscreen;
 
 use super::{LumenApp, Screen, UserEvent};
 use crate::clipboard;
+use crate::host_combos::HostCombo;
 use crate::keymap::HostKeyboard;
 use crate::permissions;
 use crate::session::no_display_list;
@@ -16,8 +17,21 @@ use crate::stats::StatusNotice;
 /// The packets of Send Ctrl+Alt+Del for a Touch gesture or the Edge menu: the keys the Key combo sends, after a
 /// key-up for each key the engine still holds down on the Host.
 pub fn ctrl_alt_del(engine: &mut ComboEngine, keyboard: &mut HostKeyboard) -> Vec<InputPacket> {
-    engine
-        .run_action(Action::SendCtrlAltDel)
+    host_packets(engine.run_action(Action::SendCtrlAltDel), keyboard)
+}
+
+/// The packets of a Host key combo chosen in the More keys panel or the Edge menu: its keys down in order and up in
+/// reverse, after a key-up for each key the engine still holds down on the Host.
+pub fn host_combo(
+    combo: &HostCombo,
+    engine: &mut ComboEngine,
+    keyboard: &mut HostKeyboard,
+) -> Vec<InputPacket> {
+    host_packets(engine.send_chord(&combo.keys()), keyboard)
+}
+
+fn host_packets(outputs: Vec<Output>, keyboard: &mut HostKeyboard) -> Vec<InputPacket> {
+    outputs
         .into_iter()
         .filter_map(|output| match output {
             Output::Host(event) => keyboard.engine_event(event),
@@ -139,6 +153,20 @@ impl LumenApp {
                 Output::Action(action) => self.run_action(action),
             }
         }
+    }
+
+    /// Sends the person's Host key combo number `index`. It goes alone: modifiers latched in the Extra-keys row are
+    /// dropped, as Ctrl+Alt+Del drops them.
+    pub(super) fn run_host_combo(&mut self, index: usize) {
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        let Some(combo) = self.config.settings.host_combos.get(index) else {
+            return;
+        };
+        s.soft_keys.keys.clear_latched();
+        let packets = host_combo(combo, &mut s.engine, &mut s.keyboard);
+        self.send(packets);
     }
 
     /// Asks the Host to run its command `index` (Apollo's Host commands).

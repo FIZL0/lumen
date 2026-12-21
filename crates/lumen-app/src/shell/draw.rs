@@ -139,6 +139,7 @@ impl LumenApp {
                         overlay::combo_sheet::show(
                             &ctx,
                             s.engine.bindings(),
+                            &self.config.settings.host_combos,
                             &s.host_commands,
                             &s.refused,
                         );
@@ -156,6 +157,7 @@ impl LumenApp {
                             &ctx,
                             &s.soft_keys.keys,
                             s.engine.bindings(),
+                            &self.config.settings.host_combos,
                             height,
                             &s.refused,
                         );
@@ -165,6 +167,7 @@ impl LumenApp {
                             edge_menu_tap = overlay::edge_menu::show(
                                 &ctx,
                                 height,
+                                &self.config.settings.host_combos,
                                 &s.host_commands,
                                 &s.refused,
                             );

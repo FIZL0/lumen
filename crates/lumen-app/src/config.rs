@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::frame_rate::FrameRateChoice;
+use crate::host_combos::HostCombo;
 use crate::more_settings::{GrabChoice, PrefixChoice, ScalingChoice, TouchChoice};
 use crate::portrait::PortraitChoice;
 use crate::resolution::ResolutionChoice;
@@ -100,6 +101,8 @@ pub struct Settings {
     pub touch: TouchChoice,
     /// The Key combo prefix; `None` takes `input.toml`'s (Ctrl+Alt+Shift unless changed there).
     pub combo_prefix: Option<PrefixChoice>,
+    /// The person's own Host key combos, in the order they are shown.
+    pub host_combos: Vec<HostCombo>,
 }
 
 impl Settings {
@@ -143,6 +146,7 @@ impl Default for Settings {
             input_grab: GrabChoice::default(),
             touch: TouchChoice::default(),
             combo_prefix: None,
+            host_combos: Vec::new(),
         }
     }
 }

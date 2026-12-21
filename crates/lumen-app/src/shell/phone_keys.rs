@@ -44,6 +44,10 @@ impl LumenApp {
                 action = press.action;
                 press.packets
             }
+            overlay::extra_keys::Tap::HostCombo(index) => {
+                self.run_host_combo(index);
+                Vec::new()
+            }
             overlay::extra_keys::Tap::Handle(handle) => {
                 s.soft_keys.keys.set_handle(handle);
                 Vec::new()
@@ -86,6 +90,7 @@ impl LumenApp {
         self.send(packets);
         match tap {
             overlay::edge_menu::EdgeMenuTap::Run(action) => self.run_action(action),
+            overlay::edge_menu::EdgeMenuTap::HostCombo(index) => self.run_host_combo(index),
             overlay::edge_menu::EdgeMenuTap::HostCommand(server_commands::Tap::Run(index)) => {
                 self.run_host_command(index)
             }

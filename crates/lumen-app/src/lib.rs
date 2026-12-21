@@ -10,6 +10,7 @@
 //! * [`permissions`]: what an Apollo Host refuses this Client (keyboard, mouse, touch, clipboard).
 //! * [`portrait`]: Portrait mode: the turned Stream size, or a turned picture on Hosts that cannot.
 //! * [`remote`]: whether a Host is reached over a tunnel or the internet, which needs smaller packets.
+//! * [`host_combos`]: the person's own Host key combos (Super+D, Alt+F4), sent from a button or a digit.
 //! * [`hosts`]: the Host list, discovery, pairing and the pinned HTTPS client.
 //! * [`session`]: one Stream: launch, RTSP, control, video, audio and input.
 //! * [`launch_or_resume`]: whether a Stream starts the app on the Host or resumes the running one.
@@ -29,6 +30,7 @@ pub mod decode_feed;
 pub mod frame_rate;
 pub mod frame_times;
 pub mod grab;
+pub mod host_combos;
 pub mod host_stop;
 pub mod hosts;
 pub mod keymap;

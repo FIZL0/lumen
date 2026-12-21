@@ -128,14 +128,34 @@ impl ComboEngine {
                 out
             }
             Action::SendCtrlAltDel => {
-                let mut out = self.release_host_keys();
-                let seq = [Key::LeftCtrl, Key::LeftAlt, Key::Delete];
-                out.extend(seq.iter().map(|&k| Output::Host(KeyEvent::down(k))));
-                out.extend(seq.iter().rev().map(|&k| Output::Host(KeyEvent::up(k))));
-                out
+                self.send_chord(&[Key::LeftCtrl, Key::LeftAlt, Key::Delete])
             }
             other => vec![Output::Action(other)],
         }
+    }
+
+    /// Press `keys` on the Host in order and release them in reverse, after a key-up for every key it still
+    /// holds down.
+    pub fn send_chord(&mut self, keys: &[Key]) -> Vec<Output> {
+        let mut out = self.release_host_keys();
+        out.extend(keys.iter().map(|&k| Output::Host(KeyEvent::down(k))));
+        out.extend(keys.iter().rev().map(|&k| Output::Host(KeyEvent::up(k))));
+        out
+    }
+
+    /// `key` went down where the prefix and `key` send `chord` ([`send_chord`](Self::send_chord)). None when the
+    /// prefix is not held, when an action is bound to `key`, or for a key-repeat: feed the press to
+    /// [`key`](Self::key) then. Its release always goes there, and never reaches the Host.
+    pub fn key_for_chord(&mut self, key: Key, chord: &[Key]) -> Option<Vec<Output>> {
+        if self.physical.contains(&key)
+            || !self.prefix_held()
+            || self.bindings.action_for(key).is_some()
+        {
+            return None;
+        }
+        self.physical.insert(key);
+        self.combo_keys.insert(key);
+        Some(self.send_chord(chord))
     }
 
     /// Turn input grab on or off (fullscreen-only grab, a menu entry). Turning it off sends a key-up for

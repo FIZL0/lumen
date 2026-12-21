@@ -1,10 +1,11 @@
 //! The edge menu on the phone Stream screen (option A of docs/ux.md): a swipe in from the left edge
 //! ([`crate::shell::touch::EdgeSwipe`]) opens an iOS 5 action sheet with lumen's actions (end the Stream, next
-//! display, stats, paste as typing, Ctrl+Alt+Del, portrait). A tap on one runs it and closes the menu; Cancel or a tap beside
+//! display, stats, paste as typing, Ctrl+Alt+Del, portrait) and the person's Host key combos. A tap on one runs it and closes the menu; Cancel or a tap beside
 //! the sheet closes it.
 
 use lumen_input::Action;
 
+use crate::host_combos::HostCombo;
 use crate::mobile_keys::MoreKey;
 use crate::permissions::Refused;
 use crate::server_commands::{self, HostCommands};
@@ -19,6 +20,8 @@ use crate::soft_keyboard::toolbar_bottom;
 pub enum EdgeMenuTap {
     /// Run this action; the menu closes.
     Run(Action),
+    /// Send the person's Host key combo with this number; the menu closes.
+    HostCombo(usize),
     /// A tap in the Host commands part: ask about one, run it (the menu closes) or go back.
     HostCommand(server_commands::Tap),
     /// Tapped Cancel or beside the sheet: close the menu.
@@ -42,13 +45,14 @@ pub fn label(action: Action) -> String {
     MoreKey::Combo(action).label()
 }
 
-/// Draws the open menu, with the Host's commands under lumen's actions (Apollo): what was tapped in this frame,
+/// Draws the open menu, with the person's Host key combos and the Host's commands (Apollo) under lumen's actions: what was tapped in this frame,
 /// if anything. It ends at the top of a soft keyboard `keyboard` points high now (0 when hidden); rows that do
 /// not fit above it scroll. What the Host refuses this Client stands under the title, and an action it refuses
 /// is grey and takes no tap. While a Host command's question is open, the sheet shows only the question.
 pub fn show(
     ctx: &egui::Context,
     keyboard: f32,
+    combos: &[HostCombo],
     host_commands: &HostCommands,
     refused: &Refused,
 ) -> Option<EdgeMenuTap> {
@@ -93,6 +97,16 @@ pub fn show(
                 if let Some(i) = ios5::glossy_grid(ui, columns, &buttons) {
                     tap = Some(EdgeMenuTap::Run(actions[i]));
                 }
+                if !combos.is_empty() {
+                    ui.add_space(4.0);
+                    ios5::action_title(ui, "Host key combos");
+                    let titles: Vec<String> = combos.iter().map(HostCombo::title).collect();
+                    let buttons: Vec<_> =
+                        titles.iter().map(|t| (t.as_str(), Gloss::Light)).collect();
+                    if let Some(i) = ios5::glossy_grid(ui, columns, &buttons) {
+                        tap = Some(EdgeMenuTap::HostCombo(i));
+                    }
+                }
                 if let Some(t) = host_commands.edge_menu(ui, columns) {
                     tap = Some(EdgeMenuTap::HostCommand(t));
                 }
@@ -109,6 +123,7 @@ pub fn show(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lumen_input::Key;
 
     /// An upright phone, in points.
     const SCREEN: egui::Vec2 = egui::vec2(390.0, 844.0);
@@ -125,7 +140,7 @@ mod tests {
         };
         let mut got = None;
         let mut out = ctx.run_ui(raw, |ui| {
-            got = show(ui.ctx(), 0.0, &HostCommands::default(), refused)
+            got = show(ui.ctx(), 0.0, &[], &HostCommands::default(), refused)
         });
         out.textures_delta.clear();
         got
@@ -222,6 +237,7 @@ mod tests {
         size: egui::Vec2,
         insets: egui::epaint::MarginF32,
         keyboard: f32,
+        combos: Vec<HostCombo>,
         commands: HostCommands,
     }
 
@@ -235,7 +251,13 @@ mod tests {
             };
             let mut tap = None;
             let mut out = self.ctx.run_ui(raw, |ui| {
-                tap = show(ui.ctx(), self.keyboard, &self.commands, &Refused::default());
+                tap = show(
+                    ui.ctx(),
+                    self.keyboard,
+                    &self.combos,
+                    &self.commands,
+                    &Refused::default(),
+                );
             });
             out.textures_delta.clear();
             (tap, out)
@@ -298,7 +320,7 @@ mod tests {
             }
             let top = self.size.y - self.keyboard;
             let mut seen = Vec::new();
-            for _ in 0..8 {
+            for _ in 0..12 {
                 for x in [self.size.x * 0.35, self.size.x * 0.65] {
                     for y in (4..top as i32).step_by(20) {
                         if let Some(tap) = self.tap(egui::pos2(x, y as f32))
@@ -342,6 +364,12 @@ mod tests {
                 bottom,
             },
             keyboard,
+            combos: [Key::D, Key::E]
+                .map(|key| HostCombo {
+                    key: Some(key),
+                    ..Default::default()
+                })
+                .to_vec(),
             commands: commands(),
         };
         [
@@ -361,6 +389,7 @@ mod tests {
         for (hold, phone) in over_keyboard(None) {
             let seen = phone.reached();
             let mut want: Vec<_> = actions().into_iter().map(EdgeMenuTap::Run).collect();
+            want.extend([0, 1].map(EdgeMenuTap::HostCombo));
             want.extend([0, 1].map(|i| EdgeMenuTap::HostCommand(server_commands::Tap::Ask(i))));
             let missed: Vec<_> = want.iter().filter(|t| !seen.contains(t)).collect();
             assert!(missed.is_empty(), "{hold}: behind the keyboard: {missed:?}");

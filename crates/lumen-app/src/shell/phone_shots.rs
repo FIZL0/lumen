@@ -213,7 +213,7 @@ pub fn edge_menu_with(
 ) -> RgbPicture {
     let gpu = Gpu::from_parts(device, queue);
     draw_in(&gpu, size, Some(insets), &SETTLE, |ui| {
-        let _ = edge_menu::show(ui.ctx(), 0.0, commands, &Refused::default());
+        let _ = edge_menu::show(ui.ctx(), 0.0, &[], commands, &Refused::default());
     })
 }
 
@@ -223,7 +223,7 @@ pub fn edge_menu_action(size: egui::Vec2, label: &str) -> Option<lumen_input::Ac
     let frame = |time: f64, events| {
         let mut tap = None;
         let mut out = ctx.run_ui(input_with(size, None, time, events), |ui| {
-            tap = edge_menu::show(ui.ctx(), 0.0, &HostCommands::default(), &Refused::default());
+            tap = edge_menu::show(ui.ctx(), 0.0, &[], &HostCommands::default(), &Refused::default());
         });
         let texts = painted(&out);
         out.textures_delta.clear();
@@ -264,16 +264,16 @@ fn show_refused(ctx: &egui::Context, part: RefusedPart, refused: &Refused) {
     let bindings = lumen_input::Bindings::default();
     match part {
         RefusedPart::EdgeMenu => {
-            edge_menu::show(ctx, 0.0, &HostCommands::default(), refused);
+            edge_menu::show(ctx, 0.0, &[], &HostCommands::default(), refused);
         }
         RefusedPart::CheatSheet => {
-            combo_sheet::show(ctx, &bindings, &HostCommands::default(), refused);
+            combo_sheet::show(ctx, &bindings, &[], &HostCommands::default(), refused);
         }
         RefusedPart::MoreKeys => {
             let mut keys = MobileKeys::new();
             keys.toggle_soft_keyboard();
             keys.toggle_more();
-            extra_keys::show(ctx, &keys, &bindings, 336.0, refused);
+            extra_keys::show(ctx, &keys, &bindings, &[], 336.0, refused);
         }
     }
 }
@@ -349,6 +349,6 @@ pub fn more_keys(
     let bindings = lumen_input::Bindings::default();
     let theme = egui::Theme::Light;
     draw_as(&gpu, size, Some(insets), theme, 2.0, &frames, |ui| {
-        extra_keys::show(ui.ctx(), &keys, &bindings, keyboard, &Refused::default());
+        extra_keys::show(ui.ctx(), &keys, &bindings, &[], keyboard, &Refused::default());
     })
 }

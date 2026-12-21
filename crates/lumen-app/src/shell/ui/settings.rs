@@ -9,7 +9,7 @@ use crate::portrait::PortraitChoice;
 use crate::resolution::ResolutionChoice;
 use crate::shell::soft_keys::PHONE;
 
-use super::{look, transition};
+use super::{host_combos, look, transition};
 
 /// What the person did on the Settings screen this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -155,10 +155,16 @@ fn check_rows<T: Copy + PartialEq>(
 
 /// The row of a setting with a list: its value and a chevron. A tap opens the list.
 fn list_row(g: &mut look::Group<'_>, list: ChoiceList, s: &Settings) {
-    let value = list.value(s);
-    let row = g.tap_row(None, list.title(), None, |ui| {
+    if value_row(g, list.title(), &list.value(s)) {
+        set_open_list(&g.ui.ctx().clone(), Some(list));
+    }
+}
+
+/// A row that opens a page: its value and a chevron on its right. True when tapped.
+fn value_row(g: &mut look::Group<'_>, title: &str, value: &str) -> bool {
+    let row = g.tap_row(None, title, None, |ui| {
         look::chevron(ui);
-        let mut text = egui::RichText::new(&value);
+        let mut text = egui::RichText::new(value);
         // On a pressed row the kit makes all text white.
         if ui.visuals().override_text_color.is_none() {
             text = text.color(look::ios5::palette(ui).detail);
@@ -166,12 +172,10 @@ fn list_row(g: &mut look::Group<'_>, list: ChoiceList, s: &Settings) {
         ui.label(text);
     });
     row.widget_info(|| {
-        let label = format!("{}, {value}", list.title());
+        let label = format!("{title}, {value}");
         egui::WidgetInfo::labeled(egui::Role::Button, true, label)
     });
-    if row.clicked() {
-        set_open_list(&g.ui.ctx().clone(), Some(list));
-    }
+    row.clicked()
 }
 
 /// The row of a setting with a few short choices: a segmented control on its right.
@@ -221,56 +225,91 @@ fn bitrate_slider(ui: &mut egui::Ui, kbps: &mut u32) {
     });
 }
 
-/// Draws the Settings screen, or the list of one setting's choices over it. Its own scroll area: on a phone the
+/// Draws the Settings screen, or over it the list of one setting's choices or the Host key combos. Its own scroll area: on a phone the
 /// groups are taller than the screen.
 pub fn show(ui: &mut egui::Ui, s: &mut Settings) -> SettingsOutcome {
     let before = s.clone();
     let list = open_list(ui.ctx());
+    let combos = host_combos::open(ui.ctx());
     let mut back = look::back_pressed(ui.ctx());
     let id = egui::Id::unique("settings-pages");
-    let depth = |list: &Option<ChoiceList>| u8::from(list.is_some());
-    back |= transition::pages(ui, id, list, depth, |ui, list, live| {
+    let depth = |(list, combos): &(Option<ChoiceList>, Option<host_combos::Page>)| match combos {
+        Some(host_combos::Page::Edit) => 2,
+        Some(host_combos::Page::List) => 1,
+        None => u8::from(list.is_some()),
+    };
+    back |= transition::pages(ui, id, (list, combos), depth, |ui, (list, combos), live| {
         look::apply(ui);
         let mut unchanged = before.clone();
         // The page sliding away changes nothing.
         let s = if live { &mut *s } else { &mut unchanged };
-        match list {
-            None => page(ui, "Settings", false, |ui| groups(ui, s)),
-            Some(list) => page(ui, list.title(), true, |ui| {
+        let s = std::cell::RefCell::new(s);
+        let none = |_: &mut egui::Ui| {};
+        match (combos, list) {
+            (Some(combos), _) => {
+                let to = match combos {
+                    host_combos::Page::List => "Settings",
+                    host_combos::Page::Edit => "Back",
+                };
+                let save = |ui: &mut egui::Ui| {
+                    if *combos == host_combos::Page::Edit {
+                        host_combos::save_button(ui, &mut s.borrow_mut().host_combos);
+                    }
+                };
+                page(ui, combos.title(), Some(to), save, |ui| {
+                    let all = &mut s.borrow_mut().host_combos;
+                    match combos {
+                        host_combos::Page::List => host_combos::list(ui, all),
+                        host_combos::Page::Edit => host_combos::edit_page(ui, all, live),
+                    }
+                })
+            }
+            (None, None) => page(ui, "Settings", None, none, |ui| {
+                groups(ui, &mut s.borrow_mut());
+            }),
+            (None, Some(list)) => page(ui, list.title(), Some("Settings"), none, |ui| {
                 ui.add_space(14.0);
-                look::group(ui, |g| list.rows(g, s));
+                look::group(ui, |g| list.rows(g, &mut s.borrow_mut()));
             }),
         }
     });
-    if back && list.is_some() {
+    if back && let Some(page) = combos {
+        host_combos::back(ui.ctx(), page);
+    } else if back && list.is_some() {
         set_open_list(ui.ctx(), None);
     }
     SettingsOutcome {
         changed: *s != before,
         // Back from a list goes to the Settings screen.
-        back: back && list.is_none(),
+        back: back && list.is_none() && combos.is_none(),
     }
 }
 
-/// The Settings screen itself (`list` is false) or a list of choices, whose back button says Settings: `body` scrolls
-/// under the bar. True when the back button was tapped.
-fn page(ui: &mut egui::Ui, title: &str, list: bool, body: impl FnOnce(&mut egui::Ui)) -> bool {
+/// The Settings screen itself (`over` is None) or a page over it, whose back button says `over`, with `right` at the
+/// right end of its bar: `body` scrolls under the bar. True when the back button was tapped.
+fn page(
+    ui: &mut egui::Ui,
+    title: &str,
+    over: Option<&str>,
+    right: impl FnOnce(&mut egui::Ui),
+    body: impl FnOnce(&mut egui::Ui),
+) -> bool {
     let narrow = ui.available_width() < look::NARROW_WIDTH;
     let margin = if narrow { 12 } else { 24 };
     let bar = egui::Margin {
         left: margin,
         right: margin,
         // `back_bar` covers 4 points above it, `nav_bar` none.
-        top: if list { 0 } else { 4 },
+        top: if over.is_some() { 0 } else { 4 },
         bottom: 4,
     };
     let tapped = egui::Frame::new()
         .inner_margin(bar)
         .show(ui, |ui| {
             look::column(ui, |ui| {
-                if list {
-                    let back = |ui: &mut egui::Ui| look::ios5::back_button(ui, "Settings");
-                    look::nav_bar(ui, title, back, |_| {}).0.clicked()
+                if let Some(over) = over {
+                    let back = |ui: &mut egui::Ui| look::ios5::back_button(ui, over);
+                    look::nav_bar(ui, title, back, right).0.clicked()
                 } else {
                     look::back_bar(ui, title)
                 }
@@ -347,6 +386,10 @@ fn groups(ui: &mut egui::Ui, s: &mut Settings) {
             segments_row(g, "Input grab", &mut s.input_grab, &all);
         }
         list_row(g, ChoiceList::KeyComboPrefix, s);
+        let combos = host_combos::Page::List;
+        if value_row(g, combos.title(), &host_combos::count_text(&s.host_combos)) {
+            host_combos::set_open(g.ui.ctx(), Some(combos));
+        }
     });
 
     look::section(ui, "Sound and clipboard");

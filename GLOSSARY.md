@@ -268,7 +268,7 @@ _In code_: KeyboardHandle, overlay::handle
 _Avoid_: keyboard button, floating button, FAB
 
 **More keys panel**:
-The panel the ⋯ button on the keyboard toolbar opens: a button for each of the person's Key combos, then Home, End, PgUp, PgDn, Insert, Delete, PrintScreen and F1 to F12
+The panel the ⋯ button on the keyboard toolbar opens: a button for each of the person's Host key combos first, then one for each Key combo, then Home, End, PgUp, PgDn, Insert, Delete, PrintScreen and F1 to F12
 _Said_: the ⋯ button, combo buttons and F-keys
 _On screen_: ⋯
 _In code_: MoreKey, more_keys, Tap::More
@@ -415,3 +415,10 @@ On iPhone, a Stream frame not drawn on arrival because an earlier picture alread
 _Said_: a frame that waits its turn
 _In code_: pacing::Pacer, screen_time
 _Avoid_: queued frame, dropped frame
+
+**Host key combo**:
+Keys the person chose to send to the Host together, such as Super+D, added on the Settings screen; unlike a Key combo it does nothing in lumen itself
+_Said_: own key combos, host combos
+_On screen_: Host key combos (Settings, the Edge menu and the Key combo cheat sheet)
+_In code_: host_combos::HostCombo, shell/ui/host_combos.rs
+_Avoid_: macro, shortcut

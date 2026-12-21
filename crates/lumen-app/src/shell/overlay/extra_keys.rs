@@ -2,8 +2,8 @@
 //! (`overlay::handle`) is drawn. While it is shown: one full-width row on top of it, with the extra-keys row
 //! ([`ExtraKey::ROW`], latched Ctrl/Shift/Alt/Super in blue) and the ⋯ button, which scroll sideways under a
 //! finger, and at the right end, always in reach, the button that hides the keyboard. ⋯ opens a second row of
-//! the same kind above it, the More keys: the person's Key combo buttons, Home to PrintScreen and F1 to F12
-//! ([`more_keys`]).
+//! the same kind above it, the More keys: the person's Host key combos, their Key combo buttons, Home to
+//! PrintScreen and F1 to F12 ([`more_keys`]).
 //! The rows look like iOS 5's keyboard, so they read as part of the soft keyboard under them.
 //!
 //! The rows go up and down with the soft keyboard ([`crate::soft_keyboard::height`]). egui's built-in fonts
@@ -12,6 +12,7 @@
 use lumen_input::Bindings;
 
 use super::handle::{self, HandleTap};
+use crate::host_combos::HostCombo;
 use crate::mobile_keys::{ExtraKey, KeyboardHandle, MobileKeys, MoreKey, more_keys};
 use crate::permissions::Refused;
 use crate::shell::ui::look::ios5;
@@ -28,6 +29,8 @@ pub enum Tap {
     More,
     /// A button of the ⋯ panel.
     MoreKey(MoreKey),
+    /// The person's Host key combo with this number, in the ⋯ panel.
+    HostCombo(usize),
     /// The keyboard handle was dragged or let go: where it is now.
     Handle(KeyboardHandle),
 }
@@ -48,6 +51,7 @@ pub fn show(
     ctx: &egui::Context,
     keys: &MobileKeys,
     bindings: &Bindings,
+    combos: &[HostCombo],
     height: f32,
     refused: &Refused,
 ) -> (Option<Tap>, egui::Rect) {
@@ -59,7 +63,7 @@ pub fn show(
         });
         return (tap, rect);
     }
-    let (tap, _, rect) = show_buttons(ctx, keys, bindings, height, refused);
+    let (tap, _, rect) = show_buttons(ctx, keys, bindings, combos, height, refused);
     (tap, rect)
 }
 
@@ -68,6 +72,7 @@ fn show_buttons(
     ctx: &egui::Context,
     keys: &MobileKeys,
     bindings: &Bindings,
+    combos: &[HostCombo],
     height: f32,
     refused: &Refused,
 ) -> (Option<Tap>, Vec<(Tap, egui::Rect)>, egui::Rect) {
@@ -82,6 +87,7 @@ fn show_buttons(
     );
     let mut buttons = Buttons {
         refused: *refused,
+        combos,
         ..Default::default()
     };
     egui::Area::new(egui::Id::unique("lumen-extra-keys"))
@@ -121,6 +127,10 @@ fn show_buttons(
                     "more",
                     row.translate(egui::vec2(0.0, -ROW_HEIGHT)),
                     |ui| {
+                        // First: the person made them to have them at hand.
+                        for i in 0..combos.len() {
+                            buttons.add(ui, Tap::HostCombo(i), false);
+                        }
                         for key in more_keys(bindings) {
                             buttons.add(ui, Tap::MoreKey(key), false);
                         }
@@ -145,17 +155,19 @@ fn scroll_row(ui: &mut egui::Ui, name: &str, rect: egui::Rect, add: impl FnOnce(
 
 /// The buttons drawn so far in this frame, and the one tapped.
 #[derive(Default)]
-struct Buttons {
+struct Buttons<'a> {
     refused: Refused,
+    combos: &'a [HostCombo],
     tap: Option<Tap>,
     drawn: Vec<(Tap, egui::Rect)>,
 }
 
-impl Buttons {
+impl Buttons<'_> {
     fn add(&mut self, ui: &mut egui::Ui, which: Tap, selected: bool) {
         let label = match which {
             Tap::Key(key) if !is_arrow(key) => key.label().to_string(),
             Tap::MoreKey(key) => key.label(),
+            Tap::HostCombo(i) => self.combos[i].title(),
             _ => String::new(),
         };
         let text = ui.painter().layout_no_wrap(
@@ -285,9 +297,9 @@ mod tests {
         let bindings = Bindings::default();
         let mut out = ctx.run_ui(input, |ui| {
             got = if keys.soft_keyboard_shown() || height > 0.0 {
-                show_buttons(ui.ctx(), keys, &bindings, height, &Refused::default())
+                show_buttons(ui.ctx(), keys, &bindings, &[], height, &Refused::default())
             } else {
-                let (tap, rect) = show(ui.ctx(), keys, &bindings, height, &Refused::default());
+                let (tap, rect) = show(ui.ctx(), keys, &bindings, &[], height, &Refused::default());
                 (tap, vec![(Tap::Toggle, rect)], rect)
             }
         });
@@ -563,6 +575,48 @@ mod tests {
     }
 
     #[test]
+    fn host_key_combos_come_first_in_the_more_keys() {
+        let combo = |name: &str, key| HostCombo {
+            name: name.to_string(),
+            modifiers: [lumen_input::Modifier::Super].into(),
+            key: Some(key),
+        };
+        let combos = [
+            combo("Show desktop", lumen_input::Key::D),
+            combo("", lumen_input::Key::E),
+        ];
+        let mut keys = MobileKeys::new();
+        keys.toggle_soft_keyboard();
+        keys.toggle_more();
+        let ctx = egui::Context::default();
+        let draw = |events| {
+            let mut got = (None, Vec::new(), egui::Rect::NOTHING);
+            let bindings = Bindings::default();
+            let refused = Refused::default();
+            let mut out = ctx.run_ui(input(events), |ui| {
+                got = show_buttons(ui.ctx(), &keys, &bindings, &combos, 336.0, &refused);
+            });
+            let texts = crate::shell::phone_shots::painted(&out);
+            out.textures_delta.clear();
+            (got.0, got.1, texts)
+        };
+        draw(vec![]);
+        let (_, buttons, texts) = draw(vec![]);
+        for title in ["Show desktop", "Super+E"] {
+            assert!(texts.iter().any(|(t, _)| t == title), "{title}");
+        }
+        let more = buttons
+            .iter()
+            .filter(|b| matches!(b.0, Tap::HostCombo(_) | Tap::MoreKey(_)));
+        let first: Vec<Tap> = more.map(|b| b.0).take(2).collect();
+        assert_eq!(first, [Tap::HostCombo(0), Tap::HostCombo(1)]);
+        let at = rect_of(&buttons, Tap::HostCombo(1)).center();
+        draw(vec![egui::Event::PointerMoved(at)]);
+        draw(vec![press(at, true)]);
+        assert_eq!(draw(vec![press(at, false)]).0, Some(Tap::HostCombo(1)));
+    }
+
+    #[test]
     fn a_refused_more_key_takes_no_tap() {
         let paste = Tap::MoreKey(MoreKey::Combo(lumen_input::Action::PasteAsTyping));
         let mut keys = MobileKeys::new();
@@ -577,7 +631,7 @@ mod tests {
             let draw = |events| {
                 let mut got = (None, Vec::new(), egui::Rect::NOTHING);
                 let mut out = ctx.run_ui(input(events), |ui| {
-                    got = show_buttons(ui.ctx(), &keys, &Bindings::default(), 336.0, &refused);
+                    got = show_buttons(ui.ctx(), &keys, &Bindings::default(), &[], 336.0, &refused);
                 });
                 out.textures_delta.clear();
                 got
@@ -727,7 +781,7 @@ mod tests {
                                 0.0,
                                 egui::Color32::GRAY,
                             );
-                        show(ui.ctx(), &keys, &bindings, height, &Refused::default());
+                        show(ui.ctx(), &keys, &bindings, &[], height, &Refused::default());
                     });
                     out.append(next);
                 }

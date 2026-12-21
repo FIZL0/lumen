@@ -8,6 +8,7 @@ use winit::keyboard::{ModifiersState, PhysicalKey};
 
 use super::keys::{self, MappedKey};
 use super::{LumenApp, Screen, Window_, soft_keys, stream_focus, touch};
+use crate::host_combos;
 use crate::portrait;
 use crate::server_commands;
 
@@ -78,6 +79,17 @@ impl LumenApp {
                 let Screen::Stream(s) = &mut self.screen else {
                     return;
                 };
+                if pressed && prefix_held {
+                    let combos = &self.config.settings.host_combos;
+                    let digits =
+                        host_combos::chord_keys(combos.len(), s.engine.bindings(), &s.host_commands);
+                    if let Some(i) = digits.iter().position(|&d| d == Some(key))
+                        && let Some(outputs) = s.engine.key_for_chord(key, &combos[i].keys())
+                    {
+                        self.engine_outputs(outputs);
+                        return;
+                    }
+                }
                 let event = if pressed {
                     lumen_input::KeyEvent::down(key)
                 } else {
