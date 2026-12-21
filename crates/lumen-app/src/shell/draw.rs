@@ -3,7 +3,10 @@
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
-use super::{LumenApp, Screen, field_keys, overlay, safe_area, soft_keys, ui};
+use super::ui::connecting::Answer;
+use super::{
+    LumenApp, Screen, field_keys, home_indicator, overlay, safe_area, soft_keys, ui,
+};
 use crate::stats::StatusNotice;
 
 impl LumenApp {
@@ -13,11 +16,16 @@ impl LumenApp {
         let frame = self.slot.frame.lock().unwrap().take();
         let taken = Instant::now();
         let Some(win) = self.win.as_mut() else { return };
-        // Every screen change asks for a redraw, so the home indicator follows the screen from here.
-        win.home_indicator.follow(&win.window, &self.screen);
-        if let Some((frame, times)) = frame {
+        // A frame of another Stream, come late, is not for this screen.
+        let generation = match &self.screen {
+            Screen::Stream(s) => Some(s.generation),
+            _ => None,
+        };
+        let mut first_picture = false;
+        if let Some((_, frame, times)) = frame.filter(|f| Some(f.0) == generation) {
             match win.gpu.upload(&frame) {
                 Ok(()) => {
+                    first_picture = self.connect.as_mut().is_some_and(|c| c.first_picture());
                     let new = (times, taken, Instant::now());
                     let old = self.slot.unshown.lock().unwrap().replace(new);
                     if let Some((times, ..)) = old {
@@ -27,6 +35,12 @@ impl LumenApp {
                 Err(e) => tracing::warn!("present frame: {e}"),
             }
         }
+
+        // The connecting HUD, over the Host list, stays until the first picture is there to show.
+        let waiting = self.connect.as_ref().is_some_and(|c| c.waiting());
+        // Every screen change asks for a redraw, so the home indicator follows the screen from here.
+        let hide = home_indicator::hidden_on(&self.screen) && !waiting;
+        win.home_indicator.follow(&win.window, hide);
 
         let mut raw = win.egui.take_egui_input(&win.window);
         raw.events.extend(self.field_keys.take_events());
@@ -38,7 +52,8 @@ impl LumenApp {
         let mut extra_keys_tap = None;
         let mut edge_menu_tap = None;
         let mut toolbar = None;
-        let streaming = matches!(self.screen, Screen::Stream(_));
+        let mut answer = None;
+        let streaming = generation.is_some() && !waiting;
         if let Screen::Stream(s) = &mut self.screen {
             s.sheet_visible = s
                 .prefix_since
@@ -54,12 +69,16 @@ impl LumenApp {
                 s.notice = None;
             }
             s.portrait_notice
-                .tick(s.started && s.notice.is_none(), Instant::now());
+                .tick(streaming && s.started && s.notice.is_none(), Instant::now());
         }
         let ctx = self.egui_ctx.clone();
         // Screens stay clear of the status bar, the Dynamic Island, cutouts and system bars.
         let output = ctx.run_ui(raw, |ui| {
             safe_area::inside(ui, |ui| match &self.screen {
+                // Under the alert of a failed connect.
+                Screen::Hosts if self.connect.is_some() => {
+                    self.hosts_screen.show_behind(ui, &self.rows);
+                }
                 Screen::Hosts => {
                     action = self
                         .hosts_screen
@@ -81,13 +100,8 @@ impl LumenApp {
                     };
                     pair_action = ui::pair::show(ui, host, address, pin);
                 }
-                Screen::Connecting { host } => {
-                    ui.vertical_centered(|ui| {
-                        ui.add_space(ui.available_height() * 0.4);
-                        ui.spinner();
-                        ui.label(format!("Connecting to {host}…"));
-                    });
-                }
+                Screen::Connecting => self.hosts_screen.show_behind(ui, &self.rows),
+                Screen::Stream(_) if waiting => self.hosts_screen.show_behind(ui, &self.rows),
                 Screen::Stream(s) => {
                     let ctx = ui.ctx().clone();
                     overlay::stats::show(
@@ -128,8 +142,25 @@ impl LumenApp {
                         }
                     }
                 }
-            })
+            });
+            if let Some(connect) = &mut self.connect {
+                safe_area::inside(ui, |ui| {
+                    // The Host list fades from over the first picture.
+                    let cover = connect.cover(ui.ctx());
+                    if streaming && cover > 0.0 {
+                        ui.scope(|ui| {
+                            ui.multiply_opacity(cover);
+                            self.hosts_screen.show_behind(ui, &self.rows);
+                        });
+                    }
+                    answer = connect.show(ui);
+                });
+            }
+            ui::transition::end_frame(ui.ctx());
         });
+        if self.connect.as_ref().is_some_and(|c| c.over()) {
+            self.connect = None;
+        }
         if let Screen::Stream(s) = &mut self.screen {
             s.soft_keys.toolbar = toolbar;
         }
@@ -156,6 +187,19 @@ impl LumenApp {
             win.window.request_redraw();
         }
 
+        if first_picture {
+            self.on_first_picture();
+        }
+        match answer {
+            Some(Answer::Cancel) => self.cancel_connect(),
+            Some(Answer::TryAgain) => {
+                if let Some(connect) = self.connect.take() {
+                    self.start_connect(connect.key().to_string());
+                    self.redraw();
+                }
+            }
+            None => {}
+        }
         match pair_action {
             ui::pair::Action::None => {}
             ui::pair::Action::Cancel => {

@@ -388,3 +388,10 @@ _Said_: why is portrait wide
 _On screen_: Portrait has no tall desktop here: the Host's virtual display driver is not ready. Check it in Apollo.; Portrait has no tall desktop here: this Host cannot make a virtual display.
 _In code_: portrait::no_tall_desktop_reason, portrait::PortraitNotice
 _Avoid_: toast, banner
+
+**Connecting HUD**:
+The dark box with a spinner over the Host list from the tap on a Host until the Stream's first picture shows; it then fades into the Stream
+_Said_: the connecting screen
+_On screen_: Connecting to NAME, Cancel
+_In code_: ui/connecting.rs Connect
+_Avoid_: loading screen, splash

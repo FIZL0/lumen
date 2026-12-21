@@ -3,6 +3,7 @@
 use lumen_proto::discover::DiscoveredHost;
 use lumen_proto::http::App;
 
+use super::ui::connecting::Connect;
 use super::ui::hosts::HostsAction;
 use super::{LumenApp, Screen, UserEvent, look_again, paired, ui};
 use crate::config::{AppConfig, SavedHost};
@@ -144,8 +145,29 @@ impl LumenApp {
         })
     }
 
+    /// Connects to the Host with this key: the connecting HUD shows until the Stream's first picture does.
     pub(super) fn start_connect(&mut self, key: String) {
-        let Some(mut host) = self.saved_host(&key) else {
+        let Some(host) = self.saved_host(&key) else {
+            return;
+        };
+        let name = Some(host.name).filter(|n| !n.is_empty());
+        let name = name.or(host.addresses.into_iter().next());
+        let ending = self.closing.as_ref().is_some_and(|(_, k)| *k == key);
+        self.connect = Some(Connect::new(key, name.unwrap_or_default()));
+        self.screen = Screen::Connecting;
+        // Else `on_closed` goes on with it.
+        if !ending {
+            self.reach_host();
+        }
+    }
+
+    /// Asks the Host being connected to for the app to stream.
+    fn reach_host(&mut self) {
+        let Some(mut host) = self
+            .connect
+            .as_ref()
+            .and_then(|c| self.saved_host(c.key()))
+        else {
             return;
         };
         // Discovery may know more addresses (a LAN address and a Tailscale one): try them all.
@@ -157,18 +179,56 @@ impl LumenApp {
             }
         }
         let (store, config, proxy) = (self.store.clone(), self.config.clone(), self.proxy.clone());
-        self.screen = Screen::Connecting {
-            host: host.name.clone(),
-        };
-        self.runtime.spawn(async move {
+        self.generation += 1;
+        let generation = self.generation;
+        let task = self.runtime.spawn(async move {
             let result = async {
                 let connected = hosts::connect(&store, &config, &host).await?;
                 let app = hosts::desktop_app(&connected.client).await?;
                 Ok((connected, app))
             }
             .await;
-            let _ = proxy.send_event(UserEvent::Connected(result));
+            let _ = proxy.send_event(UserEvent::Connected(generation, result));
         });
+        if let Some(connect) = &mut self.connect {
+            connect.set_task(task);
+        }
+    }
+
+    /// The person gave the connect up before the first picture (or closed the alert of a failed one).
+    pub(super) fn cancel_connect(&mut self) {
+        let connect = self.connect.take();
+        // The Stream was being set up already: end it as End Stream does, but go back to the Host list at once.
+        if let (Some(connect), Screen::Stream(s)) = (connect, &mut self.screen) {
+            if let Some(session) = &s.session {
+                session.stop(true);
+                self.closing = Some((s.generation, connect.key().to_string()));
+            }
+            self.end_stream(None);
+        }
+        self.screen = Screen::Hosts;
+        // Nothing of the failure stays on the Host list.
+        self.hosts_screen.message = None;
+        self.redraw();
+    }
+
+    /// The connect, or the Stream it was setting up, failed before the first picture.
+    pub(super) fn connect_failed(&mut self, why: String) {
+        self.screen = Screen::Hosts;
+        if let Some(connect) = &mut self.connect {
+            connect.fail(why);
+        }
+        self.redraw();
+    }
+
+    /// A Stream ended: when it was the cancelled one a new connect waits for, that goes on now.
+    pub(super) fn on_closed(&mut self, generation: u64) {
+        if self.closing.take_if(|(g, _)| *g == generation).is_some()
+            && matches!(self.screen, Screen::Connecting)
+            && self.connect.as_ref().is_some_and(|c| !c.has_task())
+        {
+            self.reach_host();
+        }
     }
 
     /// Sends Wake to the offline Host of the row with this key; the Host list says how it went.
@@ -299,8 +359,13 @@ impl LumenApp {
     }
 
     /// The Host answered a connect, with the app to stream.
-    pub(super) fn on_connected(&mut self, result: Result<(Connected, App), String>) {
-        if !matches!(self.screen, Screen::Connecting { .. }) {
+    pub(super) fn on_connected(
+        &mut self,
+        generation: u64,
+        result: Result<(Connected, App), String>,
+    ) {
+        // The answer to a connect given up since is for nobody.
+        if !matches!(self.screen, Screen::Connecting) || generation != self.generation {
             return;
         }
         match result {
@@ -314,10 +379,7 @@ impl LumenApp {
                 }
                 self.begin_stream(connected, app)
             }
-            Err(e) => {
-                self.screen = Screen::Hosts;
-                self.hosts_screen.message = Some(format!("Could not connect: {e}"));
-            }
+            Err(e) => self.connect_failed(e),
         }
         self.redraw();
     }

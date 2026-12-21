@@ -11,6 +11,7 @@ use egui::{
     TextStyle, Ui, UiBuilder, UiKind, UiStackInfo, Vec2, pos2, vec2,
 };
 
+use super::transition::{self, Enter};
 use ios5::{Gloss, palette};
 
 /// The smallest touch target, in points (Apple's and Android's guidance).
@@ -636,9 +637,10 @@ pub enum Dismiss {
     Outside,
 }
 
-/// Dims the whole screen under the sheet `id`, status bar too, with black of `alpha`. Only the safe area takes
-/// taps: true when it was tapped.
-fn veil(ctx: &egui::Context, id: Id, safe: Rect, alpha: u8) -> bool {
+/// Dims the whole screen under the sheet `id`, status bar too, with black of `alpha`, which comes and goes with
+/// the sheet (`enter`). Only the safe area takes taps: true when it was tapped.
+pub(super) fn veil(ctx: &egui::Context, id: Id, enter: Enter, safe: Rect, alpha: u8) -> bool {
+    let alpha = transition::dim(ctx, id, enter, alpha);
     let id = id.with("veil");
     let mut painter = ctx.layer_painter(egui::LayerId::new(Order::Middle, id));
     painter.set_clip_rect(ctx.viewport_rect());
@@ -651,10 +653,12 @@ fn veil(ctx: &egui::Context, id: Id, safe: Rect, alpha: u8) -> bool {
         .inner
 }
 
-/// Draws `body` over the screen, its `at.0` corner, side or middle at the point `at.1`, kept inside `safe`.
-fn over<R>(
+/// Draws `body` over the screen, its `at.0` corner, side or middle at the point `at.1`, kept inside `safe`. It
+/// comes in, and leaves once it is no longer drawn, as `enter` says.
+pub(super) fn over<R>(
     ctx: &egui::Context,
     id: Id,
+    enter: Enter,
     safe: Rect,
     at: (Align2, Pos2),
     body: impl FnOnce(&mut Ui) -> R,
@@ -667,8 +671,10 @@ fn over<R>(
         .constrain_to(safe)
         .show(ctx, |ui| {
             style(ui);
+            ui.multiply_opacity(transition::opacity(ctx, id, enter));
             body(ui)
         });
+    transition::place(ctx, id, enter, shown.response.layer_id, shown.response.rect);
     // The Area places itself by last frame's size: when the content grew or shrank (a form opened, the
     // keyboard moved it), draw once more so it sits where it should.
     let size_id = id.with("size");
@@ -709,7 +715,7 @@ pub fn sheet_bar(ui: &mut Ui, title: &str) -> bool {
 /// or sits in the middle of a wide window. `safe` is the safe area. `body` draws the sheet's content.
 pub fn sheet<R>(ui: &Ui, id: Id, safe: Rect, body: impl FnOnce(&mut Ui) -> R) -> (R, Dismiss) {
     let ctx = ui.ctx().clone();
-    let tapped = veil(&ctx, id, safe, 125);
+    let tapped = veil(&ctx, id, Enter::Slide, safe, 125);
     let dismiss = if tapped || back_pressed(&ctx) {
         Dismiss::Outside
     } else {
@@ -726,7 +732,7 @@ pub fn sheet<R>(ui: &Ui, id: Id, safe: Rect, body: impl FnOnce(&mut Ui) -> R) ->
     let width = (safe.width() - 16.0).min(SHEET);
     // The sheet's content is kept short enough for a phone screen: no scroll area, which would shrink to the
     // size the sheet had last frame.
-    let out = over(&ctx, id, safe, at, |ui| {
+    let out = over(&ctx, id, Enter::Slide, safe, at, |ui| {
         let under = ui.painter().add(Shape::Noop);
         let shown = egui::Frame::new()
             .inner_margin(egui::Margin::same(SHEET_PAD as i8))

@@ -60,6 +60,9 @@ pub fn host_list_search(
 /// where, top to bottom, and whether the screen asked for another frame straight away.
 pub struct HostListFrame {
     pub parts: Vec<(String, egui::Rect)>,
+    /// Every text painted and where, a screen or sheet on its way in or out included (`parts` says where things
+    /// take taps).
+    pub painted: Vec<(String, egui::Rect)>,
     pub moving: bool,
 }
 
@@ -107,7 +110,9 @@ impl HostListRun {
             super::safe_area::inside(ui, |ui| {
                 self.screen.show(ui, rows, &mut settings);
             });
+            super::ui::transition::end_frame(ui.ctx());
         });
+        let painted = painted(&out);
         std::mem::take(&mut out.textures_delta).clear();
         let nodes = out.platform_output.accesskit_update.map(|u| u.nodes);
         let mut parts: Vec<(String, egui::Rect)> = nodes
@@ -126,8 +131,28 @@ impl HostListRun {
             .viewport_output
             .values()
             .any(|v| v.repaint_delay.is_zero());
-        HostListFrame { parts, moving }
+        HostListFrame {
+            parts,
+            painted,
+            moving,
+        }
     }
+}
+
+/// Every text in `out` and where it is painted.
+pub fn painted(out: &egui::FullOutput) -> Vec<(String, egui::Rect)> {
+    fn add(shape: &egui::Shape, to: &mut Vec<(String, egui::Rect)>) {
+        match shape {
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| add(s, to)),
+            egui::Shape::Text(t) => to.push((t.galley.text().to_string(), t.visual_bounding_rect())),
+            _ => {}
+        }
+    }
+    let mut texts = Vec::new();
+    for clipped in &out.shapes {
+        add(&clipped.shape, &mut texts);
+    }
+    texts
 }
 
 /// A started Stream's overlay with the stats off and the notice `text` showing, on a `size` screen whose safe

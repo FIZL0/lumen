@@ -9,7 +9,7 @@ use crate::portrait::PortraitChoice;
 use crate::resolution::ResolutionChoice;
 use crate::shell::soft_keys::PHONE;
 
-use super::look;
+use super::{look, transition};
 
 /// What the person did on the Settings screen this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -224,21 +224,26 @@ fn bitrate_slider(ui: &mut egui::Ui, kbps: &mut u32) {
 /// Draws the Settings screen, or the list of one setting's choices over it. Its own scroll area: on a phone the
 /// groups are taller than the screen.
 pub fn show(ui: &mut egui::Ui, s: &mut Settings) -> SettingsOutcome {
-    look::apply(ui);
     let before = s.clone();
     let list = open_list(ui.ctx());
     let mut back = look::back_pressed(ui.ctx());
-    match list {
-        None => back |= page(ui, "Settings", false, |ui| groups(ui, s)),
-        Some(list) => {
-            back |= page(ui, list.title(), true, |ui| {
+    let id = egui::Id::unique("settings-pages");
+    let depth = |list: &Option<ChoiceList>| u8::from(list.is_some());
+    back |= transition::pages(ui, id, list, depth, |ui, list, live| {
+        look::apply(ui);
+        let mut unchanged = before.clone();
+        // The page sliding away changes nothing.
+        let s = if live { &mut *s } else { &mut unchanged };
+        match list {
+            None => page(ui, "Settings", false, |ui| groups(ui, s)),
+            Some(list) => page(ui, list.title(), true, |ui| {
                 ui.add_space(14.0);
                 look::group(ui, |g| list.rows(g, s));
-            });
-            if back {
-                set_open_list(ui.ctx(), None);
-            }
+            }),
         }
+    });
+    if back && list.is_some() {
+        set_open_list(ui.ctx(), None);
     }
     SettingsOutcome {
         changed: *s != before,

@@ -50,6 +50,7 @@ mod soft_keys;
 mod stream_focus;
 mod x11_motion;
 pub(crate) mod ui {
+    pub mod connecting;
     pub mod hosts;
     pub mod look;
     pub mod pair;
@@ -57,7 +58,11 @@ pub(crate) mod ui {
     // Also behind `phone_shots`, the phone layout check's way in; its other helpers serve the unit tests.
     #[cfg_attr(not(test), allow(dead_code))]
     pub mod shots;
+    pub mod transition;
 }
+/// Public for tests/transitions.rs only.
+#[doc(hidden)]
+pub use ui::{connecting, transition};
 #[doc(hidden)]
 pub mod phone_shots;
 
@@ -87,6 +92,7 @@ use crate::stats::{StatsLevel, StatusNotice, StreamStats};
 use clipboard_sync::{ClipboardQueue, ClipboardReply};
 use frames::FrameSlot;
 use gpu::Gpu;
+use ui::connecting::Connect;
 use ui::hosts::HostsScreen;
 
 /// What the background work tells the window. The big variants come once per pairing or connection; the
@@ -105,7 +111,8 @@ enum UserEvent {
     /// The client certificate a first pairing had to make is there: this PIN can be typed on the Host.
     PinReady(String),
     Paired(Result<SavedHost, String>),
-    Connected(Result<(Connected, App), String>),
+    /// The connect with this generation reached its Host, or did not.
+    Connected(u64, Result<(Connected, App), String>),
     /// Wake was sent to the Host with this name: how many packets went out, or why none did.
     Woke(String, Result<usize, String>),
     /// The phone's soft keyboard typed something (`about_to_wait` takes it).
@@ -185,9 +192,8 @@ enum Screen {
         pin_ready: bool,
         task: tokio::task::JoinHandle<()>,
     },
-    Connecting {
-        host: String,
-    },
+    /// Asking the Host for its Stream; [`LumenApp::connect`] has the rest.
+    Connecting,
     Stream(Box<Streaming>),
 }
 
@@ -209,6 +215,11 @@ struct LumenApp {
     rows: Vec<HostRow>,
     hosts_screen: HostsScreen,
     screen: Screen,
+    /// The connect the person asked for, over whatever `screen` is until the Stream's first picture shows.
+    connect: Option<Connect>,
+    /// A Stream cancelled before its first picture that is still ending: its generation and its Host's key. The
+    /// next connect to that Host waits for it, or the old Stream's end would take the new one with it.
+    closing: Option<(u64, String)>,
     win: Option<Window_>,
     egui_ctx: egui::Context,
     slot: Arc<FrameSlot>,
@@ -268,6 +279,8 @@ fn run_in(
         discovered: Vec::new(),
         hosts_screen: HostsScreen::default(),
         screen: Screen::Hosts,
+        connect: None,
+        closing: None,
         win: None,
         egui_ctx: egui::Context::default(),
         slot: Arc::new(FrameSlot::default()),
