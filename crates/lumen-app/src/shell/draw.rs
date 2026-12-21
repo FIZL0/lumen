@@ -198,6 +198,10 @@ impl LumenApp {
                     self.redraw();
                 }
             }
+            Some(Answer::Pair) => {
+                self.pair_again();
+                self.redraw();
+            }
             None => {}
         }
         match pair_action {

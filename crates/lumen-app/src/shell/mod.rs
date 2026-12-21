@@ -112,7 +112,7 @@ enum UserEvent {
     PinReady(String),
     Paired(Result<SavedHost, String>),
     /// The connect with this generation reached its Host, or did not.
-    Connected(u64, Result<(Connected, App), String>),
+    Connected(u64, Result<(Connected, App), hosts::ConnectError>),
     /// Wake was sent to the Host with this name: how many packets went out, or why none did.
     Woke(String, Result<usize, String>),
     /// The phone's soft keyboard typed something (`about_to_wait` takes it).

@@ -11,7 +11,7 @@ use super::frames::Sink;
 use super::portrait_mode::explain_portrait;
 use super::{LumenApp, Screen, Streaming, overlay, soft_keys, touch};
 use crate::clipboard::{ClipboardMode, ClipboardSync};
-use crate::hosts::Connected;
+use crate::hosts::{self, Connected};
 use crate::keymap::HostKeyboard;
 use crate::more_settings;
 use crate::portrait::{self, Strategy};
@@ -271,6 +271,15 @@ impl LumenApp {
                             Some(AfterStream::End(why)) => why,
                             _ => None,
                         };
+                        if s.connected.client.host_forgot_us() {
+                            let unique_id = s.connected.info.unique_id.clone();
+                            let ended = format!("Stream with {name} ended: {}", hosts::FORGOT_US);
+                            // While lumen connects, the alert says it.
+                            let message = why.filter(|_| !self.connecting()).map(|_| ended);
+                            self.end_stream(message);
+                            self.host_forgot_us(&unique_id);
+                            return;
+                        }
                         if self.connecting() {
                             self.end_stream(None);
                             self.connect_failed(why.unwrap_or_else(|| {

@@ -63,6 +63,8 @@ pub struct HostListFrame {
     /// Every text painted and where, a screen or sheet on its way in or out included (`parts` says where things
     /// take taps).
     pub painted: Vec<(String, egui::Rect)>,
+    /// The colour of every filled circle painted, a row's dot included.
+    pub dots: Vec<egui::Color32>,
     pub moving: bool,
 }
 
@@ -113,6 +115,7 @@ impl HostListRun {
             super::ui::transition::end_frame(ui.ctx());
         });
         let painted = painted(&out);
+        let dots = dots(&out);
         std::mem::take(&mut out.textures_delta).clear();
         let nodes = out.platform_output.accesskit_update.map(|u| u.nodes);
         let mut parts: Vec<(String, egui::Rect)> = nodes
@@ -134,6 +137,7 @@ impl HostListRun {
         HostListFrame {
             parts,
             painted,
+            dots,
             moving,
         }
     }
@@ -153,6 +157,22 @@ pub fn painted(out: &egui::FullOutput) -> Vec<(String, egui::Rect)> {
         add(&clipped.shape, &mut texts);
     }
     texts
+}
+
+/// The colour of every filled circle in `out`.
+fn dots(out: &egui::FullOutput) -> Vec<egui::Color32> {
+    fn add(shape: &egui::Shape, to: &mut Vec<egui::Color32>) {
+        match shape {
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| add(s, to)),
+            egui::Shape::Circle(c) => to.push(c.fill),
+            _ => {}
+        }
+    }
+    let mut fills = Vec::new();
+    for clipped in &out.shapes {
+        add(&clipped.shape, &mut fills);
+    }
+    fills
 }
 
 /// A started Stream's overlay with the stats off and the notice `text` showing, on a `size` screen whose safe

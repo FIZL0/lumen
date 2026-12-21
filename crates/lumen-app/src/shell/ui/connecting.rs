@@ -6,6 +6,7 @@ use tokio::task::JoinHandle;
 use super::look::ios5::{self, AlertButton, Gloss};
 use super::look::{self, motion};
 use super::transition::{self, Enter, Motion};
+use crate::hosts::FORGOT_US;
 use crate::shell::overlay::hud;
 
 /// The HUD's width inside its margins.
@@ -18,6 +19,8 @@ pub enum Answer {
     Cancel,
     /// The alert's: connect to the same Host again.
     TryAgain,
+    /// The alert's, when the Host no longer knows this Client: pair with it again.
+    Pair,
 }
 
 enum State {
@@ -25,6 +28,8 @@ enum State {
     Waiting,
     /// Why there is no Stream.
     Failed(String),
+    /// The Host no longer knows this Client.
+    Forgotten,
     /// The first picture is there, and what was over it fades (`None` until the first frame of that).
     Revealing(Option<Motion>),
     Over,
@@ -85,6 +90,11 @@ impl Connect {
         self.state = State::Failed(why);
     }
 
+    /// It ended because the Host no longer knows this Client: the alert says so and offers Pair.
+    pub fn fail_forgotten(&mut self) {
+        self.state = State::Forgotten;
+    }
+
     /// A picture of the Stream is ready to be shown. True for the first one.
     pub fn first_picture(&mut self) -> bool {
         let first = self.waiting();
@@ -114,7 +124,12 @@ impl Connect {
     pub fn show(&self, ui: &egui::Ui) -> Option<Answer> {
         match &self.state {
             State::Waiting => connecting_hud(ui, &self.host).then_some(Answer::Cancel),
-            State::Failed(why) => failed_alert(ui, &self.host, why),
+            State::Failed(why) => {
+                failed_alert(ui, &self.host, why, ("Try Again", Answer::TryAgain))
+            }
+            State::Forgotten => {
+                failed_alert(ui, &self.host, FORGOT_US, ("Pair", Answer::Pair))
+            }
             State::Revealing(_) | State::Over => None,
         }
     }
@@ -144,16 +159,22 @@ fn connecting_hud(ui: &egui::Ui, host: &str) -> bool {
     cancelled || look::back_pressed(ctx)
 }
 
-fn failed_alert(ui: &egui::Ui, host: &str, why: &str) -> Option<Answer> {
+/// The alert of a failed connect: Cancel, and `other` (its label and what it answers).
+fn failed_alert(
+    ui: &egui::Ui,
+    host: &str,
+    why: &str,
+    other: (&str, Answer),
+) -> Option<Answer> {
     let id = egui::Id::unique("connect-failed");
     let title = format!("Cannot Connect to {host}");
     let buttons = [
         ("Cancel", AlertButton::Cancel),
-        ("Try Again", AlertButton::Plain),
+        (other.0, AlertButton::Plain),
     ];
     ios5::alert(ui, id, ui.max_rect(), &title, why, &buttons).map(|tapped| match tapped {
         0 => Answer::Cancel,
-        _ => Answer::TryAgain,
+        _ => other.1,
     })
 }
 
@@ -179,6 +200,7 @@ mod shot {
             route: "Tailscale",
             saved: true,
             paired: true,
+            forgot_us: false,
             online: true,
             busy: false,
             mac: None,

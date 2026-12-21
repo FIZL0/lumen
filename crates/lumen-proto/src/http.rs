@@ -9,6 +9,7 @@
 
 use std::fmt;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use lumen_crypto::{AesKey, ClientIdentity};
@@ -70,6 +71,12 @@ impl fmt::Display for ClipboardRefusal {
 }
 
 impl HostError {
+    /// The Host answered 401: it does not know this Client's certificate (any more). A refused clipboard request
+    /// is not one of these, as Apollo's 401 there can also mean a missing permission.
+    pub fn host_forgot_us(&self) -> bool {
+        matches!(self, HostError::Status { code: 401, .. } | HostError::Http(401))
+    }
+
     fn from_reqwest(e: reqwest::Error, timeout: Option<Duration>) -> Self {
         let e = e.without_url();
         if e.is_timeout() {
@@ -541,6 +548,8 @@ pub struct HostClient {
     unique_id: UniqueId,
     plain: reqwest::Client,
     tls: Option<reqwest::Client>,
+    /// See [`HostClient::host_forgot_us`]; shared by the clones of one pinned connection.
+    forgot_us: Arc<AtomicBool>,
 }
 
 impl fmt::Debug for HostClient {
@@ -566,7 +575,7 @@ impl HostClient {
         let plain = builder().use_preconfigured_tls(trust_nothing_tls_config()?).build().map_err(|e| HostError::from_reqwest(e, None))?;
         let host = host.trim_start_matches('[').trim_end_matches(']');
         let host = if host.contains(':') { format!("[{host}]") } else { host.to_string() };
-        Ok(Self { host, http_port, https_port: http_port.saturating_sub(5), unique_id, plain, tls: None })
+        Ok(Self { host, http_port, https_port: http_port.saturating_sub(5), unique_id, plain, tls: None, forgot_us: Arc::default() })
     }
 
     /// The same Host over HTTPS: present `identity`, trust only `host_cert_der` (from pairing), on `https_port`
@@ -581,6 +590,7 @@ impl HostClient {
         let tls = builder().use_preconfigured_tls(config).build().map_err(|e| HostError::from_reqwest(e, None))?;
         let mut out = self.clone();
         out.tls = Some(tls);
+        out.forgot_us = Arc::default();
         if let Some(p) = https_port {
             out.https_port = p;
         }
@@ -597,6 +607,11 @@ impl HostClient {
 
     pub fn is_pinned(&self) -> bool {
         self.tls.is_some()
+    }
+
+    /// A request over HTTPS (of this client or a clone of it) got a 401: the Host no longer knows this Client.
+    pub fn host_forgot_us(&self) -> bool {
+        self.forgot_us.load(Ordering::Relaxed)
     }
 
     /// GET `path` with the common fields and `query`; returns the body. `timeout: None` waits for ever.
@@ -627,6 +642,10 @@ impl HostClient {
         let resp = req.send().await.map_err(|e| HostError::from_reqwest(e, timeout))?;
         let status = resp.status();
         let body = resp.text().await.map_err(|e| HostError::from_reqwest(e, timeout))?;
+        // The 401 is the HTTP status, the XML's own `status_code`, or both.
+        if https && (status.as_u16() == 401 || Reply::parse(&body).is_err_and(|e| e.host_forgot_us())) {
+            self.forgot_us.store(true, Ordering::Relaxed);
+        }
         if !status.is_success() {
             // Hosts answer errors as XML with a status_code; prefer that when there is one.
             if let Err(e @ HostError::Status { .. }) = Reply::parse(&body) {

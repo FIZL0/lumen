@@ -88,6 +88,9 @@ fn style(ui: &mut Ui) {
 /// The dot of a Host that answered the last search.
 pub const ONLINE: Color32 = Color32::from_rgb(90, 200, 120);
 
+/// The dot of a Host that is on but no longer knows this Client.
+pub const FORGOT_US: Color32 = Color32::from_rgb(230, 150, 50);
+
 /// A column of at most [`COLUMN`] points, centred in `ui`.
 pub fn column<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
     let space = ui.available_rect_before_wrap();
