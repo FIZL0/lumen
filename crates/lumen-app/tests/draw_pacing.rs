@@ -133,6 +133,19 @@ fn frames_around_the_last_moment_for_a_refresh_are_not_held() {
 }
 
 #[test]
+fn frames_that_all_come_a_little_early_do_not_stay_a_refresh_behind() {
+    // Two frames in one refresh, then every frame just before the last moment for one that is always taken.
+    let phase = 2 * REFRESH - LEAD - SLACK / 2;
+    let mut arrivals = steady(phase);
+    arrivals.push(5 * REFRESH + phase + SLACK);
+    arrivals.sort_unstable();
+    let took = run(&arrivals, true);
+    let behind = took.iter().filter(|t| **t > LEAD + REFRESH).count();
+    assert!((1..=10).contains(&behind), "{behind} frames were behind");
+    assert!(*took.last().unwrap() < LEAD + SLACK);
+}
+
+#[test]
 fn a_redraw_with_no_frame_leaves_the_refresh_to_the_frame_that_is_due() {
     // At 60 and at 30 frames a second.
     for apart in [REFRESH, 2 * REFRESH] {

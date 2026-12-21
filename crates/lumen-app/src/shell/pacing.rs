@@ -25,9 +25,12 @@ pub const LEAD: Duration = Duration::from_millis(22);
 
 /// A frame this little too early for a free refresh is drawn all the same. Frames never come exactly one refresh
 /// apart: while they arrive around the last moment for one, some are just early and the next just late, and the
-/// late one leaves the refresh free that the early one takes. Its price: frames that keep coming in this window
-/// stay one refresh behind the soonest they could be seen, so at most this much later than the latest natural one.
+/// late one leaves the refresh free that the early one takes.
 pub const SLACK: Duration = Duration::from_millis(3);
+
+/// At most this many frames in a row are drawn early by [`SLACK`]. More are no chance: every frame is then seen a
+/// refresh later than it could be, until one is held and the next catches up.
+pub const MOST_EARLY: u32 = 8;
 
 /// Frames at most this far apart are flowing (30 fps and faster): the next one is due soon.
 pub const FLOWING: Duration = Duration::from_millis(40);
@@ -54,6 +57,8 @@ pub struct Pacer {
     frame: Option<Instant>,
     /// How long after the one before it, when they are flowing.
     apart: Option<Duration>,
+    /// Frames drawn too early for a free refresh, since the last that was not.
+    early: u32,
     /// When the redraw being drawn was asked for.
     began: Option<Instant>,
     /// When to draw a held redraw.
@@ -68,6 +73,7 @@ impl Pacer {
             shown: None,
             frame: None,
             apart: None,
+            early: 0,
             began: None,
             held: None,
         }
@@ -102,10 +108,23 @@ impl Pacer {
     pub fn ask(&mut self, now: Instant) -> bool {
         self.waiting
             .retain(|(_, drawn)| now.saturating_duration_since(*drawn) < LOST);
-        self.held = self
-            .taken()
-            .filter(|taken| now + LEAD + SLACK <= *taken)
-            .map(|taken| taken + REFRESH - LEAD - MARGIN);
+        let taken = self.taken().filter(|taken| now + LEAD <= *taken);
+        let slack = taken.is_some_and(|taken| now + LEAD + SLACK > taken);
+        self.early = if slack { self.early + 1 } else { 0 };
+        self.held = taken
+            .filter(|_| !slack || self.early > MOST_EARLY)
+            .map(|taken| taken + REFRESH - LEAD)
+            // Held to catch up, it must not go just before the next frame, which comes at about this time.
+            .map(|last_moment| {
+                if slack {
+                    last_moment + MARGIN
+                } else {
+                    last_moment - MARGIN
+                }
+            });
+        if self.held.is_some() {
+            self.early = 0;
+        }
         self.began = self.held.is_none().then_some(now);
         self.began.is_some()
     }
