@@ -64,6 +64,7 @@ impl LumenApp {
                     && let Some(session) = &s.session
                 {
                     s.restart_at = None;
+                    s.asked_to_end = true;
                     session.stop(true);
                     s.status = "Ending the Stream…".into();
                 }

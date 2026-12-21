@@ -28,6 +28,15 @@ pub enum OnEnd {
     AsUsual,
 }
 
+/// The session of the Stream on the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SessionNow {
+    Runs,
+    Ended,
+    /// The person pressed End Stream, and it is still ending: it must not come back.
+    AskedToEnd,
+}
+
 /// Whether lumen is in the back, and whether it has just come from there.
 #[derive(Clone, Debug, Default)]
 pub struct Background {
@@ -44,24 +53,27 @@ impl Background {
         self.ended_by_it_until = None;
     }
 
-    /// lumen is in the front again. True when its Stream must be started again; `runs`: the Stream has a session.
-    pub fn back(&mut self, now: SystemTime, at: Instant, runs: bool) -> bool {
+    /// lumen is in the front again. True when its Stream must be started again.
+    pub fn back(&mut self, now: SystemTime, at: Instant, session: SessionNow) -> bool {
         let Some(left_at) = self.left_at.take() else {
             // The front it was opened to.
             return false;
         };
+        if session == SessionNow::AskedToEnd {
+            return false;
+        }
         // A wall clock set back meanwhile says nothing: count that as long.
         let long = now
             .duration_since(left_at)
             .map_or(true, |away| away >= GOES_ON_WITHIN);
-        let again = long || !runs;
+        let again = long || session == SessionNow::Ended;
         self.ended_by_it_until = (!again).then(|| at + ENDED_BY_IT_WITHIN);
         again
     }
 
-    /// The Stream's session ended with `event`. An end the person asked for is always as usual.
-    pub fn on_end(&mut self, event: &SessionEvent, at: Instant) -> OnEnd {
-        if matches!(event, SessionEvent::Ended(Ok(()))) {
+    /// The Stream's session ended with `event`. An end the person asked for (`asked`) is always as usual.
+    pub fn on_end(&mut self, event: &SessionEvent, asked: bool, at: Instant) -> OnEnd {
+        if asked || matches!(event, SessionEvent::Ended(Ok(()))) {
             return OnEnd::AsUsual;
         }
         if self.left_at.is_some() {

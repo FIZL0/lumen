@@ -11,7 +11,7 @@ use winit::event::WindowEvent;
 use super::frames::Sink;
 use super::portrait_mode::explain_portrait;
 use super::{LumenApp, Screen, Streaming, overlay, soft_keys, touch};
-use crate::background::OnEnd;
+use crate::background::{OnEnd, SessionNow};
 use crate::clipboard::{ClipboardMode, ClipboardSync};
 use crate::hosts::{self, Connected};
 use crate::keymap::HostKeyboard;
@@ -159,8 +159,12 @@ impl LumenApp {
     /// iOS: lumen is in the front again. Starts its Stream again, unless it was away too briefly to lose it. The
     /// Host's app goes on: the size is the same, so not even Apollo needs a new `/launch`.
     pub(super) fn stream_to_front(&mut self) {
-        let runs = matches!(&self.screen, Screen::Stream(s) if s.session.is_some());
-        let again = self.background.back(SystemTime::now(), Instant::now(), runs);
+        let session = match &self.screen {
+            Screen::Stream(s) if s.asked_to_end => SessionNow::AskedToEnd,
+            Screen::Stream(s) if s.session.is_some() => SessionNow::Runs,
+            _ => SessionNow::Ended,
+        };
+        let again = self.background.back(SystemTime::now(), Instant::now(), session);
         if !matches!(self.screen, Screen::Stream(_)) {
             return;
         }
@@ -220,6 +224,7 @@ impl LumenApp {
             size: (0, 0),
             started: false,
             restart_at: None,
+            asked_to_end: false,
             restarts: StreamRestarts::new(),
             portrait: self.config.settings.portrait,
             display: None,
@@ -366,7 +371,7 @@ impl LumenApp {
             }
             ended @ (SessionEvent::Ended(_) | SessionEvent::Dropped { .. }) => {
                 s.session = None;
-                match self.background.on_end(&ended, Instant::now()) {
+                match self.background.on_end(&ended, s.asked_to_end, Instant::now()) {
                     OnEnd::Wait => {
                         tracing::info!("the Stream ended in the back; it starts again in the front");
                         return;

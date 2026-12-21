@@ -154,6 +154,8 @@ struct Streaming {
     started: bool,
     /// Set the Stream up again at this size once the running one has ended (after a window resize).
     restart_at: Option<(u32, u32)>,
+    /// The person ended it (End Stream), and its session is still ending.
+    asked_to_end: bool,
     /// The times the Host dropped this Stream for a busy computer and lumen started it again.
     restarts: StreamRestarts,
     /// Portrait mode for this Stream (the setting at the start, then its Key combo).
