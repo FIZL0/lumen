@@ -124,10 +124,10 @@ impl PortraitChoice {
 
     /// The plan for a Stream of `base` in a window of this size, on a Host with `strategy`.
     ///
-    /// `phone` is whether the Stream follows the device ([`follows_device`]). On a phone, Follow device with a
-    /// Host that cannot make a tall display ([`Strategy::RotateLocally`]) keeps the wide desktop upright and
-    /// fits it in the window: the phone is held upright, its screen is not a turned monitor, so turning the
-    /// picture would only show the desktop sideways. Always still turns the picture.
+    /// Follow device with a Host that cannot make a tall display ([`Strategy::RotateLocally`]) keeps the wide
+    /// desktop upright and fits it in the window: an upright phone or a tall window on a computer is not a turned
+    /// monitor, so turning the picture would only show the desktop sideways. Always still turns the picture.
+    /// `phone` is whether the Stream follows the device ([`follows_device`]); both cases are the same now.
     pub fn plan(
         self,
         base: (u32, u32),
@@ -142,16 +142,15 @@ impl PortraitChoice {
         )
     }
 
-    /// The orientation the picture is shown in: [`PortraitChoice::orientation`], except that Follow device on a
-    /// phone with a Host that cannot make a tall display keeps the wide desktop upright (see
-    /// [`PortraitChoice::plan`]).
+    /// The orientation the picture is shown in: [`PortraitChoice::orientation`], except that Follow device with a
+    /// Host that cannot make a tall display keeps the wide desktop upright (see [`PortraitChoice::plan`]).
     pub fn shown_orientation(
         self,
         window: (u32, u32),
-        phone: bool,
+        _phone: bool,
         strategy: Strategy,
     ) -> Option<Orientation> {
-        if self == PortraitChoice::FollowDevice && phone && strategy == Strategy::RotateLocally {
+        if self == PortraitChoice::FollowDevice && strategy == Strategy::RotateLocally {
             Some(Orientation::Landscape)
         } else {
             self.orientation(window)
@@ -163,8 +162,8 @@ impl PortraitChoice {
     /// [`PortraitChoice::plan`]). The combo flips between the setting and its opposite: away from the setting
     /// it goes back to the setting (so following the device is never lost for the Stream); at the setting, a
     /// Stream shown portrait now turns [`PortraitChoice::Off`] and any other [`PortraitChoice::Always`]. It
-    /// goes by what is shown, so the picture always changes: an upright phone that keeps a wide Host's
-    /// desktop upright turns it a quarter (Always), not to Off, which looks the same.
+    /// goes by what is shown, so the picture always changes: an upright phone or tall window that keeps a wide
+    /// Host's desktop upright turns it a quarter (Always), not to Off, which looks the same.
     pub fn toggled(
         self,
         setting: PortraitChoice,

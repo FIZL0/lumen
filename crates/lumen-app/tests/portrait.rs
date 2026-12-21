@@ -291,13 +291,42 @@ fn follow_device_on_a_phone_shows_a_wide_host_upright() {
             rotation: Rotation::None
         }
     );
-    // A computer's tall window (a turned monitor) on Follow device still turns the picture.
-    assert_eq!(
-        PortraitChoice::FollowDevice
-            .plan(base, (1080, 1920), false, Strategy::RotateLocally)
-            .rotation,
-        Rotation::Cw90
-    );
+}
+
+#[test]
+fn follow_device_in_a_tall_desktop_window_shows_a_wide_host_upright() {
+    // B43: a half-width and a tall window on a computer, with Sunshine (no tall Host display): the wide desktop
+    // stays upright, whether the Stream size is fixed or follows the window.
+    let follow = PortraitChoice::FollowDevice;
+    for window in [(960, 1080), (1080, 1920)] {
+        for choice in [FULL_HD, ResolutionChoice::FollowWindow] {
+            let base = stream_size(choice, window, Limits::DEFAULT);
+            let shown = follow.plan(base, window, false, Strategy::RotateLocally);
+            assert_eq!(shown.rotation, Rotation::None, "{window:?} {choice:?}");
+            assert!(shown.size.0 > shown.size.1, "{window:?} {choice:?}");
+
+            // The Portrait Key combo still changes the picture, and pressing it again goes back.
+            let turned = follow.toggled(follow, window, false, Strategy::RotateLocally);
+            assert_eq!(turned, PortraitChoice::Always);
+            assert_eq!(
+                turned.toggled(follow, window, false, Strategy::RotateLocally),
+                follow
+            );
+
+            // Always still turns the picture.
+            assert_eq!(
+                PortraitChoice::Always
+                    .plan(base, window, false, Strategy::RotateLocally)
+                    .rotation,
+                Rotation::Cw90
+            );
+
+            // A Host that can make a tall display is still asked for one.
+            let tall = follow.plan(base, window, false, Strategy::HostDisplay);
+            assert_eq!(tall.rotation, Rotation::None);
+            assert!(tall.size.1 > tall.size.0, "{window:?} {choice:?}");
+        }
+    }
 }
 
 #[test]
