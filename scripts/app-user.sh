@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+# lumen for agent-runner's app user (runner.toml, [app_user]): the real app in a headless sway of its own, with
+# the Test host as the only computer it can reach. Nothing opens on the person's desktop. docs/test-host.md has a
+# section on it. The sway, virtual input and pairing are desktop-check.sh's (scripts/desktop-check/).
+#
+# Usage: scripts/app-user.sh COMMAND
+#   start            build lumen, start sway and the Test host, pair a fresh Client identity and open lumen's window
+#   input STEP...    send keys and mouse steps, in order:
+#       click:X,Y  rightclick:X,Y  doubleclick:X,Y  hover:X,Y     the screenshot's pixels (1920x1080)
+#       drag:X1,Y1,X2,Y2       press at the first point, let go at the second
+#       scroll:N               N wheel notches down (negative: up), where the pointer is
+#       move:DX,DY             relative motion: for a Stream with Input grab on, where the pointer is locked
+#       type:TEXT              quote it: "type:hello there" (printable ASCII)
+#       key:COMBO              key:enter  key:esc  key:ctrl+alt+shift+s  (names: KEYS in desktop-check/vkbd.py)
+#       down:KEY  up:KEY       hold a key and let it go
+#       wait:MS                wait
+#   shot [FILE.png]  screenshot of the whole screen (default target/app-user/shot.png); prints the path
+#   stop             quit lumen and sway, remove the Test host and delete the identity; also right when none runs
+#
+# start leaves everything running in one systemd user service, lumen-app-user, so stop (or 3 hours) ends every
+# process of it. One at a time on this machine. Logs: target/app-user/. What the Host got:
+# docker logs lumen-test-host-app.
+#
+# Only the Test host: lumen runs in a network namespace (pasta) in which nothing but the Test host's ports on
+# 127.0.0.1 exists, so no search or typed address reaches a real Host. It has no sound device either.
+#
+# Needs: what desktop-check.sh needs for Wayland (sway, grim, xkbcli, uv, docker), jq, pasta, a systemd user session.
+#
+# Settings (environment, for start): TEST_HOST_PORT   the Test host's base port (default 62989)
+set -euo pipefail
+
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+here="$(dirname "$self")"
+root="$(dirname "$here")"
+out="$root/target/app-user"
+unit=lumen-app-user
+run="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/$unit" # systemd makes it for the service and deletes it after
+lumen="$root/target/release/lumen"
+export TEST_HOST_NAME=lumen-test-host-app
+export TEST_HOST_PORT="${TEST_HOST_PORT:-62989}"
+export TEST_HOST_LOG_LEVEL=debug
+# shellcheck source=scripts/desktop-check/session.sh
+. "$here/desktop-check/session.sh"
+
+active() { [ -n "$(systemctl --user list-units --no-legend --state=active,activating,deactivating "$unit.service")" ]; }
+# The session belongs to the worktree that started it: another task's is not this one's to use or stop.
+ours() { [ "$(systemctl --user show -p WorkingDirectory --value "$unit.service")" = "$root" ]; }
+running() {
+  active || fail "lumen is not started (scripts/app-user.sh start)"
+  ours || fail "the running session belongs to another worktree"
+  [ -e "$run/ready" ] || fail "lumen is still starting"
+}
+window() { swaymsg -s "$(echo "$run"/sway-ipc.*.sock)" -t get_tree | jq -e '[.. | .pid? // empty] | length > 0' >/dev/null; }
+
+start() {
+  need sway swaymsg grim xkbcli uv docker jq pasta systemd-run
+  ! active || fail "a session is already running; stop it first (scripts/app-user.sh stop)"
+  mkdir -p "$out"
+  say "building lumen"
+  (cd "$root" && cargo build -q --release --locked -p lumen-app)
+  say "starting sway, the Test host and lumen"
+  rm -f "$out"/*.log
+  systemd-run --user --quiet --collect --unit="$unit" --working-directory="$root" \
+    -p RuntimeDirectory="$unit" -p RuntimeDirectoryMode=0700 -p RuntimeMaxSec=3h -p TimeoutStopSec=15 \
+    -p StandardOutput="file:$out/service.log" -p StandardError="file:$out/service.log" \
+    -p ExecStopPost="\"$self\" _cleanup" \
+    --setenv=PATH="$PATH" --setenv=TEST_HOST_PORT="$TEST_HOST_PORT" "$self" _serve
+  for _ in $(seq 1 600); do
+    if [ -e "$run/ready" ]; then
+      say "lumen is open; look with: scripts/app-user.sh shot"
+      return 0
+    fi
+    active || break
+    sleep 0.5
+  done
+  cat "$out/service.log" >&2
+  systemctl --user stop "$unit.service" 2>/dev/null || true
+  fail "lumen did not start (logs: $out)"
+}
+
+# The service itself: runs until stopped.
+_serve() {
+  nested_env
+  # No way out to the person's session: no session bus, no sound device.
+  export DBUS_SESSION_BUS_ADDRESS="unix:path=$run/no-bus" ALSA_CONFIG_PATH=/dev/null
+  start_sway
+  start_device vpointer warp:960,540
+  start_device vkbd -
+  start_host
+  pair_fresh "audio = false
+discover_lan = false
+discover_tailscale = false"
+  local p="$TEST_HOST_PORT" code=0 app
+  LUMEN_LOG=info pasta -q --splice-only -t none -u none \
+    -T "$((p - 5)),$p,$((p + 21))" -U "$((p + 9))-$((p + 11))" -- "$lumen" >"$out/lumen.log" 2>&1 &
+  app=$!
+  for _ in $(seq 1 100); do window && break; kill -0 "$app" 2>/dev/null || break; sleep 0.2; done
+  window || fail "lumen opened no window (log: $out/lumen.log)"
+  sleep 1 # its first frames
+  touch "$run/ready"
+  wait "$app" || code=$?
+  echo "lumen ended with exit status $code (log: $out/lumen.log)" >"$run/ended"
+  sleep infinity
+}
+
+_cleanup() { "$here/test-host/down.sh"; }
+
+input() {
+  running
+  [ ! -e "$run/ended" ] || fail "$(cat "$run/ended")"
+  [ $# -gt 0 ] || fail "input needs a step (see the top of scripts/app-user.sh)"
+  local step at n='-?[0-9]{1,5}' u='[0-9]{1,4}'
+  for step in "$@"; do
+    at="${step#*:}"
+    if [[ "$step" =~ ^(click|rightclick|doubleclick|hover):$u,$u$ ]]; then
+      case "$step" in
+        click:*) feed vpointer "warp:$at wait:80 click:272" ;;
+        rightclick:*) feed vpointer "warp:$at wait:80 click:273" ;;
+        doubleclick:*) feed vpointer "warp:$at wait:80 click:272 click:272" ;;
+        hover:*) feed vpointer "warp:$at" ;;
+      esac
+    elif [[ "$step" =~ ^drag:($u),($u),($u),($u)$ ]]; then
+      local x1="${BASH_REMATCH[1]}" y1="${BASH_REMATCH[2]}" x2="${BASH_REMATCH[3]}" y2="${BASH_REMATCH[4]}"
+      feed vpointer "warp:$x1,$y1 wait:80 down:272 warp:$(((x1 + x2) / 2)),$(((y1 + y2) / 2)) warp:$x2,$y2 wait:80 up:272"
+    elif [[ "$step" =~ ^(scroll:$n|move:$n,$n)$ ]]; then
+      feed vpointer "$step"
+    elif [[ "$step" =~ ^wait:[0-9]{1,5}$ ]]; then
+      sleep "$(printf '%d.%03d' $((10#$at / 1000)) $((10#$at % 1000)))"
+    elif [[ "$step" =~ ^(type|key|down|up):. && "$step" != *$'\n'* ]]; then
+      feed vkbd "$step"
+    else
+      fail "bad step: $step (see the top of scripts/app-user.sh)"
+    fi || fail "step not done: $step"
+  done
+}
+
+shot() {
+  running
+  local file="${1:-$out/shot.png}"
+  XDG_RUNTIME_DIR="$run" WAYLAND_DISPLAY=wayland-1 grim "$file"
+  echo "$file"
+  [ ! -e "$run/ended" ] || cat "$run/ended" >&2
+}
+
+stop() {
+  if active; then
+    ours || fail "the running session belongs to another worktree"
+    systemctl --user stop "$unit.service"
+  fi
+  ! active || fail "the service $unit is still running"
+  say "stopped"
+}
+
+case "${1:-}" in
+  start | input | shot | stop | _serve | _cleanup) "$@" ;;
+  *)
+    sed -n '/^# Usage/,/^# start leaves/p' "$self" | sed '$d; s/^# \{0,1\}//'
+    [ "${1:-}" = help ] || exit 2
+    ;;
+esac
