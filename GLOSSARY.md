@@ -409,3 +409,9 @@ _Said_: what the computer lets me do
 _On screen_: The Host does not let this device use: …
 _In code_: lumen-app permissions.rs Refused, lumen-proto ServerInfo::allows
 _Avoid_: access rights, privileges
+
+**Held frame**:
+On iPhone, a Stream frame not drawn on arrival because an earlier picture already has the screen refresh it would make; the next frame replaces it, or it is drawn for the refresh after.
+_Said_: a frame that waits its turn
+_In code_: pacing::Pacer, screen_time
+_Avoid_: queued frame, dropped frame

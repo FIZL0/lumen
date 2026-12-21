@@ -4,29 +4,34 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use lumen_app::shell::pacing::{FLOWING, LEAD, LOST, MARGIN, Pacer, REFRESH, SLACK};
+use lumen_app::shell::pacing::{LATE, LEAD, LOST, MARGIN, Pacer, REFRESH, SLACK};
 
 const TICK: Duration = Duration::from_micros(100);
 
 /// Runs frames that arrive at `arrivals` through a screen that shows one picture per refresh, each [`LEAD`] after
 /// it was drawn at the earliest. Returns how long each shown frame took from its arrival to the screen.
 fn run(arrivals: &[Duration], paced: bool) -> Vec<Duration> {
+    run_on(arrivals, paced, REFRESH, LEAD)
+}
+
+/// [`run`] on a screen with `every` between its refreshes, that needs a picture `lead` before one.
+fn run_on(arrivals: &[Duration], paced: bool, every: Duration, lead: Duration) -> Vec<Duration> {
     let start = Instant::now();
     let mut pacer = Pacer::default();
     // Pictures on their way: number, its frame's arrival, when it was drawn.
     let mut queue: VecDeque<(u64, Duration, Duration)> = VecDeque::new();
     let (mut newest, mut took) = (None, Vec::new());
-    let (mut now, mut refresh) = (Duration::ZERO, REFRESH);
+    let (mut now, mut refresh) = (Duration::ZERO, every);
     let end = *arrivals.last().unwrap() + 20 * REFRESH;
     let mut arrivals = arrivals.iter().copied().peekable();
     while now < end {
         if now >= refresh {
-            if queue.front().is_some_and(|(.., t)| *t + LEAD <= refresh) {
+            if queue.front().is_some_and(|(.., t)| *t + lead <= refresh) {
                 let (id, arrived, _) = queue.pop_front().unwrap();
                 took.push(refresh - arrived);
                 pacer.on_screen(id, Some(start + refresh));
             }
-            refresh += REFRESH;
+            refresh += every;
         }
         let mut draw = false;
         while let Some(arrived) = arrivals.next_if(|t| *t <= now) {
@@ -129,25 +134,53 @@ fn frames_around_the_last_moment_for_a_refresh_are_not_held() {
 
 #[test]
 fn a_redraw_with_no_frame_leaves_the_refresh_to_the_frame_that_is_due() {
+    // At 60 and at 30 frames a second.
+    for apart in [REFRESH, 2 * REFRESH] {
+        let start = Instant::now();
+        let mut pacer = Pacer::default();
+        assert!(pacer.redraw(start), "no frame is due: drawn at once");
+        let id = pacer.drawn(start);
+        pacer.on_screen(id, Some(start + 2 * REFRESH));
+        let mut frame = start + 3 * REFRESH;
+        for _ in 0..3 {
+            assert!(pacer.frame(frame), "a frame is drawn on arrival");
+            let id = pacer.drawn(frame);
+            pacer.on_screen(id, Some(frame + LEAD));
+            frame += apart;
+        }
+        frame -= apart;
+        // A finger moves: redraws until the next frame.
+        assert!(!pacer.redraw(frame + apart / 2));
+        assert_eq!(pacer.retry_at(), Some(frame + apart + LATE));
+        assert!(!pacer.redraw(frame + apart));
+        // The Stream goes still: the last redraw is not lost, and later ones are not held.
+        assert!(pacer.ask(pacer.retry_at().unwrap()));
+        assert!(pacer.redraw(frame + 6 * REFRESH));
+    }
+}
+
+#[test]
+fn a_redraw_held_again_has_a_new_time() {
     let now = Instant::now();
     let mut pacer = Pacer::default();
-    assert!(pacer.redraw(now), "no frame is due: drawn at once");
-    let taken = one_on_its_way(&mut pacer, now);
-    assert!(pacer.frame(taken - LEAD));
-    pacer.drawn(taken - LEAD);
-    let frame = taken - LEAD;
-    // A finger moves: a redraw at each refresh, until the next frame.
-    assert!(!pacer.redraw(frame + Duration::from_millis(8)));
-    assert_eq!(pacer.retry_at(), Some(frame + FLOWING));
-    assert!(
-        pacer.frame(frame + REFRESH),
-        "the frame is drawn on arrival"
-    );
-    pacer.drawn(frame + REFRESH);
-    // The Stream goes still: the last redraw is not lost, and later ones are not held.
-    assert!(!pacer.redraw(frame + 2 * REFRESH));
-    assert!(pacer.ask(pacer.retry_at().unwrap()));
-    assert!(pacer.redraw(frame + 6 * REFRESH));
+    one_on_its_way(&mut pacer, now);
+    assert!(!pacer.frame(now + Duration::from_millis(3)));
+    let at = pacer.retry_at().unwrap();
+    // The screen is two refreshes later than it was thought to be, so its next one is taken still.
+    pacer.on_screen(0, Some(now + 3 * REFRESH));
+    assert!(!pacer.ask(at));
+    assert!(pacer.retry_at().unwrap() > at);
+}
+
+#[test]
+fn a_screen_twice_as_fast_shows_every_frame_and_none_later() {
+    let fast = REFRESH / 2;
+    for ms in 0..16 {
+        let arrivals = steady(Duration::from_millis(ms));
+        let took = run_on(&arrivals, true, fast, LEAD - fast);
+        assert_eq!(took.len(), 60, "frames {ms} ms after a refresh");
+        assert!(took.iter().all(|t| *t <= LEAD + TICK), "{took:?}");
+    }
 }
 
 #[test]

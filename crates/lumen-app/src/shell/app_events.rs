@@ -279,12 +279,12 @@ impl ApplicationHandler<UserEvent> for LumenApp {
         }
         let mut deadline = self.resize.deadline();
         // A held redraw that no newer frame has replaced.
+        if screen_time::retry_at().is_some_and(|t| t <= now) {
+            self.draw_now(Pacer::ask);
+        }
+        // Still held, or held again: the screen can be later than it was thought to be.
         if let Some(t) = screen_time::retry_at() {
-            if t > now {
-                deadline = Some(deadline.map_or(t, |d| d.min(t)));
-            } else {
-                self.draw_now(Pacer::ask);
-            }
+            deadline = Some(deadline.map_or(t, |d| d.min(t)));
         }
         if let Screen::Stream(s) = &self.screen
             && let Some(t) = s.prefix_since
