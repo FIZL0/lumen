@@ -12,12 +12,16 @@
 //! no saved Pairing, give a PIN and run `scripts/test-host/pin.sh <PIN> lumen-live-check` beside it. Each
 //! packet goes out on its own, a little apart, as a phone sends them. No PIN, Stream key or certificate is
 //! printed.
+//!
+//! With `LUMEN_LIVE_PASTE=1` the text goes through Paste as typing (`clipboard::paste_as_typing`) instead, all
+//! packets at once, as the app sends them.
 
 use std::net::IpAddr;
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use lumen_app::clipboard::{Clipboard, paste_as_typing};
 use lumen_app::keymap::HostKeyboard;
 use lumen_app::mobile_keys::MobileKeys;
 use lumen_crypto::{AesKey, ClientIdentity};
@@ -31,12 +35,25 @@ const DEVICE: &str = "lumen-live-check";
 const HOST_CERT_FILE: &str = "host-cert.der";
 const GAP: Duration = Duration::from_millis(30);
 const SETTLE: Duration = Duration::from_millis(800);
+/// How long a paste gets to reach the Host before the Stream ends.
+const PASTE_SETTLE: Duration = Duration::from_secs(5);
 const CANCEL_TRIES: u32 = 4;
 
 const WIDTH: u32 = 1280;
 const HEIGHT: u32 = 720;
 const FPS: u32 = 30;
 const BITRATE_KBPS: u32 = 5_000;
+
+/// A clipboard holding the text to paste.
+struct TextToPaste(String);
+
+impl Clipboard for TextToPaste {
+    fn text(&mut self) -> Option<String> {
+        Some(self.0.clone())
+    }
+
+    fn set_text(&mut self, _text: &str) {}
+}
 
 async fn resolve(host: &str, port: u16) -> Result<IpAddr, String> {
     let bare = host.trim_start_matches('[').trim_end_matches(']');
@@ -110,16 +127,23 @@ async fn stream(ip: IpAddr, session_url: &str, key: &AesKey, text: &str) -> Resu
     let mut keys = MobileKeys::new();
     let mut kb = HostKeyboard::default();
     keys.set_soft_keyboard(true);
-    let mut packets = keys.commit_text(text, &mut kb);
+    let paste = std::env::var_os("LUMEN_LIVE_PASTE").is_some();
+    let mut packets = if paste {
+        paste_as_typing(&mut TextToPaste(text.into()), &mut kb).map_err(|e| e.to_string())?
+    } else {
+        keys.commit_text(text, &mut kb)
+    };
     packets.extend(keys.commit_text("\n", &mut kb));
     println!("sending {} packets for {text:?} and Enter", packets.len());
     for packet in packets {
         control
             .send_input(packet.channel, packet.bytes, packet.reliable)
             .map_err(|e| format!("send: {e}"))?;
-        wait_watching(&mut control, GAP).await?;
+        if !paste {
+            wait_watching(&mut control, GAP).await?;
+        }
     }
-    wait_watching(&mut control, SETTLE).await?;
+    wait_watching(&mut control, if paste { PASTE_SETTLE } else { SETTLE }).await?;
     control.disconnect();
     Ok(())
 }

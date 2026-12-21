@@ -14,7 +14,10 @@
 //!   (smithay-clipboard on Wayland); Android calls the `ClipboardManager` over JNI; iOS uses `UIPasteboard`.
 
 use lumen_proto::http::{ClipboardRefusal, HostError, HostKind};
-use lumen_proto::input::{InputPacket, text_packets};
+use lumen_proto::input::InputPacket;
+
+use crate::keymap::HostKeyboard;
+use crate::mobile_keys::MobileKeys;
 
 /// The longest text synced either way (1 MiB). A longer one is left where it is.
 pub const MAX_SYNC_BYTES: usize = 1024 * 1024;
@@ -181,7 +184,15 @@ pub enum PasteRefusal {
 
 /// Paste as typing: the input packets that type `local`'s text on the Host (any Host; Sunshine's one way to
 /// get text across).
-pub fn paste_as_typing(local: &mut dyn Clipboard) -> Result<Vec<InputPacket>, PasteRefusal> {
+///
+/// The text is typed as the Soft keyboard's is ([`MobileKeys::commit_text`]): US-layout key presses for plain
+/// text, Enter and Tab, and Unicode packets only for other characters, because Sunshine on Linux types those
+/// as hex codes. Nothing a Host sends says for every Host whether it runs Linux, so every Host gets keys.
+/// Keys the Host still holds in `kb` are let go first, so a held Ctrl does not turn the text into shortcuts.
+pub fn paste_as_typing(
+    local: &mut dyn Clipboard,
+    kb: &mut HostKeyboard,
+) -> Result<Vec<InputPacket>, PasteRefusal> {
     let text = local
         .text()
         .filter(|t| !t.is_empty())
@@ -189,7 +200,9 @@ pub fn paste_as_typing(local: &mut dyn Clipboard) -> Result<Vec<InputPacket>, Pa
     if text.len() > MAX_TYPING_BYTES {
         return Err(PasteRefusal::TooLong(text.len()));
     }
-    Ok(text_packets(&text))
+    let mut packets = kb.release_all();
+    packets.extend(MobileKeys::new().commit_text(&text, kb));
+    Ok(packets)
 }
 
 /// The platform clipboard. On desktop that is egui-winit's (arboard, or smithay-clipboard on Wayland), so
