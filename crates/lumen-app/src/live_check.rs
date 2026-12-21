@@ -165,6 +165,7 @@ impl SessionSink for Sink {
                 );
                 c.seconds.push(s);
             }
+            SessionEvent::HostStopped => println!("the Host stopped; waiting for it to come back"),
             SessionEvent::Ended(r) => {
                 c.ended = Some(r);
                 self.notify.notify_one();

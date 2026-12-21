@@ -27,6 +27,7 @@ pub mod decode_feed;
 pub mod frame_rate;
 pub mod frame_times;
 pub mod grab;
+pub mod host_stop;
 pub mod hosts;
 pub mod keymap;
 pub mod live_check;

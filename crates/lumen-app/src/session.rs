@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use lumen_crypto::AesKey;
 use lumen_decode::{Acceleration, Codec, CpuFrame, DecoderConfig};
 use lumen_proto::audio::{AudioDepacketizer, AudioEvent, AudioKey};
-use lumen_proto::control::{ControlConfig, ControlEvent, ControlStream};
+use lumen_proto::control::{ControlConfig, ControlEvent, ControlStream, TerminationReason};
 use lumen_proto::displays::HostDisplay;
 use lumen_proto::http::{App, HostError, HostKind, LaunchRequest};
 use lumen_proto::input::InputPacket;
@@ -29,6 +29,7 @@ use crate::catch_up::{FrameReceiver, frame_queue};
 use crate::config::{ChromaChoice, CodecChoice};
 use crate::decode_feed::DecodeFeed;
 use crate::frame_times::{FrameTimes, InDecoder};
+use crate::host_stop;
 use crate::hosts::Connected;
 use crate::remote::is_remote;
 use crate::stats::{StatsCounter, StreamStats};
@@ -88,6 +89,9 @@ pub enum SessionEvent {
     },
     /// Statistics for the last second.
     Stats(StreamStats),
+    /// The Host stopped the ordinary way, as a service restart does: the picture stands still while lumen waits for
+    /// it to come back. An end follows: [`SessionEvent::Dropped`] once the Host is back.
+    HostStopped,
     /// The Stream ended: `Ok` when asked to stop, `Err` with why otherwise.
     Ended(Result<(), String>),
     /// The Stream ended because the Host stopped answering: this computer was too busy to answer it for
@@ -132,7 +136,7 @@ impl StreamRestarts {
     /// end, and `None` for events that do not end the Stream.
     pub fn after(&mut self, event: &SessionEvent, now: Instant) -> Option<AfterStream> {
         match event {
-            SessionEvent::Started { .. } | SessionEvent::Stats(_) => None,
+            SessionEvent::Started { .. } | SessionEvent::Stats(_) | SessionEvent::HostStopped => None,
             SessionEvent::Ended(Ok(())) => Some(AfterStream::End(None)),
             SessionEvent::Ended(Err(why)) => Some(AfterStream::End(Some(why.clone()))),
             SessionEvent::Dropped { stalled } => Some(if self.after_busy_drop(now) {
@@ -185,12 +189,8 @@ impl Session {
     ) -> Session {
         let (commands, rx) = mpsc::unbounded_channel();
         runtime.spawn(async move {
-            let mut starved = None;
-            let result = run(request, sink.clone(), rx, &mut starved).await;
-            sink.event(match (result, starved) {
-                (Err(_), Some(stalled)) => SessionEvent::Dropped { stalled },
-                (result, _) => SessionEvent::Ended(result),
-            });
+            let end = run(request, sink.clone(), rx).await;
+            sink.event(end.unwrap_or_else(|why| SessionEvent::Ended(Err(why))));
         });
         Session { commands }
     }
@@ -429,12 +429,22 @@ async fn launch(request: &StreamRequest) -> Result<Launched, String> {
     }
 }
 
+/// Waits until the person ends the Stream; other commands have no Stream to go to. `true` to end the app too.
+async fn asked_to_stop(commands: &mut mpsc::UnboundedReceiver<Command>) -> bool {
+    while let Some(command) = commands.recv().await {
+        if let Command::Stop { quit_app } = command {
+            return quit_app;
+        }
+    }
+    false
+}
+
+/// Runs the Stream to its end, and gives the event that says how it ended (`Err`: it never got going).
 async fn run(
     request: StreamRequest,
     sink: Arc<dyn SessionSink>,
     mut commands: mpsc::UnboundedReceiver<Command>,
-    starved: &mut Option<Duration>,
-) -> Result<(), String> {
+) -> Result<SessionEvent, String> {
     let (setup, key, key_id, codec, yuv444) = launch(&request).await?;
     let ip = request.connected.ip;
     let control_config = ControlConfig {
@@ -538,30 +548,41 @@ async fn run(
     // After a lost or dropped frame, later frames refer to it: skip them until an IDR frame comes.
     let mut waiting_for_idr = false;
     let mut quit_app = false;
+    let mut starved = None;
+    // The Host closed the Stream: it is stopping, or its app was ended.
+    let mut ended_by_host = false;
     let result = loop {
         tokio::select! {
             command = commands.recv() => match command {
                 Some(Command::Input(packet)) => {
                     if let Err(e) = control.send_input(packet.channel, packet.bytes, packet.reliable) {
-                        break Err(format!("control stream: {e}"));
+                        // The control stream is gone: its last event, read next, says why.
+                        tracing::debug!("control stream: {e}");
                     }
                 }
                 Some(Command::RunOnHost(index)) => {
                     tracing::info!(index, "asking the Host to run its command");
                     if let Err(e) = lumen_proto::server_commands::run(&control, index) {
-                        break Err(format!("control stream: {e}"));
+                        // The control stream is gone: its last event, read next, says why.
+                        tracing::debug!("control stream: {e}");
                     }
                 }
                 Some(Command::Stop { quit_app: q }) => { quit_app = q; break Ok(()); }
                 None => break Ok(()),
             },
             event = control.next_event() => match event {
-                Some(ControlEvent::Terminated(reason)) => break Err(format!("the Host ended the Stream: {reason:?}")),
+                Some(ControlEvent::Terminated(reason)) => {
+                    ended_by_host = reason == TerminationReason::Graceful;
+                    break Err(format!("the Host ended the Stream: {reason:?}"));
+                }
                 Some(ControlEvent::Lost { stalled }) => {
-                    *starved = Some(stalled);
+                    starved = Some(stalled);
                     break Err(lost_stream_message(stalled));
                 }
-                Some(ControlEvent::Disconnected) | None => break Err("the control stream disconnected".into()),
+                Some(ControlEvent::Disconnected) | None => {
+                    ended_by_host = true;
+                    break Err("the control stream disconnected".into());
+                }
                 Some(ControlEvent::Message { .. }) => {}
             },
             event = video_rx.recv() => match event {
@@ -621,7 +642,27 @@ async fn run(
             }
         }
     }
-    result
+    if let (Err(why), true) = (&result, ended_by_host) {
+        let client = &request.connected.client;
+        let watch = host_stop::watch(
+            || host_stop::host_answers(client),
+            || {
+                tracing::info!("the Host stopped; waiting for it to come back");
+                sink.event(SessionEvent::HostStopped);
+            },
+        );
+        let quit = async {
+            if asked_to_stop(&mut commands).await {
+                // One short try: the Host may be away, and its app with it.
+                let _ = tokio::time::timeout(Duration::from_secs(1), client.cancel()).await;
+            }
+        };
+        return Ok(host_stop::end(watch, quit, why.clone()).await);
+    }
+    Ok(match (result, starved) {
+        (Err(_), Some(stalled)) => SessionEvent::Dropped { stalled },
+        (result, _) => SessionEvent::Ended(result),
+    })
 }
 
 fn decode_loop(
