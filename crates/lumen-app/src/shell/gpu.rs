@@ -60,7 +60,7 @@ impl Gpu {
             width: size.width.max(1),
             height: size.height.max(1),
             present_mode,
-            desired_maximum_frame_latency: 1,
+            desired_maximum_frame_latency: frame_latency(present_mode),
             alpha_mode: caps
                 .alpha_modes
                 .first()
@@ -221,6 +221,17 @@ impl Gpu {
             .submit(extra.into_iter().chain(std::iter::once(encoder.finish())));
         self.queue.present(texture);
         true
+    }
+}
+
+/// How many frames may be on their way to the screen. With Fifo one is not enough: on an iPhone each redraw then
+/// waited about 29 ms for the frame before it to leave the screen, so a 60 fps Stream showed 30 (B38b). Mailbox
+/// never waits.
+fn frame_latency(mode: wgpu::PresentMode) -> u32 {
+    if mode == wgpu::PresentMode::Mailbox {
+        1
+    } else {
+        2
     }
 }
 
