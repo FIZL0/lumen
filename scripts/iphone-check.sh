@@ -145,7 +145,7 @@ shot() {
 
 # egui draws lumen's UI itself, so WebDriverAgent sees no elements in it: words are found on screenshots.
 # ocr PNG find WORD [N]: the centre "x y" (screenshot pixels) of the Nth (default 1st, top to bottom) match.
-# ocr PNG line Y: the one line of text at height Y (a text field's contents).
+# ocr PNG line Y [X]: the one line of text at height Y, right of X when given (a text field's contents).
 # ocr PNG pin: the four-digit pairing PIN, the tallest run of digits on the screen.
 ocr() {
   python3 - "$@" <<'PY'
@@ -187,8 +187,8 @@ if mode == "pin":
     sys.exit(0)
 if mode == "line":
     # one line of text (a text field: the whole-screen pass skips text inside a box), 70 px high
-    y = int(sys.argv[3])
-    buf = io.BytesIO(); img.crop((0, y - 35, img.width, y + 35)).save(buf, "PNG")
+    y, x = int(sys.argv[3]), int(sys.argv[4]) if len(sys.argv) > 4 else 0
+    buf = io.BytesIO(); img.crop((x, y - 35, img.width, y + 35)).save(buf, "PNG")
     print(subprocess.run(["tesseract", "stdin", "stdout", "--psm", "7"], input=buf.getvalue(),
                          capture_output=True, check=True).stdout.decode().strip())
     sys.exit(0)
@@ -305,23 +305,23 @@ phone() {
   shot 01-hosts
 
   say "adding the Host at $addr:$port"
-  local xy y i
+  local xy x y i
   # "Add by address" at the end of the Host list opens the Add a computer sheet, its field already
   # holding the keyboard; while it does, the sheet sits at the top of the screen.
   xy="$(wait_word Add)"
   tap ${xy% *} ${xy#* }
   sleep 2                # the first soft keyboard of a launch takes a moment
-  xy="$(wait_word Address)"; y="${xy#* }"
+  xy="$(wait_word Address)"; x="${xy% *}"; y="${xy#* }"
   for i in 1 2 3; do
-    # The Address field, 38 points under its label's middle. Taken already on the first try.
-    [ $i = 1 ] || { tap 588 $((y + 114)); sleep 1; }
+    # The Address field, in one row with its label and right of it. Taken already on the first try.
+    [ $i = 1 ] || { tap 588 "$y"; sleep 1; }
     # Backspaces first: what an earlier try left in the field.
     [ $i = 1 ] || u type "$(printf '\b%.0s' $(seq 1 60))"
     u type "$addr:$port"
     sleep 1
     shot _typed
-    # Read at the text's middle, 5 points above the field's: there tesseract read 78 as 73 (T56).
-    [ "$(ocr "$shots/_typed.png" line $((y + 100)) | tr -d ' |')" = "$addr:$port" ] && break
+    # Read past the label, which ends 34 points right of its middle.
+    [ "$(ocr "$shots/_typed.png" line "$y" $((x + 123)) | tr -d ' |')" = "$addr:$port" ] && break
     [ $i -lt 3 ] || fail "the Address field did not take the typed address ($shots/_typed.png)"
   done
   shot 02-address-typed
