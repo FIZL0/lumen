@@ -8,11 +8,12 @@
 //! and never show a picture (R20).
 //!
 //! A decoder can also take a frame and fail to decode it, and say so only where the picture should come out
-//! (VideoToolbox does). That frame is lost in the same way, with no reset (B76).
+//! (VideoToolbox does). That frame is lost in the same way, with no reset (B76). Only when it was an IDR frame,
+//! which needs no other frame, is the decoder itself at fault, and then it is reset (B77).
 //!
 //! A reset cannot bring back a decoder whose codec service died (Android kills or restarts
 //! `media.c2` services): its flush fails too, and every frame after it failed again. So when the decoder fails
-//! again before it took any frame since its reset, the step asks for a new decoder instead (B20);
+//! again before it gave any picture since its reset, the step asks for a new decoder instead (B20);
 //! [`DecodeFeed::feed_reopening`] makes it.
 
 use lumen_decode::{DecodeError, DecodedFrame, EncodedFrame, VideoDecoder};
@@ -44,8 +45,10 @@ pub struct DecodeFeed {
     waiting_for_idr: bool,
     /// The last frame the decoder was given stayed `Full` after its output was taken.
     stuck: bool,
-    /// The decoder was reset and has taken no frame since.
+    /// The decoder was reset and has given no picture since. That it takes a frame does not prove it works.
     after_reset: bool,
+    /// The timestamp of the last IDR frame the decoder took, until its picture or a later one comes out.
+    idr_inside: Option<i64>,
 }
 
 impl DecodeFeed {
@@ -82,15 +85,19 @@ impl DecodeFeed {
         if matches!(sent, Err(DecodeError::Full)) {
             // Take what the decoder holds, then hand the frame over again.
             // An error here is an earlier frame's: a predicted frame needs that one, an IDR frame does not.
-            if !take_pictures(decoder, &mut fed, out) && frame.kind != FrameKind::Idr {
-                return self.lost(fed);
+            if let Err(e) = self.take_pictures(decoder, &mut fed, out)
+                && frame.kind != FrameKind::Idr
+            {
+                return self.picture_failed(decoder, fed, &e);
             }
             sent = decoder.send(&encoded);
         }
         match sent {
             Ok(()) => {
                 self.stuck = false;
-                self.after_reset = false;
+                if frame.kind == FrameKind::Idr {
+                    self.idr_inside = Some(self.pts);
+                }
             }
             Err(DecodeError::Full) if !self.stuck => {
                 // Lose this frame and wait for an IDR frame; the decoder may catch up meanwhile.
@@ -99,24 +106,11 @@ impl DecodeFeed {
                 return self.lost(fed);
             }
             // A slow decoder that stays full is flushed again, not remade (R20): only an error marks it dead.
-            Err(e @ DecodeError::Backend(_)) if self.after_reset => {
-                tracing::warn!("decode: {e} again after a reset; making a new decoder");
-                // `after_reset` stays set until a new decoder replaces this one: a dead decoder is never reset again.
-                self.stuck = false;
-                fed.reopen = true;
-                return self.lost(fed);
-            }
-            Err(e) => {
-                tracing::debug!("decode: {e}; resetting the decoder");
-                decoder.reset();
-                self.stuck = false;
-                self.after_reset = true;
-                fed.reset = true;
-                return self.lost(fed);
-            }
+            Err(e @ DecodeError::Backend(_)) => return self.failed(decoder, fed, &e),
+            Err(e) => return self.reset(decoder, fed, &e),
         }
-        if !take_pictures(decoder, &mut fed, out) {
-            return self.lost(fed);
+        if let Err(e) = self.take_pictures(decoder, &mut fed, out) {
+            return self.picture_failed(decoder, fed, &e);
         }
         fed
     }
@@ -145,34 +139,89 @@ impl DecodeFeed {
         fed
     }
 
+    /// An error came out in place of a picture. While no picture has come out since the last IDR frame went in, it
+    /// is taken for that IDR frame's: the decoder failed. Otherwise only a predicted frame is lost.
+    fn picture_failed(
+        &mut self,
+        decoder: &mut dyn VideoDecoder,
+        fed: Fed,
+        error: &DecodeError,
+    ) -> Fed {
+        if self.idr_inside.is_some() {
+            self.failed(decoder, fed, error)
+        } else {
+            self.lost(fed)
+        }
+    }
+
+    /// The decoder failed: resets it the first time, and asks for a new one when the reset did not help.
+    fn failed(&mut self, decoder: &mut dyn VideoDecoder, mut fed: Fed, error: &DecodeError) -> Fed {
+        if !self.after_reset {
+            return self.reset(decoder, fed, error);
+        }
+        tracing::warn!("decode: {error} again after a reset; making a new decoder");
+        // `after_reset` stays set until a new decoder replaces this one: a dead decoder is never reset again.
+        self.stuck = false;
+        fed.reopen = true;
+        self.lost(fed)
+    }
+
+    fn reset(&mut self, decoder: &mut dyn VideoDecoder, mut fed: Fed, error: &DecodeError) -> Fed {
+        tracing::debug!("decode: {error}; resetting the decoder");
+        decoder.reset();
+        self.stuck = false;
+        self.after_reset = true;
+        fed.reset = true;
+        self.lost(fed)
+    }
+
     fn lost(&mut self, mut fed: Fed) -> Fed {
         fed.dropped = true;
         fed.request_idr = true;
         self.waiting_for_idr = true;
+        self.idr_inside = None;
         fed
+    }
+
+    /// Gives each picture `decoder` holds to `out`, or answers the last error that came out instead of one. It goes
+    /// on after an error, so that one left behind is not taken for the next IDR frame's.
+    fn take_pictures(
+        &mut self,
+        decoder: &mut dyn VideoDecoder,
+        fed: &mut Fed,
+        out: &mut dyn FnMut(DecodedFrame),
+    ) -> Result<(), DecodeError> {
+        let mut result = Ok(());
+        let mut errors = 0;
+        while errors < MAX_ERRORS {
+            match decoder.receive() {
+                Ok(Some(f)) => {
+                    fed.decoded = true;
+                    self.after_reset = false;
+                    // A picture from before the IDR frame says nothing about the IDR frame.
+                    if self
+                        .idr_inside
+                        .is_some_and(|idr| pts(&f).is_none_or(|p| p >= idr))
+                    {
+                        self.idr_inside = None;
+                    }
+                    out(f);
+                }
+                Ok(None) => break,
+                Err(e) => {
+                    tracing::debug!("decode: {e} in place of a picture");
+                    errors += 1;
+                    result = Err(e);
+                }
+            }
+        }
+        result
     }
 }
 
-/// Gives each picture `decoder` holds to `out`. False when an error came out instead of a picture. It goes on
-/// after an error, so that one left behind is not taken for the next IDR frame's.
-fn take_pictures(
-    decoder: &mut dyn VideoDecoder,
-    fed: &mut Fed,
-    out: &mut dyn FnMut(DecodedFrame),
-) -> bool {
-    let mut errors = 0;
-    while errors < MAX_ERRORS {
-        match decoder.receive() {
-            Ok(Some(f)) => {
-                fed.decoded = true;
-                out(f);
-            }
-            Ok(None) => break,
-            Err(e) => {
-                tracing::debug!("decode: {e} in place of a picture");
-                errors += 1;
-            }
-        }
+fn pts(frame: &DecodedFrame) -> Option<i64> {
+    match frame {
+        DecodedFrame::Cpu(f) => f.pts,
+        DecodedFrame::Gpu(f) => f.pts,
     }
-    errors == 0
 }

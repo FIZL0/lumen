@@ -5,7 +5,10 @@ use std::cell::Cell;
 use std::collections::VecDeque;
 
 use lumen_app::decode_feed::{DecodeFeed, Fed};
-use lumen_decode::{DecodeError, DecodedFrame, EncodedFrame, VideoDecoder};
+use lumen_decode::{
+    ChromaFormat, ColorSpace, CpuFrame, CpuLayout, DecodeError, DecodedFrame, EncodedFrame,
+    FrameFormat, VideoDecoder,
+};
 use lumen_proto::video::{FrameKind, VideoFrame};
 
 /// Answers each `send` from a script (`Ok` once the script is empty) and records what went in.
@@ -264,15 +267,29 @@ fn a_decoder_that_cannot_be_made_again_is_tried_again_on_the_next_failure() {
 
 #[test]
 fn a_decoder_that_works_after_its_reset_is_kept() {
-    let failure = || Err(DecodeError::Backend("bad data".into()));
-    let mut decoder = FakeDecoder::answering(vec![failure(), Ok(()), failure()]);
+    use Step::{Picture, Refused};
+    let mut decoder = PictureDecoder::new(&[Refused, Picture, Refused], Picture);
     let mut feeder = DecodeFeed::new();
-    assert!(feed(&mut feeder, &mut decoder, 1, Idr).reset);
-    assert!(!feed(&mut feeder, &mut decoder, 2, Idr).dropped);
-    let later = feed(&mut feeder, &mut decoder, 3, Predicted);
+    assert!(feed_pictures(&mut feeder, &mut decoder, 1, Idr).reset);
+    assert!(feed_pictures(&mut feeder, &mut decoder, 2, Idr).decoded);
+    let later = feed_pictures(&mut feeder, &mut decoder, 3, Predicted);
     assert!(
         later.reset && !later.reopen,
-        "a frame went in since the reset: reset, not remade"
+        "a picture came out since the reset: reset, not remade"
+    );
+}
+
+#[test]
+fn a_decoder_that_only_takes_frames_after_its_reset_is_replaced() {
+    use Step::{LatePicture, Refused};
+    let mut decoder = PictureDecoder::new(&[Refused, LatePicture, Refused], Refused);
+    let mut feeder = DecodeFeed::new();
+    assert!(feed_pictures(&mut feeder, &mut decoder, 1, Idr).reset);
+    assert!(!feed_pictures(&mut feeder, &mut decoder, 2, Idr).dropped);
+    let later = feed_pictures(&mut feeder, &mut decoder, 3, Predicted);
+    assert!(
+        later.reopen && !later.reset,
+        "it took a frame but gave no picture"
     );
 }
 
@@ -368,4 +385,201 @@ fn a_decoder_that_only_gives_errors_does_not_hang_the_step() {
     let mut feeder = DecodeFeed::new();
     assert!(feed(&mut feeder, &mut decoder, 1, Idr).request_idr);
     assert!(decoder.outputs.len() > 900, "it stops after a few errors");
+}
+
+/// What a [`PictureDecoder`] does with one frame it is given.
+#[derive(Clone, Copy)]
+enum Step {
+    /// The picture comes out at once.
+    Picture,
+    /// An error comes out in place of the picture.
+    Failed,
+    /// The picture comes out only after the next frame went in, as from a decoder that works in the background.
+    LatePicture,
+    /// The error comes out only after the next frame went in.
+    LateFailed,
+    /// `send` itself fails.
+    Refused,
+}
+
+/// A decoder that gives a picture, or an error in its place, for each frame it takes.
+struct PictureDecoder {
+    steps: VecDeque<Step>,
+    /// What it does once `steps` is empty.
+    then: Step,
+    ready: VecDeque<Result<i64, ()>>,
+    late: VecDeque<Result<i64, ()>>,
+    resets: usize,
+}
+
+impl PictureDecoder {
+    fn new(steps: &[Step], then: Step) -> Self {
+        Self {
+            steps: steps.iter().copied().collect(),
+            then,
+            ready: VecDeque::new(),
+            late: VecDeque::new(),
+            resets: 0,
+        }
+    }
+}
+
+impl VideoDecoder for PictureDecoder {
+    fn backend(&self) -> &'static str {
+        "pictures"
+    }
+    fn is_hardware(&self) -> bool {
+        false
+    }
+    fn send(&mut self, frame: &EncodedFrame<'_>) -> Result<(), DecodeError> {
+        let step = self.steps.pop_front().unwrap_or(self.then);
+        if matches!(step, Step::Refused) {
+            return Err(DecodeError::Backend("bad data".into()));
+        }
+        self.ready.append(&mut self.late);
+        match step {
+            Step::Picture => self.ready.push_back(Ok(frame.pts)),
+            Step::Failed => self.ready.push_back(Err(())),
+            Step::LatePicture => self.late.push_back(Ok(frame.pts)),
+            Step::LateFailed => self.late.push_back(Err(())),
+            Step::Refused => unreachable!(),
+        }
+        Ok(())
+    }
+    fn receive(&mut self) -> Result<Option<DecodedFrame>, DecodeError> {
+        match self.ready.pop_front() {
+            None => Ok(None),
+            Some(Ok(pts)) => Ok(Some(DecodedFrame::Cpu(picture(pts)))),
+            Some(Err(())) => Err(DecodeError::Backend("decode failed".into())),
+        }
+    }
+    fn flush(&mut self) -> Result<(), DecodeError> {
+        Ok(())
+    }
+    fn reset(&mut self) {
+        self.resets += 1;
+        self.ready.clear();
+        self.late.clear();
+    }
+}
+
+fn picture(pts: i64) -> CpuFrame {
+    CpuFrame {
+        format: FrameFormat {
+            width: 2,
+            height: 2,
+            chroma: ChromaFormat::Yuv420,
+            bit_depth: 8,
+            color_space: ColorSpace::Bt709,
+            full_range: false,
+        },
+        layout: CpuLayout::I420,
+        planes: Vec::new(),
+        pts: Some(pts),
+    }
+}
+
+fn feed_pictures(
+    feeder: &mut DecodeFeed,
+    decoder: &mut PictureDecoder,
+    index: u8,
+    kind: FrameKind,
+) -> Fed {
+    feeder.feed(decoder, &frame(index, kind), &mut |_| {})
+}
+
+#[test]
+fn a_decoder_whose_every_picture_fails_is_reset_once_and_then_replaced() {
+    let mut decoder: Box<dyn VideoDecoder> = Box::new(PictureDecoder::new(&[], Step::Failed));
+    let opened = Cell::new(0);
+    let mut open = || -> Result<Box<dyn VideoDecoder>, DecodeError> {
+        opened.set(opened.get() + 1);
+        Ok(Box::new(PictureDecoder::new(&[], Step::Picture)))
+    };
+    let mut feeder = DecodeFeed::new();
+    let mut step = |index, kind| {
+        feeder.feed_reopening(&mut decoder, &mut open, &frame(index, kind), &mut |_| {})
+    };
+
+    let first = step(1, Idr);
+    assert!(
+        first.reset && !first.reopen,
+        "the picture of an IDR frame failed: reset the decoder"
+    );
+    assert!(first.dropped && first.request_idr);
+    assert!(step(2, Predicted).dropped);
+    let again = step(3, Idr);
+    assert!(
+        again.reopen && !again.reset,
+        "it failed again after the reset: make a new decoder"
+    );
+    assert!(again.dropped && again.request_idr);
+
+    let idr = step(4, Idr);
+    assert!(
+        idr.decoded && !idr.dropped,
+        "the new decoder gives pictures"
+    );
+    assert!(step(5, Predicted).decoded);
+    assert_eq!(opened.get(), 1);
+}
+
+#[test]
+fn a_decoder_whose_every_picture_fails_late_is_reset_once_and_then_replaced() {
+    // Each error comes out while the predicted frame after the IDR frame is fed.
+    let mut decoder = PictureDecoder::new(&[], Step::LateFailed);
+    let mut feeder = DecodeFeed::new();
+    assert!(!feed_pictures(&mut feeder, &mut decoder, 1, Idr).dropped);
+    let first = feed_pictures(&mut feeder, &mut decoder, 2, Predicted);
+    assert!(first.reset && first.request_idr && !first.reopen);
+    assert!(!feed_pictures(&mut feeder, &mut decoder, 3, Idr).dropped);
+    let again = feed_pictures(&mut feeder, &mut decoder, 4, Predicted);
+    assert!(again.reopen && again.request_idr && !again.reset);
+    assert_eq!(decoder.resets, 1);
+}
+
+#[test]
+fn a_predicted_frame_whose_picture_failed_does_not_reset_the_decoder() {
+    use Step::{Failed, LateFailed, LatePicture, Picture};
+    // The second script is a decoder one frame behind: the IDR frame's own picture comes out before the error.
+    for steps in [
+        &[Picture, Failed, Picture][..],
+        &[LatePicture, LateFailed, Picture, Picture],
+    ] {
+        let mut decoder = PictureDecoder::new(steps, Picture);
+        let mut feeder = DecodeFeed::new();
+        feed_pictures(&mut feeder, &mut decoder, 1, Idr);
+        let mut requests = 0;
+        for index in 2..=4 {
+            let fed = feed_pictures(&mut feeder, &mut decoder, index, Predicted);
+            assert!(!fed.reset && !fed.reopen, "one failed predicted frame");
+            requests += usize::from(fed.request_idr);
+        }
+        assert_eq!(requests, 1);
+        assert!(feed_pictures(&mut feeder, &mut decoder, 5, Idr).decoded);
+        assert_eq!(decoder.resets, 0);
+    }
+}
+
+#[test]
+fn a_decoder_that_gave_a_picture_since_its_reset_is_reset_again_and_not_replaced() {
+    use Step::{Failed, Picture};
+    let mut decoder = PictureDecoder::new(&[Failed, Picture, Failed], Picture);
+    let mut feeder = DecodeFeed::new();
+    assert!(feed_pictures(&mut feeder, &mut decoder, 1, Idr).reset);
+    assert!(feed_pictures(&mut feeder, &mut decoder, 2, Idr).decoded);
+    let later = feed_pictures(&mut feeder, &mut decoder, 3, Idr);
+    assert!(later.reset && !later.reopen);
+}
+
+#[test]
+fn a_failure_in_send_and_one_in_the_picture_count_together() {
+    use Step::{Failed, Refused};
+    for steps in [[Refused, Failed], [Failed, Refused]] {
+        let mut decoder = PictureDecoder::new(&steps, Step::Picture);
+        let mut feeder = DecodeFeed::new();
+        assert!(feed_pictures(&mut feeder, &mut decoder, 1, Idr).reset);
+        let again = feed_pictures(&mut feeder, &mut decoder, 2, Idr);
+        assert!(again.reopen && !again.reset);
+    }
 }
