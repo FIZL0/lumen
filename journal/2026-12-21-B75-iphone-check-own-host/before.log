@@ -1,0 +1,8 @@
+--- 1: host step, another worktree's lumen-test-host running
+  serverinfo: http://127.0.0.1:60989/serverinfo
+  web UI:     https://127.0.0.1:60990  (credentials in <this worktree>/scripts/test-host/state/credentials.env)
+  pair:       scripts/test-host/pin.sh <PIN>  while the client waits for its PIN
+== no-such-mac does not answer: not checked that another machine reaches the test host at 127.0.0.2:60989
+b75-dummy: REMOVED
+--- 2: TEST_HOST_NAME=b75-named: first line of the log read
+log-of-b75-dummy
