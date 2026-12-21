@@ -25,7 +25,9 @@ mod home_indicator;
 mod host_list;
 mod input_grab;
 mod keys;
-mod look_again;
+/// Public for tests/host_look_again.rs only.
+#[doc(hidden)]
+pub mod look_again;
 pub mod mobile;
 mod phone_keys;
 mod portrait_mode;
@@ -107,7 +109,7 @@ enum UserEvent {
     /// The decoder that decodes the frames of the Stream with this generation (first frame, then each change).
     DecodedBy(u64, &'static str),
     Discovered(Vec<DiscoveredHost>),
-    /// Time to look for Hosts again ([`look_again`]: none was found on the LAN yet).
+    /// The wait before the next look for Hosts is over ([`look_again`]).
     LookAgain,
     /// The client certificate a first pairing had to make is there: this PIN can be typed on the Host.
     PinReady(String),
@@ -245,7 +247,8 @@ struct LumenApp {
     field_keys: field_keys::FieldKeyboard,
     /// Redraws asked for while a frame is drawn, asked for again after it (iOS drops them otherwise).
     redraw_later: redraw::RedrawLater,
-    /// Looks for Hosts again when the app is in the front again (B31: after iOS's Local Network prompt).
+    /// Looks for Hosts again when the app is in the front again (B31: after iOS's Local Network prompt), and after
+    /// a lost Stream until its Host is back (B45).
     look_again: look_again::LookAgain,
 }
 

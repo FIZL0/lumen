@@ -45,8 +45,25 @@ impl LumenApp {
                 .iter()
                 .any(|a| matches!(a.source, lumen_proto::discover::Source::Mdns))
         });
-        match self.look_again.on_look_ended(on_host_list, found_nearby) {
-            look_again::Next::Now => self.refresh(),
+        self.look_again.on_found(&self.discovered);
+        let next = self.look_again.on_look_ended(on_host_list, found_nearby);
+        self.look_next(next);
+    }
+
+    /// The wait before the next look for Hosts is over.
+    pub(super) fn on_look_wait_ended(&mut self) {
+        let on_host_list = matches!(self.screen, Screen::Hosts);
+        let searching = self.hosts_screen.searching;
+        let next = self.look_again.on_wait_ended(on_host_list, searching);
+        self.look_next(next);
+    }
+
+    fn look_next(&mut self, next: look_again::Next) {
+        match next {
+            look_again::Next::Now => {
+                self.refresh();
+                self.redraw();
+            }
             look_again::Next::Later => {
                 let proxy = self.proxy.clone();
                 self.runtime.spawn(async move {
@@ -305,6 +322,7 @@ impl LumenApp {
             },
             HostsAction::Connect(key) => self.start_connect(key),
             HostsAction::Forget(key) => {
+                self.look_again.stop_waiting_for(&key);
                 if self.config.remove_host(&key) {
                     let _ = self.store.remove_host_cert(&key);
                 } else {
@@ -375,11 +393,12 @@ impl LumenApp {
 
     /// Wake was sent, or could not be.
     pub(super) fn on_woke(&mut self, name: String, result: Result<usize, String>) {
+        let row = self.rows.iter().find(|r| r.name == name);
+        let then = self
+            .look_again
+            .after_wake(row.map_or("", |r| r.unique_id.as_str()));
         self.hosts_screen.message = Some(match result {
-            Ok(_) => format!(
-                "Wake sent to {name} ({}). Tap Look again once it has started.",
-                hosts::WAKE_LAN_ONLY
-            ),
+            Ok(_) => format!("Wake sent to {name} ({}). {then}", hosts::WAKE_LAN_ONLY),
             Err(e) => format!("Could not wake {name}: {e}"),
         });
         self.redraw();

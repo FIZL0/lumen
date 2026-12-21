@@ -1,0 +1,145 @@
+//! B45: a Host lost during a Stream and back again shows online in the Host list with no press of Look again, on
+//! desktop as on a phone.
+//!
+//! Offline: a mock Host on 127.0.0.1 answers `serverinfo`, stops and starts again on the same port. The looks for
+//! Hosts are real ones, without mDNS and Tailscale so they reach nothing else; the wait between them is not slept.
+
+use std::time::{Duration, Instant};
+
+use lumen_app::config::{AppConfig, SavedHost};
+use lumen_app::hosts::{HostRow, discover_config, merge_hosts};
+use lumen_app::session::{AfterStream, SessionEvent, StreamRestarts};
+use lumen_app::shell::look_again::{LOOK_AGAIN_AFTER, LookAgain, Next};
+use lumen_proto::discover::{Source, TailscaleSource, discover};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+use tokio::task::JoinHandle;
+
+const ID: &str = "ID-STUDIO";
+
+struct MockHost {
+    port: u16,
+    task: JoinHandle<()>,
+}
+
+impl MockHost {
+    /// `port` 0 for any free one.
+    async fn start(port: u16) -> MockHost {
+        lumen_app::install_tls_provider();
+        let listener = TcpListener::bind(("127.0.0.1", port)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let task = tokio::spawn(async move {
+            loop {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut request = Vec::new();
+                while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                    if stream.read_buf(&mut request).await.unwrap_or(0) == 0 {
+                        break;
+                    }
+                }
+                let xml = format!(
+                    "<root status_code=\"200\"><hostname>studio</hostname>\
+                     <appversion>7.1.431.-1</appversion><uniqueid>{ID}</uniqueid></root>"
+                );
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{xml}",
+                    xml.len()
+                );
+                let _ = stream.write_all(reply.as_bytes()).await;
+                let _ = stream.shutdown().await;
+            }
+        });
+        MockHost { port, task }
+    }
+
+    /// Stops it: its port refuses from here.
+    async fn stop(self) -> u16 {
+        self.task.abort();
+        let _ = self.task.await;
+        self.port
+    }
+}
+
+/// A config in which the Host on `port` is paired and can be woken.
+fn paired_with(port: u16) -> AppConfig {
+    let mut config = AppConfig::default();
+    config.upsert_host(SavedHost {
+        name: "studio".into(),
+        unique_id: ID.into(),
+        addresses: vec![format!("127.0.0.1:{port}")],
+        paired: true,
+        mac: Some("02:00:00:00:00:01".into()),
+    });
+    config
+}
+
+/// One look for Hosts on the Host list, and what follows it.
+async fn look(config: &AppConfig, look_again: &mut LookAgain) -> (HostRow, Next) {
+    let mut search = discover_config(config);
+    search.mdns = None;
+    search.tailscale = TailscaleSource::Off;
+    let found = discover(&search).await;
+    let nearby = found
+        .iter()
+        .any(|h| h.addresses.iter().any(|a| a.source == Source::Mdns));
+    look_again.on_found(&found);
+    let next = look_again.on_look_ended(true, nearby);
+    (merge_hosts(config, &found).remove(0), next)
+}
+
+/// Desktop: no looks of its own after launch.
+fn desktop() -> LookAgain {
+    LookAgain::new(false)
+}
+
+/// The Stream's end, as the window takes it.
+fn stream_ends(look_again: &mut LookAgain, end: Result<(), String>) {
+    let after = StreamRestarts::new().after(&SessionEvent::Ended(end), Instant::now());
+    let Some(AfterStream::End(why)) = after else {
+        panic!("the Stream goes on: {after:?}");
+    };
+    if why.is_some() {
+        look_again.on_stream_lost(ID);
+    }
+}
+
+#[tokio::test]
+async fn a_host_lost_during_a_stream_and_back_again_shows_online_by_itself() {
+    let host = MockHost::start(0).await;
+    let config = paired_with(host.port);
+    let mut look_again = desktop();
+    let (row, next) = look(&config, &mut look_again).await;
+    assert!(row.online);
+    assert_eq!(next, Next::Stop);
+
+    let port = host.stop().await;
+    stream_ends(&mut look_again, Err("could not reach the Host".into()));
+    // Off for longer than the looks iOS makes after launch.
+    for _ in 0..10 {
+        let (row, next) = look(&config, &mut look_again).await;
+        assert!(row.offers_wake(), "the Host is off");
+        let after_wake = look_again.after_wake(&row.unique_id);
+        assert!(!after_wake.contains("Look again"), "{after_wake}");
+        assert_eq!(next, Next::Later, "lumen stopped looking for the lost Host");
+        assert_eq!(look_again.on_wait_ended(true, false), Next::Now);
+    }
+
+    let _host = MockHost::start(port).await;
+    let (row, next) = look(&config, &mut look_again).await;
+    assert!(row.online, "the Host is back and its row says Offline");
+    assert!(!row.offers_wake(), "a click would send Wake");
+    assert_eq!(next, Next::Stop, "nothing is left to look for");
+    assert_eq!(LOOK_AGAIN_AFTER, Duration::from_secs(5));
+}
+
+#[tokio::test]
+async fn a_stream_the_person_ended_starts_no_looks() {
+    let host = MockHost::start(0).await;
+    let config = paired_with(host.port);
+    host.stop().await;
+    let mut look_again = desktop();
+    stream_ends(&mut look_again, Ok(()));
+    let (row, next) = look(&config, &mut look_again).await;
+    assert_eq!(next, Next::Stop);
+    assert!(look_again.after_wake(&row.unique_id).contains("Look again"));
+}

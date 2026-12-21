@@ -13,6 +13,8 @@ was built on A from the desktop milestone (F10) on. The mock-ups on the page are
   ends, a saved Host says Looking… instead, and offers no Wake. An offline Host with a saved MAC address gets Wake,
   which works on a LAN only, and Host details says so. A Forgotten Host (one that answered 401) has an orange dot,
   reads No longer knows this device, and offers Pair. Its Host details and the failed-connect alert say it in plain words.
+  After a Stream ends with an error, lumen looks for that Host every 5 s until it answers, so its row turns online by
+  itself (B45: shell/look_again.rs, tests/host_look_again.rs).
 - **Pairing.** The PIN is shown big and lumen chooses it, so nobody types it on the phone. Apollo also accepts a
   one-time code (OTP) when nobody sits at the Host. Cancel sends the unpair request.
 - **Settings screen, in groups.** Opened with the gear on the Host list. Display (Resolution, Portrait, Frame
@@ -142,7 +144,8 @@ Built:
   button in Host details, where the note "Wake works on a LAN only" is. lumen saves the MAC the first time it Connects to
   the paired Host (only the HTTPS serverinfo gives it; pairing reads plain HTTP, which hides it), in lumen.toml as
   `mac` on the saved Host. Wake sends the magic packet (lumen-proto `wake`) to the LAN broadcast address and every
-  known address of the Host; the Host list then says Wake was sent and to tap Look again once it has started (`hosts.rs`
+  known address of the Host; the Host list then says Wake was sent and to tap Look again once it has started, unless lumen looks for that Host
+  by itself after a lost Stream (`hosts.rs`
   `wake_host`, `HostRow::offers_wake`, tests in `crates/lumen-app/tests/wake_row.rs`). Not checked against a real
   sleeping Host yet.
 - Phone UI as a grouped list (F55), concept K3 option B: the Host list, the pairing sheet and the Settings screen

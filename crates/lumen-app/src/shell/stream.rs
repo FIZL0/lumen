@@ -296,6 +296,10 @@ impl LumenApp {
                             self.host_forgot_us(&unique_id);
                             return;
                         }
+                        // It ended with an error: its Host may be off, and its row shows when it is back.
+                        if why.is_some() {
+                            self.look_again.on_stream_lost(&s.connected.info.unique_id);
+                        }
                         if self.connecting() {
                             self.end_stream(None);
                             self.connect_failed(why.unwrap_or_else(|| {
