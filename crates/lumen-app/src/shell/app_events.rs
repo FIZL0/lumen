@@ -13,7 +13,7 @@ use winit::window::{Window, WindowId};
 use super::gpu::Gpu;
 use super::host_list::find_saved;
 use super::stream_input::{modifier_state, set_picture};
-use super::{LumenApp, Screen, UserEvent, Window_, home_indicator, overlay, soft_keys};
+use super::{LumenApp, Screen, UserEvent, Window_, home_indicator, overlay, pacing, screen_time, soft_keys};
 use crate::portrait::PortraitChoice;
 use crate::stats::StatusNotice;
 
@@ -66,6 +66,12 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             egui,
             home_indicator: home_indicator::HomeIndicator::default(),
         });
+        if pacing::DRAW_ON_ARRIVAL {
+            let proxy = self.proxy.clone();
+            screen_time::set_waker(move || {
+                let _ = proxy.send_event(UserEvent::ScreenFree);
+            });
+        }
         if soft_keys::PHONE {
             soft_keys::setup(event_loop);
             let proxy = self.proxy.clone();
@@ -124,6 +130,13 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                 }
             }
             WindowEvent::RedrawRequested => {
+                // A Stream's redraw waits, as its frames do, while a picture waits for the screen.
+                if pacing::DRAW_ON_ARRIVAL
+                    && matches!(self.screen, Screen::Stream(_))
+                    && !screen_time::may_draw(Instant::now())
+                {
+                    return;
+                }
                 self.redraw_later.begin();
                 self.draw();
                 self.redraw_after_frame();
@@ -218,7 +231,9 @@ impl ApplicationHandler<UserEvent> for LumenApp {
 
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
-            UserEvent::Frame | UserEvent::Redraw => self.redraw(),
+            UserEvent::Frame => self.draw_arrived(),
+            UserEvent::ScreenFree => {}
+            UserEvent::Redraw => self.redraw(),
             UserEvent::SoftKeys => {}
             UserEvent::RawMotion(dx, dy) => {
                 if self.grabbed {
@@ -267,6 +282,14 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             self.follow_stream(size, format!("Resizing to {}x{}…", size.0, size.1));
         }
         let mut deadline = self.resize.deadline();
+        // A held redraw that no newer frame has replaced.
+        if let Some(t) = screen_time::retry_at() {
+            if t > now {
+                deadline = Some(deadline.map_or(t, |d| d.min(t)));
+            } else {
+                self.draw_arrived();
+            }
+        }
         if let Screen::Stream(s) = &self.screen
             && let Some(t) = s.prefix_since
         {

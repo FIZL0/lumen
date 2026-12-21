@@ -1791,6 +1791,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 name = "lumen-app"
 version = "0.1.0"
 dependencies = [
+ "block2 0.6.2",
  "directories",
  "egui",
  "egui-wgpu",
@@ -1804,7 +1805,10 @@ dependencies = [
  "lumen-proto",
  "lumen-render",
  "ndk-context",
+ "objc2 0.6.5",
  "objc2-foundation 0.3.2",
+ "objc2-metal 0.3.2",
+ "objc2-quartz-core 0.3.2",
  "objc2-ui-kit 0.3.2",
  "paranoid-android",
  "png",
@@ -2490,6 +2494,7 @@ dependencies = [
  "bitflags 2.13.2",
  "block2 0.6.2",
  "objc2 0.6.5",
+ "objc2-core-foundation",
  "objc2-foundation 0.3.2",
 ]
 

@@ -70,6 +70,8 @@ impl Gpu {
             color_space: wgpu::SurfaceColorSpace::Auto,
         };
         surface.configure(&device, &config);
+        #[cfg(target_os = "ios")]
+        super::screen_time::watch(&surface);
         let presenter = Presenter::new(&device, &queue);
         let egui = egui_wgpu::Renderer::new(&device, format, egui_wgpu::RendererOptions::default());
         Ok(Gpu {

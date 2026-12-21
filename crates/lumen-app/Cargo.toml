@@ -52,6 +52,9 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 
 [target.'cfg(target_os = "ios")'.dependencies]
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+# The Objective-C runtime, for `shell/screen_time.rs`.
+objc2 = "0.6"
+block2 = "0.6"
 
 # Android: winit runs inside a GameActivity, the activity that delivers soft-keyboard text (docs/mobile.md).
 # Always on for Android, so a plain `cargo check --target aarch64-linux-android` builds the shell. Its C++
@@ -75,6 +78,17 @@ features = ["std", "UIPasteboard"]
 version = "0.3"
 default-features = false
 features = ["std", "NSString"]
+
+# When the screen takes each picture (`shell/screen_time.rs`): Metal's presented handler, on wgpu's own layer.
+[target.'cfg(target_os = "ios")'.dependencies.objc2-quartz-core]
+version = "0.3"
+default-features = false
+features = ["std", "CABase", "CALayer", "CAMetalLayer", "objc2-core-foundation", "objc2-metal"]
+
+[target.'cfg(target_os = "ios")'.dependencies.objc2-metal]
+version = "0.3"
+default-features = false
+features = ["std", "MTLDrawable", "block2", "objc2-core-foundation"]
 
 # System-key grab (`grab/`): Wayland keyboard-shortcuts-inhibit over winit's connection, X11 XGrabKeyboard
 # through Xlib (both crates winit already uses), and the Windows low-level keyboard hook. macOS declares

@@ -5,11 +5,21 @@ use std::time::Instant;
 
 use super::ui::connecting::Answer;
 use super::{
-    LumenApp, Screen, field_keys, home_indicator, overlay, safe_area, soft_keys, ui,
+    LumenApp, Screen, field_keys, home_indicator, overlay, pacing, safe_area, screen_time, soft_keys, ui,
 };
 use crate::stats::StatusNotice;
 
 impl LumenApp {
+    /// A Stream's frame arrived, or a held one's time is up: draws it now where the platform does that
+    /// ([`pacing`]), else asks for a redraw.
+    pub(super) fn draw_arrived(&mut self) {
+        if !pacing::DRAW_ON_ARRIVAL || !matches!(self.screen, Screen::Stream(_)) {
+            self.redraw();
+        } else if screen_time::may_draw(Instant::now()) {
+            self.draw();
+        }
+    }
+
     pub(super) fn draw(&mut self) {
         // The newest decoded frame, if one came since the last redraw.
         self.slot.signalled.store(false, Ordering::Release);
@@ -195,7 +205,9 @@ impl LumenApp {
         if presented && streaming {
             let shown = self.slot.unshown.lock().unwrap().take();
             if let Some((times, taken, uploaded)) = shown {
-                times.presented(taken, uploaded, Instant::now());
+                let presented = Instant::now();
+                times.presented(taken, uploaded, presented);
+                screen_time::shows(times, presented);
             }
         }
         if repaint && self.redraw_later.ask() {
