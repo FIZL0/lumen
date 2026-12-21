@@ -1,4 +1,5 @@
-//! Looking for Hosts again after a first look that came too early.
+//! Looking for Hosts again without a press of Look again: after a first look that came too early, and after a lost
+//! Stream.
 //!
 //! On iOS the first Bonjour browse asks for the Local Network permission. That first look for Hosts runs while
 //! the prompt is still up, so it finds nothing on the LAN, and before this nothing looked again after the person
@@ -9,20 +10,26 @@
 //!   "did become active") when the prompt closes, as it does when the person comes back from another app;
 //! - on iOS, a few more times after launch while no Host was found on the LAN, in case the prompt closes
 //!   without that call.
+//!
+//! And on every platform, after a Stream ended with an error (B45): the one look at its end finds the Host off, as it
+//! froze or restarted, and its row stayed Offline once it was back. lumen now looks every [`LOOK_AGAIN_AFTER`] until
+//! that Host answers. No number of looks ends this: a computer can take minutes to start.
 
 use std::time::Duration;
+
+use lumen_proto::discover::DiscoveredHost;
 
 /// How many more looks follow a look that found no Host on the LAN, after launch (iOS).
 pub(super) const LOOKS_WHILE_NONE_NEARBY: u8 = 6;
 /// The wait before each of those looks.
-pub(super) const LOOK_AGAIN_AFTER: Duration = Duration::from_secs(5);
+pub const LOOK_AGAIN_AFTER: Duration = Duration::from_secs(5);
 
-/// What to do once a look for Hosts has ended.
+/// What to do once a look for Hosts, or the wait for the next one, has ended.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum Next {
-    /// Look again now (one was asked for while this one ran).
+pub enum Next {
+    /// Look again now.
     Now,
-    /// Look again after [`LOOK_AGAIN_AFTER`].
+    /// Wait [`LOOK_AGAIN_AFTER`], then ask [`LookAgain::on_wait_ended`].
     Later,
     /// Nothing.
     Stop,
@@ -30,14 +37,18 @@ pub(super) enum Next {
 
 /// Whether to look for Hosts again, and when.
 #[derive(Debug)]
-pub(super) struct LookAgain {
+pub struct LookAgain {
     after_this_look: bool,
     looks_left: u8,
+    /// The `uniqueid`s of the Hosts whose Stream ended with an error and that have not answered since.
+    lost: Vec<String>,
+    /// A wait for the next look runs: a look the person asks for meanwhile starts no second one.
+    waiting: bool,
 }
 
 impl LookAgain {
     /// `while_none_nearby`: look a few more times after launch while no Host is found on the LAN (iOS).
-    pub(super) fn new(while_none_nearby: bool) -> Self {
+    pub fn new(while_none_nearby: bool) -> Self {
         Self {
             after_this_look: false,
             looks_left: if while_none_nearby {
@@ -45,7 +56,20 @@ impl LookAgain {
             } else {
                 0
             },
+            lost: Vec::new(),
+            waiting: false,
         }
+    }
+
+    /// The Stream of the Host with this `uniqueid` ended with an error: look until that Host answers.
+    pub fn on_stream_lost(&mut self, unique_id: &str) {
+        self.stop_waiting_for(unique_id);
+        self.lost.push(unique_id.to_string());
+    }
+
+    /// The Host with this `uniqueid` answered, or the person forgot it.
+    pub fn stop_waiting_for(&mut self, unique_id: &str) {
+        self.lost.retain(|l| !l.eq_ignore_ascii_case(unique_id));
     }
 
     /// The app is in the front again. True when lumen should look for Hosts now. While a look is still running
@@ -62,23 +86,46 @@ impl LookAgain {
         true
     }
 
+    /// A look ended and found these Hosts; `on_look_ended` comes next.
+    pub fn on_found(&mut self, found: &[DiscoveredHost]) {
+        for host in found {
+            self.stop_waiting_for(&host.unique_id);
+        }
+    }
+
     /// A look ended, and found a Host on the LAN or not. Says whether to look again now, later or not at all.
-    pub(super) fn on_look_ended(&mut self, on_host_list: bool, found_nearby: bool) -> Next {
+    pub fn on_look_ended(&mut self, on_host_list: bool, found_nearby: bool) -> Next {
         let asked = std::mem::take(&mut self.after_this_look);
         if found_nearby {
             self.looks_left = 0;
         }
-        if !on_host_list {
-            return Next::Stop;
-        }
-        if asked {
+        if on_host_list && asked {
             return Next::Now;
         }
-        if self.looks_left > 0 {
-            self.looks_left -= 1;
-            return Next::Later;
+        if self.waiting {
+            return Next::Stop;
         }
-        Next::Stop
+        if on_host_list && self.looks_left > 0 {
+            self.looks_left -= 1;
+            self.waiting = true;
+        }
+        self.wait_for_lost()
+    }
+
+    /// The wait after [`Next::Later`] is over.
+    pub fn on_wait_ended(&mut self, on_host_list: bool, searching: bool) -> Next {
+        self.waiting = false;
+        if !on_host_list {
+            // Pairing or a Stream: no look now, but go on once the person is back on the Host list.
+            return self.wait_for_lost();
+        }
+        // The end of a look that still runs says what follows.
+        if searching { Next::Stop } else { Next::Now }
+    }
+
+    fn wait_for_lost(&mut self) -> Next {
+        self.waiting |= !self.lost.is_empty();
+        if self.waiting { Next::Later } else { Next::Stop }
     }
 }
 
@@ -127,6 +174,7 @@ mod tests {
         let mut l = LookAgain::new(true);
         for _ in 0..LOOKS_WHILE_NONE_NEARBY {
             assert_eq!(l.on_look_ended(true, false), Next::Later);
+            assert_eq!(l.on_wait_ended(true, false), Next::Now);
         }
         assert_eq!(
             l.on_look_ended(true, false),
@@ -146,6 +194,51 @@ mod tests {
     #[test]
     fn off_ios_no_extra_looks() {
         let mut l = LookAgain::new(false);
+        assert_eq!(l.on_look_ended(true, false), Next::Stop);
+    }
+
+    #[test]
+    fn a_lost_host_is_looked_for_until_it_answers_however_long_that_takes() {
+        let mut l = LookAgain::new(false);
+        l.on_stream_lost("ID-A");
+        for _ in 0..100 {
+            assert_eq!(l.on_look_ended(true, true), Next::Later);
+            assert_eq!(l.on_wait_ended(true, false), Next::Now);
+        }
+        l.stop_waiting_for("id-a");
+        assert_eq!(l.on_look_ended(true, true), Next::Stop);
+    }
+
+    #[test]
+    fn a_look_the_person_asks_for_starts_no_second_wait() {
+        let mut l = LookAgain::new(false);
+        l.on_stream_lost("ID-A");
+        assert_eq!(l.on_look_ended(true, false), Next::Later);
+        // Look again pressed during the wait: that look ends, and the one wait goes on.
+        assert_eq!(l.on_look_ended(true, false), Next::Stop);
+        // Pressed again, and still running when the wait ends: its end starts the next wait.
+        assert_eq!(l.on_wait_ended(true, true), Next::Stop);
+        assert_eq!(l.on_look_ended(true, false), Next::Later);
+    }
+
+    #[test]
+    fn off_the_host_list_the_looks_for_a_lost_host_pause() {
+        let mut l = LookAgain::new(false);
+        l.on_stream_lost("ID-A");
+        assert_eq!(l.on_look_ended(false, false), Next::Later);
+        assert_eq!(l.on_wait_ended(false, false), Next::Later);
+        assert_eq!(l.on_wait_ended(true, false), Next::Now);
+    }
+
+    #[test]
+    fn two_lost_hosts_are_both_looked_for() {
+        let mut l = LookAgain::new(false);
+        l.on_stream_lost("ID-A");
+        l.on_stream_lost("ID-B");
+        l.stop_waiting_for("ID-B");
+        assert_eq!(l.on_look_ended(true, false), Next::Later);
+        assert_eq!(l.on_wait_ended(true, false), Next::Now);
+        l.stop_waiting_for("ID-A");
         assert_eq!(l.on_look_ended(true, false), Next::Stop);
     }
 }

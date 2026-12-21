@@ -247,12 +247,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             UserEvent::DecodedBy(generation, decoder) => self.on_decoded_by(generation, decoder),
             UserEvent::Displays(generation, result) => self.switch_display(generation, result),
             UserEvent::Discovered(found) => self.on_discovered(found),
-            UserEvent::LookAgain => {
-                if matches!(self.screen, Screen::Hosts) && !self.hosts_screen.searching {
-                    self.refresh();
-                    self.redraw();
-                }
-            }
+            UserEvent::LookAgain => self.on_look_wait_ended(),
             UserEvent::PinReady(pin) => self.on_pin_ready(&pin),
             UserEvent::Paired(result) => self.on_paired(result),
             UserEvent::Woke(name, result) => self.on_woke(name, result),
