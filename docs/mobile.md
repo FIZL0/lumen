@@ -197,9 +197,10 @@ blocks), not FFmpeg's `videotoolbox` hwaccel, because iOS has no FFmpeg at all. 
   for a plain `UIView`). Plan: a hidden `UITextField` subview, added in Swift (or `objc2-ui-kit`), made first
   responder to show the keyboard and resigned to hide it, whose delegate forwards `insertText:` /
   `deleteBackward` to Rust as callbacks. Built in `ios/Sources/KeyboardBridge.swift`: `lumen_soft_key_text(ptr,
-  len)`, `lumen_soft_key_backspace()`, and `lumen_set_soft_keyboard_hook` for Rust's show/hide request
-  (`crates/lumen-app/src/soft_keyboard.rs`).
-  Same extra-keys row as Android: the egui Keyboard toolbar at the top right of the Stream screen, not an `inputAccessoryView`.
+  len)`, `lumen_soft_key_backspace()`, `lumen_soft_keyboard_height` (reports `keyboardWillChangeFrame` with its duration
+  and curve, so the toolbar slides with the keyboard; B39), and `lumen_set_soft_keyboard_hook` for Rust's
+  show/hide request (`crates/lumen-app/src/soft_keyboard.rs`).
+  Same extra-keys row as Android: the egui Keyboard toolbar, one full-width row on top of the soft keyboard at the bottom of the Stream screen (B39), not an `inputAccessoryView`.
 - Hardware keyboards: `UIPress`/`pressesBegan` carries `UIKey.keyCode` (HID usage). winit forwards these as
   `KeyboardInput` with `PhysicalKey` on 0.30, so the shared mapping works; check Caps Lock, Cmd and Globe
   (Globe is eaten by iOS). Return a non-handled result for system shortcuts only.

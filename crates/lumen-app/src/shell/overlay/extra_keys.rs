@@ -659,9 +659,7 @@ mod tests {
                         };
                         let screen = ui.ctx().viewport_rect();
                         let top = egui::pos2(0.0, screen.bottom() - height);
-                        ui.ctx()
-                            .layer_painter(egui::LayerId::background())
-                            .with_clip_rect(screen)
+                        egui::Painter::new(ui.ctx().clone(), egui::LayerId::background(), screen)
                             .rect_filled(
                                 egui::Rect::from_min_max(top, screen.max),
                                 0.0,
