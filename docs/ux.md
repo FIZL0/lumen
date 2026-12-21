@@ -188,6 +188,9 @@ Built:
   NAME" and Cancel, until the first picture, then it fades into the Stream. A failed connect is an alert with Cancel
   and Try Again, and Cancel leaves no message on the Host list. Nothing moves under reduce motion. Checked by pictures
   and a live connect in a headless sway; not yet on a phone.
+- Switching apps on an iPhone during a Stream (B71): on return to lumen, the Stream starts again by itself within
+  about a second. Held and latched keys are let go when leaving. After a trip under 3 s the Stream just goes on.
+  Checked on the iPhone 15 Pro.
 
 Still to build, with the follow-up task ids filed for them:
 
