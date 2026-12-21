@@ -539,9 +539,17 @@ mod tests {
             // To its end, a few drags on; the row under it stays.
             let row = row_of(&shown);
             let y = bottom - 66.0;
-            for _ in 0..8 {
+            let mut seen = Vec::new();
+            for _ in 0..16 {
+                // Every button is wholly on the screen at some point on the way.
+                let (at, _) = laid_out(&ctx, &keys, height);
+                let whole = |r: egui::Rect| r.left() >= -0.5 && r.right() <= SCREEN.x + 0.5;
+                seen.extend(at.iter().filter(|b| whole(b.1)).map(|b| b.0));
                 let from = egui::pos2(370.0, y);
-                assert_eq!(drag(&ctx, &keys, height, from, -350.0, false), None);
+                assert_eq!(drag(&ctx, &keys, height, from, -175.0, false), None);
+            }
+            for (which, _) in &more {
+                assert!(seen.contains(which), "{which:?} never fits the screen");
             }
             let (end, _) = laid_out(&ctx, &keys, height);
             assert_eq!(row_of(&end), row, "the row under it did not move");

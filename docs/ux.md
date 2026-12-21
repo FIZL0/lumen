@@ -38,7 +38,7 @@ combos. Letting go hides it.
 
 - Phone: Trackpad mode by default. A draggable keyboard handle. A three-finger tap also opens the keyboard.
   A toolbar with Esc, Tab, Ctrl, Shift, Alt, Super and the arrows, where modifiers stick until the next key. ⋯ opens
-  your own combo buttons and F-keys. A swipe in from the left edge opens the action list.
+  your own combo buttons, Home to PrintScreen and F-keys. A swipe in from the left edge opens the action list.
 - Files (build):
   - `crates/lumen-app/src/shell/ui/{hosts,pair,settings,look}.rs`
   - `crates/lumen-app/src/shell/overlay/{combo_sheet,stats,extra_keys,handle,edge_menu}.rs`
@@ -121,7 +121,8 @@ Built:
 - Phone keyboard (F42): a draggable keyboard handle on the Stream screen while the soft keyboard is hidden
   (`mobile_keys.rs` `KeyboardHandle`, `shell/overlay/handle.rs`). The ⋯ button on the toolbar opens the More
   keys as a second row of the same kind right above the first, scrolling by itself (B39): a button for each of
-  the person's Key combos, then Home, End, PgUp, PgDn, Insert, Delete, PrintScreen and F1 to F12, with the latched modifiers applied to these keys (`extra_keys.rs`).
+  the person's Key combos, then Home, End, PgUp, PgDn, Insert, Delete, PrintScreen and F1 to F12, with the
+  latched modifiers applied to these keys (`extra_keys.rs`).
 - Edge menu (F43): a swipe in from the left edge of the phone Stream screen opens an iOS 5 action sheet from the bottom
   edge (F64e; it was a panel on the left) with End Stream, Next display, Stats, Paste as typing, Ctrl+Alt+Del, Portrait and Fit
   picture, and Cancel, whether or not the person's bindings give each a Key combo. A tap on a row runs it and closes
