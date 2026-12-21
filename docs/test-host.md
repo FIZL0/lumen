@@ -313,6 +313,18 @@ This is what runner.toml's `[app_user]` block calls, for agent-runner's app-use 
 - `scripts/app-user.sh input click:850,354 "type:hello" key:enter`: sends the steps in order.
 - `scripts/app-user.sh shot /path/to/file.png`: writes a screenshot.
 - `scripts/app-user.sh stop`: ends the session.
+- `scripts/app-user.sh start fresh`: the same, but as on a first start: lumen has no settings, no Client identity and
+  no Host. The Test host is at 127.0.0.1:62989; type a pairing's PIN into it with `scripts/test-host/pin.sh PIN`.
+- `scripts/app-user.sh window tall|half|short|full`: resizes lumen's window (a floating sway window: tall 608x1080,
+  half 960x1080, short 700x320); `full` goes back to the whole screen.
+- `scripts/app-user.sh clipboard set TEXT` and `clipboard get`: put TEXT in the clipboard lumen pastes from, or print
+  the clipboard's text. It is the headless sway's clipboard, never the person's.
+- `scripts/app-user.sh host stop|start|restart|forget`: stop, start, restart, or make forget every paired device, the
+  Test host container `lumen-test-host-app`, and nothing else. The Host list shows a stopped or started Test host
+  only after Look again; a Test host that forgot lumen shows it only once lumen connects.
+
+These commands exist because the app user missed problems it had no command for (see
+`docs/research/app-use-comparison.md`).
 
 All steps are listed by `scripts/app-user.sh help`.
 
@@ -329,6 +341,7 @@ Limits of this path: a restart (stop, then start) begins with a fresh config, so
 cannot be tried; no sound; no Apollo features (the Test host is Sunshine).
 
 Shared code with `scripts/desktop-check.sh` is in `scripts/desktop-check/session.sh`, `vkbd.py`, `vpointer.py`.
+`scripts/desktop-check/app-states.sh` holds app-user.sh's own state commands: `window`, `clipboard`, `host`.
 
 ## Limits
 
