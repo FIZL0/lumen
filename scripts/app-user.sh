@@ -5,6 +5,8 @@
 #
 # Usage: scripts/app-user.sh COMMAND
 #   start            build lumen, start sway and the Test host, pair a fresh Client identity and open lumen's window
+#   start fresh      the same, but as on a first start: lumen has no settings, no Client identity and no Host. The
+#                    Test host is at 127.0.0.1:62989; type a pairing's PIN into it: scripts/test-host/pin.sh PIN
 #   input STEP...    send keys and mouse steps, in order:
 #       click:X,Y  rightclick:X,Y  doubleclick:X,Y  hover:X,Y     the screenshot's pixels (1920x1080)
 #       drag:X1,Y1,X2,Y2       press at the first point, let go at the second
@@ -14,6 +16,13 @@
 #       key:COMBO              key:enter  key:esc  key:ctrl+alt+shift+s  (names: KEYS in desktop-check/vkbd.py)
 #       down:KEY  up:KEY       hold a key and let it go (a name, not a digit)
 #       wait:MS                wait
+#   window SIZE      resize lumen's window: tall (608x1080), half (960x1080, the left half of the screen),
+#                    short (700x320), or full (the whole screen, as after start)
+#   clipboard set TEXT     put TEXT in the clipboard that lumen pastes from
+#   clipboard get          print the clipboard's text, such as what lumen copied
+#   host stop | start      stop the Test host as a shutdown does; start it again (the Host list shows it after Look again)
+#   host restart           both, one right after the other
+#   host forget            make the Test host forget every paired device, so lumen has to pair again (see start fresh)
 #   shot [FILE.png]  screenshot of the whole screen (default target/app-user/shot.png); prints the path
 #   stop             quit lumen and sway, remove the Test host and delete the identity; also right when none runs
 #
@@ -24,7 +33,8 @@
 # Only the Test host: lumen runs in a network namespace (pasta) in which nothing but the Test host's ports on
 # 127.0.0.1 exists, so no search or typed address reaches a real Host. It has no sound device either.
 #
-# Needs: what desktop-check.sh needs for Wayland (sway, grim, xkbcli, uv, docker), jq, pasta, a systemd user session.
+# Needs: what desktop-check.sh needs for Wayland (sway, grim, xkbcli, uv, docker), jq, pasta, a systemd user
+# session, wl-clipboard (for clipboard).
 #
 # Settings (environment, for start): TEST_HOST_PORT   the Test host's base port (default 62989)
 set -euo pipefail
@@ -41,6 +51,8 @@ export TEST_HOST_PORT="${TEST_HOST_PORT:-62989}"
 export TEST_HOST_LOG_LEVEL=debug
 # shellcheck source=scripts/desktop-check/session.sh
 . "$here/desktop-check/session.sh"
+# shellcheck source=scripts/desktop-check/app-states.sh
+. "$here/desktop-check/app-states.sh"
 
 active() { [ -n "$(systemctl --user list-units --no-legend --state=active,activating,deactivating "$unit.service")" ]; }
 # The session belongs to the worktree that started it: another task's is not this one's to use or stop.
@@ -50,9 +62,18 @@ running() {
   ours || fail "the running session belongs to another worktree"
   [ -e "$run/ready" ] || fail "lumen is still starting"
 }
-window() { swaymsg -s "$(echo "$run"/sway-ipc.*.sock)" -t get_tree | jq -e '[.. | .pid? // empty] | length > 0' >/dev/null; }
+# As running, and lumen has not ended by itself.
+lumen_open() {
+  running
+  [ ! -e "$run/ended" ] || fail "$(cat "$run/ended")"
+}
+sway_msg() { swaymsg -s "$(echo "$run"/sway-ipc.*.sock)" "$@"; }
+# sway's windows, as a JSON list: lumen's is the only one.
+windows() { sway_msg -t get_tree | jq '[.. | objects | select(.pid? != null)]'; }
+window_open() { windows | jq -e 'length > 0' >/dev/null; }
 
 start() {
+  case "$*" in "" | fresh) ;; *) fail "start takes nothing, or fresh" ;; esac
   need sway swaymsg grim xkbcli uv docker jq pasta systemd-run
   ! active || fail "a session is already running; stop it first (scripts/app-user.sh stop)"
   mkdir -p "$out"
@@ -64,7 +85,7 @@ start() {
     -p RuntimeDirectory="$unit" -p RuntimeDirectoryMode=0700 -p RuntimeMaxSec=3h -p TimeoutStopSec=15 \
     -p StandardOutput="file:$out/service.log" -p StandardError="file:$out/service.log" \
     -p ExecStopPost="\"$self\" _cleanup" \
-    --setenv=PATH="$PATH" --setenv=TEST_HOST_PORT="$TEST_HOST_PORT" "$self" _serve
+    --setenv=PATH="$PATH" --setenv=TEST_HOST_PORT="$TEST_HOST_PORT" "$self" _serve "$@"
   for _ in $(seq 1 600); do
     if [ -e "$run/ready" ]; then
       say "lumen is open; look with: scripts/app-user.sh shot"
@@ -87,15 +108,16 @@ _serve() {
   start_device vpointer warp:960,540
   start_device vkbd -
   start_host
-  pair_fresh "audio = false
+  # fresh: not even a lumen.toml, so every setting is lumen's own default.
+  [ "${1:-}" = fresh ] || pair_fresh "audio = false
 discover_lan = false
 discover_tailscale = false"
   local p="$TEST_HOST_PORT" code=0 app
   LUMEN_LOG=info pasta -q --splice-only -t none -u none \
     -T "$((p - 5)),$p,$((p + 21))" -U "$((p + 9))-$((p + 11))" -- "$lumen" >"$out/lumen.log" 2>&1 &
   app=$!
-  for _ in $(seq 1 100); do window && break; kill -0 "$app" 2>/dev/null || break; sleep 0.2; done
-  window || fail "lumen opened no window (log: $out/lumen.log)"
+  for _ in $(seq 1 100); do window_open && break; kill -0 "$app" 2>/dev/null || break; sleep 0.2; done
+  window_open || fail "lumen opened no window (log: $out/lumen.log)"
   sleep 1 # its first frames
   touch "$run/ready"
   wait "$app" || code=$?
@@ -106,8 +128,7 @@ discover_tailscale = false"
 _cleanup() { "$here/test-host/down.sh"; }
 
 input() {
-  running
-  [ ! -e "$run/ended" ] || fail "$(cat "$run/ended")"
+  lumen_open
   [ $# -gt 0 ] || fail "input needs a step (see the top of scripts/app-user.sh)"
   local step at n='-?[0-9]{1,5}' u='[0-9]{1,4}'
   for step in "$@"; do
@@ -159,7 +180,7 @@ stop() {
 }
 
 case "${1:-}" in
-  start | input | shot | stop | _serve | _cleanup) "$@" ;;
+  start | input | window | clipboard | host | shot | stop | _serve | _cleanup) "$@" ;;
   *)
     sed -n '/^# Usage/,/^# start leaves/p' "$self" | sed '$d; s/^# \{0,1\}//'
     [ "${1:-}" = help ] || exit 2
