@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use lumen_app::shell::pacing::{LEAD, LOST, MARGIN, Pacer, REFRESH};
+use lumen_app::shell::pacing::{LEAD, LOST, MARGIN, Pacer, REFRESH, SLACK};
 
 const TICK: Duration = Duration::from_micros(100);
 
@@ -103,6 +103,28 @@ fn a_held_redraw_with_no_newer_frame_is_drawn_for_the_next_refresh() {
     assert_eq!(at, taken + REFRESH - LEAD - MARGIN);
     assert!(pacer.ask(at), "it is drawn then");
     assert!(pacer.retry_at().is_none());
+}
+
+#[test]
+fn frames_around_the_last_moment_for_a_refresh_are_not_held() {
+    let now = Instant::now();
+    let mut pacer = Pacer::default();
+    let taken = one_on_its_way(&mut pacer, now);
+    let last_moment = taken - LEAD;
+    assert!(pacer.ask(last_moment - SLACK / 2));
+    assert!(!pacer.ask(last_moment - 2 * SLACK), "clearly early");
+    // For a whole Stream: every frame is shown, and none much later than the latest it has to be.
+    let phase = 2 * REFRESH - LEAD;
+    let arrivals: Vec<Duration> = (1..=60)
+        .map(|i| i * REFRESH + phase + Duration::from_micros(500 * u64::from(i % 3)))
+        .map(|t| t - Duration::from_micros(500))
+        .collect();
+    let took = run(&arrivals, true);
+    assert_eq!(took.len(), 60);
+    assert!(
+        took.iter().all(|t| *t <= LEAD + REFRESH + SLACK),
+        "{took:?}"
+    );
 }
 
 #[test]

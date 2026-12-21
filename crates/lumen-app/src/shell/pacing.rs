@@ -20,6 +20,11 @@ pub const REFRESH: Duration = Duration::from_nanos(16_666_667);
 /// (B41): iOS takes the finished picture one refresh before it is seen, and drawing takes about 4 ms.
 pub const LEAD: Duration = Duration::from_millis(22);
 
+/// A frame this little too early for a free refresh is drawn all the same. Frames never come exactly one refresh
+/// apart: while they arrive around the last moment for one, some are just early and the next just late, and the
+/// late one leaves the refresh free that the early one takes.
+pub const SLACK: Duration = Duration::from_millis(3);
+
 /// A held redraw is drawn this much before the last moment for its refresh: the timer may be late.
 pub const MARGIN: Duration = Duration::from_millis(2);
 
@@ -59,7 +64,7 @@ impl Pacer {
             .retain(|(_, drawn)| now.saturating_duration_since(*drawn) < LOST);
         self.held = self
             .taken()
-            .filter(|taken| now + LEAD <= *taken)
+            .filter(|taken| now + LEAD + SLACK <= *taken)
             .map(|taken| taken + REFRESH - LEAD - MARGIN);
         self.began = self.held.is_none().then_some(now);
         self.began.is_some()
