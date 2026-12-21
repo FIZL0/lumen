@@ -15,7 +15,7 @@
 //! with AES-128-GCM under the Stream key, behind a 32-byte header: the IV it chose, the frame number in clear
 //! and the tag. [`VideoDepacketizer::encrypted`] opens each packet first, so FEC works on the plain packets.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
@@ -159,6 +159,15 @@ impl FrameKind {
     }
 }
 
+/// When a frame's packets arrived (were read from the socket).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Received {
+    /// Its first packet.
+    pub first: Instant,
+    /// The packet that made it whole.
+    pub complete: Instant,
+}
+
 /// One whole encoded frame, frame header removed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VideoFrame {
@@ -171,6 +180,8 @@ pub struct VideoFrame {
     pub host_latency: u16,
     /// The encoded bitstream (H.264, HEVC or AV1).
     pub data: Vec<u8>,
+    /// When its packets arrived; `None` for packets given without a time ([`VideoDepacketizer::push`]).
+    pub received: Option<Received>,
 }
 
 /// What the video depacketizer emits.
@@ -256,6 +267,8 @@ struct PendingFrame {
     index: u32,
     last_block: usize,
     timestamp: u32,
+    /// When its first packet arrived.
+    first_packet: Option<Instant>,
     blocks: [Option<Block>; MAX_FEC_BLOCKS],
 }
 
@@ -276,6 +289,8 @@ pub struct VideoDepacketizer {
     cipher: Option<Aes128Gcm>,
     /// Packets that did not open (wrong key, damaged, or sent in clear), for one warning.
     warned_unopened: bool,
+    /// When the packet being taken arrived.
+    arrived: Option<Instant>,
 }
 
 /// While waiting for an IDR frame, ask again after this many dropped frames (2 s at 60 fps).
@@ -294,6 +309,7 @@ impl VideoDepacketizer {
             warned_oversize: false,
             cipher: None,
             warned_unopened: false,
+            arrived: None,
         }
     }
 
@@ -303,6 +319,13 @@ impl VideoDepacketizer {
             cipher: Some(gcm(key)),
             ..Self::new(config)
         }
+    }
+
+    /// [`VideoDepacketizer::push`] for a packet that arrived at `arrived`, so its frame says when it came.
+    pub fn push_at(&mut self, packet: &[u8], arrived: Instant, out: &mut Vec<VideoEvent>) {
+        self.arrived = Some(arrived);
+        self.push(packet, out);
+        self.arrived = None;
     }
 
     /// Takes one UDP packet; any frame it completes and any IDR request go to `out`.
@@ -392,6 +415,7 @@ impl VideoDepacketizer {
                 index,
                 last_block: h.last_block_index(),
                 timestamp: h.timestamp,
+                first_packet: self.arrived,
                 blocks: Default::default(),
             });
         }
@@ -516,6 +540,10 @@ impl VideoDepacketizer {
             rtp_timestamp: pending.timestamp,
             host_latency,
             data,
+            received: pending
+                .first_packet
+                .zip(self.arrived)
+                .map(|(first, complete)| Received { first, complete }),
         }));
     }
 
@@ -609,7 +637,7 @@ pub async fn receive_video_with_key(
             }
             n = socket.recv(&mut buf) => {
                 last_packet = tokio::time::Instant::now();
-                depacketizer.push(&buf[..n?], &mut out);
+                depacketizer.push_at(&buf[..n?], Instant::now(), &mut out);
             }
         }
         for event in out.drain(..) {

@@ -124,14 +124,14 @@ impl Gpu {
     }
 
     /// Draws the Stream picture (when `stream` is true and a frame was uploaded, else black) and egui's output
-    /// over it, and presents.
+    /// over it, and presents. `false` when no surface texture came, so nothing was presented.
     pub fn render(
         &mut self,
         stream: bool,
         egui_ctx: &egui::Context,
         mut output: egui::FullOutput,
         pixels_per_point: f32,
-    ) {
+    ) -> bool {
         // egui's texture changes apply even when no surface texture comes this time (they must never be dropped).
         let mut textures = std::mem::take(&mut output.textures_delta);
         for (id, deltas) in textures.set.drain() {
@@ -140,10 +140,11 @@ impl Gpu {
                     .update_texture(&self.device, &self.queue, id, delta);
             }
         }
-        self.draw(stream, egui_ctx, output.shapes, pixels_per_point);
+        let presented = self.draw(stream, egui_ctx, output.shapes, pixels_per_point);
         for id in textures.free.drain() {
             self.egui.free_texture(&id);
         }
+        presented
     }
 
     fn draw(
@@ -152,17 +153,17 @@ impl Gpu {
         egui_ctx: &egui::Context,
         shapes: Vec<egui::epaint::ClippedShape>,
         pixels_per_point: f32,
-    ) {
+    ) -> bool {
         let texture = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(t)
             | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
                 self.surface.configure(&self.device, &self.config);
-                return;
+                return false;
             }
             other => {
                 tracing::debug!("surface texture: {other:?}");
-                return;
+                return false;
             }
         };
         let view = texture
@@ -219,6 +220,7 @@ impl Gpu {
         self.queue
             .submit(extra.into_iter().chain(std::iter::once(encoder.finish())));
         self.queue.present(texture);
+        true
     }
 }
 

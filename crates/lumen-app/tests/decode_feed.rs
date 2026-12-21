@@ -58,6 +58,7 @@ fn frame(index: u8, kind: FrameKind) -> VideoFrame {
         rtp_timestamp: 0,
         host_latency: 0,
         data: vec![index],
+        received: None,
     }
 }
 

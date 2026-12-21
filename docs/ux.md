@@ -18,7 +18,10 @@ was built on A from the desktop milestone (F10) on. The mock-ups on the page are
   rate, Scaling, Virtual display), Quality (Codec, Colour: 4:4:4 when able or 4:2:0 only, Automatic bitrate),
   Input (Touch, Input grab on desktop, Key combo prefix), Sound and clipboard, and Finding computers.
 - **Stats overlay.** Three steps: off, one line (fps · ping · loss · decode ms), and full (adds codec, bitrate,
-  Host ms and drops).
+  Host ms and drops, and a line of per-stage times: the median ms over the last second of packets (first packet to
+  whole frame), queue (waiting for the decoder), decode, copy (a hardware decoder's picture to CPU memory), redraw (waiting for the window to
+  redraw), upload (to the GPU), present (rest of the redraw, incl. waiting for the window's surface), and how many
+  decoded frames were replaced by a newer one before being shown; a stage nothing went through shows "–").
 - **Toolkit.** egui on the existing wgpu presenter (F8), for the app screens and the overlays alike.
 
 ## Options

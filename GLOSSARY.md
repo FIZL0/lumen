@@ -173,9 +173,16 @@ _Avoid_: help overlay, shortcut list
 **Stats overlay**:
 The one line of Stream numbers in the top-left corner, turned on and off with a Key combo.
 _Said_: stats overlay
-_On screen_: fps · ping · dropped · decode · latency line
-_In code_: overlay::stats, StreamStats, StatsCounter
+_On screen_: fps · ping · dropped · decode · latency line; in Full, also the Stage line
+_In code_: overlay::stats, StreamStats, StatsCounter, FrameTimes
 _Avoid_: HUD, OSD
+
+**Stage**:
+One part of a frame's way from its first packet to the window: packets, queue, decode, copy, redraw, upload, present.
+_Said_: stage
+_On screen_: packets 0.4 · queue 0.1 · … · present 1.2 ms · 4 replaced
+_In code_: frame_times::Stage, StageStats, FrameTimes
+_Avoid_: phase, step
 
 **Follow window**:
 The resolution setting where the Stream is the window's size in pixels; a resize asks the Host for the new size once the window settles.

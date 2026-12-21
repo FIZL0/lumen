@@ -47,6 +47,11 @@ impl DecodeFeed {
         Self::default()
     }
 
+    /// The timestamp the next frame the decoder is given gets, which its picture comes out with.
+    pub fn next_pts(&self) -> i64 {
+        self.pts + 1
+    }
+
     /// Hands `frame` to `decoder` and gives each decoded frame to `out`.
     pub fn feed(
         &mut self,
