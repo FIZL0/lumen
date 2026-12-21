@@ -50,9 +50,14 @@ impl<H> KeepAwake<H> {
 
     fn apply(&mut self, hold: impl FnOnce() -> Option<H>) {
         if !(self.stream_shows && self.window_visible) {
-            self.held = None;
+            if self.held.take().is_some() {
+                tracing::info!("keep awake: the screen may sleep again");
+            }
         } else if self.held.is_none() {
             self.held = hold();
+            if self.held.is_some() {
+                tracing::info!("keep awake: the screen stays on");
+            }
         }
     }
 }
