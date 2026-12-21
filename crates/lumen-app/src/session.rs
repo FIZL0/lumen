@@ -25,6 +25,7 @@ use rand_core::{OsRng, RngCore};
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 
+use crate::catch_up::{FrameReceiver, frame_queue};
 use crate::config::{ChromaChoice, CodecChoice};
 use crate::decode_feed::DecodeFeed;
 use crate::frame_times::{FrameTimes, InDecoder};
@@ -466,8 +467,7 @@ async fn run(
         setup.video_ping_payload,
         video_tx,
     ));
-    let (decode_tx, decode_rx) =
-        std_mpsc::sync_channel::<lumen_proto::video::VideoFrame>(DECODE_QUEUE);
+    let (decode_tx, decode_rx) = frame_queue(DECODE_QUEUE);
     let (decoder_name_tx, decoder_name_rx) = tokio::sync::oneshot::channel();
     // The decode thread asks for an IDR frame when the decoder lost its reference frames.
     let (decoder_idr_tx, mut decoder_idr_rx) = mpsc::unbounded_channel::<()>();
@@ -627,7 +627,7 @@ async fn run(
 fn decode_loop(
     codec: VideoCodec,
     yuv444: bool,
-    frames: std_mpsc::Receiver<lumen_proto::video::VideoFrame>,
+    mut frames: FrameReceiver,
     sink: Arc<dyn SessionSink>,
     stats: Arc<Mutex<StatsCounter>>,
     ready: tokio::sync::oneshot::Sender<Result<String, String>>,
@@ -651,7 +651,7 @@ fn decode_loop(
     let mut feeder = DecodeFeed::new();
     let mut inside = InDecoder::default();
     let mut decoded_by = None;
-    while let Ok(frame) = frames.recv() {
+    while let Some((frame, show)) = frames.next_frame() {
         let started = Instant::now();
         inside.enter(
             feeder.next_pts(),
@@ -659,7 +659,7 @@ fn decode_loop(
         );
         // A decoder that fails again after its reset (its codec service died) is replaced by a new one.
         let fed = feeder.feed_reopening(&mut decoder, &mut open, &frame, &mut |f| {
-            deliver(f, &sink, &mut inside, &stats)
+            deliver(f, show, &sink, &mut inside, &stats)
         });
         if fed.decoded {
             stats.lock().unwrap().frame_decoded(started.elapsed());
@@ -679,12 +679,25 @@ fn decode_loop(
     }
 }
 
+/// Hands a decoded picture to the window. With `show` false a newer frame waits already: the picture is left out
+/// before its copy, so the decoder catches up.
 fn deliver(
     frame: lumen_decode::DecodedFrame,
+    show: bool,
     sink: &Arc<dyn SessionSink>,
     inside: &mut InDecoder,
     stats: &Arc<Mutex<StatsCounter>>,
 ) {
+    if !show {
+        let pts = match &frame {
+            lumen_decode::DecodedFrame::Cpu(f) => f.pts,
+            lumen_decode::DecodedFrame::Gpu(f) => f.pts,
+        };
+        if let Some(times) = inside.leave(pts) {
+            times.replaced();
+        }
+        return;
+    }
     let decoded = Instant::now();
     match frame.into_cpu() {
         Ok(cpu) => {

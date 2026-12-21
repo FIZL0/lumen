@@ -146,9 +146,6 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                 && let Some(w) = &mut self.win
             {
                 let response = w.egui.on_window_event(&w.window, &event);
-                if response.repaint {
-                    w.window.request_redraw();
-                }
                 let on_toolbar = match (&event, &mut self.screen) {
                     (WindowEvent::Touch(t), Screen::Stream(s)) => {
                         let ppp = egui_winit::pixels_per_point(&self.egui_ctx, &w.window);
@@ -160,6 +157,14 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                     }
                     _ => false,
                 };
+                let lumens = response.consumed
+                    || on_toolbar
+                    || matches!(&self.screen, Screen::Stream(s) if s.edge_menu);
+                // A touch for the Host changes nothing lumen draws: a redraw for each would only make the
+                // Stream's frames wait. egui asks for one at every touch.
+                if response.repaint && (lumens || !matches!(event, WindowEvent::Touch(_))) {
+                    w.window.request_redraw();
+                }
                 if response.consumed || on_toolbar {
                     return;
                 }
