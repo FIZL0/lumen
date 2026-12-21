@@ -13,11 +13,11 @@ B42's code and tests landed in dd7b083, but its session ended before `done`. Its
 
 ## After the fix
 
-Same phone, same steps, this branch's build:
+Same phone, same steps (a swipe in from the left edge opens the menu), this branch's build:
 
 - Upright: the menu ends above the Soft keyboard, Cancel whole. Fit picture is partly cut until the rows are dragged up. Dragged up, it shows whole; tapping it closes the menu, as running an action does.
 - Ctrl+Alt+Del, behind the keyboard before, reached the Host. The Host's log shows Ctrl, Alt and Delete pressed and released.
-- Sideways: two columns, about one and a half rows at a time, Cancel above the Soft keyboard, rows scroll.
+- Sideways: two columns, about one and a half rows at a time, Cancel above the Soft keyboard. The picture shows the rows part-way through their scroll, kept from upright.
 
 Pictures in this folder: `iphone-upright-before-after-scrolled.jpg` (left before, middle after, right after with the rows dragged up) and `iphone-sideways-after.jpg`.
 
@@ -37,4 +37,5 @@ Things that went wrong on the way: WebDriverAgent did not answer for a moment af
 
 - A real Android phone (`adb devices` listed none).
 - An Apollo Host's Host commands in the Edge menu on the phone. The Test host is Sunshine; the offline tests cover them.
+- Dragging to the last rows (Ctrl+Alt+Del, Portrait, Fit picture) sideways on the phone. The offline test reaches them.
 - An Xcode build of the app (the Mac did not answer).
