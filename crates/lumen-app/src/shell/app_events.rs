@@ -12,8 +12,9 @@ use winit::window::{Window, WindowId};
 
 use super::gpu::Gpu;
 use super::host_list::find_saved;
+use super::pacing::Pacer;
 use super::stream_input::{modifier_state, set_picture};
-use super::{LumenApp, Screen, UserEvent, Window_, home_indicator, overlay, soft_keys};
+use super::{LumenApp, Screen, UserEvent, Window_, home_indicator, overlay, pacing, screen_time, soft_keys};
 use crate::portrait::PortraitChoice;
 use crate::stats::StatusNotice;
 
@@ -124,6 +125,14 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                 }
             }
             WindowEvent::RedrawRequested => {
+                // A Stream's redraw waits, as its frames do, while a picture waits for the screen.
+                if pacing::DRAW_ON_ARRIVAL
+                    && matches!(self.screen, Screen::Stream(_))
+                    && !screen_time::may_draw(Pacer::redraw)
+                {
+                    let _ = self.proxy.send_event(UserEvent::Held);
+                    return;
+                }
                 self.redraw_later.begin();
                 self.draw();
                 self.redraw_after_frame();
@@ -218,7 +227,9 @@ impl ApplicationHandler<UserEvent> for LumenApp {
 
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
-            UserEvent::Frame | UserEvent::Redraw => self.redraw(),
+            UserEvent::Frame => self.draw_now(Pacer::frame),
+            UserEvent::Redraw => self.redraw(),
+            UserEvent::Held => {}
             UserEvent::SoftKeys => {}
             UserEvent::RawMotion(dx, dy) => {
                 if self.grabbed {
@@ -267,6 +278,14 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             self.follow_stream(size, format!("Resizing to {}x{}…", size.0, size.1));
         }
         let mut deadline = self.resize.deadline();
+        // A held redraw that no newer frame has replaced.
+        if screen_time::retry_at().is_some_and(|t| t <= now) {
+            self.draw_now(Pacer::ask);
+        }
+        // Still held, or held again: the screen can be later than it was thought to be.
+        if let Some(t) = screen_time::retry_at() {
+            deadline = Some(deadline.map_or(t, |d| d.min(t)));
+        }
         if let Screen::Stream(s) = &self.screen
             && let Some(t) = s.prefix_since
         {

@@ -35,6 +35,8 @@ pub(crate) mod safe_area;
 mod stream;
 mod stream_input;
 pub mod touch;
+pub mod pacing;
+mod screen_time;
 mod overlay {
     pub mod combo_sheet;
     pub mod edge_menu;
@@ -130,6 +132,8 @@ enum UserEvent {
     Clipboard(ClipboardReply),
     /// A redraw asked for while a frame was drawn ([`redraw::RedrawLater`]).
     Redraw,
+    /// A redraw of the Stream is held ([`pacing`]): wakes `about_to_wait`, which sets its time.
+    Held,
     /// X11, while grabbed: a relative mouse move read by [`x11_motion::RawMotion`].
     RawMotion(i32, i32),
 }

@@ -197,6 +197,20 @@ impl FrameTimes {
             );
         }
     }
+
+    /// The screen took the picture with this frame, presented at `presented`, at `screen`; `None`: it never did.
+    pub fn on_screen(&self, presented: Instant, screen: Option<Instant>) {
+        let (Some(r), Some(screen)) = (self.received, screen) else {
+            tracing::debug!("frame dropped by the screen");
+            return;
+        };
+        tracing::debug!(
+            wait = ms(screen.saturating_duration_since(presented)),
+            all = ms(screen.saturating_duration_since(r.first)),
+            told = ms(screen.elapsed()),
+            "frame on screen"
+        );
+    }
 }
 
 /// The frames a decoder has taken and not given back yet: some decoders give a picture out a few frames after

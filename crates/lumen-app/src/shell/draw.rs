@@ -3,13 +3,27 @@
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
+use super::pacing::Pacer;
 use super::ui::connecting::Answer;
 use super::{
-    LumenApp, Screen, field_keys, home_indicator, overlay, safe_area, soft_keys, ui,
+    LumenApp, Screen, field_keys, home_indicator, overlay, pacing, safe_area, screen_time, soft_keys, ui,
 };
 use crate::stats::StatusNotice;
 
 impl LumenApp {
+    /// A Stream's frame arrived ([`Pacer::frame`]), or a held redraw's time is up ([`Pacer::ask`]): draws now where
+    /// the platform does that ([`pacing`]), else asks for a redraw.
+    pub(super) fn draw_now(&mut self, ask: fn(&mut Pacer, Instant) -> bool) {
+        if !pacing::DRAW_ON_ARRIVAL || !matches!(self.screen, Screen::Stream(_)) {
+            self.redraw();
+        } else if screen_time::may_draw(ask) {
+            self.draw();
+        } else {
+            // The next frame asks again: it may be in time for a free refresh.
+            self.slot.signalled.store(false, Ordering::Release);
+        }
+    }
+
     pub(super) fn draw(&mut self) {
         // The newest decoded frame, if one came since the last redraw.
         self.slot.signalled.store(false, Ordering::Release);
@@ -195,7 +209,9 @@ impl LumenApp {
         if presented && streaming {
             let shown = self.slot.unshown.lock().unwrap().take();
             if let Some((times, taken, uploaded)) = shown {
-                times.presented(taken, uploaded, Instant::now());
+                let presented = Instant::now();
+                times.presented(taken, uploaded, presented);
+                screen_time::shows(times, presented);
             }
         }
         if repaint && self.redraw_later.ask() {
