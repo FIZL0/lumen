@@ -1,8 +1,9 @@
 //! Keeps the Client's screen awake while a Stream shows: reading the Host's desktop touches nothing for minutes, and
 //! the phone would lock, or the desktop's screensaver or idle lock would start.
 //!
-//! [`KeepAwake`] decides when: from a Stream's first picture until the Stream is left, and on a desktop only while
-//! lumen's window can be seen. `hold` is the platform's part, and dropping what it returns gives the hold back:
+//! [`KeepAwake`] decides when: from a Stream's first picture until the Stream is left, and on a desktop not
+//! while the system says lumen's window is minimized or covered (macOS and Windows; X11 only when covered; a Wayland
+//! compositor sees to it itself). `hold` is the platform's part, and dropping what it returns gives the hold back:
 //!
 //! * Wayland: an idle inhibitor (`zwp_idle_inhibit_manager_v1`) on the window's surface.
 //! * X11, and Wayland without that protocol: `org.freedesktop.ScreenSaver` on the session bus, which the desktops'

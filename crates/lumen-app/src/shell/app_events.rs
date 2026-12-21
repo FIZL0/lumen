@@ -102,8 +102,10 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             }
             WindowEvent::Occluded(covered) => self.keep_awake_for_window(!covered),
             WindowEvent::Resized(size) => {
-                // Windows gives a minimized window no size.
-                self.keep_awake_for_window(size.width > 0 && size.height > 0);
+                // Windows sends no `Occluded`, but gives a minimized window no size.
+                if cfg!(windows) {
+                    self.keep_awake_for_window(size.width > 0 && size.height > 0);
+                }
                 if let Some(w) = &mut self.win {
                     w.gpu.resize(size.width, size.height);
                 }
