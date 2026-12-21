@@ -256,11 +256,17 @@ pub struct PairTarget {
 impl PairTarget {
     /// Pair with `address`: itself first, then the other addresses of the row that has it, in the row's order.
     pub fn new(rows: &[HostRow], address: &str) -> PairTarget {
+        // A typed address may leave out the port.
+        let full = |a: &str| match discover::parse_address(a) {
+            Ok((host, port)) => join_address(&host, port),
+            Err(_) => a.to_string(),
+        };
+        let asked = full(address);
         let row = rows
             .iter()
-            .find(|r| r.addresses.iter().any(|a| a == address));
+            .find(|r| r.addresses.iter().any(|a| full(a) == asked));
         let others = row.iter().flat_map(|r| &r.addresses);
-        let others = others.filter(|a| *a != address).cloned();
+        let others = others.filter(|a| full(a) != asked).cloned();
         PairTarget {
             addresses: std::iter::once(address.to_string()).chain(others).collect(),
             unique_id: row.map(|r| r.unique_id.clone()).unwrap_or_default(),

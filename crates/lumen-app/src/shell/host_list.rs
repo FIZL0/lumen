@@ -85,16 +85,18 @@ impl LumenApp {
         );
         let target = PairTarget::new(&self.rows, &address);
         // The first pairing makes lumen's client certificate before it asks the Host to pair, and the Host refuses
-        // a PIN typed before that: the PIN shows once it is made.
-        let pin_ready = self.store.has_identity();
+        // a PIN typed before that: the PIN shows once it is made, and once one of several addresses answered.
+        let pin_ready = self.store.has_identity() && target.addresses.len() == 1;
         let task = self.runtime.spawn(async move {
-            if !pin_ready {
-                // An error comes back from pair_host, which asks for the certificate again.
-                let _ = store.identity();
-                let _ = proxy.send_event(UserEvent::PinReady(p.clone()));
-            }
             let result = match hosts::address_to_pair(&config, &target).await {
-                Ok(addr) => hosts::pair_host(&store, &config, &addr, &p).await,
+                Ok(addr) => {
+                    if !pin_ready {
+                        // An error comes back from pair_host, which asks for the certificate again.
+                        let _ = store.identity();
+                        let _ = proxy.send_event(UserEvent::PinReady(p.clone(), addr.clone()));
+                    }
+                    hosts::pair_host(&store, &config, &addr, &p).await
+                }
                 Err(e) => Err(e),
             };
             let _ = proxy.send_event(UserEvent::Paired(result));
@@ -362,13 +364,19 @@ impl LumenApp {
         self.after_look();
     }
 
-    /// The pairing with this PIN can take it on the Host now: its sheet shows it. The event of a pairing given up
+    /// The pairing with this PIN can take it on the Host now, at `answers`: its sheet shows both. The event of a pairing given up
     /// while its certificate was made changes nothing.
-    pub(super) fn on_pin_ready(&mut self, ready: &str) {
-        if let Screen::Pairing { pin, pin_ready, .. } = &mut self.screen
+    pub(super) fn on_pin_ready(&mut self, ready: &str, answers: String) {
+        if let Screen::Pairing {
+            address,
+            pin,
+            pin_ready,
+            ..
+        } = &mut self.screen
             && pin.as_deref() == Some(ready)
         {
             *pin_ready = true;
+            *address = answers;
             self.redraw();
         }
     }

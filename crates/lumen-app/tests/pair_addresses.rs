@@ -263,6 +263,10 @@ fn addresses_to_try() {
     let target = PairTarget::new(&rows, "100.64.0.7:47989");
     assert_eq!(target.addresses, ["100.64.0.7:47989", "192.168.1.20:47989"]);
     assert_eq!(target.unique_id, ID);
+    // Typed with no port, it is the row's address still.
+    let typed = PairTarget::new(&rows, "100.64.0.7");
+    assert_eq!(typed.addresses, ["100.64.0.7", "192.168.1.20:47989"]);
+    assert_eq!(typed.unique_id, ID);
     let typed = PairTarget::new(&rows, "10.0.0.9");
     assert_eq!(typed.addresses, ["10.0.0.9"]);
     assert_eq!(typed.unique_id, "");
