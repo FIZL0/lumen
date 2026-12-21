@@ -1,13 +1,11 @@
 //! Drawing a Stream's frame when it arrives, without a queue of pictures waiting for the screen.
 //!
 //! On an iPhone winit delivers a redraw with the screen refresh, so a decoded frame waited for one refresh to be
-//! drawn and for the next to be seen. There lumen draws a Stream's frame as soon as it arrives. The screen still
-//! takes one picture per refresh: a second one drawn before it took the first would wait a refresh longer, and
-//! every picture after it too. So while a picture waits for the screen no other is drawn: the redraw is held.
-//!
-//! A held redraw drawn as soon as the screen is free would keep that going: its picture waits for the whole next
-//! refresh, the next frame arrives meanwhile and is held in turn, and so on for the rest of the Stream. So a held
-//! redraw first gives the next frame [`GRACE`] to arrive and take its place.
+//! drawn. There lumen draws a Stream's frame as soon as it arrives. The screen still takes one picture per
+//! refresh, and a second picture drawn for the same refresh goes to the next one. So would every picture after it,
+//! each a refresh late behind the one before, for as long as the Stream sends a frame per refresh. So a frame
+//! whose refresh is already taken is held: the next frame takes its place, or, when none comes, it is drawn just
+//! in time for the refresh after.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -15,72 +13,91 @@ use std::time::{Duration, Instant};
 /// Whether this platform draws a Stream's frame on arrival: only where the screen says when it took a picture.
 pub const DRAW_ON_ARRIVAL: bool = cfg!(target_os = "ios");
 
+/// Between the screen's refreshes. An iPhone shows an app at 60 Hz unless its Info.plist asks for more.
+pub const REFRESH: Duration = Duration::from_nanos(16_666_667);
+
+/// From the start of drawing a picture to the earliest refresh that can show it. Measured on an iPhone 15 Pro
+/// (B41): iOS takes the finished picture one refresh before it is seen, and drawing takes about 4 ms.
+pub const LEAD: Duration = Duration::from_millis(22);
+
+/// A held redraw is drawn this much before the last moment for its refresh: the timer may be late.
+pub const MARGIN: Duration = Duration::from_millis(2);
+
 /// A picture the screen has not taken after this long was dropped (the app left the front): do not wait for it.
 pub const LOST: Duration = Duration::from_millis(100);
-
-/// How long a held redraw waits for a newer frame once the screen is free: a little more than a frame at 60 fps.
-pub const GRACE: Duration = Duration::from_millis(18);
 
 /// The pictures on their way to the screen, and whether a redraw waits for them.
 #[derive(Debug, Default)]
 pub struct Pacer {
+    /// Each picture's number and when its drawing began.
     waiting: VecDeque<(u64, Instant)>,
-    next: u64,
-    held: bool,
-    /// When the screen became free for the held redraw.
-    free: Option<Instant>,
+    /// The last picture's number.
+    last: u64,
+    /// When the screen took the newest picture it took so far.
+    shown: Option<Instant>,
+    /// When the redraw being drawn was asked for.
+    began: Option<Instant>,
+    /// When to draw a held redraw.
+    held: Option<Instant>,
 }
 
 impl Pacer {
     pub const fn new() -> Self {
         Pacer {
             waiting: VecDeque::new(),
-            next: 0,
-            held: false,
-            free: None,
+            last: 0,
+            shown: None,
+            began: None,
+            held: None,
         }
     }
 
-    /// A redraw of the Stream is wanted at `now`. True: draw. False: it is held until [`Pacer::on_screen`] or
-    /// [`Pacer::retry_at`].
+    /// A redraw of the Stream is wanted at `now`. True: draw. False: it is held until [`Pacer::retry_at`], unless
+    /// another is asked for before.
     pub fn ask(&mut self, now: Instant) -> bool {
         self.waiting
-            .retain(|(_, since)| now.saturating_duration_since(*since) < LOST);
-        self.held = !self.waiting.is_empty();
-        self.free = None;
-        !self.held
+            .retain(|(_, drawn)| now.saturating_duration_since(*drawn) < LOST);
+        self.held = self
+            .taken()
+            .filter(|taken| now + LEAD <= *taken)
+            .map(|taken| taken + REFRESH - LEAD - MARGIN);
+        self.began = self.held.is_none().then_some(now);
+        self.began.is_some()
     }
 
-    /// A picture is being drawn at `now`, for whatever reason: its number.
+    /// The screen's next drawable was taken at `now`, for a redraw asked for before or any other: its number.
     pub fn drawn(&mut self, now: Instant) -> u64 {
-        self.held = false;
-        self.free = None;
-        self.next += 1;
-        self.waiting.push_back((self.next, now));
-        self.next
+        self.held = None;
+        self.last += 1;
+        let began = self.began.take().unwrap_or(now);
+        self.waiting.push_back((self.last, began));
+        self.last
     }
 
-    /// The screen took picture `id`, or dropped it, at `now`. True when a redraw is held: look at
-    /// [`Pacer::retry_at`] again.
-    pub fn on_screen(&mut self, id: u64, now: Instant) -> bool {
+    /// The screen showed picture `id` at `screen`, or dropped it (`None`).
+    pub fn on_screen(&mut self, id: u64, screen: Option<Instant>) {
         // The screen takes them in order: older ones are gone too.
         self.waiting.retain(|(i, _)| *i > id);
-        if self.held && self.waiting.is_empty() && self.free.is_none() {
-            self.free = Some(now);
-            return true;
-        }
-        false
+        self.shown = screen.or(self.shown);
     }
 
-    /// When to ask again for a held redraw: after the grace, or when the picture before it counts as lost.
+    /// When to draw a held redraw that no newer frame has replaced: in time for the refresh after the taken one.
     pub fn retry_at(&self) -> Option<Instant> {
-        if !self.held {
-            return None;
+        self.held
+    }
+
+    /// The refresh the last picture on its way will be shown at: the first it can make after the picture before it.
+    /// `None` when no picture is on its way, or none was shown yet.
+    fn taken(&self) -> Option<Instant> {
+        self.waiting.back()?;
+        let mut at = self.shown?;
+        for (_, drawn) in &self.waiting {
+            at += REFRESH;
+            let ready = *drawn + LEAD;
+            if let Some(late) = ready.checked_duration_since(at) {
+                at += REFRESH * late.as_nanos().div_ceil(REFRESH.as_nanos()) as u32;
+            }
         }
-        match (self.free, self.waiting.back()) {
-            (Some(free), _) => Some(free + GRACE),
-            (None, Some((_, since))) => Some(*since + LOST),
-            (None, None) => None,
-        }
+        Some(at)
     }
 }

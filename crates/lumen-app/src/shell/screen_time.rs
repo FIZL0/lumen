@@ -19,21 +19,13 @@ struct Watch {
     /// The last picture drawn, and the Stream's frame in it with the time it was presented.
     last: u64,
     frames: Vec<(u64, FrameTimes, Instant)>,
-    /// Wakes the shell, which then looks when to draw the held redraw.
-    wake: Option<Box<dyn Fn() + Send>>,
 }
 
 static WATCH: std::sync::Mutex<Watch> = std::sync::Mutex::new(Watch {
     pacer: Pacer::new(),
     last: 0,
     frames: Vec::new(),
-    wake: None,
 });
-
-/// `wake` is called (on any thread) when the screen is free for a held redraw.
-pub fn set_waker(wake: impl Fn() + Send + 'static) {
-    WATCH.lock().unwrap().wake = Some(Box::new(wake));
-}
 
 /// [`Pacer::ask`] for the window's Stream.
 pub fn may_draw(now: Instant) -> bool {
@@ -136,10 +128,6 @@ mod ios {
             times.on_screen(presented, screen);
         }
         w.frames.retain(|(i, ..)| *i > id);
-        if w.pacer.on_screen(id, Instant::now())
-            && let Some(wake) = &w.wake
-        {
-            wake();
-        }
+        w.pacer.on_screen(id, screen);
     }
 }

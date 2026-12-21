@@ -131,8 +131,8 @@ enum UserEvent {
     Clipboard(ClipboardReply),
     /// A redraw asked for while a frame was drawn ([`redraw::RedrawLater`]).
     Redraw,
-    /// iPhone: the screen took the picture a held redraw waited for: `about_to_wait` sets its time.
-    ScreenFree,
+    /// A redraw of the Stream is held ([`pacing`]): wakes `about_to_wait`, which sets its time.
+    Held,
     /// X11, while grabbed: a relative mouse move read by [`x11_motion::RawMotion`].
     RawMotion(i32, i32),
 }

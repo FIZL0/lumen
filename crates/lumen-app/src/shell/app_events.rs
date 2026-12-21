@@ -66,12 +66,6 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             egui,
             home_indicator: home_indicator::HomeIndicator::default(),
         });
-        if pacing::DRAW_ON_ARRIVAL {
-            let proxy = self.proxy.clone();
-            screen_time::set_waker(move || {
-                let _ = proxy.send_event(UserEvent::ScreenFree);
-            });
-        }
         if soft_keys::PHONE {
             soft_keys::setup(event_loop);
             let proxy = self.proxy.clone();
@@ -135,6 +129,7 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                     && matches!(self.screen, Screen::Stream(_))
                     && !screen_time::may_draw(Instant::now())
                 {
+                    let _ = self.proxy.send_event(UserEvent::Held);
                     return;
                 }
                 self.redraw_later.begin();
@@ -232,8 +227,8 @@ impl ApplicationHandler<UserEvent> for LumenApp {
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
             UserEvent::Frame => self.draw_arrived(),
-            UserEvent::ScreenFree => {}
             UserEvent::Redraw => self.redraw(),
+            UserEvent::Held => {}
             UserEvent::SoftKeys => {}
             UserEvent::RawMotion(dx, dy) => {
                 if self.grabbed {

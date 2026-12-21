@@ -17,6 +17,9 @@ impl LumenApp {
             self.redraw();
         } else if screen_time::may_draw(Instant::now()) {
             self.draw();
+        } else {
+            // The next frame asks again: it may be in time for a free refresh.
+            self.slot.signalled.store(false, Ordering::Release);
         }
     }
 
