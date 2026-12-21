@@ -611,7 +611,7 @@ async fn run(
                 }
                 Some(VideoEvent::RequestIdr { .. }) => {
                     waiting_for_idr = true;
-                    stats.lock().unwrap().idr_requested();
+                    stats.lock().unwrap().idr_requested_for_loss();
                     let _ = control.request_idr();
                 }
                 None => break Err("the video stream stopped".into()),

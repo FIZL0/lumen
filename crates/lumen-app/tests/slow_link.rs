@@ -4,13 +4,14 @@
 use std::time::Duration;
 
 use lumen_app::slow_link::{LEAST_KBPS, SLOW_WINDOWS, SlowLink};
-use lumen_app::stats::StreamStats;
+use lumen_app::stats::{StatsCounter, StreamStats};
 
-fn window(frames_decoded: u32, idr_requests: u32) -> StreamStats {
+fn window(frames_decoded: u32, lost: u32) -> StreamStats {
     StreamStats {
         window: Duration::from_secs(1),
         frames_decoded,
-        idr_requests,
+        idr_requests: lost,
+        idr_requests_for_loss: lost,
         ..StreamStats::default()
     }
 }
@@ -48,6 +49,26 @@ fn a_still_desktop_and_a_short_loss_leave_the_bitrate_alone() {
         );
     }
     assert_eq!(link.bitrate(20_000), 20_000);
+}
+
+#[test]
+fn a_decoder_that_fails_is_not_taken_for_a_slow_link() {
+    let mut counter = StatsCounter::default();
+    let mut link = SlowLink::default();
+    for _ in 0..20 {
+        counter.idr_requested();
+        let stats = counter.take(Duration::from_secs(1), Duration::ZERO);
+        assert!(!link.window(&stats, 20_000));
+    }
+    for _ in 0..SLOW_WINDOWS {
+        assert_eq!(link.bitrate(20_000), 20_000);
+        counter.idr_requested_for_loss();
+        link.window(
+            &counter.take(Duration::from_secs(1), Duration::ZERO),
+            20_000,
+        );
+    }
+    assert_eq!(link.bitrate(20_000), 10_000);
 }
 
 #[test]

@@ -422,3 +422,10 @@ _Said_: own key combos, host combos
 _On screen_: Host key combos (Settings, the Edge menu and the Key combo cheat sheet)
 _In code_: host_combos::HostCombo, shell/ui/host_combos.rs
 _Avoid_: macro, shortcut
+
+**Slow link notice**:
+The line over the Stream saying the picture stood still because the network carries less than the Stream's bitrate, and lumen is starting the Stream again at half of it
+_Said_: the stream wouldn't update
+_On screen_: The connection is too slow for this picture: starting it again at a lower bitrate…
+_In code_: SlowLink, StatusNotice::slow_link, lower_bitrate
+_Avoid_: toast, reconnect notice

@@ -104,6 +104,8 @@ pub struct StreamStats {
     pub frames_dropped: u32,
     /// IDR frames asked for after loss.
     pub idr_requests: u32,
+    /// Those of them asked for because the link lost packets, not because the decoder failed or fell behind.
+    pub idr_requests_for_loss: u32,
     /// Control link round trip (ENet's estimate).
     pub rtt: Duration,
     /// The Host's capture and encode time, averaged over the window.
@@ -279,6 +281,7 @@ pub struct StatsCounter {
     frames_decoded: u32,
     frames_dropped: u32,
     idr_requests: u32,
+    idr_requests_for_loss: u32,
     audio_lost: u32,
     host_latency_sum: Duration,
     host_latency_count: u32,
@@ -309,6 +312,12 @@ impl StatsCounter {
         self.idr_requests += 1;
     }
 
+    /// An IDR frame is asked for because the link lost packets.
+    pub fn idr_requested_for_loss(&mut self) {
+        self.idr_requested();
+        self.idr_requests_for_loss += 1;
+    }
+
     pub fn audio_lost(&mut self) {
         self.audio_lost += 1;
     }
@@ -332,6 +341,7 @@ impl StatsCounter {
             frames_decoded: self.frames_decoded,
             frames_dropped: self.frames_dropped,
             idr_requests: self.idr_requests,
+            idr_requests_for_loss: self.idr_requests_for_loss,
             rtt,
             host_latency: avg(self.host_latency_sum, self.host_latency_count),
             decode_time: avg(self.decode_sum, self.frames_decoded),

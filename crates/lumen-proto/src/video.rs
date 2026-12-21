@@ -299,8 +299,8 @@ pub struct VideoDepacketizer {
 pub const IDR_REQUEST_REPEAT: u32 = 120;
 
 /// While waiting for an IDR frame, ask again after this long, whole frames or not: on a link too slow for the
-/// Stream the IDR frame is lost like the others, and the picture stands still until one arrives. Longer than an IDR
-/// frame takes to come over a slow link, so that one on its way is not asked for twice.
+/// Stream the IDR frame is lost like the others, and the picture stands still until one arrives. On most
+/// links an IDR frame comes sooner than this; one that takes longer is asked for twice, which costs one more.
 pub const IDR_ASK_AGAIN: Duration = Duration::from_millis(500);
 
 impl VideoDepacketizer {

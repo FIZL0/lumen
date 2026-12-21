@@ -13,6 +13,9 @@ for log in sys.argv[1:]:
         m = re.search(r"(2\d{3}-\d\d-\d\dT[\d:]+\.\d{6})\d*Z .*frame times", line)
         if m:
             t.append(datetime.fromisoformat(m[1]))
+    if not t:
+        print(f"{log}: no frame was presented")
+        continue
     shown = len(t)
     t.append(max(end, t[-1]))
     gaps = sorted((((b - a).total_seconds(), (a - t[0]).total_seconds()) for a, b in zip(t, t[1:])), reverse=True)

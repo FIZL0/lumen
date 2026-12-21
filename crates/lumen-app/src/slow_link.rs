@@ -3,11 +3,11 @@
 //! The Host sends at the bitrate it was asked for, whatever the link carries. When that is too much, some packets of
 //! nearly every frame are lost, more than FEC can rebuild, the IDR frames asked for among them: the picture stands
 //! still for as long as the Stream runs (B72). The Host cannot change the bitrate of a running Stream, so the Stream
-//! is set up again at half of it, and once more if that is still too much.
+//! is set up again at half of it, and again while that is still too much.
 
 use crate::stats::StreamStats;
 
-/// Fewer decoded frames per second than this, with IDR frames asked for, is a picture that stands still. A Host with
+/// Fewer decoded frames per second than this, with IDR frames asked for because of loss, is a picture that stands still. A Host with
 /// nothing new to show also sends few frames, but then none is lost.
 pub const STANDS_STILL_FPS: f64 = 10.0;
 
@@ -36,7 +36,7 @@ impl SlowLink {
     /// The statistics of one window of the Stream, which was asked for at `kbps`. True: the link is too slow for it,
     /// so set the Stream up again; [`SlowLink::bitrate`] is lower from now on.
     pub fn window(&mut self, stats: &StreamStats, kbps: u32) -> bool {
-        let still = stats.idr_requests > 0 && stats.decoded_fps() < STANDS_STILL_FPS;
+        let still = stats.idr_requests_for_loss > 0 && stats.decoded_fps() < STANDS_STILL_FPS;
         self.still = if still { self.still + 1 } else { 0 };
         if self.still < SLOW_WINDOWS || kbps <= LEAST_KBPS {
             return false;
