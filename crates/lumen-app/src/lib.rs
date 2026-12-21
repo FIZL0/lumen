@@ -11,6 +11,7 @@
 //! * [`remote`]: whether a Host is reached over a tunnel or the internet, which needs smaller packets.
 //! * [`hosts`]: the Host list, discovery, pairing and the pinned HTTPS client.
 //! * [`session`]: one Stream: launch, RTSP, control, video, audio and input.
+//! * [`launch_or_resume`]: whether a Stream starts the app on the Host or resumes the running one.
 //! * [`grab`]: the system-key grab (Super, Alt+Tab, … go to the Host while input grab is on).
 //! * [`keymap`], [`stats`]: key packets with modifiers, and the Stream's statistics.
 //! * [`mobile_keys`]: the phone Stream screen's soft keyboard toggle and extra-keys row.
@@ -30,6 +31,7 @@ pub mod grab;
 pub mod host_stop;
 pub mod hosts;
 pub mod keymap;
+pub mod launch_or_resume;
 pub mod live_check;
 pub mod mobile_keys;
 pub mod more_settings;
