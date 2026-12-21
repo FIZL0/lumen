@@ -144,6 +144,10 @@ Layout:
   script that runs `cargo build`, links `liblumen_app.a` plus `Metal`, `QuartzCore`, `UIKit`, `VideoToolbox`,
   `CoreMedia`, `CoreVideo`, `AudioToolbox`.
 - `ios/Sources/main.swift`: `lumen_main()` through a bridging header. (winit calls `UIApplicationMain` itself.)
+- Scene lifecycle: iOS 27 stops an app linked against the iOS 27 SDK at launch unless it has a scene lifecycle, and winit 0.30 has none.
+  So `ios/project.yml` has a `UIApplicationSceneManifest` naming `ios/Sources/SceneDelegate.swift`, which puts winit's window into the scene when
+  the window becomes visible, and again if iOS connects a new scene later. It finds the window by winit's class name `WinitUIWindow`, so a winit
+  upgrade must check that name (or drop the file once winit adopts scenes itself). The linked SDK version is therefore not pinned (B40).
 - TLS: decided. iOS uses ring, the same provider as desktop, behind the cargo feature `ios-tls`. Xcode runs
   `ios/build-rust.sh` as its pre-build step, and that script builds with `--features ios-tls`. The `cargo build`
   lines below are for manual builds only. Without the feature, `install_tls_provider` returns false on iOS.
