@@ -36,6 +36,7 @@ unsafe extern "C" {
     // activity's UI thread keeps up to date from the window insets (which the back key's hide changes too).
     fn GameActivity_isSoftwareKeyboardVisible(activity: *mut c_void) -> bool;
     fn GameActivity_getWindowInsets(activity: *mut c_void, kind: u8, insets: *mut ARect);
+    fn GameActivity_getUIMode(activity: *mut c_void) -> i32;
     fn GameActivity_getTextInput(activity: *const c_void) -> *mut c_void;
     // `Window.setFlags(values, mask)` on the activity's UI thread.
     fn GameActivity_setWindowFlags(activity: *mut c_void, values: u32, mask: u32);
@@ -89,6 +90,14 @@ pub fn keyboard_visible() -> Option<bool> {
     // android-activity's glue has seen `android_main`'s thread finish, and this runs on that thread, so the
     // struct cannot be freed under it.
     Some(unsafe { GameActivity_isSoftwareKeyboardVisible(activity) })
+}
+
+/// The `uiMode` of the activity's Java `Configuration`, which holds the night mode. Not `AndroidApp::config`: that is read
+/// from the asset manager as the change is announced, and still had the mode before it (Android 14).
+pub fn ui_mode() -> Option<i32> {
+    let activity = native_activity()?;
+    // SAFETY: as in `keyboard_visible`; the call only reads what the UI thread stored of the configuration.
+    Some(unsafe { GameActivity_getUIMode(activity) })
 }
 
 /// Keeps the screen on while the activity's window shows, or lets it time out again. Not through

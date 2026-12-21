@@ -55,6 +55,7 @@ mod paired;
 pub mod redraw;
 mod soft_keys;
 mod stream_focus;
+mod system_theme;
 mod x11_motion;
 pub(crate) mod ui {
     pub mod connecting;
@@ -86,6 +87,7 @@ use winit::event_loop::{EventLoop, EventLoopBuilder, EventLoopProxy};
 use winit::keyboard::ModifiersState;
 use winit::window::Window;
 
+use crate::background::Background;
 use crate::clipboard::ClipboardSync;
 use crate::config::{AppConfig, ConfigStore, SavedHost};
 use crate::grab::{GrabBackend, SystemKeyGrab};
@@ -135,6 +137,8 @@ enum UserEvent {
     Displays(u64, Result<Option<Vec<HostDisplay>>, String>),
     /// The Host clipboard's reply to a clipboard sync request.
     Clipboard(ClipboardReply),
+    /// iOS: the phone changed between light and dark ([`system_theme`]).
+    SystemTheme,
     /// A redraw asked for while a frame was drawn ([`redraw::RedrawLater`]).
     Redraw,
     /// A redraw of the Stream is held ([`pacing`]): wakes `about_to_wait`, which sets its time.
@@ -153,6 +157,8 @@ struct Streaming {
     started: bool,
     /// Set the Stream up again at this size once the running one has ended (after a window resize).
     restart_at: Option<(u32, u32)>,
+    /// The person ended it (End Stream), and its session is still ending.
+    asked_to_end: bool,
     /// The times the Host dropped this Stream for a busy computer and lumen started it again.
     restarts: StreamRestarts,
     /// Portrait mode for this Stream (the setting at the start, then its Key combo).
@@ -265,6 +271,8 @@ struct LumenApp {
     /// Looks for Hosts again when the app is in the front again (B31: after iOS's Local Network prompt), and after
     /// a lost Stream until its Host is back (B45).
     look_again: look_again::LookAgain,
+    /// iOS: whether lumen is in the back, for its Stream on the way back (B71).
+    background: Background,
 }
 
 /// Opens the window and runs until it closes. With `connect`, streams that saved Host straight away.
@@ -319,6 +327,7 @@ fn run_in(
         field_keys: field_keys::FieldKeyboard::default(),
         redraw_later: redraw::RedrawLater::default(),
         look_again: look_again::LookAgain::new(cfg!(target_os = "ios")),
+        background: Background::default(),
     };
     app.refresh();
     event_loop

@@ -1,5 +1,6 @@
 //! lumen application: the Host list, pairing, Streams, and the app window on every platform.
 //!
+//! * [`background`]: a Stream while the phone shows another app, and starting it again on the way back.
 //! * [`catch_up`]: the frames waiting for the decoder, and catching up after it fell behind.
 //! * [`clipboard`]: clipboard sync with Apollo's Host clipboard, and Paste as typing for any Host.
 //! * [`config`]: settings, saved Hosts and the paired identity in the platform config dir.
@@ -23,6 +24,7 @@
 //! * [`shell`]: the winit + wgpu window with its egui screens, shared by desktop and phones, and the phone
 //!   entry points (`android_main` for Android, `lumen_main` for iOS).
 
+pub mod background;
 pub mod catch_up;
 pub mod clipboard;
 pub mod config;
