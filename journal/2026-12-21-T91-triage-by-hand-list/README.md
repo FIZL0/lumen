@@ -21,20 +21,21 @@ The list went from 28 checks in 24 entries to 9 (its limit is 10); the iPhone 15
 
 | Where | Entries |
 |---|---|
-| Kept on the list (9) | B7 speakers; F50 Wake a sleeping computer; F56 touch feel on the iPhone; B26 Wi-Fi to mobile data; T56 iPhone sound; T56 home indicator swipe; F62 on Windows; B39 iPad; B44 Paste as typing on the person's own Linux computer |
+| Kept on the list (9) | B7 speakers; F50 Wake a sleeping computer (now with B45's restart of a real computer during a Stream); F56 touch feel on the iPhone (now with F64d's slides and F64b's flick); B26 Wi-Fi to mobile data; T56 iPhone sound; T56 home indicator swipe; F62 on Windows (now with F64a's Animation effects off and B33's decoder name); B39 iPad; B44 Paste as typing on the person's own Linux computer |
 | Run on the iPhone (above) | F64a, F64b, F64c, F64e, B38b, F62's iPhone part |
 | Moved to T58 (Apollo) | F59, B46, B47, B48, B44's Apollo part |
 | Moved to T75a (Mac) | B33, F64a's reduce motion |
 | Moved to T74a (Android) | B39, F64a, F64b, F64c, F64e |
-| Moved to T78 | B37 (Ctrl+Alt+Del from the Edge menu) |
+| Moved to T78 | B37 (Ctrl+Alt+Del from the Edge menu; the build on the phone was older than B37); F64c's PIN skeleton |
 | Moved to T69 | B40's Xcode build and open |
-| Dropped | B38a (it only measured; T94 reads the numbers on the phone); B45's restart (its journal checked it in the real app); R55 (a duplicate of B44) |
+| Dropped | B38a (it only measured; T94 reads the numbers on the phone); R55 (a duplicate of B44) |
 
 ## What failed
 
 - New bug B70 (normal): lumen stays dark when the iPhone is in light mode, both when the setting changes while lumen runs and after a relaunch. The iOS keyboard is light. Cause: winit 0.30's `Window::theme` returns None on iOS ("ignored on iOS"), and `crates/lumen-app/src/shell/app_events.rs` passes that to `egui_winit::State::new`. docs/ux.md says light and dark follow the device.
 - Clicking the Reduce Motion switch by its WebDriverAgent element did not toggle it (value stayed 0), so that first run was thrown away. Tapping the switch at the right end of its row did toggle it.
 - Not caught: the PIN skeleton. The PIN was already in the first screenshot.
+- T69 was blocked on the rig's revoked certificate. The rig works, so T91 reopened it; T78 follows it.
 - Tool states: the Mac did not answer ssh; the Apollo test bench was offline; no Android phone was attached.
 
 ## Pictures

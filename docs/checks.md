@@ -99,6 +99,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Input grab: Win, Alt+Tab and Ctrl+Esc reach the Host (F13).
 - Hear the Host's sound on Windows (F9).
 - Discovery on Windows: a Host on the same LAN shows in the Host list (F14).
+- Match this screen asks for the monitor's rate (F62), Animation effects off stops the spinner (F64a), and a 4:4:4 Stream the GPU cannot decode names the software decoder in the Stats overlay (B33).
 
 ## This desktop, at the keyboard (Linux)
 
@@ -197,7 +198,7 @@ so item 10 is struck out. Android phone items 1 to 3 now wait on the `android` s
 once (docs/mobile.md, "The Android phone as a shared tool"), and agents run them after that (T74a). Item 9 (two
 displays) waits on T79, because Foundation-Sunshine ships for Windows only.
 
-T91 (2026-12-21) cut the runner's list from 24 entries (28 checks) to nine, under its limit of ten. The nine that stay: B7 speakers; F50 Wake a sleeping computer (now also: the row turns online without Look again, from B45); F56 touch feel on the iPhone (now also F64d's slides and F64b's flick); B26 Wi-Fi to mobile data; T56's iPhone sound and home indicator swipe; F62 on Windows (rate, and F64a's Animation effects off); B39 iPad; and B44 Paste as typing on the person's own Linux computer (R55 was the same check). The iPhone 15 Pro ran F64a, F64b, F64c, F64e, B38b and F62's iPhone part that day (see **Already covered**). The Apollo checks went to T58, the Mac ones to T75a, the Android ones to T74a, B37 to T78, and B40's Xcode build to T69. Dropped: B38a (it only measured; T94 reads the numbers on the phone), B45's restart (its journal checked it in the real app), and R55 (a duplicate of B44).
+T91 (2026-12-21) cut the runner's list from 24 entries (28 checks) to nine, under its limit of ten. The nine that stay: B7 speakers; F50 Wake a sleeping computer (now also: the row turns online without Look again, and the same after a restart during a Stream, from B45); F56 touch feel on the iPhone (now also F64d's slides and F64b's flick); B26 Wi-Fi to mobile data; T56's iPhone sound and home indicator swipe; F62 on Windows (rate, F64a's Animation effects off, and B33's decoder name); B39 iPad; and B44 Paste as typing on the person's own Linux computer (R55 was the same check). The iPhone 15 Pro ran F64a, F64b, F64c, F64e, B38b and F62's iPhone part that day (see **Already covered**). The Apollo checks went to T58, the Mac ones to T75a, the Android ones to T74a, B37 and F64c's PIN skeleton to T78, and B40's Xcode build to T69. Dropped: B38a (it only measured; T94 reads the numbers on the phone), and R55 (a duplicate of B44).
 
 ## Already covered
 
