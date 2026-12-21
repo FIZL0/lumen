@@ -187,8 +187,10 @@ struct Streaming {
     sheet_visible: bool,
     /// Until when the one-time hint naming the prefix shows (the first Stream only; `overlay::hint`).
     hint_until: Option<Instant>,
-    /// Why the Stream started again (a busy-computer drop), kept on screen a while after the picture is back.
+    /// Why the Stream started again (a busy-computer drop) or has no tall desktop, kept on screen a while after the picture is back.
     notice: Option<StatusNotice>,
+    /// The person was told why Portrait mode has no tall desktop on this Host; said once a Stream.
+    portrait_explained: bool,
     /// Phones: the soft keyboard toggle and the extra-keys row.
     soft_keys: soft_keys::SoftKeys,
     status: String,
@@ -216,6 +218,27 @@ fn set_picture(trackpad: &mut touch::TouchTrackpad, win: Option<&Window_>) {
         Some(w) => trackpad.set_picture(w.gpu.presenter.fit_placement(w.gpu.size()), w.gpu.size()),
         None => trackpad.set_picture(None, (0, 0)),
     }
+}
+
+/// Says once a Stream why Portrait mode has no tall desktop on this Host
+/// ([`portrait::no_tall_desktop_reason`]). Before the picture is there, the notice's time starts with it.
+fn explain_portrait(s: &mut Streaming, virtual_display: bool, window: (u32, u32)) {
+    if s.portrait_explained {
+        return;
+    }
+    let wanted = s.portrait.orientation(window);
+    let Some(reason) =
+        portrait::no_tall_desktop_reason(&s.connected.info, virtual_display, wanted)
+    else {
+        return;
+    };
+    tracing::info!("{reason}");
+    let mut notice = StatusNotice::new(reason);
+    if s.started {
+        notice.picture_back(Instant::now());
+    }
+    s.notice = Some(notice);
+    s.portrait_explained = true;
 }
 
 enum Screen {
@@ -543,11 +566,22 @@ impl LumenApp {
             .unwrap_or((1280, 720))
     }
 
+    /// The refresh rate of the screen the window is on, in thousandths of a hertz, when the platform says it.
+    fn screen_millihertz(&self) -> Option<u32> {
+        self.win
+            .as_ref()?
+            .window
+            .current_monitor()?
+            .refresh_rate_millihertz()
+    }
+
     /// Starts (or starts again) the Stream of `s` at `base` (the size from the resolution setting and the
     /// window), turned for Portrait mode or the device's rotation.
     fn launch_stream(&mut self, s: &mut Streaming, base: (u32, u32)) {
         self.generation += 1;
         let settings = &self.config.settings;
+        let screen_millihertz = self.screen_millihertz();
+        let fps = settings.fps.fps(screen_millihertz);
         let virtual_display = settings.virtual_display_for(&s.connected.info.unique_id);
         let strategy = Strategy::for_host(&s.connected.info, virtual_display);
         let plan = s.portrait.plan(
@@ -568,11 +602,11 @@ impl LumenApp {
             app: s.app.clone(),
             width: size.0,
             height: size.1,
-            fps: settings.fps,
+            fps,
             bitrate_kbps: if settings.bitrate_kbps > 0 {
                 settings.bitrate_kbps
             } else {
-                auto_bitrate_kbps(size.0, size.1, settings.fps)
+                auto_bitrate_kbps(size.0, size.1, fps)
             },
             codec: settings.codec,
             chroma: settings.chroma,
@@ -591,7 +625,8 @@ impl LumenApp {
         s.size = size;
         s.started = false;
         s.status = format!("Setting up {}x{}…", size.0, size.1);
-        tracing::info!(width = size.0, height = size.1, rotation = ?plan.rotation, "setting up the Stream");
+        tracing::info!(width = size.0, height = size.1, fps, screen_millihertz, rotation = ?plan.rotation, "setting up the Stream");
+        explain_portrait(s, virtual_display, self.window_size());
         self.resize.stream_started(base);
     }
 
@@ -603,21 +638,22 @@ impl LumenApp {
         let Screen::Stream(s) = &mut self.screen else {
             return;
         };
+        let virtual_display = self
+            .config
+            .settings
+            .virtual_display_for(&s.connected.info.unique_id);
         let plan = s.portrait.plan(
             base,
             window,
             portrait::follows_device(),
-            Strategy::for_host(
-                &s.connected.info,
-                self.config
-                    .settings
-                    .virtual_display_for(&s.connected.info.unique_id),
-            ),
+            Strategy::for_host(&s.connected.info, virtual_display),
         );
         if plan.size == s.size && s.session.is_some() && s.restart_at.is_none() {
             if let Some(w) = &mut self.win {
                 w.gpu.presenter.rotation = plan.rotation;
             }
+            // Turned to portrait with no new Stream to say it at.
+            explain_portrait(s, virtual_display, window);
             self.resize.stream_started(base);
             return;
         }
@@ -684,6 +720,7 @@ impl LumenApp {
             sheet_visible: false,
             hint_until: None,
             notice: None,
+            portrait_explained: false,
             soft_keys: soft_keys::SoftKeys::default(),
             status: String::new(),
             trackpad: touch::TouchTrackpad::for_choice(

@@ -548,3 +548,29 @@ fn the_edge_menu_opens_at_the_safe_area_edge() {
         }
     }
 }
+
+/// Why Portrait mode has no tall desktop on an Apollo Host with no ready Virtual display (F60): the line is
+/// drawn whole, inside the safe area, on the phone held upright.
+#[test]
+fn the_portrait_notice_fits_the_upright_phone() {
+    use lumen_app::portrait::{Orientation, no_tall_desktop_reason};
+    let Some(gpu) = gpu() else { return };
+    let hosts = [
+        ("not-ready", "<VirtualDisplayCapable>true</VirtualDisplayCapable><VirtualDisplayDriverReady>false</VirtualDisplayDriverReady>"),
+        ("not-capable", "<VirtualDisplayCapable>false</VirtualDisplayCapable>"),
+    ];
+    for (why, fields) in hosts {
+        let info = lumen_proto::http::ServerInfo::parse(&format!(
+            "<root status_code=\"200\"><hostname>h</hostname><appversion>7.1.431.-1</appversion>\
+             <uniqueid>u</uniqueid>{fields}</root>"
+        ))
+        .unwrap();
+        let text = no_tall_desktop_reason(&info, true, Some(Orientation::Portrait)).unwrap();
+        let picture =
+            phone_shots::stream_notice(&gpu.device, &gpu.queue, points(SCREEN), UPRIGHT_INSETS, text);
+        let name = format!("portrait-notice-{why}-upright");
+        save(&picture, &name);
+        let safe = Rect::safe((picture.width, picture.height), UPRIGHT_INSETS, 1);
+        assert_only_inside(&picture, safe, &name);
+    }
+}

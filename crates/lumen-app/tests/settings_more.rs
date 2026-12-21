@@ -2,6 +2,7 @@
 //! with the defaults.
 
 use lumen_app::config::{AppConfig, Settings};
+use lumen_app::frame_rate::FrameRateChoice;
 use lumen_app::more_settings::{GrabChoice, PrefixChoice, ScalingChoice, TouchChoice, with_prefix};
 use lumen_input::{Action, Bindings, Key, Modifier};
 use lumen_render::ScalingMode;
@@ -110,7 +111,7 @@ fn combo_prefix_round_trips_and_replaces_the_input_file_prefix() {
 fn an_older_lumen_toml_loads_with_the_defaults() {
     let config = AppConfig::from_toml("[settings]\nfps = 30\nvirtual_display = false\n").unwrap();
     let s = config.settings;
-    assert_eq!(s.fps, 30);
+    assert_eq!(s.fps, FrameRateChoice::Fixed(30));
     assert_eq!(s.scaling, ScalingChoice::Smooth);
     assert!(s.virtual_display_hosts.is_empty());
     assert!(!s.virtual_display_for("ANY"));

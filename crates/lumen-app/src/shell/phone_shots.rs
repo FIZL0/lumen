@@ -8,8 +8,9 @@ use crate::config::Settings;
 use crate::hosts::HostRow;
 use crate::server_commands::HostCommands;
 use crate::snapshot::RgbPicture;
+use crate::stats::StatsLevel;
 
-use super::overlay::edge_menu;
+use super::overlay::{edge_menu, stats};
 use super::ui::hosts::HostsScreen;
 use super::ui::shots::{Gpu, draw_in};
 
@@ -30,6 +31,21 @@ pub fn host_list(
     let mut settings = Settings::default();
     draw_in(&gpu, size, Some(insets), &SETTLE, |ui| {
         screen.show(ui, rows, &mut settings);
+    })
+}
+
+/// A started Stream's overlay with the stats off and the notice `text` showing, on a `size` screen whose safe
+/// area leaves `insets` free.
+pub fn stream_notice(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    size: egui::Vec2,
+    insets: MarginF32,
+    text: &str,
+) -> RgbPicture {
+    let gpu = Gpu::from_parts(device, queue);
+    draw_in(&gpu, size, Some(insets), &SETTLE, |ui| {
+        stats::show(ui.ctx(), StatsLevel::Off, None, "", "", 0, true, Some(text));
     })
 }
 

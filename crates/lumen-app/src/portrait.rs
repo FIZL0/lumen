@@ -266,6 +266,32 @@ impl Strategy {
     }
 }
 
+/// Why a Stream that should be portrait has no tall desktop, in words for the person; `None` when there is
+/// nothing to say.
+///
+/// Only an Apollo Host with the Virtual display setting on is explained: the person asked for a display that
+/// turns, and the Host's serverinfo says it has none to give. Sunshine, or the setting off, never promised one.
+/// `wanted` is the orientation asked for ([`PortraitChoice::orientation`]), not the one shown: an upright phone
+/// that keeps the wide desktop upright still wanted a tall one.
+pub fn no_tall_desktop_reason(
+    info: &ServerInfo,
+    virtual_display: bool,
+    wanted: Option<Orientation>,
+) -> Option<&'static str> {
+    if info.kind() != HostKind::Apollo
+        || !virtual_display
+        || wanted != Some(Orientation::Portrait)
+        || Strategy::for_host(info, virtual_display) == Strategy::HostDisplay
+    {
+        return None;
+    }
+    Some(if info.virtual_display_capable == Some(false) {
+        "Portrait has no tall desktop here: this Host cannot make a virtual display."
+    } else {
+        "Portrait has no tall desktop here: the Host's virtual display driver is not ready. Check it in Apollo."
+    })
+}
+
 /// What to ask the Host for and how to show it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StreamPlan {

@@ -4,6 +4,7 @@
 use std::time::{Duration, Instant};
 
 use lumen_app::config::{AppConfig, CodecChoice, ConfigStore, SavedHost, Settings};
+use lumen_app::frame_rate::FrameRateChoice;
 use lumen_app::hosts::{HostRow, join_address, merge_hosts};
 use lumen_app::resolution::{
     Limits, MIN_SIDE, ResizeTracker, ResolutionChoice, SETTLE, auto_bitrate_kbps,
@@ -86,7 +87,7 @@ fn config_file_is_readable_toml() {
             height: 1080
         }
     );
-    assert_eq!(parsed.settings.fps, 60);
+    assert_eq!(parsed.settings.fps, FrameRateChoice::Fixed(60));
     assert_eq!(parsed.hosts[0].unique_id, "");
     assert!(!parsed.hosts[0].paired);
 

@@ -15,6 +15,14 @@ pub struct StatusNotice {
 }
 
 impl StatusNotice {
+    /// A notice with this text, up until [`StatusNotice::picture_back`] starts its time.
+    pub fn new(text: impl Into<String>) -> StatusNotice {
+        StatusNotice {
+            text: text.into(),
+            until: None,
+        }
+    }
+
     /// The Host dropped the Stream while this computer was too busy, and lumen is starting it again.
     pub fn busy_restart() -> StatusNotice {
         StatusNotice {
