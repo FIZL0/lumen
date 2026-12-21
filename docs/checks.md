@@ -258,3 +258,7 @@ T91 (2026-12-21) ran these on the iPhone 15 Pro, with the rig's WebDriverAgent w
 - A three-finger swipe up shows Stats in the first screenshot after it (B38b; Stream frames also redraw, so this does not prove the gesture's own redraw request).
 
 T69 (2026-12-21) ran the whole `IPHONE_ME=T69 scripts/iphone-check.sh all` on the iPhone 15 Pro over the LAN, and it passed on the first run: build (on Linux, since the Mac did not answer), sign, host and phone steps. The phone step covered the new phone UI (F55): the grouped Host list, Add by address, pairing with the PIN from the digit boxes, a 10 s Stream of a changing desktop, pointer moves and typed text reaching the Host, and the Keyboard toolbar above the Soft keyboard. Not covered: the run over Tailscale.
+
+F68 (2026-12-21) ran this on the iPhone 15 Pro against the Test host:
+
+- Keyboard toolbar's Shift and the More keys panel's Home to PrintScreen (F68): the Host's debug log showed Ctrl+Shift+Esc as one chord (key codes A2, A0, 1B, modifiers 03 on Esc), then Home, End, PgUp, PgDn, Insert, Delete, PrintScreen, Shift+Right, and Ctrl+Shift+T typed on the Soft keyboard. Each key went down and up. The journal (journal/2026-12-21-F68-phone-more-keys) has the pictures.

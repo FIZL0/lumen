@@ -3,10 +3,10 @@
 //! Soft keyboards on Android and iOS send text, not keys, and many give no usable key event for Esc, Tab,
 //! the arrows or the modifiers (docs/mobile.md, "Android input and keyboard"). The Stream screen on a phone
 //! therefore has a toolbar button that shows and hides the soft keyboard, and a row of extra keys above it:
-//! Esc, Tab, Ctrl, Alt, Super and the four arrows ([`ExtraKey::ROW`]).
+//! Esc, Tab, Ctrl, Shift, Alt, Super and the four arrows ([`ExtraKey::ROW`]).
 //!
-//! Ctrl, Alt and Super in the row are sticky: a tap latches the modifier, and it applies to the next key
-//! (another extra key, a key from the soft keyboard, or Backspace), sent to the Host as a whole chord
+//! Ctrl, Shift, Alt and Super in the row are sticky: a tap latches the modifier, and it applies to the next
+//! key (another extra key, a key from the soft keyboard, or Backspace), sent to the Host as a whole chord
 //! (modifiers down, key down, key up, modifiers up). A second tap on a latched modifier unlatches it. No key
 //! is ever left held on the Host between taps, so nothing can get stuck down when the phone loses focus.
 //!
@@ -17,9 +17,10 @@
 //! with Ctrl); the rest of the commit is plain again. A newline is always the Enter key and a tab the Tab key.
 //!
 //! Option A of docs/ux.md adds two pieces. The ⋯ button on the toolbar opens a panel of [`more_keys`]: a
-//! button for each of the person's Key combos (from their bindings) and F1 to F12. And while the soft
-//! keyboard is hidden, a [`KeyboardHandle`] rests on a screen edge: a tap opens the keyboard, a drag moves
-//! it. A three-finger tap opens the keyboard too (lumen-input's default gesture map).
+//! button for each of the person's Key combos (from their bindings), then Home, End, PgUp, PgDn, Insert,
+//! Delete and PrintScreen ([`NAV_KEYS`]), and F1 to F12. And while the soft keyboard is hidden, a
+//! [`KeyboardHandle`] rests on a screen edge: a tap opens the keyboard, a drag moves it.
+//! A three-finger tap opens the keyboard too (lumen-input's default gesture map).
 //!
 //! This module is plain logic with no platform or UI code: the shell draws [`ExtraKey::ROW`] as buttons
 //! (highlighting [`MobileKeys::is_latched`]) in `shell/overlay/extra_keys.rs`, and calls [`MobileKeys`] from
@@ -38,6 +39,7 @@ pub enum ExtraKey {
     Esc,
     Tab,
     Ctrl,
+    Shift,
     Alt,
     Super,
     Left,
@@ -48,10 +50,11 @@ pub enum ExtraKey {
 
 impl ExtraKey {
     /// The row, left to right.
-    pub const ROW: [ExtraKey; 9] = [
+    pub const ROW: [ExtraKey; 10] = [
         ExtraKey::Esc,
         ExtraKey::Tab,
         ExtraKey::Ctrl,
+        ExtraKey::Shift,
         ExtraKey::Alt,
         ExtraKey::Super,
         ExtraKey::Left,
@@ -66,6 +69,7 @@ impl ExtraKey {
             ExtraKey::Esc => "Esc",
             ExtraKey::Tab => "Tab",
             ExtraKey::Ctrl => "Ctrl",
+            ExtraKey::Shift => "Shift",
             ExtraKey::Alt => "Alt",
             ExtraKey::Super => "Super",
             ExtraKey::Left => "←",
@@ -81,6 +85,7 @@ impl ExtraKey {
             ExtraKey::Esc => Key::Escape,
             ExtraKey::Tab => Key::Tab,
             ExtraKey::Ctrl => Key::LeftCtrl,
+            ExtraKey::Shift => Key::LeftShift,
             ExtraKey::Alt => Key::LeftAlt,
             ExtraKey::Super => Key::LeftSuper,
             ExtraKey::Left => Key::Left,
@@ -90,20 +95,36 @@ impl ExtraKey {
         }
     }
 
-    /// True for the sticky modifiers (Ctrl, Alt, Super).
+    /// True for the sticky modifiers (Ctrl, Shift, Alt, Super).
     pub fn is_modifier(self) -> bool {
-        matches!(self, ExtraKey::Ctrl | ExtraKey::Alt | ExtraKey::Super)
+        matches!(
+            self,
+            ExtraKey::Ctrl | ExtraKey::Shift | ExtraKey::Alt | ExtraKey::Super
+        )
     }
 }
 
-/// One button of the ⋯ panel: one of the person's Key combos, or an F-key.
+/// One button of the ⋯ panel: one of the person's Key combos, one of [`NAV_KEYS`], or an F-key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MoreKey {
     /// Runs the action the person's Key combo runs.
     Combo(Action),
+    /// One of [`NAV_KEYS`], sent with the latched modifiers (Shift + End).
+    Nav(Key),
     /// F1 to F12, sent with the latched modifiers (Alt + F4).
     F(u8),
 }
+
+/// The ⋯ panel's keys that soft keyboards lack, besides the F-keys, in order.
+pub const NAV_KEYS: [Key; 7] = [
+    Key::Home,
+    Key::End,
+    Key::PageUp,
+    Key::PageDown,
+    Key::Insert,
+    Key::Delete,
+    Key::PrintScreen,
+];
 
 /// Key combo actions with no use on a phone: there are no system keys to grab, and the Stream is always
 /// full screen.
@@ -114,11 +135,14 @@ impl MoreKey {
     pub fn label(self) -> String {
         match self {
             MoreKey::Combo(action) => combo_label(action).to_string(),
+            MoreKey::Nav(Key::PageUp) => "PgUp".to_string(),
+            MoreKey::Nav(Key::PageDown) => "PgDn".to_string(),
+            MoreKey::Nav(key) => key.name().to_string(),
             MoreKey::F(n) => format!("F{n}"),
         }
     }
 
-    /// The key an F-key button sends; None for a Key combo button.
+    /// The key the button sends; None for a Key combo button.
     pub fn key(self) -> Option<Key> {
         const F: [Key; 12] = [
             Key::F1,
@@ -135,6 +159,7 @@ impl MoreKey {
             Key::F12,
         ];
         match self {
+            MoreKey::Nav(key) => Some(key),
             MoreKey::F(n @ 1..=12) => Some(F[usize::from(n) - 1]),
             _ => None,
         }
@@ -157,13 +182,14 @@ fn combo_label(action: Action) -> &'static str {
 }
 
 /// The ⋯ panel's buttons, in order: a button for each action the person's bindings give a Key combo (an
-/// action they unbound has none), then F1 to F12. Input grab and fullscreen are left out, as they mean
-/// nothing on a phone.
+/// action they unbound has none), then [`NAV_KEYS`] and F1 to F12. Input grab and fullscreen are left
+/// out, as they mean nothing on a phone.
 pub fn more_keys(bindings: &Bindings) -> Vec<MoreKey> {
     Action::ALL
         .into_iter()
         .filter(|a| !NOT_ON_PHONE.contains(a) && bindings.key_for(*a).is_some())
         .map(MoreKey::Combo)
+        .chain(NAV_KEYS.map(MoreKey::Nav))
         .chain((1..=12).map(MoreKey::F))
         .collect()
 }
@@ -373,7 +399,7 @@ impl MobileKeys {
         }
     }
 
-    /// Whether the ⋯ panel (the person's Key combo buttons and the F-keys) is open.
+    /// Whether the ⋯ panel (the person's Key combo buttons, [`NAV_KEYS`] and the F-keys) is open.
     pub fn more_shown(&self) -> bool {
         self.more
     }
@@ -395,12 +421,12 @@ impl MobileKeys {
         self.handle = handle;
     }
 
-    /// A tap on a ⋯ panel button. An F-key is sent as a tap with the latched modifiers. Ctrl+Alt+Del is sent
-    /// as that chord. Any other Key combo button gives back its action for the shell to run, as the Key combo
+    /// A tap on a ⋯ panel button. A key is sent as a tap with the latched modifiers. Ctrl+Alt+Del is sent as
+    /// that chord. Any other Key combo button gives back its action for the shell to run, as the Key combo
     /// would. Either way the latch is used up, and the panel stays open for the next tap.
     pub fn press_more(&mut self, key: MoreKey, kb: &mut HostKeyboard) -> MorePress {
         match key {
-            MoreKey::F(_) => MorePress {
+            MoreKey::Nav(_) | MoreKey::F(_) => MorePress {
                 packets: key
                     .key()
                     .map(|k| self.tap(k, false, kb))
@@ -498,7 +524,8 @@ impl MobileKeys {
     /// Modifiers down, key down, key up, modifiers up (in reverse order).
     fn chord(&self, key: Key, shift: bool, kb: &mut HostKeyboard) -> Vec<InputPacket> {
         let mut mods: Vec<Key> = self.latched.iter().map(|m| m.key()).collect();
-        if shift {
+        // A latched Shift already covers a character that needs it.
+        if shift && !self.latched.contains(&ExtraKey::Shift) {
             mods.push(Key::LeftShift);
         }
         let mut packets = Vec::new();
@@ -536,10 +563,20 @@ mod tests {
         let labels: Vec<_> = ExtraKey::ROW.iter().map(|k| k.label()).collect();
         assert_eq!(
             labels,
-            ["Esc", "Tab", "Ctrl", "Alt", "Super", "←", "↑", "↓", "→"]
+            [
+                "Esc", "Tab", "Ctrl", "Shift", "Alt", "Super", "←", "↑", "↓", "→"
+            ]
         );
         let mods: Vec<_> = ExtraKey::ROW.iter().filter(|k| k.is_modifier()).collect();
-        assert_eq!(mods, [&ExtraKey::Ctrl, &ExtraKey::Alt, &ExtraKey::Super]);
+        assert_eq!(
+            mods,
+            [
+                &ExtraKey::Ctrl,
+                &ExtraKey::Shift,
+                &ExtraKey::Alt,
+                &ExtraKey::Super
+            ]
+        );
     }
 
     #[test]

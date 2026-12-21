@@ -4,7 +4,7 @@
 
 use lumen_app::keymap::HostKeyboard;
 use lumen_app::mobile_keys::{
-    ExtraKey, HandleSide, KeyboardHandle, MobileKeys, MoreKey, more_keys,
+    ExtraKey, HandleSide, KeyboardHandle, MobileKeys, MoreKey, NAV_KEYS, more_keys,
 };
 use lumen_app::soft_keyboard::toolbar_bottom;
 use lumen_input::{Action, Bindings, Gesture, GestureMap, InputConfig, TouchCommand};
@@ -14,12 +14,17 @@ use lumen_proto::input::{Key as HostKey, Modifiers, key_packet};
 const W: f32 = 390.0;
 const H: f32 = 800.0;
 
-fn f_keys() -> Vec<MoreKey> {
-    (1..=12).map(MoreKey::F).collect()
+/// What follows the Key combos in the panel.
+fn plain_keys() -> Vec<MoreKey> {
+    NAV_KEYS
+        .map(MoreKey::Nav)
+        .into_iter()
+        .chain((1..=12).map(MoreKey::F))
+        .collect()
 }
 
 #[test]
-fn more_keys_are_the_persons_combos_then_f1_to_f12() {
+fn more_keys_are_the_persons_combos_then_the_plain_keys() {
     let mut want = vec![
         MoreKey::Combo(Action::Quit),
         MoreKey::Combo(Action::NextDisplay),
@@ -29,7 +34,7 @@ fn more_keys_are_the_persons_combos_then_f1_to_f12() {
         MoreKey::Combo(Action::TogglePortrait),
         MoreKey::Combo(Action::FitPicture),
     ];
-    want.extend(f_keys());
+    want.extend(plain_keys());
     assert_eq!(more_keys(&Bindings::default()), want);
     let labels: Vec<String> = more_keys(&Bindings::default())
         .iter()
@@ -47,8 +52,8 @@ fn more_keys_are_the_persons_combos_then_f1_to_f12() {
             "Fit picture"
         ]
     );
-    assert_eq!(labels[7], "F1");
-    assert_eq!(labels[18], "F12");
+    assert_eq!(labels[14], "F1");
+    assert_eq!(labels[25], "F12");
 }
 
 #[test]
@@ -65,7 +70,7 @@ fn more_keys_follow_the_bindings_file() {
         MoreKey::Combo(Action::SendCtrlAltDel),
         MoreKey::Combo(Action::FitPicture),
     ];
-    want.extend(f_keys());
+    want.extend(plain_keys());
     assert_eq!(more_keys(&cfg.combos), want);
 }
 

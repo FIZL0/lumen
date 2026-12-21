@@ -1,8 +1,9 @@
 //! The phone Stream screen's keyboard toolbar. While the soft keyboard is hidden, only the keyboard handle
 //! (`overlay::handle`) is drawn. While it is shown: one full-width row on top of it, with the extra-keys row
-//! ([`ExtraKey::ROW`], latched Ctrl/Alt/Super in blue) and the ⋯ button, which scroll sideways under a
+//! ([`ExtraKey::ROW`], latched Ctrl/Shift/Alt/Super in blue) and the ⋯ button, which scroll sideways under a
 //! finger, and at the right end, always in reach, the button that hides the keyboard. ⋯ opens a second row of
-//! the same kind above it, the More keys: the person's Key combo buttons and F1 to F12 ([`more_keys`]).
+//! the same kind above it, the More keys: the person's Key combo buttons, Home to PrintScreen and F1 to F12
+//! ([`more_keys`]).
 //! The rows look like iOS 5's keyboard, so they read as part of the soft keyboard under them.
 //!
 //! The rows go up and down with the soft keyboard ([`crate::soft_keyboard::height`]). egui's built-in fonts
@@ -538,9 +539,17 @@ mod tests {
             // To its end, a few drags on; the row under it stays.
             let row = row_of(&shown);
             let y = bottom - 66.0;
-            for _ in 0..8 {
+            let mut seen = Vec::new();
+            for _ in 0..16 {
+                // Every button is wholly on the screen at some point on the way.
+                let (at, _) = laid_out(&ctx, &keys, height);
+                let whole = |r: egui::Rect| r.left() >= -0.5 && r.right() <= SCREEN.x + 0.5;
+                seen.extend(at.iter().filter(|b| whole(b.1)).map(|b| b.0));
                 let from = egui::pos2(370.0, y);
-                assert_eq!(drag(&ctx, &keys, height, from, -350.0, false), None);
+                assert_eq!(drag(&ctx, &keys, height, from, -175.0, false), None);
+            }
+            for (which, _) in &more {
+                assert!(seen.contains(which), "{which:?} never fits the screen");
             }
             let (end, _) = laid_out(&ctx, &keys, height);
             assert_eq!(row_of(&end), row, "the row under it did not move");

@@ -205,9 +205,9 @@ _In code_: shell, shell::run, android_main, lumen_main
 _Avoid_: desktop window (for the shared code), frontend
 
 **Extra-keys row**:
-The row of buttons above a phone's soft keyboard in the Stream screen for keys soft keyboards lack; Ctrl, Alt and Super stick until the next key
+The row of buttons above a phone's soft keyboard in the Stream screen for keys soft keyboards lack; Ctrl, Shift, Alt and Super stick until the next key
 _Said_: extra-keys row
-_On screen_: Esc Tab Ctrl Alt Super ← ↑ ↓ →
+_On screen_: Esc Tab Ctrl Shift Alt Super ← ↑ ↓ →
 _In code_: ExtraKey, MobileKeys
 _Avoid_: accessory bar, key bar
 
@@ -268,7 +268,7 @@ _In code_: KeyboardHandle, overlay::handle
 _Avoid_: keyboard button, floating button, FAB
 
 **More keys panel**:
-The panel the ⋯ button on the keyboard toolbar opens: a button for each of the person's Key combos and F1 to F12
+The panel the ⋯ button on the keyboard toolbar opens: a button for each of the person's Key combos, then Home, End, PgUp, PgDn, Insert, Delete, PrintScreen and F1 to F12
 _Said_: the ⋯ button, combo buttons and F-keys
 _On screen_: ⋯
 _In code_: MoreKey, more_keys, Tap::More
