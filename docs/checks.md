@@ -10,8 +10,8 @@ later tasks already covered are listed at the end under **Already covered**, wit
 every one of the 77 is accounted for.
 
 T55 (2026-12-15) added the checks that landed since (F35 and F39 to F54a, T49, T53, B20) to these groups. The
-runner's own Try these by hand list now holds only the ten under **On the runner's list** at the end; everything
-else is here, and a task that unlocks a group (an iPhone rig, an Apollo Host) runs the group from this file.
+runner's own Try these by hand list now holds the checks under **On the runner's list** at the end (the newest
+count is the T102 paragraph there); everything else is here, and a task that unlocks a group (an iPhone rig, an Apollo Host) runs the group from this file.
 
 Three queued tasks will let agents run whole groups without a person:
 
@@ -24,7 +24,7 @@ Three queued tasks will let agents run whole groups without a person:
 T56 (2026-12-16) ran this group on the rig against the Test host. The lines that passed are under **Already
 covered**. Each line left here says why the rig could not finish it, or names the bug it found.
 
-- Needs a person: hear the Host's sound on the iPhone for 30 s of a Stream. T56 saw in iOS's log that lumen's audio session played for the whole 30 s. Nobody listened, and the Test host's sound is silent (B12).
+- Needs a person: hear the Host's sound on the iPhone for 30 s of a Stream. T56 saw in iOS's log that lumen's audio session played for the whole 30 s. Nobody listened, and the Test host's sound is silent (B12). Part of this: after 2 min on the Home screen and back, the Stream's sound still plays (B71; T102).
 - Not run on the phone yet. An agent can run it now that the rig's WebDriverAgent works (T91). The check: an AV1 Stream decoded through VideoToolbox on the iPhone 15 Pro (A17 Pro), with the picture and colours right. The Test host now encodes AV1 on this desktop's GPU: `TEST_HOST_ENCODER=vaapi scripts/iphone-check.sh host`, then pick AV1 under Settings > Quality > Codec. On 2026-12-17, T70 decoded that AV1 Stream through VideoToolbox on the MacBook Air (M3), not the phone: 1920x1080 at 60 fps, 0 dropped after the first second, and the Mac's picture and colours were right. The iPhone runs the same decoder code (F36).
 - Needs a person: discovery over Tailscale on the iPhone. With Tailscale on and Wi-Fi off (mobile data), open Hosts; a saved Host shows up over Tailscale. The rig's phone has no mobile service (the status bar shows SOS) (F22).
 - Needs a person with a Linux Host that has working input: type "lumen typed" with the Soft keyboard into a terminal and see the words, not hex. T4a and T56 showed the Host gets the right key presses, but the Test host has no input device to show them with (B11).
@@ -36,6 +36,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - iPhone lines moved to the Apollo group, because only Apollo has them: clipboard sync (F12), Touch passthrough's touch packets (F49), and one-time PIN pairing (F46).
 - Other bugs T56 found here: B27 (a paired Host also listed under Found nearby), B28 (the pairing sheet names web page port 47990 for a Host on another port), and B29 (a Host restart is reported as "This computer was too busy").
 - Failed, bug B70 (T91): lumen stays dark when the iPhone is in light mode, both when the setting changes while lumen runs and after a relaunch. winit 0.30 returns no theme on iOS, so lumen never reads the setting.
+- Not run yet (T104, on the iPhone rig): B76 and B77 were tested only with fake decoders. T104 makes VideoToolbox really fail, with a throwaway build that is never committed. It damages the encoded frames before the decoder (the first frame, then every picture for a few seconds, IDR frames included), streamed from the Test host. The check: lumen's log shows the real decoder error, the IDR frame asked for (B76), and the reset, then the replacement, of the decoder (B77); a screenshot shows the picture moving again. If VideoToolbox hides damaged frames instead, that is recorded.
 
 ## Android phone (none is attached to this machine yet: the `android` shared tool, run by an agent once one is plugged in)
 
@@ -62,6 +63,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - The key row rises with the keyboard, a swipe on it presses no key, and the three-dot panel opens (F64e, B39; T74a).
 - Edge menu with the Soft keyboard up: every button is above the Soft keyboard or scrolls into view (B42a; T74a).
 - Keep awake during a Stream (F67; T74a): leave a Stream untouched past the phone's screen timeout and the screen stays on; leave the Stream and it sleeps.
+- Switch the phone between light and dark with lumen open; lumen follows at once (B70; T74a).
 
 ## Apollo (a Windows Host running Apollo; never the windows-vm on this desktop)
 
@@ -82,6 +84,10 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Unpair lumen on Apollo, then Connect: lumen says it no longer knows this device and offers Pair (B48; T58).
 - Paste as typing arrives right on Windows (B44's Apollo part; T58).
 - Pair with Apollo's one-time PIN when the Host's first saved address is dead; lumen pairs over the second (B69; T58).
+
+## The T490's own Sunshine (a Linux Host with a real uinput keyboard)
+
+- Paste as typing on a Linux Host with a real uinput keyboard: the text that Paste as typing types on the T490's own Sunshine (stock ports) is identical to the text copied here. B44 passed only on the Test host, which types through X11 (B44; T103, queued; pairing from this desktop is not tried yet).
 
 ## Mac (the MacBook Air, at the Mac with the screen unlocked)
 
@@ -167,7 +173,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 
 ## On the runner's list
 
-The runner's Try these by hand list holds only these ten, for a person with the device. Each stands for a whole
+The runner's Try these by hand list holds these checks, for a person with the device; its latest count is in the T102 paragraph at the end of this section. Each stands for a whole
 group above (named after it), so whoever has the device works through that group. Phones and the Apollo Host are
 left off where an agent can run the check once its tool is back.
 
@@ -207,6 +213,8 @@ displays) waits on T79, because Foundation-Sunshine ships for Windows only.
 T91 (2026-12-21) cut the runner's list from 24 entries (28 checks) to nine, under its limit of ten. The nine that stay: B7 speakers; F50 Wake a sleeping computer (now also: the row turns online without Look again, and the same after a restart during a Stream, from B45); F56 touch feel on the iPhone (now also F64d's slides and F64b's flick); B26 Wi-Fi to mobile data; T56's iPhone sound and home indicator swipe; F62 on Windows (rate, F64a's Animation effects off, and B33's decoder name); B39 iPad; and B44 Paste as typing on the person's own Linux computer (R55 was the same check). The iPhone 15 Pro ran F64a, F64b, F64c, F64e, B38b and F62's iPhone part that day (see **Already covered**). The Apollo checks went to T58, the Mac ones to T75a, the Android ones to T74a, B37 and F64c's PIN skeleton to T78, and B40's Xcode build to T69, which passed it on to T75a because the Mac was off. Dropped: B38a (it only measured; T94 reads the numbers on the phone), and R55 (a duplicate of B44).
 
 T98 (2026-12-21) cut the runner's list from 17 checks in 14 entries, plus B72's, which landed during the task, down to 10 checks in 9 entries, under its limit of ten. Merged: B41's 120 Hz iPad Stream into B39's iPad line, and F67's Windows keep-awake check into F62's Windows line. Moved to T74a (Android phone): B42a (the Edge menu with the Soft keyboard up) and F67's Android keep-awake. Moved to T75a (Mac): F67's Mac keep-awake, and T97's build and host steps of `scripts/iphone-check.sh` with the Mac answering (its build step was already on T75a, so that is half a duplicate). Moved to T58 (Apollo on the T490): B69 (pairing with Apollo's one-time PIN when the Host's first saved address is dead). Kept unchanged: B7 speakers, F50, F56, B26, T56's two checks (iPhone sound and home indicator swipe), and B44. B68 (phone upright, Resolution at Follow window, Sunshine Host) passed on the iPhone and left the list. B72 landed during the task and joined it as a check only the person can do: on their own iPhone over Tailscale, where the Stream froze, the picture keeps changing, or a line says the connection is too slow and it moves again within seconds.
+
+T102 (2026-12-21) cut the runner's list from 15 checks in 14 entries (T94, B76, B71, B77 and B70 had landed since T98) to 9 checks in 8 entries, under its limit of ten. Kept unchanged: B7 speakers, F50 Wake a sleeping computer, F56 touch feel, B26 Wi-Fi to mobile data, F62 on Windows, B39 iPad, and T56's home indicator line. Merged: B71's check (hear the Host's sound on the iPhone after 2 min on the Home screen and back) into T56's iPhone sound line; and T94's check (when a Stream feels laggy on the person's iPhone, swipe up with three fingers twice and note which number on the last Stats line is well above usual: decode about 7 ms, the others about 2 or less) into B72's line. These are not duplicates: both are still to do, in one sitting. Moved off: B44 to T103 (Paste as typing on a Linux Host with a real uinput keyboard, on the T490's own Sunshine), and B76 and B77 to T104 (a real failed VideoToolbox decode, on the iPhone 15 Pro), because a person cannot cause such a failure either. B70's Android check (lumen follows light and dark at once) went to T74a. Nothing ran on a device in this task: the iPhone 15 Pro is held by other tasks, the T490 did not answer ssh, the Mac has been offline for a day, and no Android phone is attached.
 
 ## Already covered
 
