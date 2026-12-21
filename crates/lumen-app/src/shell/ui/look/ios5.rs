@@ -629,6 +629,8 @@ pub enum Gloss {
     Blue,
     Red,
     Dark,
+    /// A light button that cannot be used now: grey text, and it takes no tap.
+    Off,
 }
 
 const GLOSS_LIGHT: Split = split(rgb(0xf5f5f5), rgb(0xd1d3d5), rgb(0xbfc1c3), rgb(0xbfc1c3));
@@ -639,14 +641,20 @@ const GLOSS_BLUE_PRESSED: Split = split(rgb(0x5d7fd0), rgb(0x2f56b4), rgb(0x1f45
 const GLOSS_RED_PRESSED: Split = split(rgb(0xb86168), rgb(0xa01a22), rgb(0x8f0008), rgb(0xa30c0c));
 const GLOSS_DARK_PRESSED: Split = split(rgb(0x484c51), rgb(0x1d2329), rgb(0x151a21), rgb(0x2b3036));
 
+/// The text of a light button that cannot be used now.
+pub const OFF_TEXT: Color32 = rgb(0x8a8d91);
+
 /// A full-width glossy button, 44 points high.
 pub fn glossy(ui: &mut Ui, text: &str, gloss: Gloss) -> Response {
     let size = vec2(ui.available_width(), super::TARGET);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
-    let pressed = response.is_pointer_button_down_on();
+    let off = gloss == Gloss::Off;
+    let sense = if off { Sense::hover() } else { Sense::click() };
+    let (rect, response) = ui.allocate_exact_size(size, sense);
+    let enabled = ui.is_enabled() && !off;
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, text));
+    let pressed = !off && response.is_pointer_button_down_on();
     let layers: &'static [&'static Stops] = match (gloss, pressed) {
-        (Gloss::Light, false) => &[&GLOSS_LIGHT],
+        (Gloss::Light, false) | (Gloss::Off, _) => &[&GLOSS_LIGHT],
         (Gloss::Blue, false) => &[&GLOSS_BLUE],
         (Gloss::Red, false) => &[&GLOSS_RED],
         (Gloss::Dark, false) => &[&GLOSS_DARK],
@@ -655,7 +663,7 @@ pub fn glossy(ui: &mut Ui, text: &str, gloss: Gloss) -> Response {
         (Gloss::Red, true) => &[&GLOSS_RED_PRESSED],
         (Gloss::Dark, true) => &[&GLOSS_DARK_PRESSED],
     };
-    let light = gloss == Gloss::Light && !pressed;
+    let light = off || (gloss == Gloss::Light && !pressed);
     let plate = Plate {
         layers,
         edge: Color32::BLACK,
@@ -666,7 +674,8 @@ pub fn glossy(ui: &mut Ui, text: &str, gloss: Gloss) -> Response {
     plate.paint_rounded(ui.painter(), rect, 8.0);
     let galley = fitted(ui.painter(), text, 18.0, rect.width() - 20.0);
     let (colour, emboss) = if light {
-        (Color32::BLACK, (1.0, white(153)))
+        let text = if off { OFF_TEXT } else { Color32::BLACK };
+        (text, (1.0, white(153)))
     } else {
         (Color32::WHITE, (-1.0, black(102)))
     };

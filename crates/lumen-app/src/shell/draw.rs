@@ -70,6 +70,9 @@ impl LumenApp {
             }
             s.portrait_notice
                 .tick(streaming && s.started && s.notice.is_none(), Instant::now());
+            let free = s.notice.is_none() && s.portrait_notice.text().is_none();
+            s.refused_notice
+                .tick(streaming && s.started && free, Instant::now());
         }
         let ctx = self.egui_ctx.clone();
         // Screens stay clear of the status bar, the Dynamic Island, cutouts and system bars.
@@ -115,10 +118,16 @@ impl LumenApp {
                         s.notice
                             .as_ref()
                             .map(StatusNotice::text)
-                            .or(s.portrait_notice.text()),
+                            .or(s.portrait_notice.text())
+                            .or(s.refused_notice.text()),
                     );
                     if s.sheet_visible {
-                        overlay::combo_sheet::show(&ctx, s.engine.bindings(), &s.host_commands);
+                        overlay::combo_sheet::show(
+                            &ctx,
+                            s.engine.bindings(),
+                            &s.host_commands,
+                            &s.refused,
+                        );
                     }
                     if s.hint_until.is_some() {
                         let prefix = overlay::combo_sheet::prefix_text(s.engine.bindings());
@@ -134,11 +143,13 @@ impl LumenApp {
                             &s.soft_keys.keys,
                             s.engine.bindings(),
                             height,
+                            &s.refused,
                         );
                         extra_keys_tap = tap;
                         toolbar = Some(rect);
                         if s.edge_menu {
-                            edge_menu_tap = overlay::edge_menu::show(&ctx, &s.host_commands);
+                            edge_menu_tap =
+                                overlay::edge_menu::show(&ctx, &s.host_commands, &s.refused);
                         }
                     }
                 }

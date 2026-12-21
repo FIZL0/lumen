@@ -1,11 +1,15 @@
 //! The local actions of Key combos, Touch gestures and the Edge menu, and Apollo's Host commands.
 
+use std::time::Instant;
+
 use lumen_input::{Action, Output};
 use winit::window::Fullscreen;
 
 use super::{LumenApp, Screen, UserEvent};
 use crate::clipboard;
+use crate::permissions;
 use crate::session::no_display_list;
+use crate::stats::StatusNotice;
 
 impl LumenApp {
     /// Runs a local action from a Key combo.
@@ -39,6 +43,16 @@ impl LumenApp {
             Action::ToggleStats => {
                 if let Screen::Stream(s) = &mut self.screen {
                     s.stats_level = s.stats_level.next();
+                }
+            }
+            // Its button is grey, but a Key combo or a Touch gesture still gets here: say why nothing is typed.
+            Action::PasteAsTyping if matches!(&self.screen, Screen::Stream(s) if s.refused.refuses(action)) => {
+                if let Screen::Stream(s) = &mut self.screen
+                    && s.notice.is_none()
+                {
+                    let mut notice = StatusNotice::new(permissions::NO_TYPING);
+                    notice.picture_back(Instant::now());
+                    s.notice = Some(notice);
                 }
             }
             Action::PasteAsTyping => {

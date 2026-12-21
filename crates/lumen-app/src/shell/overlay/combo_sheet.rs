@@ -5,7 +5,11 @@ use std::time::Duration;
 
 use lumen_input::{Action, Bindings, Modifier};
 
+use crate::permissions::Refused;
 use crate::server_commands::HostCommands;
+
+/// A Key combo the Host refuses, and what it refuses: grey, still readable on the dark HUD.
+const GREY: egui::Color32 = egui::Color32::from_gray(140);
 
 /// How long the prefix must be held before the sheet shows.
 pub const HOLD: Duration = Duration::from_millis(500);
@@ -34,8 +38,14 @@ pub fn prefix_text(bindings: &Bindings) -> String {
         .join("+")
 }
 
-/// Draws the sheet: the Key combos, then the Host's commands with their digit (Apollo).
-pub fn show(ctx: &egui::Context, bindings: &Bindings, host_commands: &HostCommands) {
+/// Draws the sheet: the Key combos (grey when the Host refuses what they do), what the Host refuses, then the
+/// Host's commands with their digit (Apollo).
+pub fn show(
+    ctx: &egui::Context,
+    bindings: &Bindings,
+    host_commands: &HostCommands,
+    refused: &Refused,
+) {
     egui::Area::new(egui::Id::unique("lumen-combo-sheet"))
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
         .order(egui::Order::Foreground)
@@ -49,12 +59,23 @@ pub fn show(ctx: &egui::Context, bindings: &Bindings, host_commands: &HostComman
                     .show(ui, |ui| {
                         for action in Action::ALL {
                             if let Some(key) = bindings.key_for(action) {
-                                ui.label(egui::RichText::new(key.name()).monospace().strong());
-                                ui.label(describe(action));
+                                let mut name = egui::RichText::new(key.name()).monospace().strong();
+                                let mut what = egui::RichText::new(describe(action));
+                                if refused.refuses(action) {
+                                    (name, what) = (name.color(GREY), what.color(GREY));
+                                }
+                                ui.label(name);
+                                ui.label(what);
                                 ui.end_row();
                             }
                         }
                     });
+                if let Some(line) = refused.line() {
+                    ui.add_space(8.0);
+                    // As wide as the combos, not one long line.
+                    ui.set_max_width(ui.min_rect().width().max(260.0));
+                    ui.label(egui::RichText::new(line).size(13.0));
+                }
                 host_commands.sheet(ui);
             });
         });

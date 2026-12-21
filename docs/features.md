@@ -232,6 +232,9 @@ useful on desktop).
 - **Verdict.** Adopt OTP pairing (it works over a VPN where nobody sits at the host) and show the permission
   state, greying out features the host denies (clipboard, touch). Adapt server commands: list them from
   `serverinfo` and run on demand, behind a confirmation.
+- **Built (F61).** What the Host refuses is named in a notice as the Stream starts and in a line in the phone's
+  Edge menu and the desktop's Key combo cheat sheet. Paste as typing is grey when the keyboard is refused
+  (`crates/lumen-app/src/permissions.rs`).
 
 ## 13. Mouse: relative, absolute and pointer lock
 

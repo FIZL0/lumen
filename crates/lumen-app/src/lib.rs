@@ -7,6 +7,7 @@
 //! * [`frame_rate`]: which frame rate to ask for: a fixed one, or the screen's.
 //! * [`frame_times`]: where each frame's time goes, from its first packet to the window.
 //! * [`more_settings`]: the choices under More: Scaling mode, Input grab, touch mode, Key combo prefix.
+//! * [`permissions`]: what an Apollo Host refuses this Client (keyboard, mouse, touch, clipboard).
 //! * [`portrait`]: Portrait mode: the turned Stream size, or a turned picture on Hosts that cannot.
 //! * [`remote`]: whether a Host is reached over a tunnel or the internet, which needs smaller packets.
 //! * [`hosts`]: the Host list, discovery, pairing and the pinned HTTPS client.
@@ -35,6 +36,7 @@ pub mod launch_or_resume;
 pub mod live_check;
 pub mod mobile_keys;
 pub mod more_settings;
+pub mod permissions;
 pub mod portrait;
 pub mod remote;
 pub mod resolution;

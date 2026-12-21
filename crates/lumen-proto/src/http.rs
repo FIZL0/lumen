@@ -181,6 +181,18 @@ pub enum HostKind {
     Apollo,
 }
 
+/// Bits of Apollo's permission bitmask ([`ServerInfo::permission`], section 9.2) that lumen acts on.
+pub mod permission {
+    pub const INPUT_TOUCH: u32 = 0x200;
+    pub const INPUT_MOUSE: u32 = 0x800;
+    /// Keys and typed text.
+    pub const INPUT_KEYBOARD: u32 = 0x1000;
+    /// The Client may set the Host's clipboard.
+    pub const CLIPBOARD_SET: u32 = 0x1_0000;
+    /// The Client may read the Host's clipboard.
+    pub const CLIPBOARD_READ: u32 = 0x2_0000;
+}
+
 /// The parsed `serverinfo` reply (section 3.1).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ServerInfo {
@@ -250,6 +262,12 @@ impl ServerInfo {
         } else {
             HostKind::Sunshine
         }
+    }
+
+    /// True when the Host lets this Client do what `bit` (of [`permission`]) stands for. A Host without
+    /// permissions (Sunshine) allows everything.
+    pub fn allows(&self, bit: u32) -> bool {
+        self.permission.is_none_or(|p| p & bit != 0)
     }
 
     /// True when the Host is streaming (`state` ends with `_SERVER_BUSY`).

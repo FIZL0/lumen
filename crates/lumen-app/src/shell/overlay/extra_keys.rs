@@ -12,6 +12,7 @@ use lumen_input::Bindings;
 
 use super::handle::{self, HandleTap};
 use crate::mobile_keys::{ExtraKey, KeyboardHandle, MobileKeys, MoreKey, more_keys};
+use crate::permissions::Refused;
 use crate::shell::ui::look::ios5;
 use crate::soft_keyboard::toolbar_bottom;
 
@@ -40,12 +41,14 @@ const PADDING: f32 = 8.0;
 
 /// Draws the toolbar on top of a soft keyboard `height` points high now (or the keyboard handle once the soft
 /// keyboard is hidden and gone): the button tapped in this frame, if any, and the drawn rect (in points), for
-/// the shell to keep touches that start on it from the Host.
+/// the shell to keep touches that start on it from the Host. A More key whose action the Host refuses is grey and
+/// takes no tap.
 pub fn show(
     ctx: &egui::Context,
     keys: &MobileKeys,
     bindings: &Bindings,
     height: f32,
+    refused: &Refused,
 ) -> (Option<Tap>, egui::Rect) {
     if !keys.soft_keyboard_shown() && height <= 0.0 {
         let (tap, rect) = handle::show(ctx, keys.handle());
@@ -55,7 +58,7 @@ pub fn show(
         });
         return (tap, rect);
     }
-    let (tap, _, rect) = show_buttons(ctx, keys, bindings, height);
+    let (tap, _, rect) = show_buttons(ctx, keys, bindings, height, refused);
     (tap, rect)
 }
 
@@ -65,6 +68,7 @@ fn show_buttons(
     keys: &MobileKeys,
     bindings: &Bindings,
     height: f32,
+    refused: &Refused,
 ) -> (Option<Tap>, Vec<(Tap, egui::Rect)>, egui::Rect) {
     // The rows' background goes from edge to edge; their buttons stay clear of a cutout.
     let screen = ctx.viewport_rect();
@@ -75,7 +79,10 @@ fn show_buttons(
         egui::pos2(screen.left(), bottom - rows * ROW_HEIGHT),
         egui::pos2(screen.right(), bottom),
     );
-    let mut buttons = Buttons::default();
+    let mut buttons = Buttons {
+        refused: *refused,
+        ..Default::default()
+    };
     egui::Area::new(egui::Id::unique("lumen-extra-keys"))
         .fixed_pos(toolbar.min)
         .constrain(false)
@@ -138,6 +145,7 @@ fn scroll_row(ui: &mut egui::Ui, name: &str, rect: egui::Rect, add: impl FnOnce(
 /// The buttons drawn so far in this frame, and the one tapped.
 #[derive(Default)]
 struct Buttons {
+    refused: Refused,
     tap: Option<Tap>,
     drawn: Vec<(Tap, egui::Rect)>,
 }
@@ -157,9 +165,13 @@ impl Buttons {
         let width = (text.size().x + 2.0 * (PADDING + INSET.x)).max(ROW_HEIGHT);
         let (rect, response) =
             ui.allocate_exact_size(egui::vec2(width, ROW_HEIGHT), egui::Sense::click());
-        let blue = selected || response.is_pointer_button_down_on();
+        let off = matches!(which, Tap::MoreKey(MoreKey::Combo(a)) if self.refused.refuses(a));
+        let blue = !off && (selected || response.is_pointer_button_down_on());
         let painter = ui.painter();
-        let (colour, emboss) = ios5::paint_key(painter, rect.shrink2(INSET), blue);
+        let (mut colour, emboss) = ios5::paint_key(painter, rect.shrink2(INSET), blue);
+        if off {
+            colour = ios5::OFF_TEXT;
+        }
         // A drawn symbol gets the emboss text has.
         let below = rect.translate(egui::vec2(0.0, emboss.0));
         for (rect, colour) in [(below, emboss.1), (rect, colour)] {
@@ -171,7 +183,7 @@ impl Buttons {
             }
         }
         ios5::embossed(painter, rect.center(), text, colour, emboss);
-        if response.clicked() {
+        if response.clicked() && !off {
             self.tap = Some(which);
         }
         self.drawn.push((which, rect));
@@ -272,9 +284,9 @@ mod tests {
         let bindings = Bindings::default();
         let mut out = ctx.run_ui(input, |ui| {
             got = if keys.soft_keyboard_shown() || height > 0.0 {
-                show_buttons(ui.ctx(), keys, &bindings, height)
+                show_buttons(ui.ctx(), keys, &bindings, height, &Refused::default())
             } else {
-                let (tap, rect) = show(ui.ctx(), keys, &bindings, height);
+                let (tap, rect) = show(ui.ctx(), keys, &bindings, height, &Refused::default());
                 (tap, vec![(Tap::Toggle, rect)], rect)
             }
         });
@@ -542,6 +554,41 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_more_key_takes_no_tap() {
+        let paste = Tap::MoreKey(MoreKey::Combo(lumen_input::Action::PasteAsTyping));
+        let mut keys = MobileKeys::new();
+        keys.toggle_soft_keyboard();
+        keys.toggle_more();
+        for keyboard in [false, true] {
+            let refused = Refused {
+                keyboard,
+                ..Default::default()
+            };
+            let ctx = egui::Context::default();
+            let draw = |events| {
+                let mut got = (None, Vec::new(), egui::Rect::NOTHING);
+                let mut out = ctx.run_ui(input(events), |ui| {
+                    got = show_buttons(ui.ctx(), &keys, &Bindings::default(), 336.0, &refused);
+                });
+                out.textures_delta.clear();
+                got
+            };
+            draw(vec![]);
+            // Its left end: the rest is scrolled off the screen.
+            let at = rect_of(&draw(vec![]).1, paste).left_center() + egui::vec2(20.0, 0.0);
+            let mut tap = None;
+            for events in [
+                vec![egui::Event::PointerMoved(at)],
+                vec![press(at, true)],
+                vec![press(at, false)],
+            ] {
+                tap = tap.or(draw(events).0);
+            }
+            assert_eq!(tap, (!keyboard).then_some(paste));
+        }
+    }
+
+    #[test]
     fn the_row_stays_clear_of_the_safe_area_and_rides_the_keyboard_down() {
         let ctx = egui::Context::default();
         let mut keys = MobileKeys::new();
@@ -671,7 +718,7 @@ mod tests {
                                 0.0,
                                 egui::Color32::GRAY,
                             );
-                        show(ui.ctx(), &keys, &bindings, height);
+                        show(ui.ctx(), &keys, &bindings, height, &Refused::default());
                     });
                     out.append(next);
                 }

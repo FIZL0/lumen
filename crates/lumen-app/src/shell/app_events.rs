@@ -292,13 +292,14 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                 self.redraw();
             }
         }
-        // The busy-restart and Portrait notices: redraw when their time is up, so they go.
+        // The busy-restart, Portrait and refusal notices: redraw when their time is up, so they go.
         if let Screen::Stream(s) = &self.screen
             && let Some(t) = s
                 .notice
                 .as_ref()
                 .and_then(StatusNotice::until)
                 .or(s.portrait_notice.until())
+                .or(s.refused_notice.until())
         {
             if t > now {
                 deadline = Some(deadline.map_or(t, |d| d.min(t)));
