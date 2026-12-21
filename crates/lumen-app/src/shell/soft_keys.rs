@@ -37,6 +37,8 @@ pub struct SoftKeys {
     touches: Vec<u64>,
     /// The platform said its soft keyboard is up since the toolbar last showed or hid it.
     platform_shown: bool,
+    /// The platform, not the toolbar, hid the soft keyboard last: when it brings it back, the toolbar follows.
+    platform_hid: bool,
 }
 
 impl SoftKeys {
@@ -98,22 +100,29 @@ impl SoftKeys {
     /// platform's reports start over, so a late hide of the keyboard before does not hide the new one.
     pub fn toggle(&mut self) -> bool {
         self.platform_shown = false;
+        self.platform_hid = false;
         self.keys.toggle_soft_keyboard()
     }
 
     /// What the platform says of its soft keyboard (Android's IME insets, iOS's keyboard notifications). When
     /// it hid a keyboard it had shown (Android's back key, iOS's swipe down or hide key) while the toolbar
-    /// thinks it is shown: the toolbar goes to hidden and drops its latches. Returns true when it did (redraw).
+    /// thinks it is shown: the toolbar goes to hidden and drops its latches. When it then shows it again by itself
+    /// (iOS says hidden and shown when the phone turns), so does the toolbar. Returns true when it did (redraw).
     /// A hide before the platform ever said shown is the keyboard not up yet, and changes nothing.
     pub fn platform_visibility(&mut self, shown: bool) -> bool {
         if shown {
             self.platform_shown = true;
+            if std::mem::take(&mut self.platform_hid) {
+                self.keys.set_soft_keyboard(true);
+                return true;
+            }
             return false;
         }
         if !std::mem::take(&mut self.platform_shown) || !self.keys.soft_keyboard_shown() {
             return false;
         }
         self.keys.set_soft_keyboard(false);
+        self.platform_hid = true;
         self.focus_lost();
         true
     }
@@ -381,6 +390,24 @@ mod tests {
         assert!(sk.keys.soft_keyboard_shown());
         sk.platform_visibility(true);
         assert!(sk.platform_visibility(false));
+        assert!(!sk.keys.soft_keyboard_shown());
+    }
+
+    #[test]
+    fn a_keyboard_that_comes_back_by_itself_has_its_toolbar_again() {
+        let mut sk = SoftKeys::default();
+        sk.toggle();
+        sk.platform_visibility(true);
+        // iOS says hidden, then shown, when the phone turns with the keyboard up.
+        assert!(sk.platform_visibility(false));
+        assert!(sk.platform_visibility(true), "redraw");
+        assert!(sk.keys.soft_keyboard_shown());
+        // And it can be hidden again, by the system and from the toolbar.
+        assert!(sk.platform_visibility(false));
+        sk.platform_visibility(true);
+        assert!(!sk.toggle());
+        // Android still says shown while a keyboard hidden from the toolbar slides away.
+        assert!(!sk.platform_visibility(true));
         assert!(!sk.keys.soft_keyboard_shown());
     }
 
