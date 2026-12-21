@@ -185,6 +185,7 @@ impl LumenApp {
 
     /// The first picture shows: the input is the Host's from here.
     pub(super) fn on_first_picture(&mut self) {
+        self.keep_awake_for_stream(true);
         // A window in the back takes Input grab when it gets focus.
         let window = self.win.as_ref().map(|w| &w.window);
         if let Some(window) = window.filter(|w| w.has_focus()) {
@@ -194,6 +195,7 @@ impl LumenApp {
     }
 
     pub(super) fn end_stream(&mut self, message: Option<String>) {
+        self.keep_awake_for_stream(false);
         self.set_grab(false);
         if let Some(w) = &self.win {
             w.window.set_fullscreen(None);

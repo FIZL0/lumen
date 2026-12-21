@@ -1,5 +1,5 @@
 //! Android only: what GameActivity's C API knows and winit 0.30 does not hand over: whether the soft keyboard
-//! is up, and the window insets (status bar, navigation bar, camera cutout).
+//! is up, and the window insets (status bar, navigation bar, camera cutout). Also the window's keep-screen-on flag.
 //!
 //! The C calls take GameActivity's native struct, which the Java activity keeps in its static `nativeHandle`.
 //! `AndroidApp::activity_as_ptr` is the Java object (a JNI reference), not that struct: passing it in read a
@@ -84,6 +84,18 @@ pub fn keyboard_visible() -> Option<bool> {
     // android-activity's glue has seen `android_main`'s thread finish, and this runs on that thread, so the
     // struct cannot be freed under it.
     Some(unsafe { GameActivity_isSoftwareKeyboardVisible(activity) })
+}
+
+/// Keeps the screen on while the activity's window shows, or lets it time out again.
+pub fn keep_screen_on(on: bool) {
+    use winit::platform::android::activity::WindowManagerFlags as Flags;
+    let Some(app) = APP.get() else { return };
+    let (add, remove) = if on {
+        (Flags::KEEP_SCREEN_ON, Flags::empty())
+    } else {
+        (Flags::empty(), Flags::KEEP_SCREEN_ON)
+    };
+    app.set_window_flags(add, remove);
 }
 
 /// How much of the window's bottom the docked soft keyboard covers, in physical pixels: 0 when it is hidden,
