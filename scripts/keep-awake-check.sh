@@ -66,7 +66,7 @@ host_up=""
 cleanup() {
   local pid
   for pid in $lumen_pid $idle_pid "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
-  rm -rf -- "$run"
+  rm -rf -- "$run" || true
   [ -z "$host_up" ] || "$here/test-host/down.sh" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -79,7 +79,21 @@ lumen="$root/target/release/lumen"
 
 say "starting a headless sway and a session bus of its own"
 # Never the person's session bus: lumen would hold their own idle lock off.
-dbus-daemon --session --nofork --nopidfile --address="unix:path=$run/bus" >"$out/dbus.log" 2>&1 &
+# And it starts no services of the desktop's by itself (gvfs would mount a folder in $run).
+cat >"$run/bus.conf" <<CONF
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <listen>unix:path=$run/bus</listen>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+CONF
+dbus-daemon --config-file="$run/bus.conf" --nofork --nopidfile >"$out/dbus.log" 2>&1 &
 pids+=($!)
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$run/bus"
 for _ in $(seq 1 50); do [ -S "$run/bus" ] && break; sleep 0.1; done
