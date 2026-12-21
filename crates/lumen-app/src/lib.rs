@@ -5,6 +5,7 @@
 //! * [`resolution`]: which Stream size to ask for, and when a window resize asks for a new one.
 //! * [`more_settings`]: the choices under More: Scaling mode, Input grab, touch mode, Key combo prefix.
 //! * [`portrait`]: Portrait mode: the turned Stream size, or a turned picture on Hosts that cannot.
+//! * [`remote`]: whether a Host is reached over a tunnel or the internet, which needs smaller packets.
 //! * [`hosts`]: the Host list, discovery, pairing and the pinned HTTPS client.
 //! * [`session`]: one Stream: launch, RTSP, control, video, audio and input.
 //! * [`grab`]: the system-key grab (Super, Alt+Tab, … go to the Host while input grab is on).
@@ -26,6 +27,7 @@ pub mod live_check;
 pub mod mobile_keys;
 pub mod more_settings;
 pub mod portrait;
+pub mod remote;
 pub mod resolution;
 pub mod server_commands;
 pub mod session;
