@@ -13,6 +13,8 @@ use lumen_input::{Bindings, Key};
 use lumen_proto::ServerInfo;
 use lumen_proto::server_commands::{self, HostCommand};
 
+use crate::shell::ui::look::ios5::{self, Gloss};
+
 /// Digits 1 to 9: the desktop chord for the first nine commands.
 const DIGITS: [Key; 9] = [
     Key::Digit1,
@@ -131,7 +133,7 @@ impl HostCommands {
         ui.add_space(4.0);
         egui::Grid::new("host-commands")
             .num_columns(2)
-            .spacing([24.0, 6.0])
+            .spacing([24.0, 3.0])
             .show(ui, |ui| {
                 for command in &self.commands {
                     let Some(key) = Self::digit(command.index) else {
@@ -145,40 +147,28 @@ impl HostCommands {
     }
 
     /// Phone: the edge menu's Host commands, under its actions; while a question is open, the question instead.
-    /// `width` and `row` are the panel's button size.
-    pub fn edge_menu(&self, ui: &mut egui::Ui, width: f32, row: f32) -> Option<Tap> {
-        let mut tap = None;
+    /// The commands' buttons stand in `columns` columns.
+    pub fn edge_menu(&self, ui: &mut egui::Ui, columns: usize) -> Option<Tap> {
         if let Some(index) = self.asking {
             let name = self.name(index).unwrap_or("this command");
-            ui.add_space(8.0);
-            ui.label(egui::RichText::new(format!("Run “{name}” on the Host?")).size(17.0));
-            ui.add_space(8.0);
-            let button = |text: &str| {
-                egui::Button::new(egui::RichText::new(text).size(17.0))
-                    .min_size(egui::vec2(width, row))
-            };
-            if ui.add(button("Run")).clicked() {
-                tap = Some(Tap::Run(index));
-            }
-            if ui.add(button("Cancel")).clicked() {
-                tap = Some(Tap::Back);
-            }
-            return tap;
+            ios5::action_title(ui, &format!("Run “{name}” on the Host?"));
+            let buttons = [("Run", Gloss::Blue), ("Cancel", Gloss::Dark)];
+            return ios5::glossy_grid(ui, 1, &buttons).map(|i| match i {
+                0 => Tap::Run(index),
+                _ => Tap::Back,
+            });
         }
         if self.commands.is_empty() {
             return None;
         }
-        ui.add_space(12.0);
-        ui.label(egui::RichText::new("Host commands").strong());
         ui.add_space(4.0);
-        for command in &self.commands {
-            let button = egui::Button::new(egui::RichText::new(&command.name).size(17.0))
-                .min_size(egui::vec2(width, row));
-            if ui.add(button).clicked() {
-                tap = Some(Tap::Ask(command.index));
-            }
-        }
-        tap
+        ios5::action_title(ui, "Host commands");
+        let buttons: Vec<_> = self
+            .commands
+            .iter()
+            .map(|c| (c.name.as_str(), Gloss::Light))
+            .collect();
+        ios5::glossy_grid(ui, columns, &buttons).map(|i| Tap::Ask(self.commands[i].index))
     }
 }
 
@@ -260,7 +250,7 @@ mod tests {
             ..Default::default()
         };
         let mut got = None;
-        let mut out = ctx.run_ui(raw, |ui| got = c.edge_menu(ui, 200.0, 48.0));
+        let mut out = ctx.run_ui(raw, |ui| got = c.edge_menu(ui, 1));
         out.textures_delta.clear();
         got
     }
@@ -300,7 +290,7 @@ mod tests {
             ..Default::default()
         };
         let mut out = ctx.run_ui(raw, |ui| {
-            c.edge_menu(ui, 200.0, 48.0);
+            c.edge_menu(ui, 1);
         });
         out.textures_delta.clear();
         out.shapes

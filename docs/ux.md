@@ -116,9 +116,10 @@ Built:
   (`mobile_keys.rs` `KeyboardHandle`, `shell/overlay/handle.rs`). The ⋯ button on the toolbar opens the More
   keys as a second row of the same kind right above the first, scrolling by itself (B39): a button for each of
   the person's Key combos, then F1 to F12, with the latched modifiers applied to the F-keys (`extra_keys.rs`).
-- Edge menu (F43): a swipe in from the left edge of the phone Stream screen opens a panel on the left with End
-  Stream, Next display, Stats, Paste as typing, Portrait and Fit picture, whether or not the person's bindings give each a Key
-  combo. A tap on a row runs it and closes the menu; a tap beside the panel closes it. Ctrl+Alt+Del is left out
+- Edge menu (F43): a swipe in from the left edge of the phone Stream screen opens an iOS 5 action sheet from the bottom
+  edge (F64e; it was a panel on the left) with End Stream, Next display, Stats, Paste as typing, Portrait and Fit
+  picture, and Cancel, whether or not the person's bindings give each a Key combo. A tap on a row runs it and closes
+  the menu; Cancel closes it, like a tap beside the sheet. Ctrl+Alt+Del is left out
   until the shell can send it, and input grab and fullscreen are left out as on the ⋯ panel. The recogniser is
   `EdgeSwipe` in `shell/touch.rs`: a finger that starts within 20 points of the edge is held back from the
   trackpad until it moves 40 points right, and a tap or a drag or a second finger hands it on, so edge taps still
@@ -147,6 +148,9 @@ Built:
 - The Host list in the kit (F64b): a fixed nav bar, and Found nearby shows 2 skeleton rows while lumen searches and
   nothing has answered. A saved Host not known to be on shows a spinner where its dot goes. Nothing found is plain
   text. Look again is a button, dimmed with a spinner while a search runs. Checked by pictures; not yet on a phone.
+- The overlays over the Stream are in the iOS 5 kit too (F64e): the Keyboard toolbar rows, the Keyboard handle,
+  the Edge menu as an action sheet, and the Cheat sheet, Prefix hint and Stats overlay as dark see-through overlays.
+  Actions, gestures and texts are unchanged. Checked by pictures; not yet on a phone.
 
 Still to build, with the follow-up task ids filed for them:
 

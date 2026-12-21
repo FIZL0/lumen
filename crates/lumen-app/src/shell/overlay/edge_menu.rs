@@ -1,12 +1,16 @@
 //! The edge menu on the phone Stream screen (option A of docs/ux.md): a swipe in from the left edge
-//! ([`crate::shell::touch::EdgeSwipe`]) opens a panel on the left with lumen's actions (end the Stream, next
-//! display, stats, paste as typing, portrait). A tap on one runs it and closes the menu; a tap beside the panel
-//! closes it.
+//! ([`crate::shell::touch::EdgeSwipe`]) opens an iOS 5 action sheet with lumen's actions (end the Stream, next
+//! display, stats, paste as typing, portrait). A tap on one runs it and closes the menu; Cancel or a tap beside
+//! the sheet closes it.
 
 use lumen_input::Action;
 
 use crate::mobile_keys::MoreKey;
 use crate::server_commands::{self, HostCommands};
+use crate::shell::ui::look::{
+    self,
+    ios5::{self, Gloss},
+};
 
 /// What the person did with the edge menu in this frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,16 +19,12 @@ pub enum EdgeMenuTap {
     Run(Action),
     /// A tap in the Host commands part: ask about one, run it (the menu closes) or go back.
     HostCommand(server_commands::Tap),
-    /// Tapped beside the panel: close the menu.
+    /// Tapped Cancel or beside the sheet: close the menu.
     Close,
 }
 
-/// The panel's width, in points.
-pub const WIDTH: f32 = 240.0;
-/// A row's height, in points: a thumb's size.
-const ROW: f32 = 48.0;
-/// The title and the space under it, in points (about).
-const TITLE: f32 = 32.0;
+/// The most the title, Cancel and the space around them take of the sheet's height, in points.
+const AROUND: f32 = 124.0;
 
 /// The menu's actions, in order. Input grab and fullscreen mean nothing on a phone; Ctrl+Alt+Del is left out
 /// until the shell can send it. Every action is here whether or not the person's bindings give it a Key combo.
@@ -46,58 +46,50 @@ pub fn label(action: Action) -> String {
 }
 
 /// Draws the open menu, with the Host's commands under lumen's actions (Apollo): what was tapped in this frame,
-/// if anything. While a Host command's question is open, the panel shows only the question.
+/// if anything. While a Host command's question is open, the sheet shows only the question.
 pub fn show(ctx: &egui::Context, host_commands: &HostCommands) -> Option<EdgeMenuTap> {
-    let screen = ctx.content_rect();
-    let mut tap = None;
-    // A dimmed backdrop over the Stream; a tap on it closes the menu.
-    egui::Area::new(egui::Id::unique("lumen-edge-menu-backdrop"))
-        .fixed_pos(screen.min)
-        .order(egui::Order::Middle)
-        .show(ctx, |ui| {
-            let (rect, response) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
-            ui.painter()
-                .rect_filled(rect, 0.0, egui::Color32::from_black_alpha(90));
-            if response.clicked() {
-                tap = Some(EdgeMenuTap::Close);
-            }
-        });
-    egui::Area::new(egui::Id::unique("lumen-edge-menu"))
-        .fixed_pos(screen.min)
-        .order(egui::Order::Foreground)
-        .show(ctx, |ui| {
-            ui.style_mut().visuals = egui::Visuals::dark();
-            egui::Frame::new()
-                .fill(egui::Color32::from_black_alpha(220))
-                .inner_margin(egui::Margin::symmetric(8, 16))
-                .show(ui, |ui| {
-                    ui.set_width(WIDTH - 16.0);
-                    ui.set_min_height(screen.height() - 32.0);
-                    ui.label(egui::RichText::new("lumen").strong().size(18.0));
-                    ui.add_space(8.0);
-                    // With a Host's commands the rows can run past a phone held sideways: they scroll.
-                    let rows_height = screen.height() - 32.0 - TITLE;
-                    egui::ScrollArea::vertical()
-                        .max_height(rows_height.max(ROW))
-                        .show(ui, |ui| {
-                            if host_commands.asking.is_none() {
-                                for action in actions() {
-                                    let button = egui::Button::new(
-                                        egui::RichText::new(label(action)).size(17.0),
-                                    )
-                                    .min_size(egui::vec2(WIDTH - 16.0, ROW));
-                                    if ui.add(button).clicked() {
-                                        tap = Some(EdgeMenuTap::Run(action));
-                                    }
-                                }
-                            }
-                            if let Some(t) = host_commands.edge_menu(ui, WIDTH - 16.0, ROW) {
-                                tap = Some(EdgeMenuTap::HostCommand(t));
-                            }
-                        });
-                });
-        });
-    tap
+    let safe = ctx.content_rect();
+    // A phone held sideways has room for few rows, but for two buttons in each.
+    let columns = if safe.width() > safe.height() { 2 } else { 1 };
+    let id = egui::Id::unique("lumen-edge-menu");
+    let (beside, tap) = ios5::action_panel(ctx, id, safe, |ui| {
+        if host_commands.asking.is_some() {
+            return host_commands
+                .edge_menu(ui, columns)
+                .map(EdgeMenuTap::HostCommand);
+        }
+        let mut tap = None;
+        ios5::action_title(ui, "lumen");
+        // With a Host's commands the rows can be more than fit: they scroll, and Cancel stays.
+        let most = (safe.height() - AROUND).max(look::TARGET);
+        egui::ScrollArea::vertical()
+            .max_height(most)
+            .min_scrolled_height(most)
+            .show(ui, |ui| {
+                let actions = actions();
+                let labels: Vec<String> = actions.iter().map(|&a| label(a)).collect();
+                let buttons: Vec<_> = actions
+                    .iter()
+                    .zip(&labels)
+                    .map(|(&action, text)| {
+                        let ends = action == Action::Quit;
+                        (text.as_str(), if ends { Gloss::Red } else { Gloss::Light })
+                    })
+                    .collect();
+                if let Some(i) = ios5::glossy_grid(ui, columns, &buttons) {
+                    tap = Some(EdgeMenuTap::Run(actions[i]));
+                }
+                if let Some(t) = host_commands.edge_menu(ui, columns) {
+                    tap = Some(EdgeMenuTap::HostCommand(t));
+                }
+            });
+        ui.add_space(8.0);
+        if ios5::glossy(ui, "Cancel", Gloss::Dark).clicked() {
+            tap = Some(EdgeMenuTap::Close);
+        }
+        tap
+    });
+    tap.or(beside.then_some(EdgeMenuTap::Close))
 }
 
 #[cfg(test)]
@@ -159,18 +151,27 @@ mod tests {
     }
 
     #[test]
-    fn a_tap_on_a_row_runs_it_and_beside_the_panel_closes() {
+    fn a_tap_on_a_button_runs_it_and_cancel_or_beside_closes() {
         let ctx = egui::Context::default();
-        frame(&ctx, vec![]);
-        frame(&ctx, vec![]);
-        // The first row (End Stream) sits below the title, inside the panel.
-        assert_eq!(
-            tap_at(&ctx, egui::pos2(100.0, 16.0 + 30.0 + ROW / 2.0)),
-            Some(EdgeMenuTap::Run(Action::Quit))
+        for _ in 0..3 {
+            frame(&ctx, vec![]);
+        }
+        // From the bottom up: Cancel, then the actions from last to first, then the dimmed Stream.
+        let mut seen = Vec::new();
+        for y in (100..SCREEN.y as i32).rev().step_by(11) {
+            let tap = tap_at(&ctx, egui::pos2(SCREEN.x / 2.0, y as f32));
+            if tap.is_some() && seen.last() != Some(&tap) {
+                seen.push(tap);
+            }
+        }
+        let mut want = vec![Some(EdgeMenuTap::Close)];
+        want.extend(
+            actions()
+                .into_iter()
+                .rev()
+                .map(|a| Some(EdgeMenuTap::Run(a))),
         );
-        assert_eq!(
-            tap_at(&ctx, egui::pos2(WIDTH + 60.0, 400.0)),
-            Some(EdgeMenuTap::Close)
-        );
+        want.push(Some(EdgeMenuTap::Close));
+        assert_eq!(seen, want);
     }
 }

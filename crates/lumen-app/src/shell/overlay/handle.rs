@@ -1,5 +1,5 @@
 //! The keyboard handle on the phone Stream screen (option A of docs/ux.md): a round button with a keyboard on
-//! it, resting on the right or left edge while the soft keyboard is hidden. A tap opens the soft keyboard; a
+//! it, drawn as a small dark HUD, resting on the right or left edge while the soft keyboard is hidden. A tap opens the soft keyboard; a
 //! drag moves it along its edge or across to the other one ([`KeyboardHandle`] keeps where it is).
 
 use crate::mobile_keys::KeyboardHandle;
@@ -25,16 +25,10 @@ pub fn show(ctx: &egui::Context, handle: KeyboardHandle) -> (Option<HandleTap>, 
         .fixed_pos(at)
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
-            ui.style_mut().visuals = egui::Visuals::dark();
             let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
-            let visuals = ui.style().interact(&response);
-            let painter = ui.painter();
-            painter.circle_filled(
-                rect.center(),
-                rect.width() / 2.0,
-                egui::Color32::from_black_alpha(if response.dragged() { 210 } else { 170 }),
-            );
-            super::extra_keys::paint_keyboard(painter, rect, visuals.fg_stroke.color);
+            let held = response.dragged() || response.is_pointer_button_down_on();
+            super::hud::paint_round(ui.painter(), rect, held);
+            super::extra_keys::paint_keyboard(ui.painter(), rect, egui::Color32::WHITE);
             let mut moved = handle;
             if response.dragged() {
                 let d = response.drag_delta();

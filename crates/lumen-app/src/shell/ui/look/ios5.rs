@@ -697,6 +697,62 @@ pub fn paint_digit_box(ui: &Ui, rect: Rect) {
     painter.add(edge(outline, line));
 }
 
+/// Glossy buttons in `columns` equal columns, row by row, 11 points under each row: the one tapped.
+pub fn glossy_grid(ui: &mut Ui, columns: usize, buttons: &[(&str, Gloss)]) -> Option<usize> {
+    const GAP: f32 = 11.0;
+    let columns = columns.max(1);
+    let width = (ui.available_width() - GAP * (columns - 1) as f32) / columns as f32;
+    let mut tapped = None;
+    for (r, row) in buttons.chunks(columns).enumerate() {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = GAP;
+            for (c, (text, gloss)) in row.iter().enumerate() {
+                let size = vec2(width, super::TARGET);
+                let button = ui.allocate_ui(size, |ui| glossy(ui, text, *gloss)).inner;
+                if button.clicked() {
+                    tapped = Some(r * columns + c);
+                }
+            }
+        });
+        ui.add_space(GAP);
+    }
+    tapped
+}
+
+// ---- Keyboard ----
+
+/// The ground of iOS 5's keyboard, the same in light and dark: a row of keys lies on it.
+pub fn paint_keyboard_ground(painter: &Painter, rect: Rect) {
+    let ground = plain(rgb(0x848c98), rgb(0x4c5664));
+    painter.add(gradient(&rounded(rect, 0.0), &ground));
+    let line = |y: f32, colour| painter.hline(rect.x_range(), y, Stroke::new(1.0, colour));
+    line(rect.top() + 0.5, rgb(0x2f3640));
+    line(rect.top() + 1.5, white(77));
+}
+
+/// A key on the keyboard's ground: light and glossy, or `blue` while pressed or latched. Returns the colour of
+/// what is written on it, and its emboss.
+pub fn paint_key(painter: &Painter, rect: Rect, blue: bool) -> (Color32, (f32, Color32)) {
+    let edge = if blue { rgb(0x14275c) } else { rgb(0x3b434f) };
+    let plate = Plate {
+        layers: if blue {
+            &[&GLOSS_BLUE_PRESSED]
+        } else {
+            &[&GLOSS_LIGHT]
+        },
+        edge,
+        edge_top: edge,
+        shine: white(if blue { 56 } else { 170 }),
+        under: black(90),
+    };
+    plate.paint_rounded(painter, rect, 6.0);
+    if blue {
+        (Color32::WHITE, DARK_EMBOSS)
+    } else {
+        (Color32::BLACK, (1.0, white(153)))
+    }
+}
+
 /// A small glossy label on a row's right: blue, or (`quiet`) the slate of a bar button. The row is the target.
 pub fn row_button(ui: &mut Ui, text: &str, quiet: bool) {
     let galley = fitted(ui.painter(), text, 14.0, 120.0);
@@ -1186,18 +1242,47 @@ pub fn action_sheet(
     title: &str,
     choices: &[(&str, Gloss)],
 ) -> ActionSheet {
-    let ctx = ui.ctx();
     let mut out = ActionSheet::Open;
-    if super::veil(ctx, id, safe, 102) || super::back_pressed(ctx) {
+    let (beside, ()) = action_panel(ui.ctx(), id, safe, |ui| {
+        action_title(ui, title);
+        if let Some(i) = glossy_grid(ui, 1, choices) {
+            out = ActionSheet::Chose(i);
+        }
+        ui.add_space(14.0);
+        if glossy(ui, "Cancel", Gloss::Dark).clicked() {
+            out = ActionSheet::Cancelled;
+        }
+    });
+    if out == ActionSheet::Open && (beside || super::back_pressed(ui.ctx())) {
         out = ActionSheet::Cancelled;
     }
-    let dark = ui.visuals().dark_mode;
-    super::over(
+    out
+}
+
+/// The line of text over an action sheet's buttons.
+pub fn action_title(ui: &mut Ui, title: &str) {
+    let small = font(ui.ctx(), 13.0, false);
+    let emboss = (-1.0, black(128));
+    paragraph(ui, title, small, Color32::WHITE, emboss, Align::Center);
+    ui.add_space(10.0);
+}
+
+/// The dark panel of an action sheet with `body` on it, over the dimmed screen: whether the person tapped beside
+/// it, and what `body` gave.
+pub fn action_panel<R>(
+    ctx: &Context,
+    id: Id,
+    safe: Rect,
+    body: impl FnOnce(&mut Ui) -> R,
+) -> (bool, R) {
+    let beside = super::veil(ctx, id, safe, 102);
+    let out = super::over(
         ctx,
         id,
         safe,
         (Align2::CENTER_BOTTOM, safe.center_bottom()),
         |ui| {
+            let dark = ui.visuals().dark_mode;
             let panel = ui.painter().add(Shape::Noop);
             // On a wide window the buttons stay a column in the panel's middle.
             let side = ((safe.width() - 480.0) / 2.0).max(21.0);
@@ -1207,23 +1292,13 @@ pub fn action_sheet(
                 let column = ui.max_rect().shrink2(vec2(side, 0.0));
                 ui.scope_builder(egui::UiBuilder::new().max_rect(column), |ui| {
                     ui.set_width(column.width());
-                    ui.add_space(15.0);
-                    let small = font(ui.ctx(), 13.0, false);
-                    let emboss = (-1.0, black(128));
-                    paragraph(ui, title, small, Color32::WHITE, emboss, Align::Center);
-                    ui.add_space(13.0);
-                    for (i, (text, gloss)) in choices.iter().enumerate() {
-                        if glossy(ui, text, *gloss).clicked() {
-                            out = ActionSheet::Chose(i);
-                        }
-                        ui.add_space(11.0);
-                    }
-                    ui.add_space(14.0);
-                    if glossy(ui, "Cancel", Gloss::Dark).clicked() {
-                        out = ActionSheet::Cancelled;
-                    }
+                    // Clear of the pale gloss at the top, so white text is readable.
                     ui.add_space(22.0);
-                });
+                    let out = body(ui);
+                    ui.add_space(22.0);
+                    out
+                })
+                .inner
             });
             // The panel runs edge to edge, under the home indicator too.
             let screen = ui.ctx().viewport_rect();
@@ -1261,7 +1336,8 @@ pub fn action_sheet(
                     line(top + 1.5, shine),
                 ]),
             );
+            inner.inner
         },
     );
-    out
+    (beside, out)
 }
