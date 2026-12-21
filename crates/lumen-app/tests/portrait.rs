@@ -329,6 +329,70 @@ fn follow_device_in_a_tall_desktop_window_shows_a_wide_host_upright() {
     }
 }
 
+/// The width a Host's screen of shape `screen` has in `window`: the Host fits it in a Stream of `size` with bars of
+/// its own, and lumen fits that picture, not turned, in the window.
+fn desktop_width(screen: (u32, u32), size: (u32, u32), window: (u32, u32)) -> f64 {
+    let fit = |inner: (f64, f64), outer: (f64, f64)| (outer.0 / inner.0).min(outer.1 / inner.1);
+    let f = |s: (u32, u32)| (s.0 as f64, s.1 as f64);
+    let in_stream = f(screen).0 * fit(f(screen), f(size));
+    in_stream * fit(f(size), f(window))
+}
+
+#[test]
+fn a_wide_host_fills_the_width_of_a_narrow_window() {
+    // B68: the window's sides swapped (560x1080 as 1080x560) are wider than a 16:9 screen, so Sunshine added
+    // bars at the sides too. A desktop window, and an iPhone held upright.
+    for (window, phone, size) in [
+        ((560, 1080), false, (1080, 608)),
+        ((1179, 2556), true, (2556, 1438)),
+    ] {
+        let base = stream_size(ResolutionChoice::FollowWindow, window, Limits::DEFAULT);
+        for choice in [PortraitChoice::FollowDevice, PortraitChoice::Off] {
+            let shown = choice.plan(base, window, phone, Strategy::RotateLocally);
+            assert_eq!(shown.rotation, Rotation::None);
+            // A 16:9 screen, and a wider one, reach both sides (to a pixel).
+            for screen in [(1920, 1080), (3440, 1440)] {
+                let width = desktop_width(screen, shown.size, window);
+                assert!(
+                    width > window.0 as f64 - 1.0,
+                    "{screen:?} in {window:?}: {width} wide, asked for {:?}",
+                    shown.size
+                );
+            }
+            assert_eq!(shown.size, size);
+        }
+        // Turned a quarter (Always), the window's own size with its sides swapped still shows 1:1.
+        let turned = PortraitChoice::Always.plan(base, window, phone, Strategy::RotateLocally);
+        assert_eq!(turned.rotation, Rotation::Cw90);
+        assert_eq!(turned.size, (base.1, base.0));
+    }
+}
+
+#[test]
+fn only_a_narrow_window_that_the_stream_follows_gets_a_taller_size() {
+    let plan = |choice, window, strategy| {
+        let base = stream_size(choice, window, Limits::DEFAULT);
+        PortraitChoice::FollowDevice
+            .plan(base, window, false, strategy)
+            .size
+    };
+    let follow = ResolutionChoice::FollowWindow;
+    let local = Strategy::RotateLocally;
+    // Swapped, a half-width window is less wide than 16:9: the desktop already reaches both sides.
+    assert_eq!(plan(follow, (960, 1080), local), (1080, 960));
+    // A wide window keeps its own size, however low it is.
+    assert_eq!(plan(follow, (1600, 500), local), (1600, 500));
+    // A chosen size stays as chosen.
+    let fixed = |width, height| ResolutionChoice::Fixed { width, height };
+    assert_eq!(plan(fixed(2560, 1080), (560, 1080), local), (2560, 1080));
+    assert_eq!(plan(fixed(1080, 2560), (560, 1080), local), (2560, 1080));
+    // A Host that makes a tall display gets the window's size.
+    assert_eq!(
+        plan(follow, (560, 1080), Strategy::HostDisplay),
+        (560, 1080)
+    );
+}
+
 #[test]
 fn portrait_on_an_upright_phone_with_a_wide_host_changes_the_picture() {
     use lumen_app::portrait::PortraitChoice;

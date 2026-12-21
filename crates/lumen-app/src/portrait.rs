@@ -16,6 +16,7 @@ use std::time::Instant;
 use lumen_proto::http::{HostKind, ServerInfo};
 use lumen_render::Rotation;
 
+use crate::resolution::{Limits, ResolutionChoice, stream_size};
 use crate::stats::StatusNotice;
 
 /// The shape of a picture.
@@ -128,6 +129,10 @@ impl PortraitChoice {
     /// desktop upright and fits it in the window: an upright phone or a tall window on a computer is not a turned
     /// monitor, so turning the picture would only show the desktop sideways. Always still turns the picture.
     /// `phone` is whether the Stream follows the device ([`follows_device`]); both cases are the same now.
+    ///
+    /// When the Stream follows a narrow window (`base` is the window's own size), such a Host is asked for a size no
+    /// wider than 16:9 ([`no_wider_than_16_9`]) for an upright picture, so a 16:9 or wider desktop reaches both
+    /// sides of the window. A turned picture keeps the window's sides swapped, which show 1:1.
     pub fn plan(
         self,
         base: (u32, u32),
@@ -135,11 +140,19 @@ impl PortraitChoice {
         phone: bool,
         strategy: Strategy,
     ) -> StreamPlan {
-        plan(
+        let mut plan = plan(
             base,
             self.shown_orientation(window, phone, strategy),
             strategy,
-        )
+        );
+        if strategy == Strategy::RotateLocally
+            && plan.rotation == Rotation::None
+            && Orientation::of(base) == Orientation::Portrait
+            && base == stream_size(ResolutionChoice::FollowWindow, window, Limits::DEFAULT)
+        {
+            plan.size = no_wider_than_16_9(plan.size);
+        }
+        plan
     }
 
     /// The orientation the picture is shown in: [`PortraitChoice::orientation`], except that Follow device with a
@@ -383,6 +396,16 @@ pub fn plan(size: (u32, u32), orientation: Option<Orientation>, strategy: Strate
             },
         },
     }
+}
+
+/// `size` made taller when it is wider than 16:9, the usual shape of a Host's screen; the width stays, and the
+/// height is rounded up to an even number. A Host fits its screen in the size asked for and fills the rest with
+/// black bars: in a wider size those are at the sides, which a narrow window cannot spare.
+fn no_wider_than_16_9((width, height): (u32, u32)) -> (u32, u32) {
+    (
+        width,
+        height.max((width * 9).div_ceil(16).next_multiple_of(2)),
+    )
 }
 
 /// Where a point on the shown (maybe turned) picture lands in the Stream's own picture.
