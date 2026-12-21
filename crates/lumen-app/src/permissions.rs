@@ -1,6 +1,7 @@
 //! What an Apollo Host refuses this Client (docs/protocol.md 9.2). Apollo drops refused input without a word, so
 //! lumen says it: a notice as the Stream starts, a line in the Edge menu (phone) and the Key combo cheat sheet
-//! (desktop), and Paste as typing in grey when it cannot work. Sunshine has no permissions and refuses nothing.
+//! (desktop), and what cannot work (Paste as typing, Send Ctrl+Alt+Del) in grey. Sunshine has no permissions and
+//! refuses nothing.
 
 use lumen_input::Action;
 use lumen_proto::ServerInfo;
@@ -9,6 +10,10 @@ use lumen_proto::http::permission;
 /// Said when Paste as typing is asked for by a Key combo or a Touch gesture and the Host refuses the keyboard.
 pub const NO_TYPING: &str =
     "Cannot type the clipboard: the Host does not let this device use the keyboard";
+
+/// Said when a Touch gesture asks for Send Ctrl+Alt+Del and the Host refuses the keyboard.
+pub const NO_CTRL_ALT_DEL: &str =
+    "Cannot send Ctrl+Alt+Del: the Host does not let this device use the keyboard";
 
 /// What the Host refuses this Client, of the things a Stream uses.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -64,9 +69,19 @@ impl Refused {
         })
     }
 
-    /// True when `action` cannot work on this Host. Paste as typing sends key presses, so it needs the keyboard
-    /// and not the clipboard: with only the clipboard refused, it is the one way left to get text across.
+    /// True when `action` cannot work on this Host. Paste as typing and Send Ctrl+Alt+Del send key presses, so
+    /// they need the keyboard. Paste as typing does not need the clipboard: with only that refused, it is the one
+    /// way left to get text across.
     pub fn refuses(&self, action: Action) -> bool {
-        action == Action::PasteAsTyping && self.keyboard
+        self.why_not(action).is_some()
+    }
+
+    /// What to say when `action` is asked for and cannot work; `None` when it can.
+    pub fn why_not(&self, action: Action) -> Option<&'static str> {
+        match action {
+            Action::PasteAsTyping if self.keyboard => Some(NO_TYPING),
+            Action::SendCtrlAltDel if self.keyboard => Some(NO_CTRL_ALT_DEL),
+            _ => None,
+        }
     }
 }

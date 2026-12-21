@@ -10,7 +10,6 @@ use super::{LumenApp, Screen, UserEvent};
 use crate::clipboard;
 use crate::host_combos::HostCombo;
 use crate::keymap::HostKeyboard;
-use crate::permissions;
 use crate::session::no_display_list;
 use crate::stats::StatusNotice;
 
@@ -74,12 +73,14 @@ impl LumenApp {
                     s.stats_level = s.stats_level.next();
                 }
             }
-            // Its button is grey, but a Key combo or a Touch gesture still gets here: say why nothing is typed.
-            Action::PasteAsTyping if matches!(&self.screen, Screen::Stream(s) if s.refused.refuses(action)) => {
+            // Its button is grey, but a Touch gesture (and Paste as typing's Key combo) still gets here: say why
+            // nothing happens.
+            _ if matches!(&self.screen, Screen::Stream(s) if s.refused.refuses(action)) => {
                 if let Screen::Stream(s) = &mut self.screen
                     && s.notice.is_none()
+                    && let Some(why) = s.refused.why_not(action)
                 {
-                    let mut notice = StatusNotice::new(permissions::NO_TYPING);
+                    let mut notice = StatusNotice::new(why);
                     notice.picture_back(Instant::now());
                     s.notice = Some(notice);
                 }
