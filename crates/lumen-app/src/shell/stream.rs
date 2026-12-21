@@ -14,6 +14,7 @@ use crate::clipboard::{ClipboardMode, ClipboardSync};
 use crate::hosts::{self, Connected};
 use crate::keymap::HostKeyboard;
 use crate::more_settings;
+use crate::permissions::Refused;
 use crate::portrait::{self, Strategy};
 use crate::resolution::{Limits, ResizeTracker, auto_bitrate_kbps, restart_needs_relaunch};
 use crate::server_commands::HostCommands;
@@ -120,6 +121,12 @@ impl LumenApp {
         let host_name = connected.info.hostname.clone();
         let connected_kind = connected.info.kind();
         let host_commands = HostCommands::for_host(&connected.info);
+        let refused = Refused::by_host(&connected.info);
+        let mut refused_notice = portrait::PortraitNotice::default();
+        if let Some(line) = refused.line() {
+            tracing::info!("{line}");
+            refused_notice.update(Some(&line));
+        }
         let clipboard_queue = self.clipboard_worker(connected.client.clone());
         let mut s = Box::new(Streaming {
             host_name,
@@ -147,6 +154,8 @@ impl LumenApp {
             hint_until: None,
             notice: None,
             portrait_notice: portrait::PortraitNotice::default(),
+            refused,
+            refused_notice,
             soft_keys: soft_keys::SoftKeys::default(),
             status: String::new(),
             trackpad: touch::TouchTrackpad::for_choice(
@@ -158,7 +167,8 @@ impl LumenApp {
             clipboard: ClipboardSync::new(ClipboardMode::for_host(
                 connected_kind,
                 self.config.settings.clipboard_sync,
-            )),
+            ))
+            .without(&refused),
             clipboard_queue,
             host_commands,
         });

@@ -402,3 +402,10 @@ _Said_: the computer forgot lumen
 _On screen_: No longer knows this device
 _In code_: HostRow::forgot_us, AppConfig::host_forgot_us
 _Avoid_: unauthorized Host
+
+**Host permissions**:
+What an Apollo Host lets this Client use, such as the keyboard, the mouse, touch and the clipboard; its owner sets them for each Client, and Sunshine has none
+_Said_: what the computer lets me do
+_On screen_: The Host does not let this device use: …
+_In code_: lumen-app permissions.rs Refused, lumen-proto ServerInfo::allows
+_Avoid_: access rights, privileges

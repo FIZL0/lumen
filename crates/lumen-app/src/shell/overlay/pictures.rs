@@ -11,6 +11,7 @@ use lumen_proto::server_commands::HostCommand;
 use super::{combo_sheet, edge_menu, extra_keys, hint, stats};
 use crate::keymap::HostKeyboard;
 use crate::mobile_keys::{ExtraKey, MobileKeys};
+use crate::permissions::Refused;
 use crate::server_commands::HostCommands;
 use crate::shell::ui::shots::{draw_as, gpu, shot_dir};
 use crate::snapshot::{is_blank, write_png};
@@ -48,7 +49,13 @@ fn toolbar(ctx: &egui::Context, latched: bool, more: bool, height: f32) {
         ctx.viewport_rect(),
     )
     .rect_filled(keyboard, 0.0, egui::Color32::GRAY);
-    extra_keys::show(ctx, &keys, &Bindings::default(), height);
+    extra_keys::show(
+        ctx,
+        &keys,
+        &Bindings::default(),
+        height,
+        &Refused::default(),
+    );
 }
 
 fn stats_lines(ctx: &egui::Context, level: StatsLevel, status: &str, started: bool) {
@@ -80,22 +87,33 @@ fn overlay_pictures() {
     type Draw = fn(&egui::Context, f32);
     let states: [(&str, Draw); 12] = [
         ("handle", |ctx, _| {
-            extra_keys::show(ctx, &MobileKeys::new(), &Bindings::default(), 0.0);
+            extra_keys::show(
+                ctx,
+                &MobileKeys::new(),
+                &Bindings::default(),
+                0.0,
+                &Refused::default(),
+            );
         }),
         ("toolbar", |ctx, h| toolbar(ctx, false, false, h)),
         ("toolbar-ctrl", |ctx, h| toolbar(ctx, true, false, h)),
         ("toolbar-more", |ctx, h| toolbar(ctx, true, true, h)),
         ("edge-menu", |ctx, _| {
-            edge_menu::show(ctx, &HostCommands::default());
+            edge_menu::show(ctx, &HostCommands::default(), &Refused::default());
         }),
         ("edge-menu-commands", |ctx, _| {
-            edge_menu::show(ctx, &host_commands(None));
+            edge_menu::show(ctx, &host_commands(None), &Refused::default());
         }),
         ("edge-menu-asking", |ctx, _| {
-            edge_menu::show(ctx, &host_commands(Some(1)));
+            edge_menu::show(ctx, &host_commands(Some(1)), &Refused::default());
         }),
         ("cheat-sheet", |ctx, _| {
-            combo_sheet::show(ctx, &Bindings::default(), &host_commands(None));
+            combo_sheet::show(
+                ctx,
+                &Bindings::default(),
+                &host_commands(None),
+                &Refused::default(),
+            );
         }),
         ("hint", |ctx, _| hint::show(ctx, "Ctrl+Alt+Shift")),
         ("stats-full", |ctx, _| {

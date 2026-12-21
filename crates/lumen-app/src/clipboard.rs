@@ -18,6 +18,7 @@ use lumen_proto::input::InputPacket;
 
 use crate::keymap::HostKeyboard;
 use crate::mobile_keys::MobileKeys;
+use crate::permissions::Refused;
 
 /// The longest text synced either way (1 MiB). A longer one is left where it is.
 pub const MAX_SYNC_BYTES: usize = 1024 * 1024;
@@ -70,9 +71,9 @@ pub struct ClipboardSync {
     /// The text both sides last agreed on (sent to the Host or taken from it). Neither side's copy of it is
     /// synced again, so a received text is never echoed back.
     last_synced: Option<String>,
-    /// The Host lets this Client read its clipboard (until it answers 401).
+    /// The Host lets this Client read its clipboard (its permissions say so, until it answers 401).
     can_fetch: bool,
-    /// The Host lets this Client set its clipboard (until it answers 401).
+    /// The Host lets this Client set its clipboard (its permissions say so, until it answers 401).
     can_send: bool,
 }
 
@@ -84,6 +85,13 @@ impl ClipboardSync {
             can_fetch: true,
             can_send: true,
         }
+    }
+
+    /// Leaves out the directions the Host said beforehand it refuses, so nothing is asked in vain.
+    pub fn without(mut self, refused: &Refused) -> ClipboardSync {
+        self.can_send &= !refused.clipboard_set;
+        self.can_fetch &= !refused.clipboard_read;
+        self
     }
 
     pub fn mode(&self) -> ClipboardMode {

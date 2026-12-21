@@ -83,6 +83,7 @@ use crate::config::{AppConfig, ConfigStore, SavedHost};
 use crate::grab::{GrabBackend, SystemKeyGrab};
 use crate::hosts::{self, Connected, HostRow};
 use crate::keymap::HostKeyboard;
+use crate::permissions::Refused;
 use crate::portrait::{OrientationWatch, PortraitChoice, PortraitNotice};
 use crate::resolution::{Limits, ResizeTracker};
 use crate::server_commands::HostCommands;
@@ -165,6 +166,10 @@ struct Streaming {
     notice: Option<StatusNotice>,
     /// Why Portrait mode has no tall desktop on this Host; shown when no `notice` is.
     portrait_notice: PortraitNotice,
+    /// What the Host refuses this Client (nothing on Sunshine).
+    refused: Refused,
+    /// Says so once a Stream, timed as the Portrait notice is; shown when neither other notice is.
+    refused_notice: PortraitNotice,
     /// Phones: the soft keyboard toggle and the extra-keys row.
     soft_keys: soft_keys::SoftKeys,
     status: String,

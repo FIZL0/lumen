@@ -6,11 +6,13 @@ use egui::epaint::MarginF32;
 
 use crate::config::Settings;
 use crate::hosts::HostRow;
+use crate::mobile_keys::MobileKeys;
+use crate::permissions::Refused;
 use crate::server_commands::HostCommands;
 use crate::snapshot::RgbPicture;
 use crate::stats::StatsLevel;
 
-use super::overlay::{edge_menu, stats};
+use super::overlay::{combo_sheet, edge_menu, extra_keys, stats};
 use super::ui::hosts::HostsScreen;
 use super::ui::shots::{Gpu, draw_as, draw_in, input_with};
 
@@ -148,7 +150,9 @@ pub fn painted(out: &egui::FullOutput) -> Vec<(String, egui::Rect)> {
     fn add(shape: &egui::Shape, to: &mut Vec<(String, egui::Rect)>) {
         match shape {
             egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| add(s, to)),
-            egui::Shape::Text(t) => to.push((t.galley.text().to_string(), t.visual_bounding_rect())),
+            egui::Shape::Text(t) => {
+                to.push((t.galley.text().to_string(), t.visual_bounding_rect()))
+            }
             _ => {}
         }
     }
@@ -210,6 +214,64 @@ pub fn edge_menu_with(
 ) -> RgbPicture {
     let gpu = Gpu::from_parts(device, queue);
     draw_in(&gpu, size, Some(insets), &SETTLE, |ui| {
-        let _ = edge_menu::show(ui.ctx(), commands);
+        let _ = edge_menu::show(ui.ctx(), commands, &Refused::default());
     })
+}
+
+/// A part of the Stream screen that shows what the Host refuses.
+#[derive(Clone, Copy, Debug)]
+pub enum RefusedPart {
+    /// The phone's Edge menu.
+    EdgeMenu,
+    /// The desktop's Key combo cheat sheet.
+    CheatSheet,
+    /// The phone's keyboard toolbar with the More keys open.
+    MoreKeys,
+}
+
+fn show_refused(ctx: &egui::Context, part: RefusedPart, refused: &Refused) {
+    let bindings = lumen_input::Bindings::default();
+    match part {
+        RefusedPart::EdgeMenu => {
+            edge_menu::show(ctx, &HostCommands::default(), refused);
+        }
+        RefusedPart::CheatSheet => {
+            combo_sheet::show(ctx, &bindings, &HostCommands::default(), refused);
+        }
+        RefusedPart::MoreKeys => {
+            let mut keys = MobileKeys::new();
+            keys.toggle_soft_keyboard();
+            keys.toggle_more();
+            extra_keys::show(ctx, &keys, &bindings, 336.0, refused);
+        }
+    }
+}
+
+/// `part` with what the Host refuses, at 2 pixels a point.
+pub fn refused(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    size: egui::Vec2,
+    insets: MarginF32,
+    part: RefusedPart,
+    refused: &Refused,
+) -> RgbPicture {
+    let gpu = Gpu::from_parts(device, queue);
+    let theme = egui::Theme::Light;
+    draw_as(&gpu, size, Some(insets), theme, 2.0, &SETTLE, |ui| {
+        show_refused(ui.ctx(), part, refused);
+    })
+}
+
+/// Every text `part` paints, without a GPU.
+pub fn refused_texts(size: egui::Vec2, part: RefusedPart, refused: &Refused) -> Vec<String> {
+    let ctx = egui::Context::default();
+    let mut texts = Vec::new();
+    for i in 0..SETTLE.len() {
+        let raw = input_with(size, None, i as f64, vec![]);
+        let mut out = ctx.run_ui(raw, |ui| show_refused(ui.ctx(), part, refused));
+        texts = painted(&out).into_iter().map(|(text, _)| text).collect();
+        out.textures_delta.clear();
+    }
+    texts
 }
