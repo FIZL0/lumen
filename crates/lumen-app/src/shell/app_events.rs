@@ -145,6 +145,8 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                     }
                 }
             }
+            // Any change of Android's configuration comes as this, light and dark mode too (`system_theme`).
+            WindowEvent::ScaleFactorChanged { .. } if cfg!(target_os = "android") => self.redraw(),
             WindowEvent::RedrawRequested => {
                 // A Stream's redraw waits, as its frames do, while a picture waits for the screen.
                 if pacing::DRAW_ON_ARRIVAL

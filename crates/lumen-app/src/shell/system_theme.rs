@@ -4,7 +4,7 @@
 //! `ThemeChanged` there, so lumen stayed dark on a phone in light mode (B70). Here the phones are asked themselves:
 //!
 //! * iOS: the interface style of the window's view. UIKit says when it changes ([`watch`]).
-//! * Android: the night mode of the activity's configuration. winit turns a change of the configuration into a window
+//! * Android: the night mode in the activity's configuration. winit turns a change of the configuration into a window
 //!   event, which asks for a redraw.
 //!
 //! The shell asks at each frame it draws on a phone, as it does for the safe area.
@@ -22,13 +22,22 @@ pub fn watch(window: &Window, changed: impl Fn() + 'static) {
     platform::watch(window, changed);
 }
 
-/// iOS's `UIUserInterfaceStyle` and Android's `ACONFIGURATION_UI_MODE_NIGHT_*` count alike: 1 is light (not night), 2 is
-/// dark (night), and 0 says nothing.
-#[cfg_attr(not(any(target_os = "ios", target_os = "android", test)), allow(dead_code))]
-fn from_style(style: i64) -> Option<Theme> {
+/// iOS's `UIUserInterfaceStyle`; 0 is unspecified.
+#[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
+fn from_interface_style(style: i64) -> Option<Theme> {
     match style {
         1 => Some(Theme::Light),
         2 => Some(Theme::Dark),
+        _ => None,
+    }
+}
+
+/// Android's `Configuration.uiMode`: the night mode is in the bits of `UI_MODE_NIGHT_MASK`, beside the device's type.
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+fn from_ui_mode(ui_mode: i32) -> Option<Theme> {
+    match ui_mode & 0x30 {
+        0x10 => Some(Theme::Light),
+        0x20 => Some(Theme::Dark),
         _ => None,
     }
 }
@@ -57,7 +66,7 @@ mod platform {
     pub fn of(window: &Window) -> Option<Theme> {
         let traits = view(window)?.traitCollection();
         // SAFETY: read on the main thread, as `view` says.
-        super::from_style(unsafe { traits.userInterfaceStyle() }.0 as i64)
+        super::from_interface_style(unsafe { traits.userInterfaceStyle() }.0 as i64)
     }
 
     pub fn watch(window: &Window, changed: impl Fn() + 'static) {
@@ -79,7 +88,7 @@ mod platform {
     use winit::window::{Theme, Window};
 
     pub fn of(_window: &Window) -> Option<Theme> {
-        super::from_style(crate::shell::game_activity::ui_mode_night()?.into())
+        super::from_ui_mode(crate::shell::game_activity::ui_mode()?)
     }
 
     pub fn watch(_window: &Window, _changed: impl Fn() + 'static) {}
@@ -101,15 +110,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_device_style_becomes_light_or_dark() {
-        assert_eq!(from_style(1), Some(Theme::Light));
-        assert_eq!(from_style(2), Some(Theme::Dark));
+    fn the_phones_mode_becomes_light_or_dark() {
+        assert_eq!(from_interface_style(1), Some(Theme::Light));
+        assert_eq!(from_interface_style(2), Some(Theme::Dark));
+        // A normal phone (type 1) by day and by night.
+        assert_eq!(from_ui_mode(0x11), Some(Theme::Light));
+        assert_eq!(from_ui_mode(0x21), Some(Theme::Dark));
     }
 
     #[test]
-    fn a_device_that_does_not_say_gives_none() {
+    fn a_phone_that_does_not_say_gives_none() {
         for style in [-1, 0, 3] {
-            assert_eq!(from_style(style), None, "{style}");
+            assert_eq!(from_interface_style(style), None, "{style}");
         }
+        assert_eq!(from_ui_mode(0), None);
+        assert_eq!(from_ui_mode(0x01), None);
     }
 }
