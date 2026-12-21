@@ -6,7 +6,8 @@ use egui::epaint::MarginF32;
 
 use crate::config::Settings;
 use crate::hosts::HostRow;
-use crate::mobile_keys::MobileKeys;
+use crate::keymap::HostKeyboard;
+use crate::mobile_keys::{ExtraKey, MobileKeys};
 use crate::permissions::Refused;
 use crate::server_commands::HostCommands;
 use crate::snapshot::RgbPicture;
@@ -304,4 +305,50 @@ pub fn refused_texts(size: egui::Vec2, part: RefusedPart, refused: &Refused) -> 
         out.textures_delta.clear();
     }
     texts
+}
+
+/// The phone's keyboard toolbar on a soft keyboard `keyboard` points high, `latched` pressed and the More keys
+/// open and dragged `scroll` points to the left, at 2 pixels a point.
+#[allow(clippy::too_many_arguments)]
+pub fn more_keys(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    size: egui::Vec2,
+    insets: MarginF32,
+    keyboard: f32,
+    latched: &[ExtraKey],
+    scroll: f32,
+) -> RgbPicture {
+    let gpu = Gpu::from_parts(device, queue);
+    let mut keys = MobileKeys::new();
+    keys.toggle_soft_keyboard();
+    keys.toggle_more();
+    for &key in latched {
+        keys.press(key, &mut HostKeyboard::default());
+    }
+    // One finger drags the upper row as far as asked; egui follows it past the screen's edge.
+    let from = egui::pos2(size.x - 20.0, size.y - keyboard - 66.0);
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    let mut frames = SETTLE.to_vec();
+    if scroll > 0.0 {
+        let to = from - egui::vec2(scroll, 0.0);
+        frames.push(vec![egui::Event::PointerMoved(from)]);
+        frames.push(vec![button(from, true)]);
+        frames.push(vec![egui::Event::PointerMoved(from.lerp(to, 0.5))]);
+        frames.push(vec![egui::Event::PointerMoved(to)]);
+        frames.extend(SETTLE);
+        frames.push(vec![button(to, false), egui::Event::PointerGone]);
+        // Dragged past its end, the row springs back over these.
+        frames.extend(vec![vec![]; 60]);
+    }
+    let bindings = lumen_input::Bindings::default();
+    let theme = egui::Theme::Light;
+    draw_as(&gpu, size, Some(insets), theme, 2.0, &frames, |ui| {
+        extra_keys::show(ui.ctx(), &keys, &bindings, keyboard, &Refused::default());
+    })
 }
