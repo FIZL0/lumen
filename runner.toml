@@ -45,3 +45,16 @@ check = "scripts/apollo-host/tool.sh"
 label = "Apollo test host"
 connect = "Turn on the T490 test bench and keep it on the tailnet; an agent then starts the Apollo VM with scripts/apollo-host/up.sh"
 description = "Apollo 0.4.6 in a Windows 11 VM on the T490 (Docker, dockurr/windows), base port 57989 on the T490's tailnet address (its own Sunshine has 47989). Start and stop with scripts/apollo-host/up.sh and down.sh, pair with scripts/apollo-host/pin.sh; address and login in ~/.local/share/lumen-apollo-host. How: docs/test-host.md, 'Apollo test host on the T490'."
+
+# The app user: a task tagged `(app use)` uses the real app like a person would and files what it finds. lumen runs
+# in a headless sway of its own, paired with the Test host, which is the only computer its network reaches.
+[app_user]
+start = "scripts/app-user.sh start"
+input = "scripts/app-user.sh input click:X,Y 'type:some text' key:ctrl+a scroll:N wait:MS   (every step: scripts/app-user.sh help)"
+shot = "scripts/app-user.sh shot FILE.png"
+stop = "scripts/app-user.sh stop"
+off_limits = [
+  "real Hosts: only the Test host that start brings up",
+  "the windows-vm container",
+  "pairing PINs, keys and certificates in a report, a task or a kept screenshot",
+]

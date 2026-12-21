@@ -304,6 +304,32 @@ magick desk.xwd desk.png
 
 Logs: `docker logs lumen-test-host`.
 
+## Using the real app without a person (`scripts/app-user.sh`)
+
+This is what runner.toml's `[app_user]` block calls, for agent-runner's app-use tasks. The commands:
+
+- `scripts/app-user.sh start`: leaves lumen running in a headless sway, on its Host list, paired with a
+  Test host of its own (container `lumen-test-host-app`, base port 62989) under a fresh Client identity.
+- `scripts/app-user.sh input click:850,354 "type:hello" key:enter`: sends the steps in order.
+- `scripts/app-user.sh shot /path/to/file.png`: writes a screenshot.
+- `scripts/app-user.sh stop`: ends the session.
+
+All steps are listed by `scripts/app-user.sh help`.
+
+Everything runs in one systemd user service, `lumen-app-user`, so `stop` ends all of it, and it ends by itself
+after 3 hours. One session at a time on the machine.
+
+lumen runs in a network namespace (pasta) with only loopback and the Test host's ports, so no search or typed
+address reaches a real Host, even with the LAN and Tailscale searches turned on in Settings. It has no session
+bus and no sound device.
+
+Don't run it at the same time as `desktop-check.sh` in the same worktree: both use `scripts/test-host/state/`.
+
+Limits of this path: a restart (stop, then start) begins with a fresh config, so settings that survive a restart
+cannot be tried; no sound; no Apollo features (the Test host is Sunshine).
+
+Shared code with `scripts/desktop-check.sh` is in `scripts/desktop-check/session.sh`, `vkbd.py`, `vpointer.py`.
+
 ## Limits
 
 - No `/dev/uinput` is passed into the container, on purpose. Uinput devices would appear on this machine's real

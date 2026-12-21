@@ -46,11 +46,9 @@ export TEST_HOST_NAME=lumen-test-host-desk
 export TEST_HOST_PORT="${TEST_HOST_PORT:-63989}"
 export TEST_HOST_LOG_LEVEL=debug
 
-say() { echo "== $*"; }
-fail() { echo "FAIL: $*" >&2; exit 1; }
-for tool in sway grim magick xkbcli uv docker; do
-  command -v "$tool" >/dev/null || fail "$tool is not installed"
-done
+# shellcheck source=scripts/desktop-check/session.sh
+. "$here/desktop-check/session.sh"
+need sway grim magick xkbcli uv docker
 # Arch package $1, of the version the system's package database names, unpacked into a cache folder of this
 # user for a tool that is not installed: no root, and it uses the libraries the installed packages already
 # brought. The folder is named after the package file, so a system upgrade fetches the matching new version.
@@ -95,8 +93,6 @@ mkdir -p "$out"
 # sway's runtime folder (its Wayland socket) and lumen's config, both fresh each run (a kept config would
 # remember that the hint was shown); mktemp makes the folder private to this user.
 run="$(mktemp -d -t lumen-desktop-check.XXXXXX)"
-cfg="$run/cfg"
-mkdir -p "$cfg/lumen"
 sway_pid=""
 lumen_pid=""
 host_up=""
@@ -112,59 +108,30 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Everything below talks to the nested sway only: its own runtime folder, never the person's.
-export XDG_RUNTIME_DIR="$run"
-export WAYLAND_DISPLAY=wayland-1
-export VKBD_NESTED_OK=1
-unset DISPLAY SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE
-export XDG_CONFIG_HOME="$cfg"
+nested_env
 
 say "building lumen"
 (cd "$root" && cargo build -q --release --locked -p lumen-app)
 lumen="$root/target/release/lumen"
 
 say "starting a headless sway"
-cat >"$out/sway.conf" <<EOF
-output HEADLESS-1 resolution 1920x1080
-default_border none
-seat * shortcuts_inhibitor enable
-bindsym Mod4+t exec touch $out/marker-super-t
+start_sway "bindsym Mod4+t exec touch $out/marker-super-t
 bindsym Mod1+Tab exec touch $out/marker-alt-tab
 bindsym Mod4+Escape exec touch $out/marker-super-esc
 xwayland enable
-exec sh -c 'echo "\$DISPLAY" >$run/x11-display'
-EOF
-WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 sway -c "$out/sway.conf" >"$out/sway.log" 2>&1 &
-sway_pid=$!
-for _ in $(seq 1 50); do [ -S "$run/wayland-1" ] && break; sleep 0.2; done
-[ -S "$run/wayland-1" ] || fail "sway did not start (log: $out/sway.log)"
+exec sh -c 'echo \"\$DISPLAY\" >$run/x11-display'"
 
 # One virtual pointer for the whole run, made before any window opens so lumen's window gets a wl_pointer, and
 # put in the middle of the screen, which is on lumen's window: sway tiles the one window over the whole screen. Steps go in through a pipe (pointer, below).
-mkfifo "$run/pointer"
-timeout 900 uv run -q --no-project --with pywayland python -I "$here/desktop-check/vpointer.py" warp:960,540 \
-  <"$run/pointer" >"$out/vpointer.log" 2>&1 &
-pointer_pid=$!
-exec 7>"$run/pointer"
-for _ in $(seq 1 100); do grep -q ready "$out/vpointer.log" && break; sleep 0.2; done
-grep -q ready "$out/vpointer.log" || fail "the virtual pointer did not start (log: $out/vpointer.log)"
+start_device vpointer warp:960,540
+pointer_pid=$device_pid
 
 say "starting the Test host on port $TEST_HOST_PORT"
-if docker container inspect "$TEST_HOST_NAME" >/dev/null 2>&1; then
-  "$here/test-host/down.sh" >/dev/null
-fi
-"$here/test-host/up.sh" >/dev/null
-host_up=1
-address="127.0.0.1:$TEST_HOST_PORT"
+start_host
 
 say "pairing a fresh Client identity"
-printf '[settings]\ninput_grab = "always"\naudio = false\n' >"$cfg/lumen/lumen.toml"
-pin="$(shuf -i 1000-9999 -n 1)"
-LUMEN_PAIR_PIN="$pin" "$lumen" live-check "$address" --config "$cfg/lumen" --seconds 3 --no-audio \
-  >"$out/pair.log" 2>&1 &
-client=$!
-"$here/test-host/pin.sh" "$pin" >/dev/null || fail "the Test host did not take the PIN"
-wait "$client" || fail "pairing or the first Stream failed (log: $out/pair.log)"
+pair_fresh 'input_grab = "always"
+audio = false'
 grep -q 'input_grab = "always"' "$cfg/lumen/lumen.toml" || fail "lumen.toml lost the input_grab setting"
 
 keys() { timeout 60 uv run -q --no-project --with pywayland python -I "$here/desktop-check/vkbd.py" "$@"; }
@@ -232,17 +199,7 @@ host_keys() {
 key_part "" ""
 
 # Steps for the virtual pointer; returns once it has run them (it prints "done" per line).
-pointer() {
-  local before n
-  before="$(grep -c '^done' "$out/vpointer.log" || true)"
-  echo "$*" >&7
-  for _ in $(seq 1 150); do
-    n="$(grep -c '^done' "$out/vpointer.log" || true)"
-    [ "$n" -gt "$before" ] && return 0
-    sleep 0.2
-  done
-  echo "   (the virtual pointer did not answer; log: $out/vpointer.log)"
-}
+pointer() { feed vpointer "$*" || true; }
 # vkbd.py's keyboard goes when it ends, and with no keyboard on the seat the window loses keyboard focus, so
 # lumen rightly lets go of Input grab. A desk always has a keyboard: keep one there while the pointer runs.
 keys wait:10000 &
@@ -310,7 +267,6 @@ else
   wait "$lumen_pid" 2>/dev/null || true
   lumen_pid=""
 fi
-exec 7>&-
 
 say "X11 Stream (standalone Xvfb)"
 # A whole X server of its own, no Wayland and no window manager: lumen's window is a plain child of the root

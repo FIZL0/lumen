@@ -1,16 +1,22 @@
-"""A virtual keyboard for a nested Wayland compositor, for scripts/desktop-check.sh.
+"""A virtual keyboard for a nested Wayland compositor, for scripts/desktop-check.sh and
+scripts/app-user.sh.
 
 It presses keys by their Linux key codes (KEY_* in linux/input-event-codes.h) with the standard US keymap, so the
-client gets the same key codes a real keyboard sends, and the compositor updates Super, Alt, Ctrl and Shift from
-the presses as it does for a real keyboard. One keyboard serves the whole run (wtype makes a new one per call,
+client gets the same key codes a real keyboard sends. The compositor does not work out Super, Alt, Ctrl and Shift
+from a virtual keyboard's presses, so each press or release of one also sends the modifiers now held. One keyboard serves the whole run (wtype makes a new one per call,
 and remaps every key to a code of its own).
 
 Usage (WAYLAND_DISPLAY names the nested compositor; never the person's own):
   uv run --no-project --with pywayland python -I vkbd.py STEP...
-    down:CODE   press key CODE and keep it down
-    up:CODE     release it
-    tap:CODE    press and release
+    down:KEY    press KEY and keep it down: a Linux key code, or a name (KEYS below: a, ctrl, enter, f1, ...)
+    up:KEY      release it
+    tap:KEY     press and release
+    key:COMBO   press names joined by + together, then release them: key:ctrl+alt+shift+s
+    type:TEXT   type TEXT (printable ASCII)
     wait:MS     wait MS milliseconds
+    -           (last) print "ready", then read more steps from stdin, one per line, until it closes; each line is
+                answered with "done", or "error: ..." and nothing pressed. The keyboard stays there meanwhile, so
+                the focused window keeps its keyboard focus.
 """
 
 import os
@@ -59,7 +65,7 @@ class VirtualKeyboardProxy(Proxy[VirtualKeyboard]):
     def key(self, time, key, state):
         self._marshal(1, time, key, state)
 
-    # Unused, but requests are numbered by their order, so it must stay between key and destroy.
+    # Requests are numbered by their order, so it must stay between key and destroy.
     @VirtualKeyboard.request(
         Argument(ArgumentType.Uint), Argument(ArgumentType.Uint), Argument(ArgumentType.Uint), Argument(ArgumentType.Uint)
     )
@@ -79,6 +85,47 @@ for iface, proxy in ((VirtualKeyboardManager, VirtualKeyboardManagerProxy), (Vir
     iface.global_class = type(iface.__name__ + "Global", (Global,), {"interface": iface})
 
 XKB_V1 = 1
+
+# Key codes by name: the characters of the US layout without Shift, then the named keys.
+KEYS = {}
+for first, row in ((2, "1234567890-="), (16, "qwertyuiop[]"), (30, "asdfghjkl;'`"), (43, "\\zxcvbnm,./"), (57, " ")):
+    KEYS.update({char: first + i for i, char in enumerate(row)})
+SHIFTED = dict(zip('!@#$%^&*()_+{}:"~|<>?', "1234567890-=[];'`\\,./"))
+KEYS.update({f"f{i}": 58 + i for i in range(1, 11)})
+KEYS.update(
+    esc=1, backspace=14, tab=15, enter=28, ctrl=29, shift=42, alt=56, space=57, f11=87, f12=88, rctrl=97, ralt=100,
+    home=102, up=103, pageup=104, left=105, right=106, end=107, down=108, pagedown=109, insert=110, delete=111,
+    super=125, menu=127,
+)
+# The bit each modifier key sets in the keymap's modifier mask (Shift, Control, Mod1 for Alt, Mod4 for Super).
+MODIFIERS = {42: 1, 54: 1, 29: 4, 97: 4, 56: 8, 100: 8, 125: 64, 126: 64}
+
+
+def key_code(name):
+    """The key code of `name` in KEYS."""
+    if name in KEYS:
+        return KEYS[name]
+    raise ValueError(f"no key {name!r}")
+
+
+def presses(step):
+    """The (code, down) presses of one step; ValueError when it is no step."""
+    what, _, arg = step.partition(":")
+    if what in ("down", "up", "tap"):
+        code = int(arg) if arg.isdecimal() else key_code(arg)
+        return [(code, down) for down in (True, False) if what == "tap" or down == (what == "down")]
+    if what == "key":
+        codes = [key_code(name) for name in arg.lower().split("+")]
+        return [(c, True) for c in codes] + [(c, False) for c in reversed(codes)]
+    if what == "type":
+        out = []
+        for char in arg:
+            plain = SHIFTED.get(char, char.lower())
+            tap = [(key_code(plain), True), (key_code(plain), False)]
+            shifted = plain != char
+            out += [(KEYS["shift"], True), *tap, (KEYS["shift"], False)] if shifted else tap
+        return out
+    raise ValueError(f"bad step {step!r}")
 
 
 def main(steps):
@@ -112,29 +159,42 @@ def main(steps):
     time.sleep(0.3)
 
     start = time.monotonic()
+    held = set()
 
     def send(code, down):
         kbd.key(int((time.monotonic() - start) * 1000), code, 1 if down else 0)
+        (held.add if down else held.discard)(code)
+        if code in MODIFIERS:
+            mask = 0
+            for key in held:
+                mask |= MODIFIERS.get(key, 0)
+            kbd.modifiers(mask, 0, 0, 0)
         display.flush()
         time.sleep(0.04)
 
-    held = set()
-    for step in steps:
-        what, _, arg = step.partition(":")
-        if what == "wait":
+    def run(step):
+        if step.startswith("wait:"):
             display.flush()
-            time.sleep(int(arg) / 1000)
-            continue
-        code = int(arg)
-        if what in ("down", "tap"):
-            send(code, True)
-            held.add(code)
-        if what in ("up", "tap"):
-            send(code, False)
-            held.discard(code)
-        if what not in ("down", "up", "tap"):
-            sys.exit(f"vkbd: bad step {step}")
-    for code in held:
+            time.sleep(int(step[5:]) / 1000)
+            return
+        for code, down in presses(step):
+            send(code, down)
+
+    stay = steps[-1:] == ["-"]
+    for step in steps[:-1] if stay else steps:
+        try:
+            run(step)
+        except ValueError as e:
+            sys.exit(f"vkbd: {e}")
+    if stay:
+        print("ready", flush=True)
+        for line in sys.stdin:
+            try:
+                run(line.rstrip("\n"))
+                print("done", flush=True)
+            except ValueError as e:
+                print(f"error: {e}", flush=True)
+    for code in list(held):
         send(code, False)
     display.roundtrip()
     kbd.destroy()

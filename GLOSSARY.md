@@ -349,3 +349,9 @@ _Said_: server commands, Apollo server commands
 _On screen_: Host commands (in the Edge menu and the Key combo cheat sheet); Run “Sleep” on the Host?
 _In code_: lumen_proto::server_commands, server_commands::HostCommands, HostCommand, Session::run_host_command
 _Avoid_: server commands, server cmds, macros
+
+**App user**:
+An agent that uses the real lumen like a person would, closed off from the person's desktop with only the Test host in reach, and files what it finds.
+_Said_: app user, app-use pass
+_In code_: [app_user] in runner.toml, scripts/app-user.sh
+_Avoid_: bot, tester
