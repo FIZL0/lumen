@@ -378,6 +378,6 @@ _Avoid_: drop-down, picker, menu
 **Portrait notice**:
 The line over the Stream saying why Portrait mode has no tall desktop on an Apollo Host that cannot make a Virtual display now; it shows once a Stream, for a few seconds
 _Said_: why is portrait wide
-_On screen_: Portrait has no tall desktop here: the Host's virtual display driver is not ready. Check it in Apollo.
+_On screen_: Portrait has no tall desktop here: the Host's virtual display driver is not ready. Check it in Apollo.; Portrait has no tall desktop here: this Host cannot make a virtual display.
 _In code_: portrait::no_tall_desktop_reason, portrait::PortraitNotice
 _Avoid_: toast, banner

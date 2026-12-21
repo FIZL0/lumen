@@ -325,14 +325,15 @@ impl PortraitNotice {
     }
 
     /// Called at each redraw. Its time runs once it is `seen`: the picture is there and no other notice is in
-    /// its place. It goes when the time is up.
+    /// its place. It goes when the time is up; covered or cut off before that, it gets its whole time again.
     pub fn tick(&mut self, seen: bool, now: Instant) {
         if let Some(n) = &mut self.notice {
-            if seen {
-                n.picture_back(now);
-            }
             if !n.showing(now) {
                 self.notice = None;
+            } else if seen {
+                n.picture_back(now);
+            } else if n.until().is_some() {
+                *n = StatusNotice::new(n.text());
             }
         }
     }

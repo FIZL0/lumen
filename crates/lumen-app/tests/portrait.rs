@@ -393,6 +393,21 @@ fn the_portrait_notice_shows_once_a_stream_for_its_time() {
 }
 
 #[test]
+fn a_portrait_notice_cut_off_by_a_restart_gets_its_whole_time_again() {
+    let start = Instant::now();
+    let mut n = PortraitNotice::default();
+    n.update(Some("why"));
+    n.tick(true, start);
+    // The Host drops the Stream a second in, and the restart takes longer than the notice's time.
+    n.tick(false, start + Duration::from_secs(1));
+    let back = start + Duration::from_secs(60);
+    n.tick(false, back);
+    assert_eq!((n.text(), n.until()), (Some("why"), None));
+    n.tick(true, back);
+    assert_eq!(n.until(), Some(back + NOTICE_FOR));
+}
+
+#[test]
 fn the_portrait_notice_goes_when_the_stream_turns_wide() {
     let now = Instant::now();
     let mut n = PortraitNotice::default();
