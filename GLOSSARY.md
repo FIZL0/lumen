@@ -344,10 +344,10 @@ _In code_: lumen-render Zoom, lumen-input Pinch, Action::FitPicture
 _Avoid_: scaling, magnifier
 
 **Reconnect notice**:
-The line over the Stream saying the Host went away by itself (a Host restart or a network change) and lumen is starting the Stream again; this computer is not blamed
+The line over the Stream saying the Host went away by itself (a Host restart or a network change) and lumen is starting the Stream again; this computer is not blamed. It also shows while lumen waits for a stopped Host to come back.
 _Said_: reconnecting
 _On screen_: The Host stopped answering (it restarted, or the network changed): reconnecting…
-_In code_: StatusNotice::link_restart, StatusNotice::restart
+_In code_: StatusNotice::link_restart, StatusNotice::restart, SessionEvent::HostStopped, host_stop
 _Avoid_: busy-restart notice, toast
 
 **Host commands**:

@@ -429,13 +429,14 @@ async fn launch(request: &StreamRequest) -> Result<Launched, String> {
     }
 }
 
-/// Waits until the person ends the Stream; other commands have no Stream to go to.
-async fn asked_to_stop(commands: &mut mpsc::UnboundedReceiver<Command>) {
+/// Waits until the person ends the Stream; other commands have no Stream to go to. `true` to end the app too.
+async fn asked_to_stop(commands: &mut mpsc::UnboundedReceiver<Command>) -> bool {
     while let Some(command) = commands.recv().await {
-        if let Command::Stop { .. } = command {
-            return;
+        if let Command::Stop { quit_app } = command {
+            return quit_app;
         }
     }
+    false
 }
 
 /// Runs the Stream to its end, and gives the event that says how it ended (`Err`: it never got going).
@@ -650,7 +651,13 @@ async fn run(
                 sink.event(SessionEvent::HostStopped);
             },
         );
-        return Ok(host_stop::end(watch, asked_to_stop(&mut commands), why.clone()).await);
+        let quit = async {
+            if asked_to_stop(&mut commands).await {
+                // One short try: the Host may be away, and its app with it.
+                let _ = tokio::time::timeout(Duration::from_secs(1), client.cancel()).await;
+            }
+        };
+        return Ok(host_stop::end(watch, quit, why.clone()).await);
     }
     Ok(match (result, starved) {
         (Err(_), Some(stalled)) => SessionEvent::Dropped { stalled },
