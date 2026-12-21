@@ -60,7 +60,8 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - The look of the Host list, Settings, Add a computer, the pairing sheet, the key row and the Edge menu, in light and dark (F64a, F64b, F64c, F64e; T74a).
 - Remove animations stops the spinner in the Host list (F64a; T74a).
 - The key row rises with the keyboard, a swipe on it presses no key, and the three-dot panel opens (F64e, B39; T74a).
-- Keep awake during a Stream (F67): leave a Stream untouched past the phone's screen timeout and the screen stays on; leave the Stream and it sleeps.
+- Edge menu with the Soft keyboard up: every button is above the Soft keyboard or scrolls into view (B42a; T74a).
+- Keep awake during a Stream (F67; T74a): leave a Stream untouched past the phone's screen timeout and the screen stays on; leave the Stream and it sleeps.
 
 ## Apollo (a Windows Host running Apollo; never the windows-vm on this desktop)
 
@@ -80,6 +81,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Freeze Apollo for about 25 s during a Stream: the Stream comes back (B47; T58).
 - Unpair lumen on Apollo, then Connect: lumen says it no longer knows this device and offers Pair (B48; T58).
 - Paste as typing arrives right on Windows (B44's Apollo part; T58).
+- Pair with Apollo's one-time PIN when the Host's first saved address is dead; lumen pairs over the second (B69; T58).
 
 ## Mac (the MacBook Air, at the Mac with the screen unlocked)
 
@@ -91,7 +93,8 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Agents can run this group on the `mac` shared tool (runner.toml `[run.tools.mac]`, free check `scripts/mac-tool.sh`): the MacBook Air must answer ssh, have its lid open, be unlocked, and be left alone for 5 minutes, since the check presses keys and Cmd+Tab on it. `scripts/mac-check.sh` builds lumen on the Mac, streams from its own Test host, screenshots the Host list and the Stream, and checks that A, Super (Cmd), Cmd+Tab and Ctrl+Esc reach the Host while lumen stays the front app. Its first run waits on T75a: on 2026-12-17 the Mac's lid was closed (it was on battery and asleep), so the script has not run yet. Limit: lumen started over ssh inherits the ssh server's Accessibility permission, so the first-run Accessibility prompt of a lumen started from Finder is not seen by the check; that stays by hand.
 - A 4:4:4 Stream that the GPU cannot decode: the Stats overlay names the software decoder (B33; T75a).
 - With Reduce Motion on, the Host list's spinner stands still (F64a; T75a).
-- Keep awake during a Stream (F67): leave a Stream untouched past the Mac's screen timeout and the screen stays on; leave the Stream and it sleeps.
+- Keep awake during a Stream (F67; T75a): leave a Stream untouched past the Mac's screen timeout and the screen stays on; leave the Stream and it sleeps.
+- The build and host steps of `scripts/iphone-check.sh`, with the Mac answering (T97; T75a).
 
 ## Windows computer (a real one with a GPU; not the windows-vm, and not CI's runner, which has no GPU)
 
@@ -202,6 +205,8 @@ once (docs/mobile.md, "The Android phone as a shared tool"), and agents run them
 displays) waits on T79, because Foundation-Sunshine ships for Windows only.
 
 T91 (2026-12-21) cut the runner's list from 24 entries (28 checks) to nine, under its limit of ten. The nine that stay: B7 speakers; F50 Wake a sleeping computer (now also: the row turns online without Look again, and the same after a restart during a Stream, from B45); F56 touch feel on the iPhone (now also F64d's slides and F64b's flick); B26 Wi-Fi to mobile data; T56's iPhone sound and home indicator swipe; F62 on Windows (rate, F64a's Animation effects off, and B33's decoder name); B39 iPad; and B44 Paste as typing on the person's own Linux computer (R55 was the same check). The iPhone 15 Pro ran F64a, F64b, F64c, F64e, B38b and F62's iPhone part that day (see **Already covered**). The Apollo checks went to T58, the Mac ones to T75a, the Android ones to T74a, B37 and F64c's PIN skeleton to T78, and B40's Xcode build to T69, which passed it on to T75a because the Mac was off. Dropped: B38a (it only measured; T94 reads the numbers on the phone), and R55 (a duplicate of B44).
+
+T98 (2026-12-21) cut the runner's list from 17 checks in 14 entries to 10 checks in 9 entries, under its limit of ten. Merged: B41's 120 Hz iPad Stream into B39's iPad line, and F67's Windows keep-awake check into F62's Windows line. Moved to T74a (Android phone): B42a (the Edge menu with the Soft keyboard up) and F67's Android keep-awake. Moved to T75a (Mac): F67's Mac keep-awake, and T97's build and host steps of `scripts/iphone-check.sh` with the Mac answering (its build step was already on T75a, so that is half a duplicate). Moved to T58 (Apollo on the T490): B69 (pairing with Apollo's one-time PIN when the Host's first saved address is dead). Kept unchanged: B7 speakers, F50, F56, B26, T56's two checks (iPhone sound and home indicator swipe), and B44. B68 (phone upright, Resolution at Follow window, Sunshine Host) is still on the list: waiting for the rig, which B72 held when T98 started.
 
 ## Already covered
 
