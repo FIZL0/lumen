@@ -66,7 +66,15 @@ impl LumenApp {
             pin.clone(),
         );
         let addr = address.clone();
+        // The first pairing makes lumen's client certificate before it asks the Host to pair, and the Host refuses
+        // a PIN typed before that: the PIN shows once it is made.
+        let pin_ready = self.store.has_identity();
         let task = self.runtime.spawn(async move {
+            if !pin_ready {
+                // An error comes back from pair_host, which asks for the certificate again.
+                let _ = store.identity();
+                let _ = proxy.send_event(UserEvent::PinReady(p.clone()));
+            }
             let result = hosts::pair_host(&store, &config, &addr, &p).await;
             let _ = proxy.send_event(UserEvent::Paired(result));
         });
@@ -80,6 +88,7 @@ impl LumenApp {
             host,
             address,
             pin: Some(pin),
+            pin_ready,
             task,
         };
     }
@@ -114,6 +123,7 @@ impl LumenApp {
             host,
             address,
             pin: None,
+            pin_ready: false,
             task,
         };
         self.redraw();
@@ -241,6 +251,17 @@ impl LumenApp {
         self.save_config();
         self.redraw();
         self.after_look();
+    }
+
+    /// The pairing with this PIN can take it on the Host now: its sheet shows it. The event of a pairing given up
+    /// while its certificate was made changes nothing.
+    pub(super) fn on_pin_ready(&mut self, ready: &str) {
+        if let Screen::Pairing { pin, pin_ready, .. } = &mut self.screen
+            && pin.as_deref() == Some(ready)
+        {
+            *pin_ready = true;
+            self.redraw();
+        }
     }
 
     /// A pairing ended.

@@ -425,6 +425,11 @@ impl ConfigStore {
             .map_err(|e| ConfigError::Crypto(e.to_string()))
     }
 
+    /// True when the client certificate and key are made already, so [`ConfigStore::identity`] is quick.
+    pub fn has_identity(&self) -> bool {
+        lumen_crypto::ClientIdentity::is_stored(&self.identity_dir())
+    }
+
     /// lumen-input's key combo bindings; a missing file gives the defaults.
     pub fn input_config(&self) -> Result<lumen_input::InputConfig, ConfigError> {
         let path = self.input_path();

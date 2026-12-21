@@ -80,12 +80,20 @@ Built:
   list of My computers, Found nearby and Add by address, with Add a computer behind + (it offers Pair, Pair with Apollo's one-time PIN, and Save without pairing). Each row has its name and
   one plain line. ⋯ or a long press opens Host details: Found by, the addresses, the Host's own Virtual display
   choice, Connect, Pair or Wake, Forget and Close. A tap on a row connects, pairs or wakes, as the row offers.
-- Pairing sheet with the PIN lumen chose shown in four boxes, the steps for Apollo's or Sunshine's web page, and
-  Cancel (F55). A tap beside it does nothing.
-- Settings screen (F55) in groups, as above: Resolution (Follow window or fixed sizes), Portrait (Follow device,
-  Off or Always; shown on phones too), Frame rate (Match this screen, 30, 60 or 120; 60 by default; Match this
-  screen not on Android, as winit cannot read the refresh rate there), Scaling mode, Virtual display, Codec (Auto,
-  H.264, HEVC or AV1) and Colour (4:4:4 when able or 4:2:0 only; F47), Automatic bitrate (or a slider when off),
+- Pairing sheet (F55, F64c): a nav bar with the title and Cancel on the left, and no Cancel button at the bottom.
+  The PIN lumen chose is shown in four boxes, with a spinner line, "Waiting for the computer…". The steps for
+  Apollo's or Sunshine's web page are a grouped table, and the address row copies the address when tapped. A tap
+  beside the sheet does nothing. On the very first pairing lumen makes its client certificate before it asks the
+  Host to pair, because the Host refuses a PIN typed before that. Until then the boxes hold a grey skeleton and the
+  line says "Making a PIN…" (`Pin::Making` in `shell/ui/pair.rs`, `UserEvent::PinReady`).
+- Settings screen (F55, F64c) in groups, as above. ON/OFF switches. Short choices (Portrait, Scaling mode, Codec,
+  Colour, Input grab) are segmented controls in their row. Long ones (Resolution, Frame rate, Touch, Key combo
+  prefix) show their value and a chevron, and open a list of their own with a checkmark on the chosen one and a
+  pointed back button, "Settings". Escape or Back goes from a list to Settings, then to the Host list. The settings
+  are: Resolution (Follow window or fixed sizes), Portrait (Follow device, Off or Always; shown on phones too), Frame
+  rate (Match this screen, 30, 60 or 120; 60 by default; Match this screen not on Android, as winit cannot read the
+  refresh rate there), Scaling mode, Virtual display, Codec (Auto, H.264, HEVC or AV1) and Colour (4:4:4 when able
+  or 4:2:0 only; F47), Automatic bitrate (or a slider when off, with a round knob and a value that can be typed),
   Touch, Input grab (desktop only), Key combo prefix, Clipboard sync, and Local network and Tailscale.
 - Key combo cheat sheet, shown after the prefix is held for 0.5 s (`combo_sheet::HOLD`).
 - Stats overlay in three steps: Off, One line, Full. Its Key combo or the three-finger swipe up (and the Stats row
@@ -117,9 +125,10 @@ Built:
   reach the Host (`crates/lumen-app/src/shell/overlay/edge_menu.rs`, tests in `crates/lumen-app/tests/edge_menu.rs`).
   Not checked on a phone yet: iOS and Android may take the left-edge back swipe first on some setups.
 - Pairing with Apollo's one-time PIN when nobody sits at the Host (F46): the link "Nobody there? Use Apollo's
-  one-time PIN" on the pairing sheet swaps the PIN and steps for a form with a passphrase and the one-time PIN
-  (F55), and pairs over the same address (`pair_otp.rs` in `crates/lumen-proto`, `shell/ui/pair.rs`). Checked against an Apollo-like mock Host only; not yet against a
-  real Apollo Host.
+  one-time PIN" on the pairing sheet swaps the PIN and steps for a two-field form in a grouped table, with the
+  passphrase and the one-time PIN (F55, F64c), and pairs over the same address (`pair_otp.rs` in
+  `crates/lumen-proto`, `shell/ui/pair.rs`). Checked against an Apollo-like mock Host only; not yet against a real
+  Apollo Host.
 - Wake (F50, F55): an offline saved Host whose MAC address is saved shows a Wake pill on its row, and a Wake
   button in Host details, where the note "Wake works on a LAN only" is. lumen saves the MAC the first time it Connects to
   the paired Host (only the HTTPS serverinfo gives it; pairing reads plain HTTP, which hides it), in lumen.toml as

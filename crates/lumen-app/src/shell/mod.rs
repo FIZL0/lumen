@@ -99,6 +99,8 @@ enum UserEvent {
     Discovered(Vec<DiscoveredHost>),
     /// Time to look for Hosts again ([`look_again`]: none was found on the LAN yet).
     LookAgain,
+    /// The client certificate a first pairing had to make is there: this PIN can be typed on the Host.
+    PinReady(String),
     Paired(Result<SavedHost, String>),
     Connected(Result<(Connected, App), String>),
     /// Wake was sent to the Host with this name: how many packets went out, or why none did.
@@ -176,6 +178,8 @@ enum Screen {
         address: String,
         /// The PIN lumen chose; `None` while pairing with Apollo's one-time PIN.
         pin: Option<String>,
+        /// The PIN shows: false while a first pairing makes lumen's client certificate.
+        pin_ready: bool,
         task: tokio::task::JoinHandle<()>,
     },
     Connecting {

@@ -372,7 +372,7 @@ impl Group<'_> {
 }
 
 /// Text and drop-downs at the right of a setting: its value, in the detail blue, with no box around it.
-fn value_style(ui: &mut Ui) {
+pub fn value_style(ui: &mut Ui) {
     let detail = palette(ui).detail;
     let w = &mut ui.visuals_mut().widgets;
     for state in [
@@ -491,6 +491,21 @@ pub fn chevron(ui: &mut Ui) {
         palette(ui).chevron
     };
     paint_icon(ui.painter(), rect, Icon::Chevron, colour);
+}
+
+/// The checkmark at the end of the chosen row of a list of choices.
+pub fn checkmark(ui: &mut Ui) {
+    let (rect, _) = ui.allocate_exact_size(vec2(15.0, 14.0), Sense::hover());
+    let colour = if ui.visuals().override_text_color.is_some() {
+        Color32::WHITE // on a pressed row
+    } else {
+        palette(ui).detail
+    };
+    let at = |x: f32, y: f32| rect.min + rect.size() * vec2(x, y);
+    ui.painter().add(egui::epaint::PathShape::line(
+        vec![at(0.08, 0.55), at(0.38, 0.9), at(0.92, 0.08)],
+        Stroke::new(2.6, colour),
+    ));
 }
 
 /// Draws `icon` in `rect` with lines of `colour`.
@@ -665,6 +680,30 @@ fn over<R>(
     shown.inner
 }
 
+/// The space between a sheet's edge and its content.
+const SHEET_PAD: f32 = 18.0;
+
+/// A nav bar across the top of a [`sheet`], the first thing in it: `title` in the middle, and a Cancel button on
+/// the left. True when Cancel was tapped.
+pub fn sheet_bar(ui: &mut Ui, title: &str) -> bool {
+    let size = vec2(ui.available_width(), ios5::BAR - SHEET_PAD);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, title));
+    // Out over the sheet's padding, to just inside its edge.
+    let mut bar = rect.expand2(vec2(SHEET_PAD - 1.0, 0.0));
+    bar.min.y -= SHEET_PAD - 1.0;
+    ios5::paint_sheet_bar(ui, bar);
+    let mut left = ui.new_child(
+        UiBuilder::new()
+            .max_rect(bar.shrink2(vec2(6.0, 0.0)))
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    let cancelled = ios5::bar_button(&mut left, "Cancel").clicked();
+    let room = bar.width() - 2.0 * (left.min_rect().width() + 14.0);
+    ios5::nav_title(ui, bar, title, room.max(0.0));
+    cancelled
+}
+
 /// Draws a sheet over the screen: the screen behind is dimmed, and the sheet hangs from the bottom of the safe
 /// area on a phone (or from its top while a text field in it has the keyboard, which would cover the bottom),
 /// or sits in the middle of a wide window. `safe` is the safe area. `body` draws the sheet's content.
@@ -690,9 +729,9 @@ pub fn sheet<R>(ui: &Ui, id: Id, safe: Rect, body: impl FnOnce(&mut Ui) -> R) ->
     let out = over(&ctx, id, safe, at, |ui| {
         let under = ui.painter().add(Shape::Noop);
         let shown = egui::Frame::new()
-            .inner_margin(egui::Margin::same(18))
+            .inner_margin(egui::Margin::same(SHEET_PAD as i8))
             .show(ui, |ui| {
-                ui.set_width(width - 36.0);
+                ui.set_width(width - 2.0 * SHEET_PAD);
                 body(ui)
             });
         let rect = shown.response.rect;
