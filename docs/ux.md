@@ -9,8 +9,9 @@ was built on A from the desktop milestone (F10) on. The mock-ups on the page are
 
 - **Host list.** One row per Host, as a grouped list: My computers (paired Hosts), Found nearby, and Add by
   address. Discovery merges mDNS, Tailscale peers (F14) and added addresses, and dedupes them by uniqueid. A row
-  shows its name and one plain line: the route lumen found it by, or Offline. An offline Host with a saved MAC
-  address gets Wake, which works on a LAN only, and Host details says so.
+  shows its name and one plain line: the route lumen found it by, or Offline. Until the first search since launch
+  ends, a saved Host says Looking… instead, and offers no Wake. An offline Host with a saved MAC address gets Wake,
+  which works on a LAN only, and Host details says so.
 - **Pairing.** The PIN is shown big and lumen chooses it, so nobody types it on the phone. Apollo also accepts a
   one-time code (OTP) when nobody sits at the Host. Cancel sends the unpair request.
 - **Settings screen, in groups.** Opened with the gear on the Host list. Display (Resolution, Portrait, Frame
@@ -132,6 +133,9 @@ Built:
   `shell/ui/look/ios5.rs` and `shell/ui/look/fonts/`. Light is iFizBox's Classic and dark is Gunmetal, and both follow
   the device. Motion stops under the system's reduce-motion setting (`shell/ui/look/motion.rs`). Checked by
   pictures; not yet on a phone.
+- The Host list in the kit (F64b): a fixed nav bar, and Found nearby shows 2 skeleton rows while lumen searches and
+  nothing has answered. A saved Host not known to be on shows a spinner where its dot goes. Nothing found is plain
+  text. Look again is a button, dimmed with a spinner while a search runs. Checked by pictures; not yet on a phone.
 
 Still to build, with the follow-up task ids filed for them:
 
