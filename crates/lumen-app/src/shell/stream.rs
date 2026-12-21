@@ -1,15 +1,17 @@
 //! The Stream's life: setting it up, its session events, setting it up again and ending it.
 
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use lumen_input::ComboEngine;
 use lumen_proto::displays::HostDisplay;
 use lumen_proto::http::App;
+use winit::event::WindowEvent;
 
 use super::frames::Sink;
 use super::portrait_mode::explain_portrait;
 use super::{LumenApp, Screen, Streaming, overlay, soft_keys, touch};
+use crate::background::OnEnd;
 use crate::clipboard::{ClipboardMode, ClipboardSync};
 use crate::hosts::{self, Connected};
 use crate::keymap::HostKeyboard;
@@ -143,6 +145,58 @@ impl LumenApp {
         let notice = StatusNotice::slow_link();
         s.status = notice.text().to_string();
         s.notice = Some(notice);
+        self.redraw();
+    }
+
+    /// iOS: lumen goes to the back. The keys, buttons and latches held are let go now, while the Host still hears it.
+    pub(super) fn stream_to_back(&mut self) {
+        self.background.left(SystemTime::now());
+        if matches!(self.screen, Screen::Stream(_)) && !self.connecting() {
+            self.stream_input(&WindowEvent::Focused(false));
+        }
+    }
+
+    /// iOS: lumen is in the front again. Starts its Stream again, unless it was away too briefly to lose it. The
+    /// Host's app goes on: the size is the same, so not even Apollo needs a new `/launch`.
+    pub(super) fn stream_to_front(&mut self) {
+        let runs = matches!(&self.screen, Screen::Stream(s) if s.session.is_some());
+        let again = self.background.back(SystemTime::now(), Instant::now(), runs);
+        if !matches!(self.screen, Screen::Stream(_)) {
+            return;
+        }
+        if !self.connecting() {
+            self.stream_input(&WindowEvent::Focused(true));
+        }
+        if again {
+            tracing::info!("back from another app: starting the Stream again");
+            self.start_again();
+        }
+    }
+
+    /// Starts the Stream again as it was, once its session has ended when it still has one.
+    fn start_again(&mut self) {
+        let window = self.window_size();
+        let base = self
+            .resize
+            .current()
+            .unwrap_or_else(|| self.resize.initial(window));
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        if let Some(session) = &s.session {
+            // With a restart on its way already, that one does.
+            if s.restart_at.is_none() {
+                s.restart_at = Some(base);
+                session.stop(false);
+            }
+            return;
+        }
+        let size = s.restart_at.take().unwrap_or(base);
+        let Screen::Stream(mut s) = std::mem::replace(&mut self.screen, Screen::Hosts) else {
+            unreachable!()
+        };
+        self.launch_stream(&mut s, size);
+        self.screen = Screen::Stream(s);
         self.redraw();
     }
 
@@ -312,6 +366,18 @@ impl LumenApp {
             }
             ended @ (SessionEvent::Ended(_) | SessionEvent::Dropped { .. }) => {
                 s.session = None;
+                match self.background.on_end(&ended, Instant::now()) {
+                    OnEnd::Wait => {
+                        tracing::info!("the Stream ended in the back; it starts again in the front");
+                        return;
+                    }
+                    OnEnd::StartAgain => {
+                        tracing::info!("the Stream ended after a moment in the back; starting it again");
+                        self.start_again();
+                        return;
+                    }
+                    OnEnd::AsUsual => {}
+                }
                 let after = s.restarts.after(&ended, Instant::now());
                 let size = match (s.restart_at.take(), after) {
                     (Some(size), _) => Some(size),

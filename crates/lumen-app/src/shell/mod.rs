@@ -86,6 +86,7 @@ use winit::event_loop::{EventLoop, EventLoopBuilder, EventLoopProxy};
 use winit::keyboard::ModifiersState;
 use winit::window::Window;
 
+use crate::background::Background;
 use crate::clipboard::ClipboardSync;
 use crate::config::{AppConfig, ConfigStore, SavedHost};
 use crate::grab::{GrabBackend, SystemKeyGrab};
@@ -265,6 +266,8 @@ struct LumenApp {
     /// Looks for Hosts again when the app is in the front again (B31: after iOS's Local Network prompt), and after
     /// a lost Stream until its Host is back (B45).
     look_again: look_again::LookAgain,
+    /// iOS: whether lumen is in the back, for its Stream on the way back (B71).
+    background: Background,
 }
 
 /// Opens the window and runs until it closes. With `connect`, streams that saved Host straight away.
@@ -319,6 +322,7 @@ fn run_in(
         field_keys: field_keys::FieldKeyboard::default(),
         redraw_later: redraw::RedrawLater::default(),
         look_again: look_again::LookAgain::new(cfg!(target_os = "ios")),
+        background: Background::default(),
     };
     app.refresh();
     event_loop

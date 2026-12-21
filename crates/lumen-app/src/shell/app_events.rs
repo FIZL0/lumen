@@ -100,7 +100,18 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                 event_loop.exit();
                 return;
             }
-            WindowEvent::Occluded(covered) => self.keep_awake_for_window(!covered),
+            WindowEvent::Occluded(covered) => {
+                self.keep_awake_for_window(!covered);
+                // iOS says so when another app takes the screen or the phone is locked, and when lumen is back; a
+                // desktop's covered window streams on.
+                if cfg!(target_os = "ios") {
+                    if *covered {
+                        self.stream_to_back();
+                    } else {
+                        self.stream_to_front();
+                    }
+                }
+            }
             WindowEvent::Resized(size) => {
                 // Windows sends no `Occluded`, but gives a minimized window no size.
                 if cfg!(windows) {
