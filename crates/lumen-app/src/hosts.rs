@@ -377,7 +377,8 @@ pub async fn connect(
             let (name, port) = discover::parse_address(address).map_err(|e| e.to_string())?;
             let plain =
                 HostClient::new(&name, port, client_id(config)).map_err(|e| e.to_string())?;
-            let http_info = plain.server_info_http().await?;
+            // Over plain HTTP anyone may answer at this address: a 401 there is not the Host's.
+            let http_info = plain.server_info_http().await.map_err(|e| e.to_string())?;
             let client = plain.pinned(&identity, &cert, http_info.https_port)?;
             let info = client.server_info().await?;
             if !info.paired {

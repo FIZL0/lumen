@@ -306,6 +306,28 @@ async fn no_answer_is_not_forgotten() {
     assert!(matches!(error, ConnectError::Other(_)), "{error:?}");
 }
 
+/// Another device at the Host's old address answers 401 over plain HTTP: nothing says it is the Host, so the Host
+/// stays paired, and its next address is tried.
+#[tokio::test]
+async fn a_401_over_plain_http_is_not_the_hosts() {
+    let host = MockHost::start().await;
+    let (_dir, store, config) = paired_with(&host);
+    let other = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let other_address = other.local_addr().unwrap().to_string();
+    tokio::spawn(async move {
+        loop {
+            let (stream, _) = other.accept().await.unwrap();
+            tokio::spawn(answer(stream, 1, Some(Arc::new(AtomicBool::new(false)))));
+        }
+    });
+    let mut saved = config.host(ID).unwrap().clone();
+    saved.addresses = vec![other_address.clone()];
+    let error = hosts::connect(&store, &config, &saved).await.err().unwrap();
+    assert!(matches!(error, ConnectError::Other(_)), "{error:?}");
+    saved.addresses = vec![other_address, host.address()];
+    assert!(hosts::connect(&store, &config, &saved).await.is_ok());
+}
+
 /// The alert of a connect to a Host that forgot this Client says so and offers Pair, not Try Again.
 #[test]
 fn the_alert_offers_pair() {

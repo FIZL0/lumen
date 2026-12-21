@@ -19,6 +19,7 @@ Yes. On main's code, the new test `a_401_makes_the_row_unpaired_and_its_details_
 ## Fix
 
 - lumen-proto: `HostError::host_forgot_us` (a 401), and `HostClient::host_forgot_us`. Any HTTPS request of this Client or its clones that gets a 401 counts. So `/launch`, `/resume`, `/applist` and `/displays` count too.
+- Only a 401 over HTTPS counts, where the Host's certificate shows it is the Host. The spec review found that a 401 over plain HTTP, from another device at a reused address, unpaired the Host too; fixed, with the test `a_401_over_plain_http_is_not_the_hosts`.
 - Clipboard requests are left out. Apollo also answers 401 there for a missing permission.
 - lumen-app: `hosts::connect` returns `ConnectError::ForgotUs`.
 - lumen-app: `AppConfig::host_forgot_us` clears `paired` and remembers the uniqueid in `forgot_us` in lumen.toml. The words stay after a restart, until the Host is paired again or forgotten.
@@ -29,7 +30,7 @@ Yes. On main's code, the new test `a_401_makes_the_row_unpaired_and_its_details_
 
 ## After
 
-All 4 tests in `host_forgot_us.rs` pass. The log is `after.txt`.
+All 5 tests in `host_forgot_us.rs` pass. The log is `after.txt`.
 
 ## Live check
 
