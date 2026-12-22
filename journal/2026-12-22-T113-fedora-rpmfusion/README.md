@@ -71,7 +71,12 @@ podman run --rm -e CARGO_BUILD_JOBS=8 -v TAR:/src/lumen.tar:ro,Z -v "$PWD/journa
 
 ## Not verified
 
-- The swap on a real (non-container) Fedora desktop, where other packages may depend on the ffmpeg-free libraries:
-  not tried.
+- The swap on a real, non-container Fedora desktop. This desktop and the T490 run Arch. Instead, `swap-users.sh`
+  (log `swap-users-1.log`) stood in for a desktop where other programs use the ffmpeg-free libraries. It installed
+  mpv and gstreamer1-plugin-libav beside the default list (so `libavcodec.so.63` came from libavcodec-free) and then
+  ran the README's swap. The swap removed only ffmpeg-free-devel, the lib*-free libraries and their -devel packages.
+  mpv 0.41.0 and the gstreamer plugin stayed installed, and mpv now links `/lib64/libavcodec.so.63` from
+  `ffmpeg-libs` (RPM Fusion). Exit 0. Rerun it with
+  `podman run --rm -v "$PWD/journal/2026-12-22-T113-fedora-rpmfusion/swap-users.sh:/s.sh:ro,Z" registry.fedoraproject.org/fedora:latest bash /s.sh`.
 - RPM Fusion nonfree: not needed, `ffmpeg-devel` is in free.
 - Running lumen's window and decoding a Stream with RPM Fusion's ffmpeg: no display or host in the container.
