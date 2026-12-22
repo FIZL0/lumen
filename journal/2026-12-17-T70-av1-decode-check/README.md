@@ -40,11 +40,27 @@ encoder, ran the AV1 Stream on the Mac (M3), and then found the iPhone rig still
 - The first Mac build used the default features and failed on missing FFmpeg. `--no-default-features` fixed it,
   and that build decodes through VideoToolbox.
 
+## 2026-12-22: on the iPhone (reopened after T69)
+
+T69 fixed the rig: WebDriverAgent was re-signed. Another worktree's Test host held the default name and port 57989,
+so T70 ran its own beside it: `TEST_HOST_NAME=lumen-test-host-t70`, `TEST_HOST_PORT=55989`, and `TEST_HOST_BIND` set
+to this desktop's LAN address. The Tailscale firewall rules open only the default ports; the phone and the Mac are on
+the same LAN.
+
+`TEST_HOST_ENCODER=vaapi KEEP_HOST=1 LUMEN_MAC_DIR=lumen-T70 IPHONE_ME=T70 ... scripts/iphone-check.sh all` passed:
+built on the Mac, signed, paired, Stream with HEVC under Codec Auto, trackpad and soft keyboard reached the Host.
+
+Then, with the phone's lock held as T70 and the script sourced, Settings (gear) > Quality > Codec > AV1, Back, and a
+tap on the Host's row. Results: lumen asked for AV1 4:2:0; `av1_vaapi` on the Host; VideoToolbox session av01 NV12;
+about 60 fps over 20 s, from 1195 frame-times lines; mean decode 6.7 ms; picture and colours right; the clock moved.
+
+Afterwards: device log stopped, phone lock released (`ui-15.sh unlock` closes the app), Test host removed with
+`down.sh`. The app's Codec stayed on AV1 in that install; every check run installs lumen fresh, so it does not carry
+over.
+
+One thing went wrong: the first tap on the Host's row missed, because the "Paired with" message had gone and the row
+moved up; the second tap, at its new place, connected.
+
 ## Not verified
 
-- The AV1 Stream on the iPhone 15 Pro (A17 Pro) itself. WebDriverAgent's certificate is revoked, so the rig cannot
-  tap the phone (T69 waits on a person to re-sign it). This task is blocked `--after T69`. Once T69 lands, run
-  `TEST_HOST_ENCODER=vaapi scripts/iphone-check.sh host`, then the phone step. After that, pick Settings > Quality >
-  Codec > AV1 and connect again.
-- The 10-bit AV1 path (P010). lumen asks for 8-bit, and the Host offers Main10, but no 10-bit Stream was asked
-  for.
+- The 10-bit AV1 path (P010): lumen asks for 8-bit, and the Host offers Main10, but no 10-bit Stream was asked for.
