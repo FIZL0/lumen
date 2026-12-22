@@ -40,7 +40,12 @@ git archive -o /some/dir/lumen.tar HEAD
 journal/2026-12-22-T111-linux-package-lists/container.sh docker.io/library/debian:stable debian "<Debian list from README>" /some/dir/lumen.tar
 ```
 
-For Fedora, use the image `registry.fedoraproject.org/fedora:latest` and the family `fedora`.
+For Ubuntu, use the image `docker.io/library/ubuntu:latest` with the family `debian` (the same apt steps). For
+Fedora, use the image `registry.fedoraproject.org/fedora:latest` and the family `fedora`.
+
+The exit codes are not in the logs: each run's podman exit code (0) was printed by the shell that started it. The
+last line of each log, `T111: build and install passed on ...`, only prints when every step before it passed,
+because inside.sh runs under `set -euxo pipefail`.
 
 ## Not verified
 
@@ -48,3 +53,7 @@ For Fedora, use the image `registry.fedoraproject.org/fedora:latest` and the fam
 - Running lumen's window in the containers. There is no display there, so the build and install were the check.
 - Debian and Ubuntu releases older than the current ones above.
 - The README's plain command with recommends on. The stricter no-recommends run that passed covers it.
+- An install as a normal user with `sudo`. The containers ran everything as root (HOME=/root). The install
+  script only writes under HOME, so the user does not change what it does.
+- A system without `ca-certificates`. The check installed it so that rustup could download, and cargo used it too
+  to fetch crates. Desktop installs have it already.
