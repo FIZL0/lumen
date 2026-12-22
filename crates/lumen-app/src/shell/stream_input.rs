@@ -19,8 +19,15 @@ pub(super) const TOUCH_AS_TRACKPAD: bool = cfg!(any(target_os = "ios", target_os
 /// pinch to zoom, Direct touch and Touch passthrough.
 pub(super) fn set_picture(trackpad: &mut touch::TouchTrackpad, win: Option<&Window_>) {
     match win {
-        Some(w) => trackpad.set_picture(w.gpu.presenter.fit_placement(w.gpu.size()), w.gpu.size()),
-        None => trackpad.set_picture(None, (0, 0)),
+        Some(w) => {
+            trackpad.set_picture(w.gpu.presenter.fit_placement(w.gpu.size()), w.gpu.size());
+            // The zoom follows the pointer by how far the Host moved it, in the Stream's pixels.
+            trackpad.set_stream_size(w.gpu.presenter.frame_size());
+        }
+        None => {
+            trackpad.set_picture(None, (0, 0));
+            trackpad.set_stream_size(None);
+        }
     }
 }
 
