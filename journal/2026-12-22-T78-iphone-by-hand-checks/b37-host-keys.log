@@ -1,0 +1,36 @@
+[2026-12-22 06:40:50.150]: Debug: --begin keyboard packet--
+keyAction [00000003]
+keyCode [80A2]
+modifiers [00]
+flags [00]
+--end keyboard packet--
+[2026-12-22 06:40:50.150]: Debug: --begin keyboard packet--
+keyAction [00000003]
+keyCode [80A4]
+modifiers [02]
+flags [00]
+--end keyboard packet--
+[2026-12-22 06:40:50.150]: Debug: --begin keyboard packet--
+keyAction [00000003]
+keyCode [802E]
+modifiers [16]
+flags [00]
+--end keyboard packet--
+[2026-12-22 06:40:50.150]: Debug: --begin keyboard packet--
+keyAction [00000004]
+keyCode [802E]
+modifiers [16]
+flags [00]
+--end keyboard packet--
+[2026-12-22 06:40:50.150]: Debug: --begin keyboard packet--
+keyAction [00000004]
+keyCode [80A4]
+modifiers [02]
+flags [00]
+--end keyboard packet--
+[2026-12-22 06:40:50.150]: Debug: --begin keyboard packet--
+keyAction [00000004]
+keyCode [80A2]
+modifiers [00]
+flags [00]
+--end keyboard packet--
