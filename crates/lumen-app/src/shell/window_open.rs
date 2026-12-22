@@ -37,7 +37,18 @@ impl LumenApp {
                 return;
             }
         };
-        let gpu = match Gpu::new(window.clone()) {
+        // Back from the background (Android): the kept GPU side gets a surface for the new window.
+        let kept = self
+            .kept_gpu
+            .take()
+            .and_then(|mut gpu| match gpu.reopen(window.clone()) {
+                Ok(()) => Some(gpu),
+                Err(e) => {
+                    tracing::warn!("{e}: starting the GPU side again");
+                    None
+                }
+            });
+        let gpu = match kept.map_or_else(|| Gpu::new(window.clone()), Ok) {
             Ok(g) => g,
             Err(e) => {
                 eprintln!("lumen: {e}");
@@ -88,7 +99,11 @@ impl LumenApp {
     pub(super) fn on_suspended(&mut self) {
         if cfg!(target_os = "android") {
             self.system_grab = None;
-            self.win = None;
+            // The surface goes with the native window; the rest of the GPU side stays for `resumed` (B74).
+            if let Some(mut win) = self.win.take() {
+                win.gpu.close_surface();
+                self.kept_gpu = Some(win.gpu);
+            }
             // The soft keyboard goes with the window.
             crate::soft_keyboard::report_height(
                 0.0,
