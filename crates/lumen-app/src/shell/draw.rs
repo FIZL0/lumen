@@ -218,9 +218,7 @@ impl LumenApp {
             .any(|v| v.repaint_delay.is_zero());
         win.refresh_rate.wanted.drawn(repaint, streaming);
         win.refresh_rate.follow(&win.window);
-        let b74_tex = output.textures_delta.set.len();
         let presented = win.gpu.render(streaming, &ctx, output, ppp);
-        tracing::info!("B74PROBE presented={presented} textures_set={b74_tex}");
         if presented && streaming {
             let shown = self.slot.unshown.lock().unwrap().take();
             if let Some((times, taken, uploaded)) = shown {
