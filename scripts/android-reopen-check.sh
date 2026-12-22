@@ -8,6 +8,11 @@
 # directly, which adb cannot), so the script restarts the Android framework with `adb root`, `stop`, `start`.
 #
 #   scripts/android-reopen-check.sh OUT_DIR [ADB_SERIAL]
+#   LOCK_PIN=1234 scripts/android-reopen-check.sh OUT_DIR   # a device with a PIN or password lock
+#
+# The framework restart shows the lock screen, so the script wakes the screen and dismisses it (a swipe lock
+# needs nothing; a PIN or password needs LOCK_PIN), and each screenshot counts only when lumen is the focused
+# window. Exit 3 means lumen was not in front (lock screen or launcher), so the check proved nothing.
 #
 # Passes when lumen's native code started again for the second opening (GameActivity loads liblumen_app.so
 # a second time), and fails when the second opening is stuck, as it was before the fix: the old process
@@ -42,11 +47,41 @@ restart_framework() {
     return 1
 }
 
+keyguard_showing() {
+    a shell dumpsys window 2>/dev/null | grep -Eq 'mDreamingLockscreen=true|isKeyguardShowing=true|mShowingLockscreen=true'
+}
+
+# The framework restart brings the lock screen back, and a screenshot of it passes the shade test, so wake the
+# screen and dismiss it. A swipe lock goes with `wm dismiss-keyguard`; a PIN or password needs LOCK_PIN.
+unlock_screen() {
+    a shell input keyevent KEYCODE_WAKEUP
+    sleep 1
+    a shell wm dismiss-keyguard || true
+    sleep 2
+    # With a PIN or password, dismiss-keyguard leaves its entry pad up.
+    if keyguard_showing && [ -n "${LOCK_PIN:-}" ]; then
+        a shell input text "$LOCK_PIN"
+        a shell input keyevent KEYCODE_ENTER
+        sleep 2
+    fi
+    if keyguard_showing; then
+        echo "the lock screen is still up: a PIN or password lock needs LOCK_PIN=<pin> (or turn the lock off)" >&2
+        return 1
+    fi
+}
+
 set_always_finish() {
     a shell settings put global always_finish_activities "$1"
     # The settings provider saves to disk a moment later; a restart before that loses the change.
     sleep 3
     restart_framework
+    unlock_screen
+}
+
+# Fails unless lumen's activity is the focused window, so a screenshot of the lock screen or the launcher
+# cannot pass for lumen's Host list.
+lumen_in_front() {
+    a shell dumpsys window 2>/dev/null | grep -q "mCurrentFocus=.*$pkg"
 }
 
 a root >/dev/null
@@ -61,6 +96,10 @@ a shell am start -W -n "$act" >/dev/null
 sleep 5
 pid1="$(a shell pidof "$pkg" || true)"
 a exec-out screencap -p >"$out/first-open.png"
+if ! lumen_in_front; then
+    echo "FAIL: lumen is not in front at the first opening (screenshot in $out/first-open.png)"
+    exit 3
+fi
 
 a shell input keyevent KEYCODE_HOME
 sleep 3
@@ -70,6 +109,10 @@ a shell am start -W -n "$act" >/dev/null || true
 sleep 8
 pid2="$(a shell pidof "$pkg" || true)"
 a exec-out screencap -p >"$out/second-open.png"
+if keyguard_showing || ! lumen_in_front; then
+    echo "FAIL: lumen is not in front at the second opening (lock screen or launcher; screenshot in $out/second-open.png)"
+    exit 3
+fi
 
 log="$out/logcat.txt"
 a logcat -d >"$log"
@@ -82,11 +125,12 @@ if [ -n "$pid_home" ] && [ "$pid_home" = "$pid1" ] && [ "$destroyed" = 0 ]; then
     echo "FAIL: Home did not destroy the activity; Don't keep activities did not take effect"
     exit 2
 fi
-# The middle of the second screenshot: lumen's grey (about 17 of 255) when the Host list is drawn, 0 when black.
+# The middle of the second screenshot: well above 8 of 255 when the Host list is drawn (about 208 on the
+# emulator), 0 when black. lumen_in_front above already ruled out the lock screen and the launcher.
 shade=""
 if command -v magick >/dev/null; then
     shade="$(magick "$out/second-open.png" -alpha off -gravity center -crop 80%x60%+0+0 -format '%[fx:int(255*mean)]' info:)"
-    echo "second opening's mean shade: $shade of 255 (lumen's grey is about 17, black is 0)"
+    echo "second opening's mean shade: $shade of 255 (the Host list is about 208 on the emulator, black is 0)"
 else
     echo "magick (ImageMagick) not found: the screenshot is not checked; look at $out/second-open.png"
 fi
