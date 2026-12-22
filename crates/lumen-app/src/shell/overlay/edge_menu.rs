@@ -72,7 +72,7 @@ const BESIDE_ICON: f32 = ICON_INSET + icons::SIZE + 8.0;
 /// Full-width glossy buttons, one a row, each with its picture at the left in the colour and emboss of its
 /// words: the one tapped. The words stand in the middle of the button, as on any glossy button, unless they would
 /// reach the picture: then in the middle of the space right of it.
-fn icon_rows(ui: &mut egui::Ui, buttons: &[(&str, Gloss, Glyph)]) -> Option<usize> {
+fn icon_rows(ui: &mut egui::Ui, buttons: &[(&str, Gloss, Option<Glyph>)]) -> Option<usize> {
     let mut tapped = None;
     for (i, &(text, gloss, glyph)) in buttons.iter().enumerate() {
         let size = egui::vec2(ui.available_width(), look::TARGET);
@@ -109,13 +109,15 @@ fn icon_rows(ui: &mut egui::Ui, buttons: &[(&str, Gloss, Glyph)]) -> Option<usiz
             button.rect.center().y - icons::SIZE / 2.0,
         );
         let square = egui::Rect::from_min_size(at, egui::Vec2::splat(icons::SIZE));
-        icons::paint(
-            ui.painter(),
-            square.translate(egui::vec2(0.0, dy)),
-            glyph,
-            emboss,
-        );
-        icons::paint(ui.painter(), square, glyph, colour);
+        if let Some(glyph) = glyph {
+            icons::paint(
+                ui.painter(),
+                square.translate(egui::vec2(0.0, dy)),
+                glyph,
+                emboss,
+            );
+            icons::paint(ui.painter(), square, glyph, colour);
+        }
         ios5::embossed(ui.painter(), centre, galley, colour, (dy, emboss));
         if button.clicked() {
             tapped = Some(i);
@@ -177,11 +179,7 @@ pub fn show(
                             a if refused.refuses(a) => Gloss::Off,
                             _ => Gloss::Light,
                         };
-                        (
-                            text.as_str(),
-                            gloss,
-                            icon(action).unwrap_or(Glyph::Keyboard),
-                        )
+                        (text.as_str(), gloss, icon(action))
                     })
                     .collect();
                 if let Some(i) = icon_rows(ui, &buttons) {
@@ -193,7 +191,7 @@ pub fn show(
                     let titles: Vec<String> = combos.iter().map(HostCombo::title).collect();
                     let buttons: Vec<_> = titles
                         .iter()
-                        .map(|t| (t.as_str(), Gloss::Light, Glyph::Keyboard))
+                        .map(|t| (t.as_str(), Gloss::Light, Some(Glyph::Keyboard)))
                         .collect();
                     if let Some(i) = icon_rows(ui, &buttons) {
                         tap = Some(EdgeMenuTap::HostCombo(i));

@@ -435,3 +435,10 @@ _Said_: popup asking before ending the Stream
 _On screen_: End the Stream?
 _In code_: overlay::end_confirm, EndConfirm
 _Avoid_: quit dialog, exit prompt
+
+**Option icon**:
+The small one-colour picture beside an option in the Edge menu that shows at a glance what it does
+_Said_: icon
+_On screen_: (a small picture beside an Edge menu option, no words of its own)
+_In code_: look::icons::Glyph, icons::paint, edge_menu::icon
+_Avoid_: glyph (in text for people), symbol, emoji

@@ -26,6 +26,7 @@ pub enum Glyph {
     Fit,
 }
 
+#[cfg(test)]
 impl Glyph {
     pub const ALL: [Glyph; 8] = [
         Glyph::Power,
