@@ -3,6 +3,7 @@
 //! targets, and sheets that slide over a screen. Light and dark follow the device. The colours and the drawing are
 //! in [`ios5`]; [`motion`] says when nothing should move.
 
+pub mod icons;
 pub mod ios5;
 pub mod motion;
 
