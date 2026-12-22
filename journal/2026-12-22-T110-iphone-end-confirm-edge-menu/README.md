@@ -24,9 +24,14 @@ Picture: [f76-edge-menu-iphone.jpg](f76-edge-menu-iphone.jpg).
 The menu showed End Stream (red, power button), Next display (monitor), Stats (bar chart), Paste as typing
 (clipboard), Ctrl+Alt+Del (padlock), Portrait (phone in a turning arrow), Fit picture (frame corners) and Cancel.
 Each icon is at the left of its button, and the words are centred and not covered. The menu looks the same as the
-renderer's picture `journal/2026-12-22-F76-edge-menu-icons/edge-menu-icons-upright-light.png`. The phone draws the
-panel on black, because the picture area is dark here. The Host key combos rows were not on screen: a fresh install
-has none, so the keyboard icon was not seen on the phone.
+renderer's picture `journal/2026-12-22-F76-edge-menu-icons/edge-menu-icons-upright-dark.png`, with the panel on
+black.
+
+A fresh install has no Host key combos. So, after the spec review, one (Super+D) was added under Settings > Input >
+Host key combos > Add a combo, and the menu was opened again in a new Stream. Picture:
+[f76-edge-menu-host-key-combo-iphone.jpg](f76-edge-menu-host-key-combo-iphone.jpg). A "Host key combos" heading and
+a Super+D row showed under Fit picture, with the keyboard icon at the left of its words, as in the renderer's
+picture.
 
 ### F73: the End confirm popup (passed)
 
@@ -40,7 +45,14 @@ xclock behind it kept moving, so the Stream was still running. Cancel closed the
 ended the Stream, and lumen showed the Host list. The layout matches the renderer's
 `journal/2026-12-22-F73-end-confirm/end-confirm-upright-white.png`.
 
+Left behind: the Super+D Host key combo stays saved in lumen on the phone. The next rig run's fresh install
+removes it.
+
 ## What failed along the way
+
+- On the second Stream the Host list still showed the Test host as offline, because the Test host had been
+  stopped and started again. The tap landed on Wake. Look again brought the Host back online, and the next tap
+  started the Stream.
 
 - The first `ui-15.sh` call gave the task id before `lock`. It takes `lock <id>`, so the call failed with "take
   the lock first". Running it again with the arguments in the right order worked.
@@ -49,5 +61,5 @@ ended the Stream, and lumen showed the Host list. The layout matches the rendere
 
 - Holding the phone sideways: not tried. The renderer's sideways pictures (F73, F76) were not checked against the
   phone.
-- The keyboard icon of a Host key combo row on the phone: a fresh install has no Host key combos, and none was added.
+- A long Host key combo name that pushes its words to the right of the icon: only Super+D, a short name, was tried.
 - A tap beside the popup and the Back gesture as Cancel: covered by unit tests only, not tried on the phone.
