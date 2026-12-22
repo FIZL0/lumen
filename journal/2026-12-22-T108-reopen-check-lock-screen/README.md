@@ -25,6 +25,7 @@ Run on emulator hst34 (Android 34, x86_64), with the APK built by `ABIS=x86_64 s
 
 - The first PIN try pressed KEYCODE_MENU before typing the PIN. dismiss-keyguard had already opened the PIN pad, and the extra key press broke the entry. The key press was removed.
 - The emulator process ended once between runs with no error in its log, maybe killed from outside. It was restarted and the last case was run again.
+- The spec review found that `dumpsys window | grep -q` under `pipefail` can fail by mistake (grep stops reading, and adb gets SIGPIPE). Both checks now read the dump into a variable first, and the focus pattern matches `app\.lumen/` literally. After that change the swipe-lock run passed again (shade 208).
 
 ## Left behind
 

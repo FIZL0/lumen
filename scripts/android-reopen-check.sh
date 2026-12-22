@@ -48,7 +48,10 @@ restart_framework() {
 }
 
 keyguard_showing() {
-    a shell dumpsys window 2>/dev/null | grep -Eq 'mDreamingLockscreen=true|isKeyguardShowing=true|mShowingLockscreen=true'
+    # Read the whole dump first: grep -q stops early, and under pipefail adb's SIGPIPE would fail the pipeline.
+    local dump
+    dump="$(a shell dumpsys window 2>/dev/null || true)"
+    grep -Eq 'mDreamingLockscreen=true|isKeyguardShowing=true|mShowingLockscreen=true' <<<"$dump"
 }
 
 # The framework restart brings the lock screen back, and a screenshot of it passes the shade test, so wake the
@@ -81,7 +84,9 @@ set_always_finish() {
 # Fails unless lumen's activity is the focused window, so a screenshot of the lock screen or the launcher
 # cannot pass for lumen's Host list.
 lumen_in_front() {
-    a shell dumpsys window 2>/dev/null | grep -q "mCurrentFocus=.*$pkg"
+    local dump
+    dump="$(a shell dumpsys window 2>/dev/null || true)"
+    grep -q "mCurrentFocus=.*${pkg//./\\.}/" <<<"$dump"
 }
 
 a root >/dev/null
