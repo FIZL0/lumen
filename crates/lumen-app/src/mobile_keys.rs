@@ -19,7 +19,7 @@
 //! Option A of docs/ux.md adds two pieces. The ⋯ button on the toolbar opens a panel of [`more_keys`]: a
 //! button for each of the person's Key combos (from their bindings), then Home, End, PgUp, PgDn, Insert,
 //! Delete and PrintScreen ([`NAV_KEYS`]), and F1 to F12. The toolbar stays docked at the bottom while
-//! the soft keyboard is hidden; [`KeyboardHandle`] is the old edge handle's place, no longer drawn.
+//! the soft keyboard is hidden.
 //! A three-finger tap opens the keyboard too (lumen-input's default gesture map).
 //!
 //! This module is plain logic with no platform or UI code: the shell draws [`ExtraKey::ROW`] as buttons
@@ -203,107 +203,6 @@ pub struct MorePress {
     pub action: Option<Action>,
 }
 
-/// The screen edge the keyboard handle rests on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum HandleSide {
-    Left,
-    #[default]
-    Right,
-}
-
-/// The keyboard handle: a round button on the edge of the phone's Stream screen that opens the soft keyboard
-/// when tapped. It is dragged up and down its edge, and across to the other edge; let go, it rests on the
-/// nearer edge. All sizes are in points, in a screen (the safe area) whose top-left corner is (0, 0).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct KeyboardHandle {
-    side: HandleSide,
-    /// Where it rests along the edge: 0 at the top of its travel, 1 at the bottom.
-    along: f32,
-    /// While dragged: its top-left corner, following the finger.
-    dragged: Option<(f32, f32)>,
-}
-
-impl Default for KeyboardHandle {
-    /// On the right edge, a little below the middle (where the concept put it, and where a right thumb
-    /// reaches).
-    fn default() -> Self {
-        Self {
-            side: HandleSide::Right,
-            along: 0.52,
-            dragged: None,
-        }
-    }
-}
-
-impl KeyboardHandle {
-    /// The handle's width and height: big enough for a finger.
-    pub const SIZE: f32 = 44.0;
-    /// The gap between the handle and the screen's edges.
-    pub const MARGIN: f32 = 6.0;
-
-    pub fn side(&self) -> HandleSide {
-        self.side
-    }
-
-    /// Whether a finger is dragging it.
-    pub fn is_dragged(&self) -> bool {
-        self.dragged.is_some()
-    }
-
-    /// Its top-left corner on a `width` x `height` screen, always wholly on the screen (a screen too small
-    /// for it puts it at the margin).
-    pub fn position(&self, width: f32, height: f32) -> (f32, f32) {
-        let (x, y) = match self.dragged {
-            Some(at) => at,
-            None => {
-                let x = match self.side {
-                    HandleSide::Left => Self::MARGIN,
-                    HandleSide::Right => width - Self::SIZE - Self::MARGIN,
-                };
-                (x, Self::MARGIN + self.along * travel(height))
-            }
-        };
-        (clamp_on(x, width), clamp_on(y, height))
-    }
-
-    /// A finger moved it by (`dx`, `dy`) on a `width` x `height` screen.
-    pub fn drag(&mut self, dx: f32, dy: f32, width: f32, height: f32) {
-        let (x, y) = self.position(width, height);
-        self.dragged = Some((clamp_on(x + dx, width), clamp_on(y + dy, height)));
-    }
-
-    /// The finger let go: it rests on the nearer edge, where it was along it.
-    pub fn drop(&mut self, width: f32, height: f32) {
-        let Some((x, y)) = self.dragged.take() else {
-            return;
-        };
-        self.side = if x + Self::SIZE / 2.0 < width / 2.0 {
-            HandleSide::Left
-        } else {
-            HandleSide::Right
-        };
-        let travel = travel(height);
-        self.along = if travel > 0.0 {
-            ((y - Self::MARGIN) / travel).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-    }
-}
-
-/// How far the handle's top can move along an edge `length` points long.
-fn travel(length: f32) -> f32 {
-    (length - KeyboardHandle::SIZE - 2.0 * KeyboardHandle::MARGIN).max(0.0)
-}
-
-/// `at` kept so the handle lies wholly on an edge `length` points long, inside the margins.
-fn clamp_on(at: f32, length: f32) -> f32 {
-    at.clamp(
-        KeyboardHandle::MARGIN,
-        KeyboardHandle::MARGIN + travel(length),
-    )
-}
-
 /// The US-layout key for a character, and whether it needs Shift. None for characters no key types.
 pub fn char_key(c: char) -> Option<(Key, bool)> {
     #[rustfmt::skip]
@@ -369,8 +268,6 @@ pub struct MobileKeys {
     latched: BTreeSet<ExtraKey>,
     /// The ⋯ panel is open (only while the soft keyboard is shown).
     more: bool,
-    /// Where the keyboard handle is, for this Stream.
-    handle: KeyboardHandle,
 }
 
 impl MobileKeys {
@@ -409,16 +306,6 @@ impl MobileKeys {
     pub fn toggle_more(&mut self) -> bool {
         self.more = !self.more;
         self.more
-    }
-
-    /// The keyboard handle, drawn while the soft keyboard is hidden.
-    pub fn handle(&self) -> KeyboardHandle {
-        self.handle
-    }
-
-    /// The handle moved (dragged or let go).
-    pub fn set_handle(&mut self, handle: KeyboardHandle) {
-        self.handle = handle;
     }
 
     /// A tap on a ⋯ panel button. A key is sent as a tap with the latched modifiers. Ctrl+Alt+Del is sent as
