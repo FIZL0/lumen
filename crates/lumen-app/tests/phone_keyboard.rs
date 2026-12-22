@@ -1,18 +1,12 @@
-//! The phone keyboard of option A (docs/ux.md): the ⋯ panel's keys, the keyboard handle's position, and the
+//! The phone keyboard of option A (docs/ux.md): the ⋯ panel's keys, and the
 //! three-finger tap that opens the soft keyboard. And where the keyboard toolbar sits for each keyboard height
 //! (its buttons and scrolling are tested where it is drawn, `shell/overlay/extra_keys.rs`).
 
 use lumen_app::keymap::HostKeyboard;
-use lumen_app::mobile_keys::{
-    ExtraKey, HandleSide, KeyboardHandle, MobileKeys, MoreKey, NAV_KEYS, more_keys,
-};
+use lumen_app::mobile_keys::{ExtraKey, MobileKeys, MoreKey, NAV_KEYS, more_keys};
 use lumen_app::soft_keyboard::toolbar_bottom;
 use lumen_input::{Action, Bindings, Gesture, GestureMap, InputConfig, TouchCommand};
 use lumen_proto::input::{Key as HostKey, Modifiers, key_packet};
-
-/// An upright phone's safe area, in points.
-const W: f32 = 390.0;
-const H: f32 = 800.0;
 
 /// What follows the Key combos in the panel.
 fn plain_keys() -> Vec<MoreKey> {
@@ -155,100 +149,6 @@ fn the_more_panel_opens_on_the_docked_toolbar_and_closes_with_the_keyboard() {
         !mk.more_shown(),
         "and it stays closed when the keyboard comes back"
     );
-}
-
-#[test]
-fn handle_starts_on_the_right_edge_a_little_below_the_middle() {
-    let h = KeyboardHandle::default();
-    assert_eq!(h.side(), HandleSide::Right);
-    let (x, y) = h.position(W, H);
-    assert_eq!(x, W - KeyboardHandle::SIZE - KeyboardHandle::MARGIN);
-    let centre = y + KeyboardHandle::SIZE / 2.0;
-    assert!(centre > H * 0.45 && centre < H * 0.6, "{centre}");
-}
-
-#[test]
-fn handle_drags_along_its_edge_and_stays_on_screen() {
-    let mut h = KeyboardHandle::default();
-    let (x0, y0) = h.position(W, H);
-    h.drag(0.0, -100.0, W, H);
-    assert!(h.is_dragged());
-    assert_eq!(h.position(W, H), (x0, y0 - 100.0));
-    h.drop(W, H);
-    assert!(!h.is_dragged());
-    assert_eq!(h.side(), HandleSide::Right);
-    let (x, y) = h.position(W, H);
-    assert_eq!(x, x0);
-    assert!((y - (y0 - 100.0)).abs() < 0.01, "{y}");
-
-    // Far past the top and the right: it stops at the margins.
-    h.drag(500.0, -5000.0, W, H);
-    assert_eq!(
-        h.position(W, H),
-        (
-            W - KeyboardHandle::SIZE - KeyboardHandle::MARGIN,
-            KeyboardHandle::MARGIN
-        )
-    );
-    h.drop(W, H);
-    assert_eq!(h.position(W, H).1, KeyboardHandle::MARGIN);
-    // And past the bottom.
-    h.drag(0.0, 5000.0, W, H);
-    h.drop(W, H);
-    assert_eq!(
-        h.position(W, H).1,
-        H - KeyboardHandle::SIZE - KeyboardHandle::MARGIN
-    );
-}
-
-#[test]
-fn handle_dropped_past_the_middle_moves_to_the_other_edge() {
-    let mut h = KeyboardHandle::default();
-    h.drag(-(W / 2.0), 0.0, W, H);
-    h.drop(W, H);
-    assert_eq!(h.side(), HandleSide::Left);
-    assert_eq!(h.position(W, H).0, KeyboardHandle::MARGIN);
-    // Not quite back across the middle: it stays on the left.
-    h.drag(W / 2.0 - KeyboardHandle::SIZE, 0.0, W, H);
-    h.drop(W, H);
-    assert_eq!(h.side(), HandleSide::Left);
-    h.drag(W / 2.0, 0.0, W, H);
-    h.drop(W, H);
-    assert_eq!(h.side(), HandleSide::Right);
-}
-
-#[test]
-fn handle_keeps_its_place_along_the_edge_when_the_phone_turns() {
-    let mut h = KeyboardHandle::default();
-    h.drag(0.0, 200.0, W, H);
-    h.drop(W, H);
-    let (_, y) = h.position(W, H);
-    let along =
-        (y - KeyboardHandle::MARGIN) / (H - KeyboardHandle::SIZE - 2.0 * KeyboardHandle::MARGIN);
-    // Landscape: the same share of the way down the right edge.
-    let (lw, lh) = (H, W);
-    let (lx, ly) = h.position(lw, lh);
-    assert_eq!(lx, lw - KeyboardHandle::SIZE - KeyboardHandle::MARGIN);
-    let l_along =
-        (ly - KeyboardHandle::MARGIN) / (lh - KeyboardHandle::SIZE - 2.0 * KeyboardHandle::MARGIN);
-    assert!((along - l_along).abs() < 0.001, "{along} vs {l_along}");
-    // A screen smaller than the handle puts it at the margin, never off the top-left.
-    assert_eq!(
-        h.position(20.0, 20.0),
-        (KeyboardHandle::MARGIN, KeyboardHandle::MARGIN)
-    );
-}
-
-#[test]
-fn moving_the_handle_is_kept_with_the_keyboard_state() {
-    let mut mk = MobileKeys::new();
-    let mut h = mk.handle();
-    h.drag(-300.0, 0.0, W, H);
-    h.drop(W, H);
-    mk.set_handle(h);
-    mk.toggle_soft_keyboard();
-    mk.toggle_soft_keyboard();
-    assert_eq!(mk.handle().side(), HandleSide::Left);
 }
 
 #[test]
