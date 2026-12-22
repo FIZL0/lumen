@@ -72,6 +72,14 @@ impl LumenApp {
             if let Some(at) = s.trackpad.deadline() {
                 deadline = Some(deadline.map_or(at, |d| d.min(at)));
             }
+            if result.zoomed {
+                // Moves held back at the left edge went out now, and the zoom followed the pointer.
+                let zoom = s.trackpad.zoom();
+                if let Some(w) = &mut self.win {
+                    w.gpu.presenter.zoom = zoom;
+                }
+                self.redraw();
+            }
             self.send(result.packets);
         }
         event_loop.set_control_flow(match deadline {
