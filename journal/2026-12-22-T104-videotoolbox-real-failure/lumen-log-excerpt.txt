@@ -1,0 +1,40 @@
+bad range for [%p] got [offs:6 len:0 within:0]>. While not abnormal for debuggers, this increases system memory footprint until the target exits.
+<<<< VT-DS >>>> VTDecompressionSessionCreateWithOptions: [0x10bbd8d20:DS/WID] new decompression session: codec avc1
+2026-12-22T07:26:42.698290Z DEBUG lumen_decode::videotoolbox: VideoToolbox session for H264, NV12
+2026-12-22T07:26:42.698350Z  WARN lumen_decode::videotoolbox: T104 damage plan: one frame at 8s, every frame 20s..24s
+2026-12-22T07:26:50.704660Z  WARN lumen_decode::videotoolbox: T104 damaged frame #0 at 8.01s (the single one; NAL types [1, 1], 428 bytes)
+2026-12-22T07:26:50.707746Z DEBUG lumen_app::decode_feed: decode: decoder error: VideoToolbox decode failed: OSStatus -12909 in place of a picture
+2026-12-22T07:26:50.707769Z  WARN lumen_app::session: T104 decode asks for an IDR frame (frame 484, reset false, reopen false)
+2026-12-22T07:27:02.703938Z  WARN lumen_decode::videotoolbox: T104 damaged frame #1 at 20.01s (burst; NAL types [1, 1], 295 bytes)
+2026-12-22T07:27:02.705491Z DEBUG lumen_app::decode_feed: decode: decoder error: VideoToolbox decode failed: OSStatus -12909 in place of a picture
+2026-12-22T07:27:02.705532Z  WARN lumen_app::session: T104 decode asks for an IDR frame (frame 1205, reset false, reopen false)
+2026-12-22T07:27:02.728844Z  WARN lumen_decode::videotoolbox: T104 damaged frame #2 at 20.03s (burst; NAL types [5, 5], 16424 bytes)
+2026-12-22T07:27:02.730529Z DEBUG lumen_app::decode_feed: decode: decoder error: VideoToolbox decode failed: OSStatus -12909 in place of a picture
+2026-12-22T07:27:02.730563Z DEBUG lumen_app::decode_feed: decode: decoder error: VideoToolbox decode failed: OSStatus -12909; resetting the decoder
+<<<< VT-DS >>>> VTDecompressionSessionInvalidate: [0x10bbd8d20:DS/WID] invalidating decompression session
+<<<< VT-DS >>>> vtDecompressionSessionFinalize: [0x10bbd8d20:DS/WID] finalizing decompression session
+2026-12-22T07:27:02.731235Z  WARN lumen_app::session: T104 decode asks for an IDR frame (frame 1207, reset true, reopen false)
+<<<< VT-DS >>>> VTDecompressionSessionCreateWithOptions: [0x10bbd8d20:DS/GSZ] new decompression session: codec avc1
+2026-12-22T07:27:02.752182Z DEBUG lumen_decode::videotoolbox: VideoToolbox session for H264, NV12
+2026-12-22T07:27:02.752301Z  WARN lumen_decode::videotoolbox: T104 damaged frame #3 at 20.05s (burst; NAL types [5, 5], 16715 bytes)
+2026-12-22T07:27:02.755119Z DEBUG lumen_app::decode_feed: decode: decoder error: VideoToolbox decode failed: OSStatus -12909 in place of a picture
+2026-12-22T07:27:02.755136Z  WARN lumen_app::decode_feed: decode: decoder error: VideoToolbox decode failed: OSStatus -12909 again after a reset; making a new decoder
+<<<< VT-DS >>>> VTDecompressionSessionInvalidate: [0x10bbd8d20:DS/GSZ] invalidating decompression session
+<<<< VT-DS >>>> vtDecompressionSessionFinalize: [0x10bbd8d20:DS/GSZ] finalizing decompression session
+2026-12-22T07:27:02.755670Z  WARN lumen_app::session: T104 decode asks for an IDR frame (frame 1209, reset false, reopen true)
+<<<< VT-DS >>>> VTDecompressionSessionCreateWithOptions: [0x10bbd8d20:DS/YSE] new decompression session: codec avc1
+2026-12-22T07:27:02.784215Z DEBUG lumen_decode::videotoolbox: VideoToolbox session for H264, NV12
+2026-12-22T07:27:02.784334Z  WARN lumen_decode::videotoolbox: T104 damaged frame #4 at 20.09s (burst; NAL types [5, 5], 17161 bytes)
+2026-12-22T07:27:02.787037Z DEBUG lumen_app::decode_feed: decode: decoder error: VideoToolbox decode failed: OSStatus -12909 in place of a picture
+2026-12-22T07:27:02.787053Z DEBUG lumen_app::decode_feed: decode: decoder error: VideoToolbox decode failed: OSStatus -12909; resetting the decoder
+<<<< VT-DS >>>> VTDecompressionSessionInvalidate: [0x10bbd8d20:DS/YSE] invalidating decompression session
+<<<< VT-DS >>>> vtDecompressionSessionFinalize: [0x10bbd8d20:DS/YSE] finalizing decompression session
+2026-12-22T07:27:02.787517Z  WARN lumen_app::session: T104 decode asks for an IDR frame (frame 1212, reset true, reopen false)
+<<<< VT-DS >>>> VTDecompressionSessionCreateWithOptions: [0x10bbd8d20:DS/DJM] new decompression session: codec avc1
+2026-12-22T07:27:02.816646Z DEBUG lumen_decode::videotoolbox: VideoToolbox session for H264, NV12
+2026-12-22T07:27:02.816766Z  WARN lumen_decode::videotoolbox: T104 damaged frame #5 at 20.12s (burst; NAL types [5, 5], 17256 bytes)
+2026-12-22T07:27:02.819554Z DEBUG lumen_app::decode_feed: decode: decoder error: VideoToolbox decode failed: OSStatus -12909 in place of a picture
+2026-12-22T07:27:02.819572Z  WARN lumen_app::decode_feed: decode: decoder error: VideoToolbox decode failed: OSStatus -12909 again after a reset; making a new decoder
+<<<< VT-DS >>>> VTDecompressionSessionInvalidate: [0x10bbd8d20:DS/DJM] invalidating decompression session
+<<<< VT-DS >>>> vtDecompressionSessionFinalize: [0x10bbd8d20:DS/DJM] finalizing decompression session
+2026-12-22T07:27:02.819974Z  WARN lumen_app::session: T104 decode asks for an IDR frame (frame 1215, reset false, reopen true)
