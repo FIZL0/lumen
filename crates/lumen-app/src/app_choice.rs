@@ -38,14 +38,31 @@ pub fn set_app(settings: &mut Settings, unique_id: &str, app: Option<String>) ->
 /// The app to stream from `apps`: the saved one when the Host still lists it (same title, else the same title
 /// in another case), else Desktop, else the first app.
 pub fn pick_app<'a>(apps: &'a [App], saved: Option<&str>) -> Option<&'a App> {
+    let listed = || apps.iter().filter(|a| !a.is_permission_denied());
     let chosen = saved.and_then(|title| {
-        let mut listed = apps.iter().filter(|a| !a.is_permission_denied());
-        listed
-            .clone()
+        listed()
             .find(|a| a.title == title)
-            .or_else(|| listed.find(|a| a.title.eq_ignore_ascii_case(title)))
+            .or_else(|| listed().find(|a| a.title.eq_ignore_ascii_case(title)))
     });
-    chosen.or_else(|| hosts::pick_desktop(apps))
+    let default = || {
+        listed()
+            .find(|a| a.title.eq_ignore_ascii_case("Desktop"))
+            .or_else(|| listed().next())
+    };
+    // Only Apollo's placeholder: it is what Desktop was before an app could be chosen.
+    chosen.or_else(default).or_else(|| hosts::pick_desktop(apps))
+}
+
+/// What the default streams, as the app row names it: "Desktop (default)", or the Host's first app when `known`
+/// lists no Desktop.
+pub fn default_label(known: Option<&[String]>) -> String {
+    let list = known.unwrap_or_default();
+    match list.first() {
+        Some(first) if !list.iter().any(|t| t.eq_ignore_ascii_case("Desktop")) => {
+            format!("{first} (default)")
+        }
+        _ => DEFAULT_LABEL.to_string(),
+    }
 }
 
 /// The titles Host details offers, in the Host's order: every app it lists but Apollo's placeholder for a
@@ -58,12 +75,14 @@ pub fn choices(apps: &[App]) -> Vec<String> {
 }
 
 /// What the app row shows for this saved choice: the default's label with none, the title when `known` lists
-/// it (or no list is known yet), else the title marked as gone, which streams Desktop.
+/// it (or no list is known yet), else the title marked as gone, which streams the default.
 pub fn label(saved: Option<&str>, known: Option<&[String]>) -> String {
     match (saved, known) {
-        (None, _) => DEFAULT_LABEL.to_string(),
+        (None, _) => default_label(known),
         (Some(title), Some(list)) if !list.iter().any(|t| t.eq_ignore_ascii_case(title)) => {
-            format!("{title} (gone: Desktop)")
+            let default = default_label(known);
+            let default = default.trim_end_matches(" (default)");
+            format!("{title} (gone: {default})")
         }
         (Some(title), _) => title.to_string(),
     }

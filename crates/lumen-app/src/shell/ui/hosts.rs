@@ -568,11 +568,10 @@ impl HostsScreen {
             self.sheet = None;
         }
         // Once each time the sheet opens, while it shows a paired Host that is on: what it lists now.
-        if action.is_none() && self.sheet.is_some() && !self.apps_asked {
+        let can_ask = row.paired && row.online && !row.unique_id.is_empty();
+        if action.is_none() && self.sheet.is_some() && !self.apps_asked && can_ask {
             self.apps_asked = true;
-            if row.paired && row.online && !row.unique_id.is_empty() {
-                return Some(HostsAction::ListApps(row_key(row)));
-            }
+            return Some(HostsAction::ListApps(row_key(row)));
         }
         action
     }
@@ -608,10 +607,11 @@ fn app_host_ui(
     egui::ComboBox::from_id_salt(("app-host", &host.unique_id))
         .selected_text(text)
         .show_ui(ui, |ui| {
-            ui.selectable_value(&mut own, None, app_choice::DEFAULT_LABEL);
-            // The Host's own Desktop is what the default streams: it is not offered twice.
+            let default = app_choice::default_label(known);
+            ui.selectable_value(&mut own, None, &default);
+            // The app the default streams is not offered twice.
             let titles = known.unwrap_or_default().iter();
-            for title in titles.filter(|t| !t.eq_ignore_ascii_case("Desktop")) {
+            for title in titles.filter(|t| !default.starts_with(&format!("{t} ("))) {
                 ui.selectable_value(&mut own, Some(title.clone()), title);
             }
         });

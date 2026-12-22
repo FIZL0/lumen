@@ -54,6 +54,26 @@ fn apollos_placeholder_is_never_offered_or_picked() {
     assert_eq!(app_choice::choices(&apps), vec!["Desktop".to_string()]);
     let picked = app_choice::pick_app(&apps, Some("Permission denied")).unwrap();
     assert_eq!(picked.id, 1);
+    // With no Desktop, a gone app falls back to the first real app, not the placeholder.
+    let no_desktop = vec![
+        app(APOLLO_PERMISSION_DENIED_APP_ID, "Permission denied"),
+        app(7, "Notepad"),
+    ];
+    assert_eq!(app_choice::pick_app(&no_desktop, Some("Gone")).unwrap().id, 7);
+}
+
+#[test]
+fn the_default_is_named_after_what_it_streams() {
+    assert_eq!(app_choice::default_label(None), DEFAULT_LABEL);
+    let no_desktop = vec!["Notepad".to_string(), "Paint".to_string()];
+    assert_eq!(
+        app_choice::default_label(Some(&no_desktop)),
+        "Notepad (default)"
+    );
+    assert_eq!(
+        app_choice::label(Some("Gone"), Some(&no_desktop)),
+        "Gone (gone: Notepad)"
+    );
 }
 
 #[test]

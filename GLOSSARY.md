@@ -442,3 +442,10 @@ _Said_: icon
 _On screen_: (a small picture beside an Edge menu option, no words of its own)
 _In code_: look::icons::Glyph, icons::paint, edge_menu::icon
 _Avoid_: glyph (in text for people), symbol, emoji
+
+**App choice**:
+The app of a Host's applist that a Connect to that Host starts; Desktop when none is chosen or the chosen one is gone
+_Said_: which app a Host streams
+_On screen_: App (Host details), Desktop (default)
+_In code_: app_choice, Settings::app_hosts, app_host_ui, HostsAction::ListApps
+_Avoid_: game, program, title
