@@ -6,9 +6,9 @@ Goal: have the headless desktop check press a Host key combo (F69) from the Chea
 
 ## What was done
 
-- `scripts/desktop-check.sh`, first (Wayland) Stream: the check's lumen.toml gets a `[[settings.host_combos]]` with `keys = "Super+D"`. The virtual keyboard holds the prefix Ctrl+Alt+Shift for 2 s; a screenshot (target/desktop-check/sheet.png) shows the Cheat sheet, and its text, read back with tesseract, must hold a row "0 Super+D" under "Host key combos". Then 0 is pressed with the prefix held.
+- `scripts/desktop-check.sh`, first (Wayland) Stream: the check's lumen.toml gets a `[[settings.host_combos]]` with `keys = "Super+D"`. A virtual keyboard fed step by step (started and ready before the prefix goes down) holds the prefix Ctrl+Alt+Shift; 1.5 s later a screenshot (target/desktop-check/sheet.png) shows the Cheat sheet, and its text, read back with tesseract, must hold a row "0 Super+D" under "Host key combos". Then 0 is pressed with the prefix held.
 - The script's `need` list now includes tesseract.
-- Full run: 52 pass lines, exit 0.
+- Three full runs (the last with the review fixes): 51 pass lines each, exit 0.
 - docs/checks.md: the desktop group has a new F69 line and a T100 run line.
 
 ## What was seen
@@ -20,10 +20,10 @@ Goal: have the headless desktop check press a Host key combo (F69) from the Chea
 
 ## What failed
 
-- A first draft of the digit check matched any lone 0 anywhere on the screen, so the date on the Host's terminal could match. It is tightened to the row "0 Super+D" under "Host key combos".
+- A first draft of the digit check matched any lone 0 anywhere on the screen, so the date on the Host's terminal could match. It is tightened to the row "0 Super+D" within three lines under "Host key combos".
+- The first draft started a one-shot `vkbd.py` in the background and took the screenshot 1.8 s later; the spec review pointed out that `uv run` start-up eats into that, so a slow start could miss the sheet. It now uses one keyboard started (and ready) first and fed steps through a pipe.
 
 ## Not verified
 
 - Host key combos under Xwayland and Xvfb: the combo step was not added there, since the brief asked for the Wayland Stream's window handling.
 - The person's own Hyprland: the check runs in headless sway.
-- The final, tightened regex was checked against the run's OCR text file, not by a second full run.

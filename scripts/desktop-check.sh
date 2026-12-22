@@ -15,11 +15,11 @@
 #      then nothing. Then keys from scripts/desktop-check/vkbd.py, a virtual keyboard with the standard keymap:
 #      A, Super+T, Alt+Tab, Super+Esc. With the grab on, no marker may appear, and the Host's debug log must
 #      show A, Super (LeftSuper), Tab with Alt held, and Esc.
+#      Then the Host key combo Super+D from lumen.toml: hold the prefix, the Cheat sheet must list it with
+#      digit 0 (read back with tesseract); press 0, and the Host must get Super down, D down, D up, Super up
+#      once, no 0 key, and nothing left held.
 #      Then the mouse from scripts/desktop-check/vpointer.py, one virtual pointer made before the Stream and put
-#      on the window: relative motion, a left click and a wheel scroll.
-#      Before the mouse, the Host key combo Super+D from lumen.toml: hold the prefix, the Cheat sheet must list
-#      it with digit 0 (read back with tesseract); press 0, and the Host must get Super down, D down, D up,
-#      Super up once, no 0 key, and nothing left held. With Input grab on (the pointer locked),
+#      on the window: relative motion, a left click and a wheel scroll. With Input grab on (the pointer locked),
 #      the Host's debug log must show relative mouse moves, a left button down and up, and a scroll.
 #   4. Second Stream: a screenshot at 4 s, where the hint must not show.
 #   5. X11: a third Stream with no Wayland display, so lumen opens its window through sway's Xwayland and grabs
@@ -103,11 +103,13 @@ sway_pid=""
 lumen_pid=""
 host_up=""
 pointer_pid=""
+kbd_pid=""
 xvfb_pid=""
 cleanup() {
   [ -z "$lumen_pid" ] || kill "$lumen_pid" 2>/dev/null || true
   [ -z "$xvfb_pid" ] || kill "$xvfb_pid" 2>/dev/null || true
   [ -z "$pointer_pid" ] || kill "$pointer_pid" 2>/dev/null || true
+  [ -z "$kbd_pid" ] || kill "$kbd_pid" 2>/dev/null || true
   [ -z "$sway_pid" ] || kill "$sway_pid" 2>/dev/null || true
   rm -rf -- "$run"
   [ -z "$host_up" ] || "$here/test-host/down.sh" >/dev/null 2>&1 || true
@@ -231,19 +233,27 @@ say "Host key combo (Super+D on the prefix and 0)"
 shot sheet-before
 since="$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)"
 # KEY_LEFTCTRL 29, KEY_LEFTALT 56, KEY_LEFTSHIFT 42, KEY_0 11. The sheet shows after the prefix is held 500 ms.
-keys down:29 down:56 down:42 wait:2000 tap:11 wait:300 up:42 up:56 up:29 wait:800 &
-combo_keys=$!
-sleep 1.8
+# One keyboard that takes its steps from a pipe, made and ready before the prefix goes down, so the screenshot
+# is taken while the prefix is held, whatever the keyboard's start-up costs.
+start_device vkbd -
+kbd_pid=$device_pid
+feed vkbd down:29 || true
+feed vkbd down:56 || true
+feed vkbd down:42 || true
+sleep 1.5
 shot sheet
-wait "$combo_keys" || true
+for step in tap:11 wait:300 up:42 up:56 up:29 wait:800; do feed vkbd "$step" || true; done
+kill "$kbd_pid" 2>/dev/null || true
+wait "$kbd_pid" 2>/dev/null || true
+kbd_pid=""
 check "$(above "$(differs sheet-before sheet 1920x1080+0+0)" 0.02)" "holding the prefix showed the Cheat sheet"
 # The sheet's text, read back: the combo's keys and its digit must be on it.
 sheet_text="$(magick "$out/sheet.png" -colorspace gray -resize 200% "$out/sheet-ocr.png" &&
   tesseract "$out/sheet-ocr.png" - 2>/dev/null | tee "$out/sheet.txt" || true)"
 grep -qE 'Super ?\+ ?D' <<<"$sheet_text" && listed=1 || listed=0
 check "$listed" "the Cheat sheet lists the Host key combo Super+D (text in $out/sheet.txt)"
-grep -qE '^0 +Super ?\+ ?D' <<<"$sheet_text" && digit=1 || digit=0
-check "$digit" "the Cheat sheet gives it the digit 0 (a row \"0 Super+D\")"
+grep -A3 'Host key combos' <<<"$sheet_text" | grep -qE '^0 +Super ?\+ ?D' && digit=1 || digit=0
+check "$digit" "the Cheat sheet gives it the digit 0 (a row \"0 Super+D\" under \"Host key combos\")"
 docker logs --since "$since" "$TEST_HOST_NAME" 2>&1 | grep -A4 -- '--begin keyboard packet--' |
   grep -E 'keyAction|keyCode|modifiers' | paste - - - >"$out/host-keys-combo.txt" || true
 # The Super and D packets in order, as "down 805B" lines (keyAction 3 is down, 4 is up).
