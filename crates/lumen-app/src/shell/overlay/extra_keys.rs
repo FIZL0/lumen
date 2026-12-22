@@ -39,6 +39,26 @@ const ROW_HEIGHT: f32 = 44.0;
 const INSET: egui::Vec2 = egui::vec2(2.0, 4.0);
 /// Between a button's drawn edge and its text.
 const PADDING: f32 = 8.0;
+/// How long the More keys row takes to slide up out of the toolbar, or back down into it, in seconds.
+const MORE_SLIDE_TIME: f32 = 0.2;
+
+/// How far open the More keys row is, from 0 (hidden behind the extra-keys row) to 1 (wholly shown), eased:
+/// quick at first and settling at the end, both ways. Changes over [`MORE_SLIDE_TIME`] after ⋯ is tapped; the
+/// first frame shows it as it is.
+fn more_opened(ctx: &egui::Context, shown: bool) -> f32 {
+    ctx.animate_bool_with_time_and_easing(
+        egui::Id::unique("lumen-more-keys-opened"),
+        shown,
+        MORE_SLIDE_TIME,
+        egui::emath::easing::cubic_out,
+    )
+}
+
+/// How far below its open place the More keys row is drawn when it is `opened` that far: a whole row (hidden
+/// behind the extra-keys row) when closed, none when open.
+fn more_offset(opened: f32) -> f32 {
+    (1.0 - opened.clamp(0.0, 1.0)) * ROW_HEIGHT
+}
 
 /// Draws the toolbar on top of a soft keyboard `height` points high now, or docked at the bottom of the safe
 /// area once the soft keyboard is hidden and gone: the button tapped in this frame, if any, and the drawn rect
@@ -69,9 +89,9 @@ fn show_buttons(
     let screen = ctx.viewport_rect();
     let safe = ctx.content_rect();
     let bottom = toolbar_bottom(screen.bottom(), safe.bottom(), height);
-    let rows = if keys.more_shown() { 2.0 } else { 1.0 };
+    let opened = more_opened(ctx, keys.more_shown());
     let toolbar = egui::Rect::from_min_max(
-        egui::pos2(screen.left(), bottom - rows * ROW_HEIGHT),
+        egui::pos2(screen.left(), bottom - (2.0 * ROW_HEIGHT - more_offset(opened))),
         egui::pos2(screen.right(), bottom),
     );
     let mut buttons = Buttons {
@@ -94,11 +114,8 @@ fn show_buttons(
                 egui::pos2(safe.right(), bottom),
             );
             // Each row is a bar of iOS 5's keyboard ground, whatever the phone's theme.
-            for up in 0..rows as usize {
-                let row = row.translate(egui::vec2(0.0, -ROW_HEIGHT * up as f32));
-                let bar = egui::Rect::from_x_y_ranges(toolbar.x_range(), row.y_range());
-                ios5::paint_keyboard_ground(ui.painter(), bar);
-            }
+            let bar = egui::Rect::from_x_y_ranges(toolbar.x_range(), row.y_range());
+            ios5::paint_keyboard_ground(ui.painter(), bar);
             let (scrolled, hide) =
                 row.split_left_right_at_x((row.right() - ROW_HEIGHT).max(row.left()));
             scroll_row(ui, "row", scrolled, |ui| {
@@ -110,12 +127,21 @@ fn show_buttons(
             ui.scope_builder(egui::UiBuilder::new().max_rect(hide), |ui| {
                 buttons.add(ui, Tap::Toggle, false);
             });
-            if keys.more_shown() {
-                scroll_row(
-                    ui,
-                    "more",
-                    row.translate(egui::vec2(0.0, -ROW_HEIGHT)),
-                    |ui| {
+            if opened > 0.0 {
+                // It slides up from behind the extra-keys row and fades in; on its way back down it takes no
+                // taps.
+                let place = row.translate(egui::vec2(0.0, more_offset(opened) - ROW_HEIGHT));
+                let above = egui::Rect::from_x_y_ranges(
+                    toolbar.x_range(),
+                    egui::Rangef::new(toolbar.top(), row.top()),
+                );
+                ui.scope(|ui| {
+                    ui.multiply_opacity(opened);
+                    ui.set_clip_rect(above);
+                    let bar = egui::Rect::from_x_y_ranges(toolbar.x_range(), place.y_range());
+                    ios5::paint_keyboard_ground(ui.painter(), bar);
+                    buttons.inert = !keys.more_shown();
+                    scroll_row(ui, "more", place, |ui| {
                         // First: the person made them to have them at hand.
                         for i in 0..combos.len() {
                             buttons.add(ui, Tap::HostCombo(i), false);
@@ -123,8 +149,9 @@ fn show_buttons(
                         for key in more_keys(bindings) {
                             buttons.add(ui, Tap::MoreKey(key), false);
                         }
-                    },
-                );
+                    });
+                    buttons.inert = false;
+                });
             }
         });
     (buttons.tap, buttons.drawn, toolbar)
@@ -148,6 +175,8 @@ struct Buttons<'a> {
     refused: Refused,
     combos: &'a [HostCombo],
     tap: Option<Tap>,
+    /// The buttons added now take no tap: the More keys row on its way down.
+    inert: bool,
     drawn: Vec<(Tap, egui::Rect)>,
 }
 
@@ -165,8 +194,12 @@ impl Buttons<'_> {
             egui::Color32::PLACEHOLDER,
         );
         let width = (text.size().x + 2.0 * (PADDING + INSET.x)).max(ROW_HEIGHT);
-        let (rect, response) =
-            ui.allocate_exact_size(egui::vec2(width, ROW_HEIGHT), egui::Sense::click());
+        let sense = if self.inert {
+            egui::Sense::hover()
+        } else {
+            egui::Sense::click()
+        };
+        let (rect, response) = ui.allocate_exact_size(egui::vec2(width, ROW_HEIGHT), sense);
         let off = matches!(which, Tap::MoreKey(MoreKey::Combo(a)) if self.refused.refuses(a));
         let blue = !off && (selected || response.is_pointer_button_down_on());
         let painter = ui.painter();
@@ -448,6 +481,119 @@ mod tests {
     }
 
     #[test]
+    fn the_more_keys_row_is_a_row_lower_when_closed_and_in_place_when_open() {
+        assert_eq!(more_offset(0.0), ROW_HEIGHT);
+        assert_eq!(more_offset(0.5), ROW_HEIGHT / 2.0);
+        assert_eq!(more_offset(1.0), 0.0);
+        assert_eq!(more_offset(1.5), 0.0);
+        assert_eq!(more_offset(-0.5), ROW_HEIGHT);
+    }
+
+    /// The More keys row's top, and the toolbar's height, in `frames` frames 1/60 s apart, from frame `from` on.
+    fn slide(
+        ctx: &egui::Context,
+        keys: &MobileKeys,
+        from: usize,
+        frames: usize,
+    ) -> Vec<(Option<f32>, f32)> {
+        (0..frames)
+            .map(|i| {
+                let raw = egui::RawInput {
+                    time: Some((from + i) as f64 / 60.0),
+                    ..input(vec![])
+                };
+                let (_, buttons, toolbar) = frame_in(ctx, keys, 336.0, raw);
+                let more = buttons
+                    .iter()
+                    .find(|b| matches!(b.0, Tap::MoreKey(_)))
+                    .map(|b| b.1.top());
+                (more, toolbar.height())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_more_keys_row_slides_up_eased_and_back_down() {
+        let ctx = egui::Context::default();
+        let mut keys = MobileKeys::new();
+        keys.toggle_soft_keyboard();
+        let bottom = SCREEN.y - 336.0;
+        let open_top = bottom - 2.0 * ROW_HEIGHT;
+        // Closed: one row, and no More keys.
+        let closed = slide(&ctx, &keys, 0, 2);
+        assert_eq!(closed, vec![(None, ROW_HEIGHT); 2]);
+
+        // ⋯: 1/60 s later it has come part of the way up, and it is wholly up by 0.2 s and stays.
+        assert!(keys.toggle_more());
+        let opening = slide(&ctx, &keys, 2, 20);
+        let heights: Vec<f32> = opening.iter().map(|f| f.1).collect();
+        assert!(heights[0] > ROW_HEIGHT && heights[0] < 2.0 * ROW_HEIGHT, "{heights:?}");
+        assert!(heights.windows(2).all(|w| w[1] >= w[0]), "only up: {heights:?}");
+        // Eased: quick at first, so most of the way is done in the first half of the time.
+        let half = heights[6] - ROW_HEIGHT;
+        assert!(half > 0.75 * ROW_HEIGHT, "{half} of {ROW_HEIGHT} at 0.1 s");
+        let at = |s: f64| (s * 60.0).round() as usize;
+        assert!(heights[at(0.1)] < 2.0 * ROW_HEIGHT, "not yet up at 0.1 s");
+        for (more, height) in &opening[at(0.2) + 1..] {
+            assert_eq!(*height, 2.0 * ROW_HEIGHT);
+            assert_eq!(*more, Some(open_top));
+        }
+        // The row rides up with the toolbar's top (to the nearest pixel), from behind the extra-keys row.
+        for (more, height) in &opening {
+            let top = more.expect("the More keys are drawn");
+            assert!((top - (bottom - height)).abs() <= 0.5, "{top} under a toolbar {height} high");
+        }
+
+        // ⋯ again: back down the same way, then gone.
+        assert!(!keys.toggle_more());
+        let closing = slide(&ctx, &keys, 22, 20);
+        let down: Vec<f32> = closing.iter().map(|f| f.1).collect();
+        assert!(down[0] < 2.0 * ROW_HEIGHT && down[0] > ROW_HEIGHT, "{down:?}");
+        assert!(down.windows(2).all(|w| w[1] <= w[0]), "only down: {down:?}");
+        assert!(down[6] - ROW_HEIGHT < 0.25 * ROW_HEIGHT, "{down:?}");
+        for frame in &closing[at(0.2) + 1..] {
+            assert_eq!(*frame, (None, ROW_HEIGHT));
+        }
+    }
+
+    #[test]
+    fn the_more_keys_row_takes_no_tap_on_its_way_down() {
+        let ctx = egui::Context::default();
+        let mut keys = MobileKeys::new();
+        keys.toggle_soft_keyboard();
+        keys.toggle_more();
+        let first = Tap::MoreKey(more_keys(&Bindings::default())[0]);
+        let (shown, _) = laid_out(&ctx, &keys, 336.0);
+        let open = rect_of(&shown, first).center();
+        assert_eq!(tap_at(&ctx, &keys, 336.0, open), Some(first));
+        keys.toggle_more();
+        // Where it is a frame into its way down: each frame of the tap takes it a few points lower.
+        let (closing, _) = laid_out(&ctx, &keys, 336.0);
+        let at = rect_of(&closing, first).center();
+        assert!(at.y < SCREEN.y - 336.0 - ROW_HEIGHT, "still above the row: {at:?}");
+        assert_eq!(tap_at(&ctx, &keys, 336.0, at), None);
+    }
+
+    #[test]
+    fn a_flick_keeps_the_more_keys_row_scrolling_after_the_finger_lets_go() {
+        let ctx = egui::Context::default();
+        let mut keys = MobileKeys::new();
+        keys.toggle_soft_keyboard();
+        keys.toggle_more();
+        let first = Tap::MoreKey(more_keys(&Bindings::default())[0]);
+        let left = |b: &[(Tap, egui::Rect)]| rect_of(b, first).left();
+        let (before, _) = laid_out(&ctx, &keys, 336.0);
+        let from = rect_of(&before, first).center();
+        assert_eq!(drag(&ctx, &keys, 336.0, from, -40.0, true), None);
+        let released = left(&frame(&ctx, &keys, 336.0, vec![]).1);
+        for _ in 0..10 {
+            frame(&ctx, &keys, 336.0, vec![]);
+        }
+        let later = left(&frame(&ctx, &keys, 336.0, vec![]).1);
+        assert!(later < released - 1.0, "{later} after {released}");
+    }
+
+    #[test]
     fn a_flick_keeps_scrolling_after_the_finger_lets_go() {
         let ctx = egui::Context::default();
         let mut keys = MobileKeys::new();
@@ -710,7 +856,10 @@ mod tests {
         // ⋯ opens the More keys row above it, docked too.
         let mut keys = keys;
         keys.toggle_more();
-        frame_in(&ctx, &keys, 0.0, upright());
+        // Once it has slid up.
+        for _ in 0..20 {
+            frame_in(&ctx, &keys, 0.0, upright());
+        }
         let (_, _, toolbar) = frame_in(&ctx, &keys, 0.0, upright());
         assert_eq!(toolbar.bottom(), SCREEN.y - 34.0);
         assert_eq!(toolbar.height(), 2.0 * 44.0);
@@ -733,7 +882,8 @@ mod tests {
     }
 
     /// Pictures of the toolbar for a person to look at: hidden (docked at the bottom), shown, shown with Ctrl latched,
-    /// and with the More keys row open, on a phone at 3x, upright and sideways. A grey block stands in for the
+    /// and with the More keys row open (with frames of its slide up and back down), on a phone at 3x, upright and
+    /// sideways. A grey block stands in for the
     /// soft keyboard. Needs a GPU adapter, so it is left out of the test gate; run it with
     /// `LUMEN_SHOT_DIR=<dir> cargo test -p lumen-app --lib extra_keys_pictures -- --ignored`.
     #[test]
@@ -778,7 +928,21 @@ mod tests {
             let bindings = Bindings::default();
             let ctx = egui::Context::default();
             let mut time = 0.0;
-            for name in ["hidden", "shown", "ctrl-latched", "more"] {
+            // The More keys row's slide: one frame each, 40 ms apart, on the way up and on the way down.
+            let names = [
+                "hidden",
+                "shown",
+                "ctrl-latched",
+                "more-opening-1",
+                "more-opening-2",
+                "more-opening-3",
+                "more",
+                "more-closing-1",
+                "more-closing-2",
+                "more-closing-3",
+                "more-closed",
+            ];
+            for name in names {
                 match name {
                     "shown" => {
                         keys.toggle_soft_keyboard();
@@ -786,15 +950,17 @@ mod tests {
                     "ctrl-latched" => {
                         keys.press(ExtraKey::Ctrl, &mut kb);
                     }
-                    "more" => {
+                    "more-opening-1" | "more-closing-1" => {
                         keys.toggle_more();
                     }
                     _ => {}
                 }
+                let sliding = name.contains("-opening-") || name.contains("-closing-");
+                let (frames, step) = if sliding { (1, 0.04) } else { (10, 0.1) };
                 let mut raw = || egui::RawInput {
                     // A second of frames, so the area's fade-in is over.
                     time: Some({
-                        time += 0.1;
+                        time += step;
                         time
                     }),
                     screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, points)),
@@ -810,7 +976,7 @@ mod tests {
                     ..Default::default()
                 };
                 let mut out = egui::FullOutput::default();
-                for _ in 0..10 {
+                for _ in 0..frames {
                     let next = ctx.run_ui(raw(), |ui| {
                         let height = if keys.soft_keyboard_shown() {
                             keyboard
