@@ -39,7 +39,7 @@ built by `cargo-ndk`.
 
 Layout:
 
-- `crates/lumen-app` has `crate-type = ["lib", "cdylib", "staticlib"]`; on Android winit always has
+- `crates/lumen-app` declares only `crate-type = ["lib"]`; the Android build script asks for the cdylib with `cargo rustc --crate-type cdylib`. On Android winit always has
   `android-game-activity`, and `shell/mobile.rs` exports `#[no_mangle] fn android_main(app:
   winit::platform::android::activity::AndroidApp)`, which builds the event loop with
   `EventLoopBuilder::with_android_app` and calls the shared window code. The App shell in `shell/` is re-used
@@ -146,7 +146,7 @@ settings ordinary, and gives the future spot for `UIKeyInput` work (below). `xco
 
 Layout:
 
-- `crates/lumen-app` has `crate-type = ["lib", "cdylib", "staticlib"]` and a C entry point
+- `crates/lumen-app` declares only `crate-type = ["lib"]`, and the iOS build scripts ask for the staticlib with `cargo rustc --crate-type staticlib`; it has a C entry point
   `#[no_mangle] pub extern "C" fn lumen_main()` that builds the winit event loop and runs the shared window
   code (the same refactor as Android).
 - `ios/project.yml` (xcodegen): one app target `Lumen`, bundle id `app.lumen`, iOS 17 deployment, a prebuild

@@ -124,10 +124,13 @@ rusty_enet = "0.4"
 # The mock Host's HTTPS in tests/host_forgot_us.rs.
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 
-# `lib` for the `lumen` binary and the tests; `cdylib` is the liblumen_app.so the Android app loads;
-# `staticlib` is the liblumen_app.a the iOS app links.
+# `lib` only, for the `lumen` binary and the tests. The mobile libraries are built on demand with
+# `cargo rustc --crate-type`: the cdylib liblumen_app.so the Android app loads (scripts/build-android.sh)
+# and the staticlib liblumen_app.a the iOS app links (ios/build-rust.sh, scripts/build-ios-linux.sh).
+# Listing them here would build them on every target, and on Windows MinGW's ld cannot link the cdylib
+# (lumen_app.dll: more than 65535 exports), which stops lumen.exe from building.
 [lib]
-crate-type = ["lib", "cdylib", "staticlib"]
+crate-type = ["lib"]
 
 [[bin]]
 name = "lumen"
