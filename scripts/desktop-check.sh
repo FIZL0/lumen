@@ -15,6 +15,9 @@
 #      then nothing. Then keys from scripts/desktop-check/vkbd.py, a virtual keyboard with the standard keymap:
 #      A, Super+T, Alt+Tab, Super+Esc. With the grab on, no marker may appear, and the Host's debug log must
 #      show A, Super (LeftSuper), Tab with Alt held, and Esc.
+#      Then the Host key combo Super+D from lumen.toml: hold the prefix, the Cheat sheet must list it with
+#      digit 0 (read back with tesseract); press 0, and the Host must get Super down, D down, D up, Super up
+#      once, no 0 key, and nothing left held.
 #      Then the mouse from scripts/desktop-check/vpointer.py, one virtual pointer made before the Stream and put
 #      on the window: relative motion, a left click and a wheel scroll. With Input grab on (the pointer locked),
 #      the Host's debug log must show relative mouse moves, a left button down and up, and a scroll.
@@ -33,7 +36,7 @@
 #
 # Exit status 0 when every step passed, 1 otherwise. Screenshots and logs go to target/desktop-check/.
 #
-# Needs: sway (with Xwayland), grim, ImageMagick (magick), xkbcli, uv (for pywayland and python-xlib), docker,
+# Needs: sway (with Xwayland), grim, ImageMagick (magick), tesseract, xkbcli, uv (for pywayland and python-xlib), docker,
 # and Xvfb (when it is not installed, Arch's xorg-server-xvfb package is fetched into ~/.cache/lumen/), and on
 # Xvfb Mesa's lavapipe (the vulkan-swrast package, fetched the same way).
 # Limits: a headless sway, not the person's Hyprland; Xvfb, not a real X session with a window manager.
@@ -51,7 +54,7 @@ export TEST_HOST_LOG_LEVEL=debug
 
 # shellcheck source=scripts/desktop-check/session.sh
 . "$here/desktop-check/session.sh"
-need sway grim magick xkbcli uv docker
+need sway grim magick xkbcli uv docker tesseract
 # Arch package $1, of the version the system's package database names, unpacked into a cache folder of this
 # user for a tool that is not installed: no root, and it uses the libraries the installed packages already
 # brought. The folder is named after the package file, so a system upgrade fetches the matching new version.
@@ -100,11 +103,13 @@ sway_pid=""
 lumen_pid=""
 host_up=""
 pointer_pid=""
+kbd_pid=""
 xvfb_pid=""
 cleanup() {
   [ -z "$lumen_pid" ] || kill "$lumen_pid" 2>/dev/null || true
   [ -z "$xvfb_pid" ] || kill "$xvfb_pid" 2>/dev/null || true
   [ -z "$pointer_pid" ] || kill "$pointer_pid" 2>/dev/null || true
+  [ -z "$kbd_pid" ] || kill "$kbd_pid" 2>/dev/null || true
   [ -z "$sway_pid" ] || kill "$sway_pid" 2>/dev/null || true
   rm -rf -- "$run"
   [ -z "$host_up" ] || "$here/test-host/down.sh" >/dev/null 2>&1 || true
@@ -143,8 +148,12 @@ start_host
 
 say "pairing a fresh Client identity"
 pair_fresh 'input_grab = "always"
-audio = false'
+audio = false
+
+[[settings.host_combos]]
+keys = "Super+D"'
 grep -q 'input_grab = "always"' "$cfg/lumen/lumen.toml" || fail "lumen.toml lost the input_grab setting"
+grep -q 'keys = "Super+D"' "$cfg/lumen/lumen.toml" || fail "lumen.toml lost the Host key combo"
 
 keys() { timeout 60 uv run -q --no-project --with pywayland python -I "$here/desktop-check/vkbd.py" "$@"; }
 shot() { grim "$out/$1.png"; }
@@ -216,6 +225,49 @@ host_keys() {
   check "$(got 801B '[0-9A-F]*')" "${tag}the Host got Esc"
 }
 key_part "" "" host
+
+# The Host key combo from lumen.toml (Super+D): hold the prefix until the Cheat sheet shows, see the combo listed
+# with digit 0, then press 0. The Host must get Super down, D down, D up, Super up, once each and in that order,
+# never the 0 key, and a key-up for every key-down.
+say "Host key combo (Super+D on the prefix and 0)"
+shot sheet-before
+since="$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)"
+# KEY_LEFTCTRL 29, KEY_LEFTALT 56, KEY_LEFTSHIFT 42, KEY_0 11. The sheet shows after the prefix is held 500 ms.
+# One keyboard that takes its steps from a pipe, made and ready before the prefix goes down, so the screenshot
+# is taken while the prefix is held, whatever the keyboard's start-up costs.
+start_device vkbd -
+kbd_pid=$device_pid
+feed vkbd down:29 || true
+feed vkbd down:56 || true
+feed vkbd down:42 || true
+sleep 1.5
+shot sheet
+for step in tap:11 wait:300 up:42 up:56 up:29 wait:800; do feed vkbd "$step" || true; done
+kill "$kbd_pid" 2>/dev/null || true
+wait "$kbd_pid" 2>/dev/null || true
+kbd_pid=""
+check "$(above "$(differs sheet-before sheet 1920x1080+0+0)" 0.02)" "holding the prefix showed the Cheat sheet"
+# The sheet's text, read back: the combo's keys and its digit must be on it.
+sheet_text="$(magick "$out/sheet.png" -colorspace gray -resize 200% "$out/sheet-ocr.png" &&
+  tesseract "$out/sheet-ocr.png" - 2>/dev/null | tee "$out/sheet.txt" || true)"
+grep -qE 'Super ?\+ ?D' <<<"$sheet_text" && listed=1 || listed=0
+check "$listed" "the Cheat sheet lists the Host key combo Super+D (text in $out/sheet.txt)"
+grep -A3 'Host key combos' <<<"$sheet_text" | grep -qE '^0 +Super ?\+ ?D' && digit=1 || digit=0
+check "$digit" "the Cheat sheet gives it the digit 0 (a row \"0 Super+D\" under \"Host key combos\")"
+docker logs --since "$since" "$TEST_HOST_NAME" 2>&1 | grep -A4 -- '--begin keyboard packet--' |
+  grep -E 'keyAction|keyCode|modifiers' | paste - - - >"$out/host-keys-combo.txt" || true
+# The Super and D packets in order, as "down 805B" lines (keyAction 3 is down, 4 is up).
+seq_got="$(sed -n 's/.*keyAction \[0*\([34]\)\].*keyCode \[\(805B\|8044\)\].*/\1 \2/p' "$out/host-keys-combo.txt" |
+  sed 's/^3/down/; s/^4/up/' | paste -sd, -)"
+[ "$seq_got" = "down 805B,down 8044,up 8044,up 805B" ] && seq_ok=1 || seq_ok=0
+check "$seq_ok" "the Host got Super down, D down, D up, Super up, once (got: ${seq_got:-nothing})"
+grep -q 'keyCode \[8030\]' "$out/host-keys-combo.txt" && zero=1 || zero=0
+check "$((1 - zero))" "the Host got no 0 key"
+# Every key the Host saw go down came up again.
+held="$(awk '{ code = $4; if ($2 ~ /3\]/) n[code]++; else if ($2 ~ /4\]/) n[code]-- }
+  END { for (c in n) if (n[c] != 0) printf "%s ", c }' "$out/host-keys-combo.txt")"
+[ -z "$held" ] && none=1 || none=0
+check "$none" "nothing is left held on the Host (held: ${held:-none})"
 
 # Steps for the virtual pointer; returns once it has run them (it prints "done" per line).
 pointer() { feed vpointer "$*" || true; }
