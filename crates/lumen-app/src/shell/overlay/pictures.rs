@@ -101,7 +101,7 @@ fn stats_lines(ctx: &egui::Context, level: StatsLevel, status: &str, started: bo
 fn overlay_pictures() {
     type Draw = fn(&egui::Context, f32);
     let states: [(&str, Draw); 13] = [
-        ("handle", |ctx, _| {
+        ("toolbar-docked", |ctx, _| {
             extra_keys::show(
                 ctx,
                 &MobileKeys::new(),

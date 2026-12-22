@@ -48,10 +48,6 @@ impl LumenApp {
                 self.run_host_combo(index);
                 Vec::new()
             }
-            overlay::extra_keys::Tap::Handle(handle) => {
-                s.soft_keys.keys.set_handle(handle);
-                Vec::new()
-            }
         };
         self.send(packets);
         if let Some(action) = action {

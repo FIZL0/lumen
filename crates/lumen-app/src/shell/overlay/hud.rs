@@ -7,8 +7,6 @@ use crate::shell::ui::look::ios5;
 
 /// Dark enough for white text over a white desktop.
 const FILL: Color32 = Color32::from_black_alpha(190);
-/// The fill of what a finger holds.
-const HELD: Color32 = Color32::from_black_alpha(225);
 /// The line around it, which shows where it ends over a black desktop.
 const RIM: Color32 = Color32::from_rgba_premultiplied(70, 70, 70, 70);
 
@@ -34,21 +32,6 @@ pub fn show<R>(ui: &mut Ui, margin: i8, body: impl FnOnce(&mut Ui) -> R) -> R {
             body(ui)
         })
         .inner
-}
-
-/// A round HUD filling `rect`, with iOS 5's gloss over its top half, for a button with a white symbol on it.
-pub fn paint_round(painter: &egui::Painter, rect: egui::Rect, held: bool) {
-    let circle = ios5::rounded(rect.shrink(0.5), rect.width() / 2.0);
-    let fill = if held { HELD } else { FILL };
-    painter.add(ios5::gradient(&circle, &[(0.0, fill), (1.0, fill)]));
-    let gloss = [
-        (0.0, Color32::from_white_alpha(60)),
-        (0.5, Color32::from_white_alpha(18)),
-        (0.5, Color32::TRANSPARENT),
-        (1.0, Color32::TRANSPARENT),
-    ];
-    painter.add(ios5::gradient(&circle, &gloss));
-    painter.add(ios5::edge(circle, Color32::from_white_alpha(120)));
 }
 
 #[cfg(test)]

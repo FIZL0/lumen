@@ -253,10 +253,10 @@ These checks were run by a later task, or no longer apply. Nobody needs to do th
 T56 (2026-12-16) ran these on the iPhone 15 Pro rig against the Test host. It read the Host's input from Sunshine's debug log, and the screen from screenshots. The journal (journal/2026-12-15-T56-iphone-checks) has the details.
 
 - Extra-keys row in a Stream (F33): the Host got Esc, Tab, Ctrl+c, Alt+x, Super+e and the four arrows, each with the right modifiers, and the typed text as key presses.
-- Keyboard toolbar after the Soft keyboard is hidden (B8): with Ctrl latched, hiding the keyboard and one tap on the handle bring it back with Ctrl not latched. An iPhone has no swipe-down hide: a swipe on the keyboard is swipe-typing. Going Home and back, iOS shows the keyboard again by itself, with Ctrl still latched.
+- Keyboard toolbar after the Soft keyboard is hidden (B8): with Ctrl latched, hiding the keyboard and one tap on the docked toolbar's keyboard button bring it back with Ctrl not latched. An iPhone has no swipe-down hide: a swipe on the keyboard is swipe-typing. Going Home and back, iOS shows the keyboard again by itself, with Ctrl still latched.
 - Turning the phone (T40, F11): the Host list fits in landscape, and during a Stream the picture follows the turn, upright and fitted.
 - Discovery on the iPhone (F14): a fresh install listed two Hosts on the same LAN, marked Local network.
-- Phone keyboard (F42): the handle drags along the edge and snaps to the nearer side; a three-finger tap opens the Soft keyboard; the ⋯ panel sits above it.
+- Phone keyboard (F42, F74): with the Soft keyboard hidden, the Keyboard toolbar stays docked at the bottom; a three-finger tap opens the Soft keyboard; the ⋯ panel opens with the keyboard hidden too and sits above the toolbar.
 - Edge menu (F43): a swipe in from the left edge opens it, a row (Stats) runs its action and closes it, and a tap beside it closes it. iOS has no system back swipe to compete with it.
 - Settings (F44): open from the Host list and scroll through every group. The Portrait part failed: bug B30 above.
 - One-time PIN form with the Soft keyboard (F46): both fields take typing, the passphrase is masked, and the sheet moves above the keyboard. The pairing itself is in the Apollo group.

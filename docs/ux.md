@@ -40,12 +40,12 @@ B and C were not picked and are kept for the record.
 Nothing is drawn over the desktop. Holding the prefix (Ctrl+Alt+Shift) for 0.5 s shows a cheat sheet of Key
 combos. Letting go hides it.
 
-- Phone: Trackpad mode by default. A draggable keyboard handle. A three-finger tap also opens the keyboard.
+- Phone: Trackpad mode by default. A Keyboard toolbar docked at the bottom while the Soft keyboard is hidden, whose keyboard button opens it. A three-finger tap also opens the keyboard.
   A toolbar with Esc, Tab, Ctrl, Shift, Alt, Super and the arrows, where modifiers stick until the next key. ⋯ opens
   your own combo buttons, Home to PrintScreen and F-keys. A swipe in from the left edge opens the action list.
 - Files (build):
   - `crates/lumen-app/src/shell/ui/{hosts,pair,settings,look}.rs`
-  - `crates/lumen-app/src/shell/overlay/{combo_sheet,stats,extra_keys,handle,edge_menu}.rs`
+  - `crates/lumen-app/src/shell/overlay/{combo_sheet,stats,extra_keys,edge_menu}.rs`
   - `crates/lumen-app/src/shell/touch.rs` and `crates/lumen-app/src/mobile_keys.rs`
   - Actions and gestures from `lumen-input` (F6): `crates/lumen-input/src/gestures.rs`
 - Trade-off: the least to build, and the desktop is never covered. A new user has to learn the prefix first. A
@@ -57,7 +57,7 @@ A slim bar slides down from the top centre when the pointer rests at the top edg
 down from the top. The prefix and cheat sheet still work as in A. The bar hides while Input grab is on, so the
 pointer reaches the Host's top edge.
 
-- Phone: the same toolbar and gestures as A. The bar takes the place of the handle and the edge menu.
+- Phone: the same toolbar and gestures as A. The bar takes the place of the edge menu.
 - Files: A's files, plus `lumen-app/src/overlay/bar.rs` and the edge-hover logic.
 - Trade-off: every action is visible and the pattern is familiar. But the top edge is where the Host keeps its
   panels, title bars and menu bar, so the bar gets in the way there. It is one more thing to build.
@@ -125,8 +125,9 @@ Built:
   back), three-finger swipes = actions (`lumen-input` `gestures.rs`). Pinching zooms the picture and moving the
   pinching fingers pans it (Trackpad mode and Direct touch); Fit picture, or pinching back in, shows the whole
   picture again.
-- Phone keyboard (F42): a draggable keyboard handle on the Stream screen while the soft keyboard is hidden
-  (`mobile_keys.rs` `KeyboardHandle`, `shell/overlay/handle.rs`). The ⋯ button on the toolbar opens the More
+- Phone keyboard (F42, F74): while the Soft keyboard is hidden, the Keyboard toolbar stays docked at the bottom of
+  the Stream screen, above the home indicator, and its keyboard button opens the keyboard. The round keyboard handle
+  is gone (`KeyboardHandle` in `mobile_keys.rs` is no longer drawn). The ⋯ button on the toolbar opens the More
   keys as a second row of the same kind right above the first, scrolling by itself (B39): a button for each of
   the person's Host key combos (F69), one for each Key combo, then Home, End, PgUp, PgDn, Insert, Delete,
   PrintScreen and F1 to F12, with the
@@ -178,7 +179,7 @@ Built:
 - The Host list in the kit (F64b): a fixed nav bar, and Found nearby shows 2 skeleton rows while lumen searches and
   nothing has answered. A saved Host not known to be on shows a spinner where its dot goes. Nothing found is plain
   text. Look again is a button, dimmed with a spinner while a search runs. Checked by pictures and, in dark, on the iPhone 15 Pro (T91).
-- The overlays over the Stream are in the iOS 5 kit too (F64e): the Keyboard toolbar rows, the Keyboard handle,
+- The overlays over the Stream are in the iOS 5 kit too (F64e): the Keyboard toolbar rows,
   the Edge menu (a panel from the left edge since F71), and the Cheat sheet, Prefix hint and Stats overlay as dark
   see-through overlays. Actions, gestures and texts are unchanged. Checked by pictures and, all but the Cheat sheet
   and Prefix hint, on the iPhone 15 Pro (T91). The Edge menu panel (F71) is checked by pictures and offline tests;

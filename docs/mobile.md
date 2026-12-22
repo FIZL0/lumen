@@ -119,8 +119,8 @@ decode thread without attaching to the JVM. In `mediacodec.rs`:
   does not deliver `WindowEvent::Ime` on Android (it logs GameActivity's TextEvent as an unknown input event), so
   the shell reads `AndroidApp::text_input_state()` while the soft keyboard is shown and sends non-empty text
   that is not being composed through `MobileKeys::commit_text`. `WindowEvent::Ime(Commit)` still goes there
-  for any platform that sends it. The keyboard handle in the Stream screen opens it, and the keyboard button
-  on the Keyboard toolbar hides it. Key events from soft keyboards are unreliable for non-printing keys
+  for any platform that sends it. The keyboard button at the right end of the Keyboard toolbar opens it when
+  it is hidden, and hides it when it is shown. Key events from soft keyboards are unreliable for non-printing keys
   (Esc, arrows, Ctrl): offer an extra-keys row (Esc, Tab, Ctrl, Shift, Alt, Super, arrows) as egui buttons
   that send `lumen-input::Key` events directly. Committed text goes to the Host as US-layout key presses for
   every character that has a key (`lumen-app::mobile_keys::char_key`, Shift added when needed), as Moonlight's
