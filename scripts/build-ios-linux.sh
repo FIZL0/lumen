@@ -63,6 +63,8 @@ info = {
     "UIDeviceFamily": [int(n) for n in target["settings"]["base"]["TARGETED_DEVICE_FAMILY"].split(",")],
 }
 info.update(fill(target["info"]["properties"]))
+# No actool on Linux to compile the asset catalog: the icon goes in as loose files (copied below).
+info["CFBundleIcons"] = {"CFBundlePrimaryIcon": {"CFBundleIconFiles": ["AppIcon60x60"], "CFBundleIconName": "AppIcon"}}
 with open(out, "wb") as f:
     plistlib.dump(info, f, fmt=plistlib.FMT_BINARY)
 flags = []
@@ -110,6 +112,7 @@ clang -target "$target" -isysroot "$sdk" -fuse-ld=lld --ld-path="$(command -v ld
   -L "$sdk/usr/lib/swift" -Wl,-rpath,/usr/lib/swift -Wl,-dead_strip \
   -Wl,-platform_version,ios,"$min_ios","$sdk_version" "${link[@]}" -lobjc -liconv -o "$app/Lumen"
 printf 'APPL????' >"$app/PkgInfo"
+cp assets/icon/ios/AppIcon60x60@2x.png assets/icon/ios/AppIcon60x60@3x.png "$app/"
 rm -f -- "$out"
 (cd "$work/ipa" && zip -qr -X "$out" Payload)
 echo "built $out (iOS SDK $sdk_version, on Linux)"
