@@ -1,0 +1,18 @@
+# Releasing lumen's iOS app
+
+Run on the Linux desktop that builds the IPA (see docs/iphone.md for the Swift toolchain and iPhoneOS SDK),
+with `gh` logged in as FIZL0:
+
+```
+scripts/release.sh --dry-run 0.1.0   # builds target/ios-release/lumen-ios.ipa and altstore-source.json, uploads nothing
+scripts/release.sh 0.1.0             # the same, then the release
+```
+
+The real run creates the public GitHub release `v0.1.0` on FIZL0/lumen at HEAD (push it first) with
+`lumen-ios.ipa` and `altstore-source.json`. Then it runs `gh workflow run source -R FIZL0/apps`, which
+rebuilds the FIZL0 sideloading source (https://fizl0.github.io/apps/source.json). That source lists lumen in
+`REPOS` in FIZL0/apps `build.sh`. AltStore and SideStore users can add the FIZL0 source, or lumen's own:
+`https://github.com/FIZL0/lumen/releases/latest/download/altstore-source.json`.
+
+The IPA is unsigned and uses the bundle id `io.github.fizl0.lumen`. The source takes `minOSVersion` from
+`ios/project.yml`.
