@@ -40,6 +40,7 @@ mod stream_input;
 mod idle_wait;
 mod user_events;
 mod window_events;
+mod window_icon;
 mod window_open;
 pub mod touch;
 pub mod pacing;
