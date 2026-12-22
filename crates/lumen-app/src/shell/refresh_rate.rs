@@ -93,6 +93,10 @@ mod platform {
             let link = self.0.get_or_insert_with(|| start(window));
             if link.isPaused() == wanted {
                 link.setPaused(!wanted);
+                // Unasked, iOS keeps the app at 60 Hz (seen in B73): the last tick's time is no longer true.
+                if !wanted {
+                    crate::shell::screen_time::refresh_every(crate::shell::pacing::REFRESH);
+                }
             }
         }
     }

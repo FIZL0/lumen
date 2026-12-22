@@ -64,8 +64,17 @@ The iPhone 15 Pro keeps the after build, with the LUMEN_DRAW experiment switch. 
 - The phone's builds were made on Linux with scripts/build-ios-linux.sh and signed with scripts/iphone-check.sh sign.
 - B41's stages.py and screen.py read the Stream numbers.
 
+## After the spec review
+
+- When the display link pauses, the Pacer's refresh time goes back to 60 Hz. Before, it kept the last tick's time. That is wrong once iOS drops the app to 60 Hz. The LUMEN_DRAW=quiet run showed the cost: present waited 12 ms. Today a Stream keeps the link running, so this only guards later changes. Compiled for iOS. Not run on the phone, because it came after the phone runs.
+- The 120 fps test now checks every frame after the extra frame, not only the last. At most MOST_EARLY (8) frames fall a refresh behind, then one catches up, as at 60 Hz. Over 83 phases: 0 behind in 24, 1 in 30, 8 in 29.
+- The reviewer said the 120 Hz test bound had been loosened. It had not. The old bound was LEAD + TICK, with LEAD the 60 Hz lead (22 ms). That is the same as lead(FAST) + FAST.
+- The Host list was not scrolled. It was too short with one paired Host. The measured scroll is the Settings screen's drag. The Settings slide's p95 is 16.67 ms. Its first pictures come while the screen is still going up from 60 Hz, because the link starts at the finger's touch. 92% are under 12.5 ms.
+- A Stream keeps asking for the top rate the whole time. The task did not ask for that. It is kept because the numbers show a Stream without it is slower than before.
+
 ## Not verified
 
+- The pause-to-60 Hz reset on the phone.
 - The person's own iPhone (iphone192) and their feel of it.
 - Stream over Tailscale.
 - The app as Xcode builds it.
