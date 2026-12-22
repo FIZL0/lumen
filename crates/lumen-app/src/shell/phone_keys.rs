@@ -61,6 +61,13 @@ impl LumenApp {
         let Screen::Stream(s) = &mut self.screen else {
             return;
         };
+        // End Stream asks first: the menu stays open under its popup until the answer.
+        if let overlay::edge_menu::EdgeMenuTap::Run(action) = tap
+            && s.end_confirm.edge_menu_action(action).is_none()
+        {
+            self.redraw();
+            return;
+        }
         // A Host command's row and the question's Cancel keep the menu open; Run closes it.
         let host_tap = match tap {
             overlay::edge_menu::EdgeMenuTap::HostCommand(t) => Some(t),

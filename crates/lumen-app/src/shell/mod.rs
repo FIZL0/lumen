@@ -48,6 +48,7 @@ mod screen_time;
 mod overlay {
     pub mod combo_sheet;
     pub mod edge_menu;
+    pub mod end_confirm;
     pub mod extra_keys;
     pub mod hint;
     pub mod hud;
@@ -204,6 +205,9 @@ struct Streaming {
     trackpad: touch::TouchTrackpad,
     /// Phones: the edge menu (a swipe in from the left edge) is open; touches are for it, not the Host.
     edge_menu: bool,
+    /// Phones: End Stream in the edge menu asks "End the Stream?" first; while it asks, `edge_menu` stays true
+    /// (touches are for lumen) and the popup shows instead of the menu.
+    end_confirm: overlay::end_confirm::EndConfirm,
     /// Clipboard sync with an Apollo Host (none for Sunshine or with the setting off).
     clipboard: ClipboardSync,
     /// Its Host clipboard requests, made in order by [`LumenApp::clipboard_worker`].

@@ -1,7 +1,8 @@
 //! The edge menu on the phone Stream screen (option A of docs/ux.md): a swipe in from the left edge
 //! ([`crate::shell::touch::EdgeSwipe`]) opens a panel against that edge, in the look of an iOS 5 action sheet,
 //! with lumen's actions (end the Stream, next display, stats, paste as typing, Ctrl+Alt+Del, portrait) and the
-//! person's Host key combos. A tap on one runs it and closes the menu; Cancel or a tap beside the panel closes it.
+//! person's Host key combos. A tap on one runs it and closes the menu (End Stream asks first:
+//! [`super::end_confirm`]); Cancel or a tap beside the panel closes it.
 
 use lumen_input::Action;
 

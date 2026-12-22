@@ -428,3 +428,10 @@ The fastest rate the phone's screen can show pictures at; lumen asks for it whil
 _Said_: 120 Hz
 _In code_: refresh_rate::RefreshRate, refresh_rate::Wanted, Pacer::refresh_every
 _Avoid_: frame rate, fps
+
+**End confirm**:
+On a phone, the small popup that asks before End Stream in the Edge menu ends the Stream; End ends it, Cancel goes back
+_Said_: popup asking before ending the Stream
+_On screen_: End the Stream?
+_In code_: overlay::end_confirm, EndConfirm
+_Avoid_: quit dialog, exit prompt
