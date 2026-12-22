@@ -1072,11 +1072,12 @@ pub fn paint_placeholders(ui: &Ui, rect: Rect, parts: &[(Rect, f32)]) {
 
 // ---- Alert and action sheet ----
 
-/// How an alert's button looks: the plain one, or the darker Cancel.
+/// How an alert's button looks: the plain one, the darker Cancel, or the red one of an action that ends something.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AlertButton {
     Plain,
     Cancel,
+    Red,
 }
 
 const ALERT_PLAIN: [(f32, Color32); 4] = [
@@ -1124,6 +1125,8 @@ fn alert_button(ui: &mut Ui, text: &str, kind: AlertButton, width: f32) -> Respo
     let (rect, response) = ui.allocate_exact_size(vec2(width, super::TARGET), Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
     let layers: &'static [&'static Stops] = match kind {
+        AlertButton::Red if response.is_pointer_button_down_on() => &[&GLOSS_RED_PRESSED],
+        AlertButton::Red => &[&GLOSS_RED],
         _ if response.is_pointer_button_down_on() => &[&ALERT_PRESSED],
         AlertButton::Plain => &[&ALERT_PLAIN],
         AlertButton::Cancel => &[&ALERT_CANCEL],
@@ -1153,15 +1156,27 @@ pub fn alert(
     message: &str,
     buttons: &[(&str, AlertButton)],
 ) -> Option<usize> {
-    let mut tapped = None;
     // A tap beside an alert does nothing.
-    let _ = super::veil(ui.ctx(), id, Enter::Pop, safe, 110);
-    if super::back_pressed(ui.ctx()) {
+    alert_or_beside(ui.ctx(), id, safe, title, message, buttons).0
+}
+
+/// An [`alert`] that also says whether the person tapped beside it, on the dimmed screen around it.
+pub fn alert_or_beside(
+    ctx: &egui::Context,
+    id: Id,
+    safe: Rect,
+    title: &str,
+    message: &str,
+    buttons: &[(&str, AlertButton)],
+) -> (Option<usize>, bool) {
+    let mut tapped = None;
+    let beside = super::veil(ctx, id, Enter::Pop, safe, 110);
+    if super::back_pressed(ctx) {
         tapped = buttons.iter().position(|b| b.1 == AlertButton::Cancel);
     }
     let width = 340.0f32.min(safe.width() - 32.0);
     super::over(
-        ui.ctx(),
+        ctx,
         id,
         Enter::Pop,
         safe,
@@ -1230,7 +1245,7 @@ pub fn alert(
             ui.painter().add(PathShape::closed_line(body, rim));
         },
     );
-    tapped
+    (tapped, beside)
 }
 
 /// What the person did with an action sheet.

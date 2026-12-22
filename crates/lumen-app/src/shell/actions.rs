@@ -171,6 +171,23 @@ impl LumenApp {
         self.send(packets);
     }
 
+    /// The answer to the End confirm (End Stream in the Edge menu): either closes the popup and the menu under it,
+    /// back to the Stream; End then ends the Stream.
+    pub(super) fn end_confirm_answer(&mut self, answer: super::overlay::end_confirm::Answer) {
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        let action = s.end_confirm.answer(answer);
+        s.edge_menu = false;
+        // Forget the finger that swiped the menu open; its updates never reached the trackpad after.
+        let packets = s.trackpad.release();
+        self.send(packets);
+        if let Some(action) = action {
+            self.run_action(action);
+        }
+        self.redraw();
+    }
+
     /// Asks the Host to run its command `index` (Apollo's Host commands).
     pub(super) fn run_host_command(&mut self, index: u8) {
         if let Screen::Stream(s) = &self.screen

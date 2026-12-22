@@ -73,6 +73,7 @@ impl LumenApp {
         let mut pair_action = ui::pair::Action::None;
         let mut extra_keys_tap = None;
         let mut edge_menu_tap = None;
+        let mut end_confirm_answer = None;
         let mut toolbar = None;
         let mut answer = None;
         let streaming = generation.is_some() && !waiting;
@@ -171,7 +172,9 @@ impl LumenApp {
                         );
                         extra_keys_tap = tap;
                         toolbar = Some(rect);
-                        if s.edge_menu {
+                        if s.edge_menu && s.end_confirm.is_open() {
+                            end_confirm_answer = overlay::end_confirm::show(&ctx);
+                        } else if s.edge_menu {
                             edge_menu_tap = overlay::edge_menu::show(
                                 &ctx,
                                 height,
@@ -270,6 +273,9 @@ impl LumenApp {
         }
         if let Some(tap) = edge_menu_tap {
             self.edge_menu_tap(tap);
+        }
+        if let Some(answer) = end_confirm_answer {
+            self.end_confirm_answer(answer);
         }
     }
 }

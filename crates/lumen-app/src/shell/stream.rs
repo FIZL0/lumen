@@ -253,6 +253,7 @@ impl LumenApp {
                 self.win.as_ref().map_or(1.0, |w| w.window.scale_factor()),
             ),
             edge_menu: false,
+            end_confirm: Default::default(),
             clipboard: ClipboardSync::new(ClipboardMode::for_host(
                 connected_kind,
                 self.config.settings.clipboard_sync,
