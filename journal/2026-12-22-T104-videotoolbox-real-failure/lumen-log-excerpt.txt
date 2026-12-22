@@ -1,4 +1,3 @@
-bad range for [%p] got [offs:6 len:0 within:0]>. While not abnormal for debuggers, this increases system memory footprint until the target exits.
 <<<< VT-DS >>>> VTDecompressionSessionCreateWithOptions: [0x10bbd8d20:DS/WID] new decompression session: codec avc1
 2026-12-22T07:26:42.698290Z DEBUG lumen_decode::videotoolbox: VideoToolbox session for H264, NV12
 2026-12-22T07:26:42.698350Z  WARN lumen_decode::videotoolbox: T104 damage plan: one frame at 8s, every frame 20s..24s
@@ -38,3 +37,11 @@ bad range for [%p] got [offs:6 len:0 within:0]>. While not abnormal for debugger
 <<<< VT-DS >>>> VTDecompressionSessionInvalidate: [0x10bbd8d20:DS/DJM] invalidating decompression session
 <<<< VT-DS >>>> vtDecompressionSessionFinalize: [0x10bbd8d20:DS/DJM] finalizing decompression session
 2026-12-22T07:27:02.819974Z  WARN lumen_app::session: T104 decode asks for an IDR frame (frame 1215, reset false, reopen true)
+[... the burst goes on alike, to its last damaged frame and the decoder made after it ...]
+2026-12-22T07:27:06.688134Z DEBUG lumen_app::decode_feed: decode: decoder error: VideoToolbox decode failed: OSStatus -12909 in place of a picture
+2026-12-22T07:27:06.688151Z  WARN lumen_app::decode_feed: decode: decoder error: VideoToolbox decode failed: OSStatus -12909 again after a reset; making a new decoder
+<<<< VT-DS >>>> VTDecompressionSessionInvalidate: [0x10bbd9500:DS/EAE] invalidating decompression session
+<<<< VT-DS >>>> vtDecompressionSessionFinalize: [0x10bbd9500:DS/EAE] finalizing decompression session
+2026-12-22T07:27:06.688402Z  WARN lumen_app::session: T104 decode asks for an IDR frame (frame 1643, reset false, reopen true)
+<<<< VT-DS >>>> VTDecompressionSessionCreateWithOptions: [0x10bbd9500:DS/ZFZ] new decompression session: codec avc1
+2026-12-22T07:27:06.715470Z DEBUG lumen_decode::videotoolbox: VideoToolbox session for H264, NV12
