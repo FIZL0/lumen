@@ -46,8 +46,10 @@ you already built instead of building one.
 Building needs Rust ([rustup](https://rustup.rs)), pkg-config, clang and the FFmpeg and ALSA development files:
 - Arch: `sudo pacman -S --needed ffmpeg alsa-lib pkgconf clang`
 - Debian, Ubuntu: `sudo apt install libavcodec-dev libavformat-dev libavutil-dev libasound2-dev pkg-config clang`
-- Fedora: `sudo dnf install ffmpeg-free-devel alsa-lib-devel pkgconf-pkg-config clang` (or `ffmpeg-devel` from
-  RPM Fusion, which has the full set of codecs)
+- Fedora: `sudo dnf install ffmpeg-free-devel alsa-lib-devel pkgconf-pkg-config clang`. For the full set of codecs,
+  enable [RPM Fusion free](https://rpmfusion.org/Configuration) and install `ffmpeg-devel` in place of
+  `ffmpeg-free-devel`. If `ffmpeg-free-devel` is already installed, switch with
+  `sudo dnf swap ffmpeg-free-devel ffmpeg-devel --allowerasing`.
 
 lumen's window uses the app id `lumen`. Wayland desktops take the icon from a desktop file, not from the window,
 which is why the install puts one in place. The installed desktop file runs lumen by its full path, so the launcher

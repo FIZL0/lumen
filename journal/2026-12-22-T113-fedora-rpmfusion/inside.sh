@@ -28,6 +28,8 @@ tar -xf /src/lumen.tar -C /work
 cd /work
 cargo build --release --locked -p lumen-app
 ldd target/release/lumen | grep -E 'libav(codec|format|util)'
+# Which package owns the libavcodec the binary links: ffmpeg-libs (RPM Fusion), not libavcodec-free.
+rpm -qf "$(ldd target/release/lumen | awk '/libavcodec/ {print $3}')"
 scripts/install-linux.sh
 ls -l "$HOME/.local/bin/lumen" "$HOME/.local/share/applications/lumen.desktop"
 ls "$HOME"/.local/share/icons/hicolor/*/apps/lumen.png

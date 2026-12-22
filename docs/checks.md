@@ -179,7 +179,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Done (T57, 2026-12-15): the busy-computer restart (F54a) in the app window against the Test host passes; the message shows only about 0.3 s (B21).
 - The keep-awake check on Linux, `scripts/keep-awake-check.sh` (F67): headless sway and Xvfb; the screen stays on during a Stream and idles with no lumen.
 - Done (T111, 2026-12-22): F70's README package lists for Debian/Ubuntu and Fedora, built in containers on this desktop (Debian 13, Ubuntu 26.04.1, Fedora 45) with only the listed packages plus rustup: `cargo build --release -p lumen-app` and `scripts/install-linux.sh` passed in each, and no package was missing. Logs and the scripts to run it again are in journal/2026-12-22-T111-linux-package-lists.
-- Done (T113, 2026-12-22): the README's Fedora alternative, `ffmpeg-devel` from RPM Fusion free, built in a fresh Fedora 45 container: `cargo build --release -p lumen-app` and `scripts/install-linux.sh` passed, and the binary links RPM Fusion's ffmpeg 9.0.3. Not tried: swapping an existing ffmpeg-free install over. Log and scripts in journal/2026-12-22-T113-fedora-rpmfusion.
+- Done (T113, 2026-12-22): the README's Fedora alternative, `ffmpeg-devel` from RPM Fusion free, built in a fresh Fedora 45 container: `cargo build --release -p lumen-app` and `scripts/install-linux.sh` passed, and the binary links RPM Fusion's ffmpeg 9.0.3. Over an existing ffmpeg-free-devel a plain install conflicts, so the README now gives `dnf swap ffmpeg-free-devel ffmpeg-devel --allowerasing`, which was built after too. Log and scripts in journal/2026-12-22-T113-fedora-rpmfusion.
 
 ## On the runner's list
 
