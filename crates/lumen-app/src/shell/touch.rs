@@ -427,7 +427,12 @@ impl TouchTrackpad {
     /// The Stream's size in Host pixels (`None` before the first frame): with it, a zoomed picture follows
     /// the pointer in Trackpad mode.
     pub fn set_stream_size(&mut self, size: Option<(u32, u32)>) {
-        self.stream_size = size.filter(|s| s.0 > 0 && s.1 > 0);
+        let size = size.filter(|s| s.0 > 0 && s.1 > 0);
+        if size != self.stream_size {
+            // Another Stream size: the Host's screen changed, and with it where its pointer is.
+            self.cursor = None;
+        }
+        self.stream_size = size;
     }
 
     /// Where the Host's pointer is thought to be, as fractions of the drawn picture (Trackpad mode, once it
