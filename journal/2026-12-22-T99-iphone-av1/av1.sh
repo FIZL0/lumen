@@ -20,13 +20,13 @@ app() { # app launch|terminate
 }
 
 # Every step but lock drives the phone: refuse unless this task holds its lock.
-if [ "$1" != lock ] && ! u state >/dev/null 2>&1; then
+if [ "$1" != lock ] && [ "$(cat "${XDG_RUNTIME_DIR:-/tmp}/ifizbox-15-ui.lock/owner" 2>/dev/null)" != "$me" ]; then
   fail "the phone's lock is not held by $me: run av1.sh lock first"
 fi
 
 case "$1" in
   lock) "$ui" lock "$me" ;;
-  unlock) u unlock ;;
+  unlock) "$ui" unlock "$me" ;;
   launch)
     [ -n "$(wda_sid)" ] || wda -X POST -H 'Content-Type: application/json' -d '{"capabilities":{}}' \
       http://127.0.0.1:8100/session >/dev/null
