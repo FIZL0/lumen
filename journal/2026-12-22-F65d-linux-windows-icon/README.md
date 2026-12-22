@@ -6,7 +6,8 @@ Done: lumen's window has its icon on Linux and Windows. On Linux the window also
 
 ## What was done
 
-- New `crates/lumen-app/src/shell/window_icon.rs`. It builds the 256 px rounded icon (`assets/icon/lumen-256.png`), included with `include_bytes`, decodes it with the `png` crate to RGBA, and sets it with winit's `with_window_icon` on Linux and Windows. That covers the Windows title bar and taskbar, and X11 window managers that draw icons.
+- New `crates/lumen-app/src/shell/window_icon.rs`. It builds the 256 px rounded icon (`assets/icon/lumen-256.png`), included with `include_bytes`, decodes it with the `png` crate to RGBA, and sets it with winit's `with_window_icon` on Linux and Windows, plus `with_taskbar_icon` on Windows. On Windows the window icon is only the small one (title bar), and the taskbar and Alt+Tab take the big one; the spec review caught that. On X11 it covers window managers that draw icons.
+- Checked after that fix: `cargo check -p lumen-app --target x86_64-pc-windows-gnu` is clean.
 - On Linux the same code sets the Wayland app id and the X11 `WM_CLASS` to `lumen` (winit's `with_name`, both the Wayland and X11 traits).
 - `shell/window_open.rs` makes the window attributes. C4/C8 moved window creation there from `shell/mod.rs`.
 - `assets/linux/lumen.desktop` is committed. `desktop-file-validate` passes.

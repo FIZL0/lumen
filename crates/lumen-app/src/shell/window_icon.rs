@@ -50,7 +50,15 @@ pub(super) fn with_app_identity(attrs: WindowAttributes) -> WindowAttributes {
     let attrs = match decode_icon().and_then(|(rgba, w, h)| {
         winit::window::Icon::from_rgba(rgba, w, h).map_err(|e| e.to_string())
     }) {
-        Ok(icon) => attrs.with_window_icon(Some(icon)),
+        Ok(icon) => {
+            // Windows: the window icon is the small one (title bar); the taskbar and Alt+Tab take the big one.
+            #[cfg(target_os = "windows")]
+            let attrs = {
+                use winit::platform::windows::WindowAttributesExtWindows;
+                attrs.with_taskbar_icon(Some(icon.clone()))
+            };
+            attrs.with_window_icon(Some(icon))
+        }
         Err(e) => {
             tracing::warn!("{e}: the window has no icon");
             attrs
