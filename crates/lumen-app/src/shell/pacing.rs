@@ -16,12 +16,22 @@ use std::time::{Duration, Instant};
 /// Whether this platform draws a Stream's frame on arrival: only where the screen says when it took a picture.
 pub const DRAW_ON_ARRIVAL: bool = cfg!(target_os = "ios");
 
-/// Between the screen's refreshes. An iPhone shows an app at 60 Hz unless its Info.plist asks for more.
+/// Between the screen's refreshes at 60 Hz, which counts until the screen says otherwise ([`Pacer::refresh_every`]).
 pub const REFRESH: Duration = Duration::from_nanos(16_666_667);
 
-/// From the start of drawing a picture to the earliest refresh that can show it. Measured on an iPhone 15 Pro
-/// (B41): iOS takes the finished picture one refresh before it is seen, and drawing takes about 4 ms.
-pub const LEAD: Duration = Duration::from_millis(22);
+/// Drawing a picture, with some room. Measured on an iPhone 15 Pro (B41): about 4 ms.
+pub const DRAWING: Duration = Duration::from_nanos(5_333_333);
+
+/// From the start of drawing a picture to the earliest refresh that can show it, on a screen with `refresh`
+/// between its refreshes: iOS takes the finished picture one refresh before it is seen (B41).
+pub const fn lead(refresh: Duration) -> Duration {
+    refresh.saturating_add(DRAWING)
+}
+
+/// The refresh times a screen can have, 240 to 24 Hz. Anything else is no refresh time (the first tick after a
+/// pause, say).
+const REAL: std::ops::RangeInclusive<Duration> =
+    Duration::from_micros(4_100)..=Duration::from_micros(41_700);
 
 /// A frame this little too early for a free refresh is drawn all the same. Frames never come exactly one refresh
 /// apart: while they arrive around the last moment for one, some are just early and the next just late, and the
@@ -45,8 +55,10 @@ pub const MARGIN: Duration = Duration::from_millis(2);
 pub const LOST: Duration = Duration::from_millis(100);
 
 /// The pictures on their way to the screen, and whether a redraw waits for them.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Pacer {
+    /// Between the screen's refreshes now.
+    refresh: Duration,
     /// Each picture's number and when its drawing began.
     waiting: VecDeque<(u64, Instant)>,
     /// The last picture's number.
@@ -65,9 +77,16 @@ pub struct Pacer {
     held: Option<Instant>,
 }
 
+impl Default for Pacer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Pacer {
     pub const fn new() -> Self {
         Pacer {
+            refresh: REFRESH,
             waiting: VecDeque::new(),
             last: 0,
             shown: None,
@@ -76,6 +95,13 @@ impl Pacer {
             early: 0,
             began: None,
             held: None,
+        }
+    }
+
+    /// The screen now has `refresh` between its refreshes.
+    pub fn refresh_every(&mut self, refresh: Duration) {
+        if REAL.contains(&refresh) {
+            self.refresh = refresh;
         }
     }
 
@@ -108,12 +134,13 @@ impl Pacer {
     pub fn ask(&mut self, now: Instant) -> bool {
         self.waiting
             .retain(|(_, drawn)| now.saturating_duration_since(*drawn) < LOST);
-        let taken = self.taken().filter(|taken| now + LEAD <= *taken);
-        let slack = taken.is_some_and(|taken| now + LEAD + SLACK > taken);
+        let lead = lead(self.refresh);
+        let taken = self.taken().filter(|taken| now + lead <= *taken);
+        let slack = taken.is_some_and(|taken| now + lead + SLACK > taken);
         self.early = if slack { self.early + 1 } else { 0 };
         self.held = taken
             .filter(|_| !slack || self.early > MOST_EARLY)
-            .map(|taken| taken + REFRESH - LEAD)
+            .map(|taken| taken + self.refresh - lead)
             // Held to catch up, it must not go just before the next frame, which comes at about this time.
             .map(|last_moment| {
                 if slack {
@@ -156,10 +183,10 @@ impl Pacer {
         self.waiting.back()?;
         let mut at = self.shown?;
         for (_, drawn) in &self.waiting {
-            at += REFRESH;
-            let ready = *drawn + LEAD;
+            at += self.refresh;
+            let ready = *drawn + lead(self.refresh);
             if let Some(late) = ready.checked_duration_since(at) {
-                at += REFRESH * late.as_nanos().div_ceil(REFRESH.as_nanos()) as u32;
+                at += self.refresh * late.as_nanos().div_ceil(self.refresh.as_nanos()) as u32;
             }
         }
         Some(at)

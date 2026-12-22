@@ -24,6 +24,12 @@ impl LumenApp {
                 event_loop.exit();
                 return;
             }
+            WindowEvent::Touch(t) => {
+                if let Some(w) = &mut self.win {
+                    w.refresh_rate.wanted.touch(t.id, t.phase);
+                    w.refresh_rate.follow(&w.window);
+                }
+            }
             WindowEvent::Occluded(covered) => {
                 self.keep_awake_for_window(!covered);
                 // iOS says so when another app takes the screen or the phone is locked, and when lumen is back; a

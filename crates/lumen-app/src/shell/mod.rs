@@ -57,6 +57,9 @@ mod overlay {
 }
 mod paired;
 pub mod redraw;
+/// Public for tests/draw_pacing.rs only.
+#[doc(hidden)]
+pub mod refresh_rate;
 mod soft_keys;
 mod stream_focus;
 mod system_theme;
@@ -233,6 +236,8 @@ struct Window_ {
     egui: egui_winit::State,
     /// iPhone: the home indicator, hidden during a Stream.
     home_indicator: home_indicator::HomeIndicator,
+    /// iPhone: the screen's top refresh rate, asked for while something moves.
+    refresh_rate: refresh_rate::RefreshRate,
 }
 
 struct LumenApp {

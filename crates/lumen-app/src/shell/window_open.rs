@@ -8,7 +8,7 @@ use winit::window::Window;
 
 use super::gpu::Gpu;
 use super::host_list::find_saved;
-use super::{LumenApp, Screen, UserEvent, Window_, home_indicator, soft_keys, system_theme};
+use super::{LumenApp, Screen, UserEvent, Window_, home_indicator, refresh_rate, soft_keys, system_theme};
 
 impl LumenApp {
     pub(super) fn on_resumed(&mut self, event_loop: &ActiveEventLoop) {
@@ -62,6 +62,7 @@ impl LumenApp {
             gpu,
             egui,
             home_indicator: home_indicator::HomeIndicator::default(),
+            refresh_rate: refresh_rate::RefreshRate::default(),
         });
         if soft_keys::PHONE {
             soft_keys::setup(event_loop);

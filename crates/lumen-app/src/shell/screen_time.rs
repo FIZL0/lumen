@@ -19,17 +19,26 @@ struct Watch {
     /// The last picture drawn, and the Stream's frame in it with the time it was presented.
     last: u64,
     frames: Vec<(u64, FrameTimes, Instant)>,
+    /// When the screen took the picture before.
+    before: Option<Instant>,
 }
 
 static WATCH: std::sync::Mutex<Watch> = std::sync::Mutex::new(Watch {
     pacer: Pacer::new(),
     last: 0,
     frames: Vec::new(),
+    before: None,
 });
 
 /// Asks the pacer of the window's Stream, with [`Pacer::frame`], [`Pacer::redraw`] or [`Pacer::ask`].
 pub fn may_draw(ask: fn(&mut Pacer, Instant) -> bool) -> bool {
     ask(&mut WATCH.lock().unwrap().pacer, Instant::now())
+}
+
+/// [`Pacer::refresh_every`] for the window's Stream.
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+pub fn refresh_every(refresh: std::time::Duration) {
+    WATCH.lock().unwrap().pacer.refresh_every(refresh);
 }
 
 /// [`Pacer::retry_at`] for the window's Stream.
@@ -126,7 +135,13 @@ mod ios {
         if let Some(i) = w.frames.iter().position(|(i, ..)| *i == id) {
             let (_, times, presented) = w.frames.swap_remove(i);
             times.on_screen(presented, screen);
+        } else if let Some(screen) = screen {
+            // lumen's own screens: how smooth they move.
+            let apart = w.before.map(|t| screen.saturating_duration_since(t));
+            let apart = apart.unwrap_or_default().as_secs_f64() * 1000.0;
+            tracing::debug!(apart, "picture on screen");
         }
+        w.before = screen.or(w.before);
         w.frames.retain(|(i, ..)| *i > id);
         w.pacer.on_screen(id, screen);
     }

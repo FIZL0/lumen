@@ -429,3 +429,9 @@ _Said_: the stream wouldn't update
 _On screen_: The connection is too slow for this picture: starting it again at a lower bitrate…
 _In code_: SlowLink, StatusNotice::slow_link, lower_bitrate
 _Avoid_: toast, reconnect notice
+
+**Top refresh rate**:
+The fastest rate the phone's screen can show pictures at; lumen asks for it while something on its screens moves or a Stream shows, and not while idle
+_Said_: 120 Hz
+_In code_: refresh_rate::RefreshRate, refresh_rate::Wanted, Pacer::refresh_every
+_Avoid_: frame rate, fps
