@@ -8,7 +8,7 @@ use winit::window::Window;
 
 use super::gpu::Gpu;
 use super::host_list::find_saved;
-use super::{LumenApp, Screen, UserEvent, Window_, home_indicator, refresh_rate, soft_keys, system_theme};
+use super::{LumenApp, Screen, UserEvent, Window_, home_indicator, refresh_rate, soft_keys, system_theme, window_icon};
 
 impl LumenApp {
     pub(super) fn on_resumed(&mut self, event_loop: &ActiveEventLoop) {
@@ -22,7 +22,7 @@ impl LumenApp {
             }
             return;
         }
-        let attrs = Window::default_attributes().with_title("lumen");
+        let attrs = window_icon::with_app_identity(Window::default_attributes().with_title("lumen"));
         // A phone's window is the whole screen; only a desktop window gets a starting size.
         let attrs = if cfg!(any(target_os = "ios", target_os = "android")) {
             attrs

@@ -24,6 +24,8 @@ square 180 "$icon/ios/AppIcon60x60@3x.png"
 for size in 16 32 48 64 128 256 512 1024; do
   rounded "$size" "$icon/lumen-$size.png"
 done
+# Windows: lumen.ico from the rounded PNGs, embedded in lumen.exe by crates/lumen-app/build.rs.
+magick "$icon"/lumen-{16,32,48,64,128,256}.png "$icon/lumen.ico"
 # macOS: lumen.icns, copied into the app by scripts/macos-dmg.sh. Mac icons leave a clear margin round the
 # shape (Apple's grid: an 824 px shape centred on a 1024 px canvas), so the rounded master is drawn at 824
 # and padded with transparency, then scaled down for each smaller size.

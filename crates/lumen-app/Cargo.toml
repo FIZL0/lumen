@@ -132,3 +132,6 @@ crate-type = ["lib", "cdylib", "staticlib"]
 [[bin]]
 name = "lumen"
 path = "src/main.rs"
+
+[build-dependencies]
+embed-resource = "3"

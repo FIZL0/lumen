@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=lumen
+GenericName=Remote Desktop Client
+Comment=Remote desktop for Sunshine and Apollo hosts
+Exec=lumen
+Icon=lumen
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=remote;desktop;sunshine;apollo;stream;
+StartupWMClass=lumen
