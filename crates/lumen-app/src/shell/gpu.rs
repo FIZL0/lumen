@@ -8,7 +8,10 @@ use lumen_render::{ColorMatrix, ColorRange, PixelLayout, Plane, Presenter, YuvFr
 use winit::window::Window;
 
 pub struct Gpu {
-    surface: wgpu::Surface<'static>,
+    instance: wgpu::Instance,
+    adapter: wgpu::Adapter,
+    /// None while the window is gone (Android, between `suspended` and `resumed`): see [`Gpu::close_surface`].
+    surface: Option<wgpu::Surface<'static>>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
@@ -75,7 +78,9 @@ impl Gpu {
         let presenter = Presenter::new(&device, &queue);
         let egui = egui_wgpu::Renderer::new(&device, format, egui_wgpu::RendererOptions::default());
         Ok(Gpu {
-            surface,
+            instance,
+            adapter,
+            surface: Some(surface),
             device,
             queue,
             config,
@@ -84,13 +89,58 @@ impl Gpu {
         })
     }
 
+    /// Lets the surface go with the window it was made for (Android takes the native window away in the
+    /// background). Everything else stays: egui's textures (its font atlas is sent once, so a new renderer would
+    /// draw nothing but the background, B74) and the presenter with its picture, rotation and zoom.
+    pub fn close_surface(&mut self) {
+        self.surface = None;
+    }
+
+    /// Makes a surface for `window` (the one Android gives back after [`Gpu::close_surface`]), with the same
+    /// format, so the kept renderers fit it. An error when the new surface cannot take that format: then the
+    /// caller makes a whole new [`Gpu`].
+    pub fn reopen(&mut self, window: Arc<Window>) -> Result<(), String> {
+        let size = window.inner_size();
+        let surface = self
+            .instance
+            .create_surface(window)
+            .map_err(|e| format!("wgpu surface: {e}"))?;
+        let caps = surface.get_capabilities(&self.adapter);
+        if !caps.formats.contains(&self.config.format) {
+            return Err(format!(
+                "the new surface has no {:?} format",
+                self.config.format
+            ));
+        }
+        if !caps.present_modes.contains(&self.config.present_mode) {
+            self.config.present_mode = wgpu::PresentMode::Fifo;
+            self.config.desired_maximum_frame_latency = frame_latency(wgpu::PresentMode::Fifo);
+        }
+        if !caps.alpha_modes.contains(&self.config.alpha_mode) {
+            self.config.alpha_mode = caps
+                .alpha_modes
+                .first()
+                .copied()
+                .unwrap_or(wgpu::CompositeAlphaMode::Auto);
+        }
+        self.config.width = size.width.max(1);
+        self.config.height = size.height.max(1);
+        surface.configure(&self.device, &self.config);
+        #[cfg(target_os = "ios")]
+        super::screen_time::watch(&surface);
+        self.surface = Some(surface);
+        Ok(())
+    }
+
     pub fn resize(&mut self, width: u32, height: u32) {
         if width == 0 || height == 0 {
             return;
         }
         self.config.width = width;
         self.config.height = height;
-        self.surface.configure(&self.device, &self.config);
+        if let Some(surface) = &self.surface {
+            surface.configure(&self.device, &self.config);
+        }
     }
 
     pub fn size(&self) -> (u32, u32) {
@@ -156,11 +206,14 @@ impl Gpu {
         shapes: Vec<egui::epaint::ClippedShape>,
         pixels_per_point: f32,
     ) -> bool {
-        let texture = match self.surface.get_current_texture() {
+        let Some(surface) = &self.surface else {
+            return false;
+        };
+        let texture = match surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(t)
             | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                self.surface.configure(&self.device, &self.config);
+                surface.configure(&self.device, &self.config);
                 return false;
             }
             other => {

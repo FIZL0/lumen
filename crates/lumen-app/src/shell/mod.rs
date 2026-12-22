@@ -256,6 +256,9 @@ struct LumenApp {
     /// next connect to that Host waits for it, or the old Stream's end would take the new one with it.
     closing: Option<(u64, String)>,
     win: Option<Window_>,
+    /// Android: the window's GPU side, kept with no surface while the app is in the background, so the window
+    /// that comes back draws with the same egui textures and Stream picture (B74).
+    kept_gpu: Option<Gpu>,
     egui_ctx: egui::Context,
     slot: Arc<FrameSlot>,
     resize: ResizeTracker,
@@ -322,6 +325,7 @@ fn run_in(
         connect: None,
         closing: None,
         win: None,
+        kept_gpu: None,
         egui_ctx: egui::Context::default(),
         slot: Arc::new(FrameSlot::default()),
         resize,
