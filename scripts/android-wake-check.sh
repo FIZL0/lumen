@@ -35,8 +35,14 @@ sleep 5
 a exec-out screencap -p >"$out/after-wake.png"
 a logcat -d >"$out/logcat.txt"
 
-if ! grep -q 'InitWindow' "$out/logcat.txt" && ! grep -q 'APP_CMD_INIT_WINDOW' "$out/logcat.txt"; then
-    echo "note: no new window was seen in logcat (Android kept the old one); the check proves less"
+# The screenshot only counts when lumen is in front (not the lock screen) and Android gave it a new window.
+if ! a shell dumpsys window | grep -q "mCurrentFocus=.*$pkg"; then
+    echo "FAIL: lumen is not in front after waking (lock screen still up?); screenshot in $out/after-wake.png"
+    exit 3
+fi
+if [ "$(grep -c 'APP_CMD_INIT_WINDOW' "$out/logcat.txt" || true)" -lt 2 ]; then
+    echo "FAIL: Android did not give lumen a new window after waking, so the check proves nothing"
+    exit 3
 fi
 if ! command -v magick >/dev/null; then
     echo "magick (ImageMagick) not found: look at $out/before-sleep.png and $out/after-wake.png"
