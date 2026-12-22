@@ -29,6 +29,21 @@ one codebase that runs on Linux, Windows, macOS, iOS and Android.
 5. **Apollo extras.** Clipboard sync, client permissions, and a virtual display at the client's resolution and
    refresh rate.
 
+## Linux
+
+lumen's window uses the app id `lumen`. Wayland desktops take the icon from a desktop file, not from the window,
+so to get lumen's icon in the launcher, dock and window list, install the desktop file and the icon (user-local,
+with the lumen binary on PATH as `lumen`):
+
+```
+install -Dm644 assets/linux/lumen.desktop ~/.local/share/applications/lumen.desktop
+install -Dm644 assets/icon/lumen-256.png ~/.local/share/icons/hicolor/256x256/apps/lumen.png
+```
+
+The desktop file runs `Exec=lumen`, so launchers hide the entry until `lumen` is on PATH.
+
+Windows: `lumen.exe` carries its icon itself.
+
 ## macOS
 
 An unsigned build for Apple Silicon Macs comes from the manual CI workflow (GitHub Actions "CI"). Run it with
