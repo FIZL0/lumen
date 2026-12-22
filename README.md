@@ -31,16 +31,27 @@ one codebase that runs on Linux, Windows, macOS, iOS and Android.
 
 ## Linux
 
+Install lumen for your user with one command, from a checkout of this repo:
+
+```
+scripts/install-linux.sh
+```
+
+It builds a release lumen and installs `~/.local/bin/lumen`, the desktop file
+(`~/.local/share/applications/lumen.desktop`) and the icon (`~/.local/share/icons/hicolor/*/apps/lumen.png`), so
+lumen opens from the launcher with its icon. No root is needed. `scripts/install-linux.sh --uninstall` removes
+those files again and keeps your settings and paired hosts (`~/.config/lumen`). `--binary PATH` installs a lumen
+you already built instead of building one.
+
+Building needs Rust ([rustup](https://rustup.rs)), pkg-config, clang and the FFmpeg and ALSA development files:
+- Arch: `sudo pacman -S --needed ffmpeg alsa-lib pkgconf clang`
+- Debian, Ubuntu: `sudo apt install libavcodec-dev libavformat-dev libavutil-dev libasound2-dev pkg-config clang`
+- Fedora: `sudo dnf install ffmpeg-free-devel alsa-lib-devel pkgconf-pkg-config clang` (or `ffmpeg-devel` from
+  RPM Fusion, which has the full set of codecs)
+
 lumen's window uses the app id `lumen`. Wayland desktops take the icon from a desktop file, not from the window,
-so to get lumen's icon in the launcher, dock and window list, install the desktop file and the icon (user-local,
-with the lumen binary on PATH as `lumen`):
-
-```
-install -Dm644 assets/linux/lumen.desktop ~/.local/share/applications/lumen.desktop
-install -Dm644 assets/icon/lumen-256.png ~/.local/share/icons/hicolor/256x256/apps/lumen.png
-```
-
-The desktop file runs `Exec=lumen`, so launchers hide the entry until `lumen` is on PATH.
+which is why the install puts one in place. The installed desktop file runs lumen by its full path, so the launcher
+shows it even when `~/.local/bin` is not on PATH.
 
 Windows: `lumen.exe` carries its icon itself.
 
