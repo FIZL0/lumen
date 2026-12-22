@@ -422,3 +422,9 @@ _Said_: own key combos, host combos
 _On screen_: Host key combos (Settings, the Edge menu and the Key combo cheat sheet)
 _In code_: host_combos::HostCombo, shell/ui/host_combos.rs
 _Avoid_: macro, shortcut
+
+**Top refresh rate**:
+The fastest rate the phone's screen can show pictures at; lumen asks for it while something on its screens moves or a Stream shows, and not while idle
+_Said_: 120 Hz
+_In code_: refresh_rate::RefreshRate, refresh_rate::Wanted, Pacer::refresh_every
+_Avoid_: frame rate, fps

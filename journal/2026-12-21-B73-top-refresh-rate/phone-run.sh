@@ -3,7 +3,7 @@
 # target/b73 and a running Test host (docs/iphone.md). Low Power Mode must be off.
 #   phone-run.sh pair IPA ADDRESS:PORT   install fresh, add the Host, pair, start its busy terminal
 #   phone-run.sh over IPA                install over the one there (the pairing stays)
-#   phone-run.sh screens LABEL           Settings slides in and out, the Host list is dragged, then 6 s idle
+#   phone-run.sh screens LABEL           Settings slides in, is dragged, slides out, then 6 s idle
 #   phone-run.sh stream LABEL [SECS]     a Stream of SECS (default 60)
 # LUMEN_DRAW is passed on to lumen: only B73's experiment build reads it ("quiet": a Stream asks for no rate).
 cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
@@ -48,16 +48,15 @@ case "$1" in
     ;;
   over) u install "$2" --as-is ;;
   screens)
-    log_start; app launch; sleep 4
-    at="$(wait_word Settings)"
-    a="$(now)"; tap $at; sleep 2; b="$(now)"; shot "$2-settings"
-    back="$(wait_word "${BACK:-Hosts}")"; sleep 1
-    c="$(now)"; tap $back; sleep 2; d="$(now)"
-    e="$(now)"; u swipe 600 1900 600 900 1; u swipe 600 900 600 1900 1; f="$(now)"; shot "$2-list"
-    sleep 4; g="$(now)"; sleep 6; h="$(now)"
+    # Screenshot pixels: the gear and Back are both at the bar's left end. Drags go down the labels' side.
+    log_start; app launch; sleep 5
+    a="$(now)"; tap 81 240; sleep 2; b="$(now)"; shot "$2-settings"
+    c="$(now)"; u swipe 150 2200 150 900 1; u swipe 150 900 150 2200 1; sleep 1; d="$(now)"
+    e="$(now)"; tap 105 240; sleep 2; f="$(now)"; shot "$2-list"
+    sleep 3; g="$(now)"; sleep 6; h="$(now)"
     app terminate; log_stop "$runs/$2.log"
-    echo "settings $a $b  back $c $d  scroll $e $f  idle $g $h" | tee "$runs/$2.times"
-    python3 "$here73/apart.py" "$runs/$2.log" settings "$a" "$b" back "$c" "$d" scroll "$e" "$f" idle "$g" "$h"
+    echo "settings $a $b  scroll $c $d  back $e $f  idle $g $h" | tee "$runs/$2.times"
+    python3 "$here73/apart.py" "$runs/$2.log" settings "$a" "$b" scroll "$c" "$d" back "$e" "$f" idle "$g" "$h"
     ;;
   stream)
     log_start; app launch; tap $(wait_word lumen-test-host)
