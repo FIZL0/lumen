@@ -30,6 +30,19 @@ usage() {
     sed -n '4,7p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
+# Path $1 as a desktop file's Exec value: one quoted argument (the Desktop Entry spec's quoting, % doubled),
+# then the string escape every value gets (a backslash doubled).
+desktop_exec() {
+    local arg="$1"
+    arg="${arg//\\/\\\\}"
+    arg="${arg//\"/\\\"}"
+    arg="${arg//\`/\\\`}"
+    arg="${arg//\$/\\\$}"
+    arg="${arg//%/%%}"
+    arg="\"$arg\""
+    printf '%s' "${arg//\\/\\\\}"
+}
+
 installed_files() {
     echo "$bin_dir/lumen"
     echo "$app_file"
@@ -81,6 +94,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ "$mode" == uninstall ]]; then
+    [[ -z "$binary" ]] || { echo "--uninstall takes no --binary" >&2; exit 2; }
     uninstall
     exit 0
 fi
@@ -109,9 +123,21 @@ echo "installed the icon under $icon_root"
 # The committed desktop file runs plain `lumen`; the installed one names the installed binary, so the entry
 # shows even where ~/.local/bin is not on the launcher's PATH.
 mkdir -p "$(dirname "$app_file")"
-exec_path="$bin_dir/lumen"
-[[ "$exec_path" == *" "* ]] && exec_path="\"$exec_path\""
-sed "s|^Exec=lumen\$|Exec=$exec_path|" "$root/assets/linux/lumen.desktop" >"$app_file.tmp"
+exec_value="$(desktop_exec "$bin_dir/lumen")"
+rewritten=0
+: >"$app_file.tmp"
+while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "$line" == "Exec=lumen" ]]; then
+        line="Exec=$exec_value"
+        rewritten=1
+    fi
+    printf '%s\n' "$line" >>"$app_file.tmp"
+done <"$root/assets/linux/lumen.desktop"
+if [[ "$rewritten" != 1 ]]; then
+    rm -f -- "$app_file.tmp"
+    echo "assets/linux/lumen.desktop has no 'Exec=lumen' line to point at the installed binary" >&2
+    exit 1
+fi
 chmod 644 "$app_file.tmp"
 mv -f "$app_file.tmp" "$app_file"
 echo "installed $app_file"
