@@ -7,6 +7,7 @@ use super::ui::connecting::Connect;
 use super::ui::hosts::HostsAction;
 use super::{LumenApp, Screen, UserEvent, look_again, paired, ui};
 use crate::config::{AppConfig, SavedHost};
+use crate::app_choice;
 use crate::hosts::{self, ConnectError, Connected, PairTarget};
 
 /// The saved, paired Host that `target` names: its name, its `uniqueid` or one of its addresses.
@@ -202,12 +203,16 @@ impl LumenApp {
             }
         }
         let (store, config, proxy) = (self.store.clone(), self.config.clone(), self.proxy.clone());
+        let saved = app_choice::saved_app(&config.settings, &host.unique_id).map(str::to_string);
         self.generation += 1;
         let generation = self.generation;
         let task = self.runtime.spawn(async move {
             let result = async {
                 let connected = hosts::connect(&store, &config, &host).await?;
-                let app = hosts::desktop_app(&connected.client).await?;
+                let (app, titles) =
+                    app_choice::app_to_stream(&connected.client, saved.as_deref()).await?;
+                // Host details offers what the Host lists now.
+                let _ = proxy.send_event(UserEvent::Apps(host.unique_id.clone(), Ok(titles)));
                 Ok::<_, ConnectError>((connected, app))
             }
             .await;
@@ -339,6 +344,7 @@ impl LumenApp {
                 self.save_config();
             }
             HostsAction::Wake(key) => self.start_wake(key),
+            HostsAction::ListApps(key) => self.list_apps(key),
             HostsAction::SettingsChanged => self.save_config(),
         }
         self.redraw();

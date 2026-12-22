@@ -95,6 +95,9 @@ pub struct Settings {
     pub scaling: ScalingChoice,
     /// Virtual display per Host: a Host's `uniqueid` to on or off. A Host not here takes `virtual_display`.
     pub virtual_display_hosts: BTreeMap<String, bool>,
+    /// The app to stream per Host: a Host's `uniqueid` to the app's title. A Host not here streams Desktop
+    /// ([`crate::app_choice`]).
+    pub app_hosts: BTreeMap<String, String>,
     /// When Input grab turns on by itself: Off, Fullscreen or Always.
     pub input_grab: GrabChoice,
     /// What a touch screen does in a Stream.
@@ -143,6 +146,7 @@ impl Default for Settings {
             clipboard_sync: true,
             scaling: ScalingChoice::default(),
             virtual_display_hosts: BTreeMap::new(),
+            app_hosts: BTreeMap::new(),
             input_grab: GrabChoice::default(),
             touch: TouchChoice::default(),
             combo_prefix: None,

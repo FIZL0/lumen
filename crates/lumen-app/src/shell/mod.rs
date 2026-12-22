@@ -14,6 +14,7 @@
 
 pub mod actions;
 mod app_events;
+mod app_list;
 mod clipboard_sync;
 mod draw;
 mod field_keys;
@@ -136,6 +137,8 @@ enum UserEvent {
     Connected(u64, Result<(Connected, App), hosts::ConnectError>),
     /// Wake was sent to the Host with this name: how many packets went out, or why none did.
     Woke(String, Result<usize, String>),
+    /// The app titles the Host with this `uniqueid` lists, for Host details' App row ([`app_list`]).
+    Apps(String, Result<Vec<String>, String>),
     /// The phone's soft keyboard typed something (`about_to_wait` takes it).
     SoftKeys,
     /// The system-key grab took keys outside winit (Windows hook, macOS tap): collect them.

@@ -64,6 +64,7 @@ impl LumenApp {
             UserEvent::PinReady(pin, address) => self.on_pin_ready(&pin, address),
             UserEvent::Paired(result) => self.on_paired(result),
             UserEvent::Woke(name, result) => self.on_woke(name, result),
+            UserEvent::Apps(unique_id, result) => self.on_apps(unique_id, result),
             UserEvent::Connected(generation, result) => self.on_connected(generation, result),
         }
     }

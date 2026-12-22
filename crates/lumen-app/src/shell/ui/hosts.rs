@@ -4,6 +4,7 @@
 //! their dot goes, and Found nearby has skeleton rows as high as what takes their place. Tapping a row does what it offers (Connect, Pair or Wake); ⋯ or a long press opens
 //! its details: the addresses, its own Virtual display choice, Wake and Forget.
 
+use crate::app_choice;
 use crate::config::Settings;
 use crate::hosts::{FORGOT_US, HostRow, WAKE_LAN_ONLY};
 
@@ -24,6 +25,8 @@ pub enum HostsAction {
     Forget(String),
     /// Send Wake to the offline Host of this row (its `uniqueid`, else its first address).
     Wake(String),
+    /// Read the app list of the paired Host with this key, for its details' App row.
+    ListApps(String),
     SettingsChanged,
 }
 
@@ -56,6 +59,10 @@ pub struct HostsScreen {
     sheet: Option<Sheet>,
     /// The found Hosts on the list, by their row's key, and when each came: they fade in.
     came: Vec<(String, f64)>,
+    /// The app titles each Host listed last (by `uniqueid`), offered by its details' App row.
+    pub apps: std::collections::BTreeMap<String, Vec<String>>,
+    /// The details sheet asked its Host for the app list since it opened.
+    apps_asked: bool,
 }
 
 /// What the slide between the list and the Settings screen is kept under.
@@ -396,6 +403,7 @@ impl HostsScreen {
             || (response.clicked() && tap.is_none())
         {
             self.sheet = Some(Sheet::Details(row_key(row)));
+            self.apps_asked = false;
             return None;
         }
         if response.clicked() { tap } else { None }
@@ -465,7 +473,7 @@ impl HostsScreen {
         action
     }
 
-    /// A Host's details: how it is reached, its addresses, its own Virtual display choice, and Connect, Pair,
+    /// A Host's details: how it is reached, its addresses, its own Virtual display and app choices, and Connect, Pair,
     /// Wake and Forget.
     fn details_sheet(
         &mut self,
@@ -516,6 +524,12 @@ impl HostsScreen {
                             action = Some(HostsAction::SettingsChanged);
                         }
                     });
+                    let known = self.apps.get(&row.unique_id).map(Vec::as_slice);
+                    g.setting("App", |ui| {
+                        if app_host_ui(ui, settings, row, known) {
+                            action = Some(HostsAction::SettingsChanged);
+                        }
+                    });
                 }
             });
             ui.add_space(12.0);
@@ -553,6 +567,13 @@ impl HostsScreen {
         if !keep_open || close || dismiss == look::Dismiss::Outside {
             self.sheet = None;
         }
+        // Once each time the sheet opens, while it shows a paired Host that is on: what it lists now.
+        if action.is_none() && self.sheet.is_some() && !self.apps_asked {
+            self.apps_asked = true;
+            if row.paired && row.online && !row.unique_id.is_empty() {
+                return Some(HostsAction::ListApps(row_key(row)));
+            }
+        }
         action
     }
 }
@@ -572,6 +593,29 @@ fn select_all(ctx: &egui::Context, id: egui::Id, text: &str) {
 fn plain_text(ui: &mut egui::Ui, text: &str) {
     let text = egui::RichText::new(text).color(ui.visuals().weak_text_color());
     ui.add(egui::Label::new(text).wrap());
+}
+
+/// A paired Host's app to stream: Desktop (default), or one of the titles it listed (`known`, none until it
+/// answered). True when it changed.
+fn app_host_ui(
+    ui: &mut egui::Ui,
+    s: &mut Settings,
+    host: &HostRow,
+    known: Option<&[String]>,
+) -> bool {
+    let mut own = app_choice::saved_app(s, &host.unique_id).map(str::to_string);
+    let text = app_choice::label(own.as_deref(), known);
+    egui::ComboBox::from_id_salt(("app-host", &host.unique_id))
+        .selected_text(text)
+        .show_ui(ui, |ui| {
+            ui.selectable_value(&mut own, None, app_choice::DEFAULT_LABEL);
+            // The Host's own Desktop is what the default streams: it is not offered twice.
+            let titles = known.unwrap_or_default().iter();
+            for title in titles.filter(|t| !t.eq_ignore_ascii_case("Desktop")) {
+                ui.selectable_value(&mut own, Some(title.clone()), title);
+            }
+        });
+    app_choice::set_app(s, &host.unique_id, own)
 }
 
 /// A paired Host's own Virtual display choice: Default (the Settings screen's switch), On or Off. True when it
@@ -846,8 +890,14 @@ mod tests {
         // ⋯ is the rightmost 44 points of the row.
         let more = egui::pos2(rects[0].right() - 22.0, rects[0].center().y);
         let mut screen = HostsScreen::default();
-        let actions = run(&mut screen, &rows, &[vec![], tap(more)]);
-        assert_eq!(actions[1], None);
+        let actions = run(&mut screen, &rows, &[vec![], tap(more), vec![]]);
+        // The details of a paired Host that is on ask it for its apps, once.
+        assert!(rows[0].paired && rows[0].online);
+        assert_eq!(
+            actions[1],
+            Some(HostsAction::ListApps("id-omarchy-desktop".into()))
+        );
+        assert_eq!(actions[2], None);
         assert_eq!(
             screen.sheet,
             Some(Sheet::Details("id-omarchy-desktop".into()))
