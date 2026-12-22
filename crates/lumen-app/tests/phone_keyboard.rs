@@ -139,9 +139,10 @@ fn combo_buttons_run_their_action_and_ctrl_alt_del_is_sent_as_keys() {
 }
 
 #[test]
-fn the_more_panel_opens_only_with_the_keyboard_and_closes_with_it() {
+fn the_more_panel_opens_on_the_docked_toolbar_and_closes_with_the_keyboard() {
     let mut mk = MobileKeys::new();
-    assert!(!mk.toggle_more(), "no ⋯ panel while the keyboard is hidden");
+    assert!(mk.toggle_more(), "the docked toolbar's ⋯ opens the panel");
+    assert!(!mk.toggle_more());
     mk.toggle_soft_keyboard();
     assert!(mk.toggle_more());
     assert!(mk.more_shown());

@@ -403,8 +403,9 @@ PY
   sleep 1
 
   say "keyboard toolbar: show the soft keyboard and type \"$typed\""
-  # The keyboard handle (F42): a round button on the right edge, 52 % of the way down, upright.
-  tap 1095 1357
+  # The keyboard button (F74): the right end of the Keyboard toolbar, docked above the home indicator
+  # (34 points), upright: 22 points in from the right edge and up from the row's bottom.
+  tap 1113 2388
   sleep 2
   shot 07-keyboard
   u type "$typed"

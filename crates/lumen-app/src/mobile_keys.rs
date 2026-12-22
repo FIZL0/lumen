@@ -404,10 +404,10 @@ impl MobileKeys {
         self.more
     }
 
-    /// The ⋯ button: opens or closes the panel. It is part of the toolbar shown with the soft keyboard, so
-    /// it stays closed while the keyboard is hidden. Returns whether it is open now.
+    /// The ⋯ button: opens or closes the panel, with the soft keyboard shown or hidden (the toolbar stays
+    /// docked at the bottom then). Hiding the keyboard closes it. Returns whether it is open now.
     pub fn toggle_more(&mut self) -> bool {
-        self.more = self.soft_keyboard && !self.more;
+        self.more = !self.more;
         self.more
     }
 

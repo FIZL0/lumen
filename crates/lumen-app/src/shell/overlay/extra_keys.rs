@@ -1,7 +1,7 @@
-//! The phone Stream screen's keyboard toolbar. While the soft keyboard is hidden, only the keyboard handle
-//! (`overlay::handle`) is drawn. While it is shown: one full-width row on top of it, with the extra-keys row
-//! ([`ExtraKey::ROW`], latched Ctrl/Shift/Alt/Super in blue) and the ⋯ button, which scroll sideways under a
-//! finger, and at the right end, always in reach, the button that hides the keyboard. ⋯ opens a second row of
+//! The phone Stream screen's keyboard toolbar: one full-width row, on top of the soft keyboard while it is
+//! shown and docked at the bottom of the safe area (above the home indicator) while it is hidden, with the
+//! extra-keys row ([`ExtraKey::ROW`], latched Ctrl/Shift/Alt/Super in blue) and the ⋯ button, which scroll
+//! sideways under a finger, and at the right end, always in reach, the button that opens or hides the keyboard. ⋯ opens a second row of
 //! the same kind above it, the More keys: the person's Host key combos, their Key combo buttons, Home to
 //! PrintScreen and F1 to F12 ([`more_keys`]).
 //! The rows look like iOS 5's keyboard, so they read as part of the soft keyboard under them.
@@ -11,9 +11,8 @@
 
 use lumen_input::Bindings;
 
-use super::handle::{self, HandleTap};
 use crate::host_combos::HostCombo;
-use crate::mobile_keys::{ExtraKey, KeyboardHandle, MobileKeys, MoreKey, more_keys};
+use crate::mobile_keys::{ExtraKey, MobileKeys, MoreKey, more_keys};
 use crate::permissions::Refused;
 use crate::shell::ui::look::ios5;
 use crate::soft_keyboard::toolbar_bottom;
@@ -21,7 +20,7 @@ use crate::soft_keyboard::toolbar_bottom;
 /// What a tap on the toolbar asks for.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Tap {
-    /// The soft keyboard button, or a tap on the keyboard handle.
+    /// The soft keyboard button: open or hide the keyboard.
     Toggle,
     /// A button of the extra-keys row.
     Key(ExtraKey),
@@ -31,8 +30,6 @@ pub enum Tap {
     MoreKey(MoreKey),
     /// The person's Host key combo with this number, in the ⋯ panel.
     HostCombo(usize),
-    /// The keyboard handle was dragged or let go: where it is now.
-    Handle(KeyboardHandle),
 }
 
 /// A row's height and a button's least width: big enough for a finger.
@@ -43,10 +40,10 @@ const INSET: egui::Vec2 = egui::vec2(2.0, 4.0);
 /// Between a button's drawn edge and its text.
 const PADDING: f32 = 8.0;
 
-/// Draws the toolbar on top of a soft keyboard `height` points high now (or the keyboard handle once the soft
-/// keyboard is hidden and gone): the button tapped in this frame, if any, and the drawn rect (in points), for
-/// the shell to keep touches that start on it from the Host. A More key whose action the Host refuses is grey and
-/// takes no tap.
+/// Draws the toolbar on top of a soft keyboard `height` points high now, or docked at the bottom of the safe
+/// area once the soft keyboard is hidden and gone: the button tapped in this frame, if any, and the drawn rect
+/// (in points), for the shell to keep touches that start on it from the Host. A More key whose action the Host
+/// refuses is grey and takes no tap.
 pub fn show(
     ctx: &egui::Context,
     keys: &MobileKeys,
@@ -55,14 +52,6 @@ pub fn show(
     height: f32,
     refused: &Refused,
 ) -> (Option<Tap>, egui::Rect) {
-    if !keys.soft_keyboard_shown() && height <= 0.0 {
-        let (tap, rect) = handle::show(ctx, keys.handle());
-        let tap = tap.map(|t| match t {
-            HandleTap::Open => Tap::Toggle,
-            HandleTap::Moved(h) => Tap::Handle(h),
-        });
-        return (tap, rect);
-    }
     let (tap, _, rect) = show_buttons(ctx, keys, bindings, combos, height, refused);
     (tap, rect)
 }
@@ -296,12 +285,7 @@ mod tests {
         let mut got = (None, Vec::new(), egui::Rect::NOTHING);
         let bindings = Bindings::default();
         let mut out = ctx.run_ui(input, |ui| {
-            got = if keys.soft_keyboard_shown() || height > 0.0 {
-                show_buttons(ui.ctx(), keys, &bindings, &[], height, &Refused::default())
-            } else {
-                let (tap, rect) = show(ui.ctx(), keys, &bindings, &[], height, &Refused::default());
-                (tap, vec![(Tap::Toggle, rect)], rect)
-            }
+            got = show_buttons(ui.ctx(), keys, &bindings, &[], height, &Refused::default());
         });
         // No renderer takes the font texture here.
         out.textures_delta.clear();
@@ -485,20 +469,17 @@ mod tests {
         let ctx = egui::Context::default();
         let mut keys = MobileKeys::new();
         let mut kb = HostKeyboard::default();
-        let (shown, _) = laid_out(&ctx, &keys, 0.0);
+        // Hidden: the whole row, docked at the bottom, and its keyboard button opens the keyboard.
+        let (docked, _) = laid_out(&ctx, &keys, 0.0);
+        assert!(docked.len() > 2, "the whole row while the keyboard is hidden");
+        let open = rect_of(&docked, Tap::Toggle);
+        assert_eq!(open.bottom(), SCREEN.y, "{open:?}");
+        assert_eq!(tap_at(&ctx, &keys, 0.0, open.center()), Some(Tap::Toggle));
+        let esc = rect_of(&docked, Tap::Key(ExtraKey::Esc));
         assert_eq!(
-            shown.iter().map(|b| b.0).collect::<Vec<_>>(),
-            [Tap::Toggle],
-            "only the keyboard handle while the keyboard is hidden"
+            tap_at(&ctx, &keys, 0.0, esc.center()),
+            Some(Tap::Key(ExtraKey::Esc))
         );
-        let handle = shown[0].1;
-        assert!(
-            handle.right() > SCREEN.x - 20.0
-                && handle.center().y > SCREEN.y * 0.4
-                && handle.center().y < SCREEN.y * 0.7,
-            "on the right edge, a little below the middle: {handle:?}"
-        );
-        assert_eq!(tap_at(&ctx, &keys, 0.0, handle.center()), Some(Tap::Toggle));
 
         keys.toggle_soft_keyboard();
         let (shown, _) = laid_out(&ctx, &keys, 336.0);
@@ -680,15 +661,78 @@ mod tests {
                 );
             }
         }
-        // Hidden, but still sliding down: the row rides on it, and the handle comes once it is gone.
+        // Hidden, but still sliding down: the row rides on it, and stays docked at the bottom once it is gone.
         keys.toggle_soft_keyboard();
         let (row, toolbar) = laid_out(&ctx, &keys, 120.0);
         assert!(row.len() > 1);
         assert_eq!(toolbar.bottom(), SCREEN.y - 120.0);
-        assert_eq!(laid_out(&ctx, &keys, 0.0).0.len(), 1);
+        frame_in(&ctx, &keys, 0.0, sideways());
+        let (_, row, toolbar) = frame_in(&ctx, &keys, 0.0, sideways());
+        assert!(row.len() > 1);
+        assert_eq!(toolbar.bottom(), size.y - 21.0, "above the home indicator");
     }
 
-    /// Pictures of the toolbar for a person to look at: hidden (the handle), shown, shown with Ctrl latched,
+    /// An upright iPhone: the notch at the top, the home indicator 34 points high at the bottom.
+    fn upright() -> egui::RawInput {
+        egui::RawInput {
+            safe_area_insets: Some(egui::SafeAreaInsets(egui::epaint::MarginF32 {
+                left: 0.0,
+                right: 0.0,
+                top: 59.0,
+                bottom: 34.0,
+            })),
+            ..input(vec![])
+        }
+    }
+
+    #[test]
+    fn with_the_keyboard_hidden_the_row_is_docked_above_the_home_indicator() {
+        let ctx = egui::Context::default();
+        let keys = MobileKeys::new();
+        assert!(!keys.soft_keyboard_shown());
+        frame_in(&ctx, &keys, 0.0, upright());
+        let (_, buttons, toolbar) = frame_in(&ctx, &keys, 0.0, upright());
+        let mut want: Vec<Tap> = ExtraKey::ROW.iter().map(|&k| Tap::Key(k)).collect();
+        want.push(Tap::More);
+        want.push(Tap::Toggle);
+        assert_eq!(buttons.iter().map(|b| b.0).collect::<Vec<_>>(), want);
+        assert_eq!(
+            toolbar,
+            egui::Rect::from_min_max(
+                egui::pos2(0.0, SCREEN.y - 34.0 - 44.0),
+                egui::pos2(SCREEN.x, SCREEN.y - 34.0)
+            ),
+            "one full-width row on the bottom of the safe area"
+        );
+        for (which, rect) in &buttons {
+            assert_eq!(rect.y_range(), toolbar.y_range(), "{which:?} is off the row");
+        }
+        // ⋯ opens the More keys row above it, docked too.
+        let mut keys = keys;
+        keys.toggle_more();
+        frame_in(&ctx, &keys, 0.0, upright());
+        let (_, _, toolbar) = frame_in(&ctx, &keys, 0.0, upright());
+        assert_eq!(toolbar.bottom(), SCREEN.y - 34.0);
+        assert_eq!(toolbar.height(), 2.0 * 44.0);
+    }
+
+    #[test]
+    fn with_the_keyboard_shown_the_row_moves_up_onto_it() {
+        let ctx = egui::Context::default();
+        let mut keys = MobileKeys::new();
+        keys.toggle_soft_keyboard();
+        // The keyboard covers the home indicator: the row sits on the keyboard's top, through its slide up.
+        for height in [20.0, 120.0, 336.0] {
+            frame_in(&ctx, &keys, height, upright());
+            let (_, buttons, toolbar) = frame_in(&ctx, &keys, height, upright());
+            let bottom = (SCREEN.y - height).min(SCREEN.y - 34.0);
+            assert_eq!(toolbar.bottom(), bottom, "a keyboard {height} high");
+            assert_eq!(toolbar.height(), 44.0);
+            assert!(buttons.iter().all(|(_, r)| r.bottom() == bottom));
+        }
+    }
+
+    /// Pictures of the toolbar for a person to look at: hidden (docked at the bottom), shown, shown with Ctrl latched,
     /// and with the More keys row open, on a phone at 3x, upright and sideways. A grey block stands in for the
     /// soft keyboard. Needs a GPU adapter, so it is left out of the test gate; run it with
     /// `LUMEN_SHOT_DIR=<dir> cargo test -p lumen-app --lib extra_keys_pictures -- --ignored`.

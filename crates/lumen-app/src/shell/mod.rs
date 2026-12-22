@@ -48,7 +48,6 @@ mod overlay {
     pub mod combo_sheet;
     pub mod edge_menu;
     pub mod extra_keys;
-    pub mod handle;
     pub mod hint;
     pub mod hud;
     #[cfg(test)]
