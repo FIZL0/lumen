@@ -575,6 +575,25 @@ mod tests {
     }
 
     #[test]
+    fn a_flick_keeps_the_more_keys_row_scrolling_after_the_finger_lets_go() {
+        let ctx = egui::Context::default();
+        let mut keys = MobileKeys::new();
+        keys.toggle_soft_keyboard();
+        keys.toggle_more();
+        let first = Tap::MoreKey(more_keys(&Bindings::default())[0]);
+        let left = |b: &[(Tap, egui::Rect)]| rect_of(b, first).left();
+        let (before, _) = laid_out(&ctx, &keys, 336.0);
+        let from = rect_of(&before, first).center();
+        assert_eq!(drag(&ctx, &keys, 336.0, from, -40.0, true), None);
+        let released = left(&frame(&ctx, &keys, 336.0, vec![]).1);
+        for _ in 0..10 {
+            frame(&ctx, &keys, 336.0, vec![]);
+        }
+        let later = left(&frame(&ctx, &keys, 336.0, vec![]).1);
+        assert!(later < released - 1.0, "{later} after {released}");
+    }
+
+    #[test]
     fn a_flick_keeps_scrolling_after_the_finger_lets_go() {
         let ctx = egui::Context::default();
         let mut keys = MobileKeys::new();
