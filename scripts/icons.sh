@@ -24,4 +24,15 @@ square 180 "$icon/ios/AppIcon60x60@3x.png"
 for size in 16 32 48 64 128 256 512 1024; do
   rounded "$size" "$icon/lumen-$size.png"
 done
+# macOS: lumen.icns, copied into the app by scripts/macos-dmg.sh. Mac icons leave a clear margin round the
+# shape (Apple's grid: an 824 px shape centred on a 1024 px canvas), so the rounded master is drawn at 824
+# and padded with transparency, then scaled down for each smaller size.
+mac="$(mktemp -d)"
+trap 'rm -rf "$mac"' EXIT
+rounded 824 "$mac/shape.png"
+magick "$mac/shape.png" -background none -gravity center -extent 1024x1024 "$mac/mac-1024.png"
+for size in 16 32 64 128 256 512; do
+  magick "$mac/mac-1024.png" -filter Lanczos -resize "${size}x${size}" "$mac/mac-$size.png"
+done
+python3 -I "$root/scripts/icns.py" "$icon/lumen.icns" "$mac"/mac-*.png
 echo "icons rendered into $icon and $set_dir"
