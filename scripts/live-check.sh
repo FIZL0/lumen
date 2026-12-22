@@ -102,8 +102,9 @@ if ! wait "$pin_pid"; then
 fi
 pin_pid=""
 
-# The Test host has no input device (no /dev/uinput, on purpose), so input changes nothing on its screen; its
-# log shows whether the packets arrived and were decoded.
+# The Test host has no input device (no /dev/uinput, on purpose), but input still reaches its Xvfb screen through
+# Sunshine's XTest fallback (docs/test-host.md, Limits). This check does not look at the screen; the Host's log
+# shows whether the packets arrived and were decoded.
 packets="$(docker logs --since "$since" "$name" 2>&1 | grep -c -- '--begin .* packet--' || true)"
 if [ "$packets" -gt 0 ]; then
   echo "the Test host decoded $packets input packets"

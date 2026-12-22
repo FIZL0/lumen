@@ -22,3 +22,16 @@ What happens without it: no Apollo Live checks by agents.
 
 How to undo: `scripts/apollo-host/down.sh --purge`. It stops the container, deletes the VM's disk and this desktop's
 state. Docker on the test bench is left running until a reboot.
+
+## FIZL0 sideloading source lists lumen (T105)
+
+What changed: in `~/repos/apps` (FIZL0/apps), `build.sh` has `<repo>` (here `lumen`) in its `REPOS` list, pushed to
+main as "Add lumen to the source".
+
+Why: the FIZL0 source (https://fizl0.github.io/apps/source.json) merges the `altstore-source.json` from each listed
+repo's latest release. `scripts/release.sh` uploads that file and reruns the source's workflow.
+
+What happens without it: the release still works, and AltStore users can add lumen's own source. The FIZL0 source
+just leaves lumen out.
+
+How to undo: remove `lumen` from `REPOS` in `~/repos/apps/build.sh`, then commit and push.

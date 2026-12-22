@@ -14,7 +14,7 @@ use super::gpu::Gpu;
 use super::host_list::find_saved;
 use super::pacing::Pacer;
 use super::stream_input::{modifier_state, set_picture};
-use super::{LumenApp, Screen, UserEvent, Window_, home_indicator, overlay, pacing, screen_time, soft_keys};
+use super::{LumenApp, Screen, UserEvent, Window_, home_indicator, overlay, pacing, screen_time, soft_keys, system_theme};
 use crate::portrait::PortraitChoice;
 use crate::stats::StatusNotice;
 
@@ -58,9 +58,13 @@ impl ApplicationHandler<UserEvent> for LumenApp {
             egui::ViewportId::ROOT,
             &window,
             Some(window.scale_factor() as f32),
-            window.theme(),
+            system_theme::of(&window),
             None,
         );
+        let proxy = self.proxy.clone();
+        system_theme::watch(&window, move || {
+            let _ = proxy.send_event(UserEvent::SystemTheme);
+        });
         self.win = Some(Window_ {
             window,
             gpu,
@@ -100,7 +104,19 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                 event_loop.exit();
                 return;
             }
-            WindowEvent::Occluded(covered) => self.keep_awake_for_window(!covered),
+            WindowEvent::Occluded(covered) => {
+                self.keep_awake_for_window(!covered);
+                // iOS says so when another app takes the screen or the phone is locked, and when lumen is back; a
+                // desktop's covered window streams on.
+                if cfg!(target_os = "ios") {
+                    if *covered {
+                        self.stream_to_back();
+                    } else {
+                        self.stream_to_front();
+                        self.redraw();
+                    }
+                }
+            }
             WindowEvent::Resized(size) => {
                 // Windows sends no `Occluded`, but gives a minimized window no size.
                 if cfg!(windows) {
@@ -129,6 +145,8 @@ impl ApplicationHandler<UserEvent> for LumenApp {
                     }
                 }
             }
+            // Any change of Android's configuration comes as this, light and dark mode too (`system_theme`).
+            WindowEvent::ScaleFactorChanged { .. } if cfg!(target_os = "android") => self.redraw(),
             WindowEvent::RedrawRequested => {
                 // A Stream's redraw waits, as its frames do, while a picture waits for the screen.
                 if pacing::DRAW_ON_ARRIVAL
@@ -236,6 +254,12 @@ impl ApplicationHandler<UserEvent> for LumenApp {
         match event {
             UserEvent::Frame => self.draw_now(Pacer::frame),
             UserEvent::Redraw => self.redraw(),
+            // In the back iOS changes it to and fro for its app switcher pictures; the way back redraws.
+            UserEvent::SystemTheme => {
+                if !self.background.is_away() {
+                    self.redraw();
+                }
+            }
             UserEvent::Held => {}
             UserEvent::SoftKeys => {}
             UserEvent::RawMotion(dx, dy) => {

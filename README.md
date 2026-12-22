@@ -1,3 +1,5 @@
+<img src="assets/icon/lumen-128.png" width="128" height="128" alt="lumen's icon: a white light bulb on a violet starburst">
+
 # lumen
 
 A remote-desktop client for Sunshine and Apollo hosts, written from scratch in Rust. It's built for working on a
