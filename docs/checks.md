@@ -11,7 +11,7 @@ every one of the 77 is accounted for.
 
 T55 (2026-12-15) added the checks that landed since (F35 and F39 to F54a, T49, T53, B20) to these groups. The
 runner's own Try these by hand list now holds the checks under **On the runner's list** at the end (the newest
-count is the T109 paragraph there); everything else is here, and a task that unlocks a group (an iPhone rig, an Apollo Host) runs the group from this file.
+count is the T114 paragraph there); everything else is here, and a task that unlocks a group (an iPhone rig, an Apollo Host) runs the group from this file.
 
 Three queued tasks will let agents run whole groups without a person:
 
@@ -183,7 +183,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 
 ## On the runner's list
 
-The runner's Try these by hand list is what the T109 paragraph at the end of this section names. The numbered list below is the older one, from T55 and T60, kept for its history. Each of its items stands for a whole
+The runner's Try these by hand list is what the T114 paragraph at the end of this section names. The numbered list below is the older one, from T55 and T60, kept for its history. Each of its items stands for a whole
 group above (named after it), so whoever has the device works through that group. Phones and the Apollo Host are
 left off where an agent can run the check once its tool is back.
 
@@ -227,6 +227,8 @@ T98 (2026-12-21) cut the runner's list from 17 checks in 14 entries, plus B72's,
 T102 (2026-12-21) cut the runner's list from 15 checks in 14 entries (T94, B76, B71, B77 and B70 had landed since T98) to 9 checks in 8 entries, under its limit of ten. Kept unchanged: B7 speakers, F50 Wake a sleeping computer, F56 touch feel, B26 Wi-Fi to mobile data, F62 on Windows, B39 iPad, and T56's home indicator line. Merged: B71's check (hear the Host's sound on the iPhone after 2 min on the Home screen and back) into T56's iPhone sound line (not a duplicate: both are still to do, in one sitting). Dropped as stale: T94's reading of the Stats while a Stream feels laggy. It only measures, like B38a, which T91 dropped; the lag B38a was about is fixed (B38b), and T94 read a healthy Stream's numbers. Moved off: B44 to T103 (Paste as typing on a Linux Host with a real uinput keyboard, on the T490's own Sunshine), and B76 and B77 to T104 (a real failed VideoToolbox decode, on the iPhone 15 Pro), because a person cannot cause such a failure either. B70's Android check (lumen follows light and dark at once) went to T74a. Nothing ran on a device in this task: the iPhone 15 Pro is held by other tasks, the T490 did not answer ssh, the Mac has been offline for a day, and no Android phone is attached.
 
 T109 (2026-12-22) cut the runner's list from 22 checks in 21 entries down to 6 checks in 6 entries, under its limit of ten. Merged: B78's lumen.exe window and icon into F62's Windows line; the feel checks on the person's own iPhone (T56's home indicator swipe, B73's smooth Settings screen scroll at the Top refresh rate, F75's More keys panel slide, F72's Picture zoom following the pointer) into one line; and the person's own iPhone over Tailscale (T69's and T78's iPhone check over Tailscale, B73's Stream at the Top refresh rate over Tailscale, T106's move from Wi-Fi to mobile data) into one line, since the rig's iPhone is not on the tailnet and has no mobile service. Moved to T74a (Android phone): F65b's icon, F74's docked Keyboard toolbar, B74's lock and unlock, T108's reopen check with a lock screen. Moved to T75a (Mac): F65c's icon in Finder and the Dock. Moved to new check tasks: F73's End confirm popup and F76's Edge menu Option icons on the iPhone 15 Pro rig (T110), and F70's Debian/Ubuntu and Fedora builds in containers on this desktop (T111). Dropped: T70's 10-bit AV1 Stream, since lumen asks for 8-bit only, so there is nothing to try (noted in the iPhone group). Kept unchanged: B7 speakers, F50 wake, B39 iPad. The two older rolled-up groups (T74's and T75's) are left as they were.
+
+T114 (2026-12-22) cut the runner's list from 11 checks in 11 entries down to 6 checks in 6 entries, under its limit of ten. Merged: T107's check (on the person's own iPhone over Tailscale, on the network where a Stream once froze, the picture keeps changing or the too-slow line shows and it moves again within seconds; from B72) into T106's own-iPhone-over-Tailscale line. Moved to new check task T115 (iPhone 15 Pro rig): T110's sideways End confirm popup and Edge menu against the renderer's sideways pictures, and F77's App row on a phone. Moved to T59 (Apollo test host) by plan note: F77's App row against an Apollo Host. Moved to T75a (Mac) by plan note: T104's VideoToolbox with damaged frames on the Mac. Dropped as a duplicate: R59's Edge menu icons and phone keyboard on touch (T110 passed the Edge menu icons on the iPhone, typing is in the iPhone rig check, and the Android phone's Edge menu and Soft keyboard are in T74a and T74's rolled-up group). Kept unchanged: B7 speakers, F50 wake, F62 Windows, B39 iPad, T56 feel on own iPhone. The two rolled-up groups (T74's, T75's) are left as they were; the runner does not count them.
 
 ## Already covered
 
