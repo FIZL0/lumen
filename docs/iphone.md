@@ -91,7 +91,7 @@ Run `scripts/iphone-check.sh [build|sign|host|phone|all]`. The default is `all`.
   `scripts/test-host/pin.sh`. It then taps the Host's name in My computers (the second "lumen-test-host" on screen; the
   first is the "Paired with lumen-test-host" message), and compares two Stream screenshots 10 s apart (the xclock
   moves). The Stream has started when the "computers" heading (My computers) is gone. It drags and taps for Trackpad
-  mode, taps the keyboard handle (the round button on the right edge, about halfway down), and types. Then it reads
+  mode, taps the Keyboard toolbar's keyboard button (the right end of the docked row, at the bottom), and types. Then it reads
   the Host's debug log. On exit it releases the phone's lock (`ui-15.sh unlock` closes apps and locks the screen).
 - `all`: runs the four steps in order, then stops the Test host, but only one this worktree started. `KEEP_HOST=1`
   keeps it running.

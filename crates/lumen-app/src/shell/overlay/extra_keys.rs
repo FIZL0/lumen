@@ -1,9 +1,9 @@
 //! The phone Stream screen's keyboard toolbar: one full-width row, on top of the soft keyboard while it is
 //! shown and docked at the bottom of the safe area (above the home indicator) while it is hidden, with the
 //! extra-keys row ([`ExtraKey::ROW`], latched Ctrl/Shift/Alt/Super in blue) and the ⋯ button, which scroll
-//! sideways under a finger, and at the right end, always in reach, the button that opens or hides the keyboard. ⋯ opens a second row of
-//! the same kind above it, the More keys: the person's Host key combos, their Key combo buttons, Home to
-//! PrintScreen and F1 to F12 ([`more_keys`]).
+//! sideways under a finger, and at the right end, always in reach, the button that opens or hides the
+//! keyboard. ⋯ opens a second row of the same kind above it, the More keys: the person's Host key combos,
+//! their Key combo buttons, Home to PrintScreen and F1 to F12 ([`more_keys`]).
 //! The rows look like iOS 5's keyboard, so they read as part of the soft keyboard under them.
 //!
 //! The rows go up and down with the soft keyboard ([`crate::soft_keyboard::height`]). egui's built-in fonts

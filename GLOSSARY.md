@@ -247,9 +247,9 @@ _In code_: HostDisplay, next_display, displays()
 _Avoid_: monitor, screen, output
 
 **Keyboard toolbar**:
-The phone Stream screen's bar while the Soft keyboard is shown: one full-width scrolling row, 44 points high, on top of the Soft keyboard, holding the extra-keys row and the more button, with the button that hides the keyboard fixed at its right end
+The phone Stream screen's bar: one full-width scrolling row, 44 points high, on top of the Soft keyboard while it is shown and docked at the bottom above the home indicator while it is hidden, holding the extra-keys row and the more button, with the button that opens or hides the keyboard fixed at its right end
 _Said_: soft keyboard toolbar button
-_On screen_: a full-width row right on top of the Soft keyboard, scrolling sideways, with the keyboard picture button fixed at its right end; with the keyboard hidden it rides down and the Keyboard handle comes back
+_On screen_: a full-width row, on top of the Soft keyboard or at the bottom of the screen, scrolling sideways, with the keyboard picture button fixed at its right end; it rides up and down with the keyboard
 _In code_: overlay::extra_keys, extra_keys::Tap, soft_keys::SoftKeys, soft_keyboard::height, soft_keyboard::toolbar_bottom
 _Avoid_: accessory bar, key bar, IME bar
 
@@ -259,13 +259,6 @@ _Said_: one-time hint
 _On screen_: Hold Ctrl+Alt+Shift to see the Key combos
 _In code_: overlay::hint, AppConfig::prefix_hint_shown, take_prefix_hint
 _Avoid_: tip, tutorial, onboarding
-
-**Keyboard handle**:
-The round button on the edge of the phone Stream screen, shown while the soft keyboard is hidden; a tap opens the keyboard and a drag moves it along or across the screen
-_Said_: keyboard handle
-_On screen_: ⌨ round button on the screen edge
-_In code_: KeyboardHandle, overlay::handle
-_Avoid_: keyboard button, floating button, FAB
 
 **More keys panel**:
 The panel the ⋯ button on the keyboard toolbar opens: a button for each of the person's Host key combos first, then one for each Key combo, then Home, End, PgUp, PgDn, Insert, Delete, PrintScreen and F1 to F12

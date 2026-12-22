@@ -18,8 +18,8 @@
 //!
 //! Option A of docs/ux.md adds two pieces. The ⋯ button on the toolbar opens a panel of [`more_keys`]: a
 //! button for each of the person's Key combos (from their bindings), then Home, End, PgUp, PgDn, Insert,
-//! Delete and PrintScreen ([`NAV_KEYS`]), and F1 to F12. And while the soft keyboard is hidden, a
-//! [`KeyboardHandle`] rests on a screen edge: a tap opens the keyboard, a drag moves it.
+//! Delete and PrintScreen ([`NAV_KEYS`]), and F1 to F12. The toolbar stays docked at the bottom while
+//! the soft keyboard is hidden; [`KeyboardHandle`] is the old edge handle's place, no longer drawn.
 //! A three-finger tap opens the keyboard too (lumen-input's default gesture map).
 //!
 //! This module is plain logic with no platform or UI code: the shell draws [`ExtraKey::ROW`] as buttons
