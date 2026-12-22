@@ -21,7 +21,7 @@ saved per Host.
   - The result comes back as `UserEvent::Apps`, requested with `HostsAction::ListApps`.
   - Every Connect asks for the list again.
 - `crates/lumen-app/src/shell/ui/hosts.rs`: Host details of a paired Host has a new `App` row, a drop-down under Virtual display.
-  - It lists `Desktop (default)`, then the Host's apps. The Host's own Desktop entry is left out, so Desktop is not listed twice. That filter is in `app_host_ui` in this file, and it reuses `pick_desktop` as it is. Nothing was changed in `crates/lumen-app/src/hosts.rs`.
+  - It lists `Desktop (default)`, then the Host's apps. The Host's own Desktop entry is left out, so Desktop is not listed twice. That filter is in `app_host_ui` in this file; `pick_app` reuses `pick_desktop` as it is (only for a list that holds nothing but Apollo's placeholder). Nothing was changed in `crates/lumen-app/src/hosts.rs`.
 - `crates/lumen-app/src/shell/host_list.rs`: Connect calls `app_choice::app_to_stream`, so the Stream starts the saved app.
 - `crates/lumen-app/src/shell/mod.rs`, `crates/lumen-app/src/shell/user_events.rs`: wiring for the new event and the list it fills.
 - `crates/lumen-app/tests/app_choice.rs` (new): 8 tests.
