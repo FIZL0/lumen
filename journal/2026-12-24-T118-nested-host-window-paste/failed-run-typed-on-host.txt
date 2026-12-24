@@ -1,0 +1,4 @@
+Hello, World! The QUICK brown Fox #42
+~`!@#$%^&*()-_=+[]{}\|;:'",.<>/?
+	A tab first, two spaces last  
+echo "$HOME" && ls st line: MiXeD 0123456789.

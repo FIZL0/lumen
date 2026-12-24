@@ -40,6 +40,10 @@ static int skipped(const char *path) {
     return 0;
 }
 
+// The descriptors of the grabbed devices, for read() below.
+#define MAX_FDS 4096
+static volatile char grabbed[MAX_FDS];
+
 // Keep fd only when it is one of the nested Sunshine's devices, grabbed; else close it and fail.
 static int filter(const char *path, int fd) {
     if (fd < 0 || !is_event_node(path)) return fd;
@@ -50,6 +54,7 @@ static int filter(const char *path, int fd) {
              strncmp(name, want, strlen(want)) == 0 && ioctl(fd, EVIOCGRAB, (void *)1) == 0;
     if (ok) {
         fprintf(stderr, "grab-only: grabbed %s (%s)\n", path, name);
+        if (fd < MAX_FDS) grabbed[fd] = 1;
         return fd;
     }
     close(fd);
@@ -99,3 +104,27 @@ WRAP_OPENAT(openat64)
 
 WRAP_OPEN2(__open_2)
 WRAP_OPEN2(__open64_2)
+
+// Says when the kernel dropped events of a grabbed device (T118): its evdev buffer filled up before sway
+// read it, so the key presses in it are gone (SYN_DROPPED). The events themselves go to sway unchanged.
+ssize_t read(int fd, void *buf, size_t count) {
+    static ssize_t (*real)(int, void *, size_t);
+    if (!real) real = dlsym(RTLD_NEXT, "read");
+    ssize_t n = real(fd, buf, count);
+    if (n > 0 && fd >= 0 && fd < MAX_FDS && grabbed[fd]) {
+        const struct input_event *ev = buf;
+        for (ssize_t i = 0; i < n / (ssize_t)sizeof(*ev); i++) {
+            if (ev[i].type == EV_SYN && ev[i].code == SYN_DROPPED)
+                fprintf(stderr, "grab-only: SYN_DROPPED on fd %d: the kernel dropped input events\n", fd);
+        }
+    }
+    return n;
+}
+
+// A closed descriptor's number is used again for other files, which read() must not take for a device.
+int close(int fd) {
+    static int (*real)(int);
+    if (!real) real = dlsym(RTLD_NEXT, "close");
+    if (fd >= 0 && fd < MAX_FDS) grabbed[fd] = 0;
+    return real(fd);
+}
