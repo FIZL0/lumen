@@ -425,6 +425,12 @@ Encrypted video: IV is 12 bytes, bytes 0-7 a 64-bit little-endian counter, byte 
 no AAD, plaintext = the whole `blocksize` shard starting at the RTP header. The Client discards a packet whose
 `frameNumber` is older than the current frame before decrypting (`MCC VideoStream.c`).
 
+Cost of opening on the Client: on the AMD Ryzen 7 9800X3D desktop (AES-NI, 2026-12-24), decrypting adds about 0.7 µs per
+packet (0.67-0.70 µs over three runs; 0.82-0.89 µs encrypted vs 0.15-0.19 µs plain, 1360-byte packets). At a 100 Mbps
+Stream (about 9,200 packets/s) that is about 6.5 ms of CPU per second, well under 1% of one core. No low-end CPU has been
+measured. Measured by the ignored test `opening_cost` in `crates/lumen-proto/tests/video_encryption.rs`; see
+`journal/2026-12-14-T48-t490-opening-cost/README.md`.
+
 ### 5.4 Frame assembly
 
 1. After FEC recovery (5.5), the data shards of a block, in index order, are concatenated (payload only, header skipped).
