@@ -16,7 +16,7 @@ count is the T114 paragraph there); everything else is here, and a task that unl
 Three queued tasks will let agents run whole groups without a person:
 
 - T45 registers the iPhone 15 Pro rig, so agents can run the **iPhone** checks with `scripts/iphone-check.sh`.
-- The Apollo test host (T116, in this desktop's windows-vm, base port 27989) lets agents run the **Apollo** checks: take the shared tool with `--needs apollo`, start it with `scripts/apollo-host/up.sh` and stop it with `scripts/apollo-host/down.sh` (docs/test-host.md, "Apollo test host on this desktop"). The T490 plan (T46) is gone. Not tried: sound from it (no audio device until VB-CABLE is installed in the VM) and `APOLLO_HOST_BIND` with a tailnet or LAN address for a phone or the Mac.
+- The Apollo test host (T116, in this desktop's windows-vm, base port 27989) lets agents run the **Apollo** checks: take the shared tool with `--needs apollo`, start it with `scripts/apollo-host/up.sh` and stop it with `scripts/apollo-host/down.sh` (docs/test-host.md, "Apollo test host on this desktop"). The T490 plan (T46) is gone. Sound from it was heard in T119 (VB-CABLE is installed in the VM; about half the runs got no audio, which is B80). Not tried: `APOLLO_HOST_BIND` with a tailnet or LAN address for a phone or the Mac.
 - T47 records lumen's sound and checks it with a script, so the **Ears** checks need no listener.
 
 ## iPhone (the iPhone 15 Pro rig, docs/iphone.md)
@@ -251,6 +251,7 @@ These checks were run by a later task, or no longer apply. Nobody needs to do th
 - iOS build reaching a Host over HTTPS (F21): T4a paired the iPhone over HTTPS.
 - stream_live against Apollo (T22): T26 ran the same setup with video and audio on Apollo.
 - Clipboard against a real Apollo Host (T24): T24 and T26 ran it on Apollo 0.4.6.
+- Sound from the Apollo test host (D9's skipped check): T119 (audio_tone_live passed, 1500 Hz negative control failed; B80 filed).
 - Run the documented mobile build commands (R3): F31 and F32 built both apps.
 - VideoToolbox decoding on an iPhone (F30), and Annex B output accepted by VideoToolbox (F28): T4a streamed 10 s on the iPhone, which decodes with VideoToolbox.
 - iOS build and run on the iPhone (F32): T4a.

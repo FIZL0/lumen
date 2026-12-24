@@ -428,14 +428,14 @@ Limits:
 
 - Software H.264 only: the VM has no real GPU (a Red Hat VirtIO display), and serverinfo shows `MaxLumaPixelsHEVC 0`.
 - The VM uses 4 GB of RAM and loads this desktop. Run `down.sh` after use.
-- No sound device, so the VB-CABLE steps of the clipboard section still apply by hand. The Windows Audio service runs.
+- VB-CABLE is installed in the VM since T119 (2026-12-24), so step 2 of the clipboard section is already done. A new VM disk would need it again. The Windows Audio service runs.
 
 Status: verified on 2026-12-24 (T116). `up.sh` recreated the container and installed Apollo, and serverinfo answered
 with Apollo's XML. The web UI login answered 200 on 127.0.0.1:27990. `pair_live` against 127.0.0.1:27989 paired with
 `pin.sh` (steps 1-4). `down.sh` then `tool.sh` gave 69, and a second `up.sh` took about 10 s and `tool.sh` gave 0.
 `lumen live-check` with a fresh identity paired through `pin.sh`, got every permission, and decoded 77 frames of the
-VM's desktop in 8 s (1280x720, 9.5 fps, software H.264, `--no-audio`) from the bridge address. Not verified: the
-Stream's sound, and `APOLLO_HOST_BIND` with a non-loopback address.
+VM's desktop in 8 s (1280x720, 9.5 fps, software H.264, `--no-audio`) from the bridge address. The Stream's sound was
+verified by T119 with `audio_tone_live` (see its section below). Not verified: `APOLLO_HOST_BIND` with a non-loopback address.
 
 ## Optional: Apollo in the `windows-vm` container (verified for pairing, clipboard and a decoded Stream only)
 
@@ -547,21 +547,36 @@ Cleanup, to leave the shared VM as found:
 Apollo. It takes `<host> <http-port> <pairing-dir> <tone-hz> [<PIN>]`. Run it against the Apollo test host
 (`host.env`). It is not part of the test gate. Never run it against a person's own Host.
 
-1. Do the Apollo steps above and pair, as for the clipboard check.
-2. Give the VM a sound device with VB-CABLE, as in step 2 of the clipboard check, and restart `ApolloService`.
+1. Do the Apollo steps above and pair, as for the clipboard check. For a fresh identity, pass the PIN to `audio_tone_live`
+   and run `scripts/apollo-host/pin.sh <PIN> lumen-live-check` (pin.sh needs that exact name to give every permission).
+   The first run after pairing can get 403 on `/launch`, because the permission grant lands after the launch. Run it
+   again without the PIN.
+2. VB-CABLE is already installed on the Apollo test host (T119), so there is nothing to do. On a new VM disk, do step 2
+   of the clipboard check and restart `ApolloService`.
 3. In the VM, play a steady 1000 Hz tone on the default playback device for at least a minute. One way in PowerShell:
    write a 60 s, 48 kHz, 16-bit stereo 1000 Hz sine WAV file and play it with
    `(New-Object System.Media.SoundPlayer '<file>').PlayLooping()`. Keep the PowerShell window open.
-   Not tried yet: if a sound played from the ssh session does not reach Apollo, play it from the VM's console session
-   (the web viewer on port 8006) instead.
+   A sound played from the ssh session (Windows session 0) does not reach Apollo, because Apollo sends no audio while
+   nothing plays there. Play it in the console session (the web viewer on port 8006 shows it) with a scheduled task
+   that runs as the logged-in user `runner`:
+   `schtasks /Create /TN <name> /SC ONCE /ST 23:59 /IT /RU runner /TR "powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File <script>"`,
+   then `schtasks /Run /TN <name>`. The script plays the WAV with `PlaySync` in a loop (a 10 s file worked).
+   Delete the task afterwards with `schtasks /Delete /F /TN <name>`.
 4. Run `cargo run -p lumen-proto --example audio_tone_live -- <container-address> 27989 <pairing-dir> 1000`.
 5. It passes when 1 s in a row holds the tone on both channels (louder than -40 dBFS, at least 0.9 of the energy at
    1000 Hz). It fails 30 s after the first audio packet otherwise. Negative control: run it again with `1500` as the
    tone while the VM still plays 1000 Hz. It must fail.
 
-Cleanup: stop the tone, delete the WAV, then the VB-CABLE and Apollo cleanup above.
+Cleanup: stop the tone, delete the scheduled task and the WAV, then the Apollo cleanup above. VB-CABLE stays installed
+on the Apollo test host, so later Apollo checks have sound. To remove it, use the VB-CABLE cleanup in the clipboard section.
 
-Status: not yet run against Apollo (T38 left it for a person on 2026-12-14). The Test host passed the same check (T28).
+Status: verified on 2026-12-24 (T119). The 1000 Hz check passed: the first audio packet came 43 ms after the start, and
+the tone was heard at -9.3 dBFS, with 0.975 of the energy at 1000 Hz on both channels (13 of 14 windows had the tone).
+The negative control with 1500 Hz, while the VM played 1000 Hz, failed as it must. Known issue (B80): about half the
+runs got no audio packets, or audio with almost no video. Apollo 0.4.6's UDP listener shares one `peer` endpoint between
+the video and audio sockets, and lumen's first video and audio pings leave at the same instant, so Apollo records one
+port and that Stream gets only one of them. Run it again until a run's audio flows. The lumen fix is B80 and is not done yet.
+The Test host passed the same check (T28).
 
 ## Stream setup check (Live check, `stream_live`)
 
