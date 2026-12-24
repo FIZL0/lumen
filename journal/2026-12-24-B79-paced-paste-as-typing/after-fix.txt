@@ -1,0 +1,12 @@
+after run 1: exit 0 PASS: the text typed on the nested Host from lumen's window  | 0 SYN_DROPPED lines | key packets the nested Sunshine got: 462
+after run 2: exit 0 PASS: the text typed on the nested Host from lumen's window  | 0 SYN_DROPPED lines | key packets the nested Sunshine got: 462
+after run 3: exit 0 PASS: the text typed on the nested Host from lumen's window  | 0 SYN_DROPPED lines | key packets the nested Sunshine got: 462
+after run 4: exit 0 PASS: the text typed on the nested Host from lumen's window  | 0 SYN_DROPPED lines | key packets the nested Sunshine got: 462
+after run 5: exit 0 PASS: the text typed on the nested Host from lumen's window  | 0 SYN_DROPPED lines | key packets the nested Sunshine got: 462
+after run 6: exit 0 PASS: the text typed on the nested Host from lumen's window  | 0 SYN_DROPPED lines | key packets the nested Sunshine got: 462
+after run 7: exit 0 PASS: the text typed on the nested Host from lumen's window  | 0 SYN_DROPPED lines | key packets the nested Sunshine got: 462
+after run 8: exit 0 PASS: the text typed on the nested Host from lumen's window  | 0 SYN_DROPPED lines | key packets the nested Sunshine got: 462
+after run 9: exit 0 PASS: the text typed on the nested Host from lumen's window  | 0 SYN_DROPPED lines | key packets the nested Sunshine got: 462
+after run 10: exit 0 PASS: the text typed on the nested Host from lumen's window  | 0 SYN_DROPPED lines | key packets the nested Sunshine got: 462
+
+[exited with code 0]

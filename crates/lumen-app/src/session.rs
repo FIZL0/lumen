@@ -26,6 +26,7 @@ use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 
 use crate::catch_up::{FrameReceiver, frame_queue};
+use crate::clipboard::TypingPace;
 use crate::config::{ChromaChoice, CodecChoice};
 use crate::decode_feed::DecodeFeed;
 use crate::frame_times::{FrameTimes, InDecoder};
@@ -171,6 +172,8 @@ pub trait SessionSink: Send + Sync + 'static {
 
 enum Command {
     Input(InputPacket),
+    /// Paste as typing's packets, sent paced ([`TypingPace`]).
+    Type(Vec<InputPacket>),
     /// Run Apollo's Host command with this index (`lumen_proto::server_commands`).
     RunOnHost(u8),
     Stop { quit_app: bool },
@@ -199,6 +202,12 @@ impl Session {
     /// Sends one input packet to the Host (dropped when the Stream is not up yet or has ended).
     pub fn send_input(&self, packet: InputPacket) {
         let _ = self.commands.send(Command::Input(packet));
+    }
+
+    /// Sends Paste as typing's packets a few at a time ([`TypingPace`]), so the Host's keyboard keeps up; input
+    /// sent meanwhile goes after them.
+    pub fn type_packets(&self, packets: Vec<InputPacket>) {
+        let _ = self.commands.send(Command::Type(packets));
     }
 
     /// Asks the Host to run its command `index` (Apollo's Host commands; dropped when the Stream is not up).
@@ -552,14 +561,25 @@ async fn run(
     let mut starved = None;
     // The Host closed the Stream: it is stopping, or its app was ended.
     let mut ended_by_host = false;
+    let mut typing = TypingPace::new();
+    let send_input = |control: &ControlStream, packets: Vec<InputPacket>| {
+        for packet in packets {
+            if let Err(e) = control.send_input(packet.channel, packet.bytes, packet.reliable) {
+                // The control stream is gone: its last event, read next, says why.
+                tracing::debug!("control stream: {e}");
+            }
+        }
+    };
     let result = loop {
+        let typing_at = typing.next_at();
         tokio::select! {
             command = commands.recv() => match command {
                 Some(Command::Input(packet)) => {
-                    if let Err(e) = control.send_input(packet.channel, packet.bytes, packet.reliable) {
-                        // The control stream is gone: its last event, read next, says why.
-                        tracing::debug!("control stream: {e}");
-                    }
+                    send_input(&control, typing.input(packet).into_iter().collect());
+                }
+                Some(Command::Type(packets)) => {
+                    tracing::debug!(packets = packets.len(), "Paste as typing: typing, paced");
+                    send_input(&control, typing.typed(packets, Instant::now()));
                 }
                 Some(Command::RunOnHost(index)) => {
                     tracing::info!(index, "asking the Host to run its command");
@@ -621,6 +641,9 @@ async fn run(
                 stats.lock().unwrap().idr_requested();
                 let _ = control.request_idr();
             },
+            () = tokio::time::sleep_until(typing_at.unwrap_or_else(Instant::now).into()), if typing_at.is_some() => {
+                send_input(&control, typing.due(Instant::now()));
+            }
             window = windows.next() => {
                 let snapshot = stats.lock().unwrap().take(window, control.stats().round_trip_time);
                 sink.event(SessionEvent::Stats(snapshot));

@@ -13,6 +13,9 @@
 //! * [`system_clipboard`]: the platform clipboard. Desktop goes through egui-winit's, which is arboard
 //!   (smithay-clipboard on Wayland); Android calls the `ClipboardManager` over JNI; iOS uses `UIPasteboard`.
 
+use std::collections::VecDeque;
+use std::time::{Duration, Instant};
+
 use lumen_proto::http::{ClipboardRefusal, HostError, HostKind};
 use lumen_proto::input::InputPacket;
 
@@ -211,6 +214,71 @@ pub fn paste_as_typing(
     let mut packets = kb.release_all();
     packets.extend(MobileKeys::new().commit_text(&text, kb));
     Ok(packets)
+}
+
+/// How many of Paste as typing's packets go to the Host at a time ([`TypingPace`]).
+pub const TYPING_BATCH: usize = 2;
+
+/// How long Paste as typing waits between batches: [`TYPING_BATCH`] packets every 2 ms is about one character
+/// per 2 ms, so 179 bytes take about half a second and the 16 KiB limit tens of seconds.
+pub const TYPING_EVERY: Duration = Duration::from_millis(2);
+
+/// Paces Paste as typing's key packets, so a Linux Host's uinput keyboard is not handed hundreds of keys in the
+/// same millisecond: the kernel's buffer for that device then fills before the compositor reads it, and runs of
+/// characters are lost (B79). A Stream's other input sent while typed packets still wait goes behind them, so
+/// the order stays the order it was sent in. No IO: the session sends what it returns, and the tests drive it
+/// with their own clock.
+#[derive(Debug, Default)]
+pub struct TypingPace {
+    waiting: VecDeque<InputPacket>,
+    next: Option<Instant>,
+}
+
+impl TypingPace {
+    pub fn new() -> TypingPace {
+        TypingPace::default()
+    }
+
+    /// Queues typed `packets`; returns what to send now (a batch, when nothing was waiting before).
+    pub fn typed(&mut self, packets: Vec<InputPacket>, now: Instant) -> Vec<InputPacket> {
+        self.waiting.extend(packets);
+        if self.next.is_none() {
+            self.due(now)
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Other input: sent at once (returned) when no typed packet waits, else queued behind them.
+    pub fn input(&mut self, packet: InputPacket) -> Option<InputPacket> {
+        if self.waiting.is_empty() {
+            Some(packet)
+        } else {
+            self.waiting.push_back(packet);
+            None
+        }
+    }
+
+    /// The packets due at `now`: a batch once the wait since the last one is over, else none.
+    pub fn due(&mut self, now: Instant) -> Vec<InputPacket> {
+        if self.next.is_some_and(|at| now < at) {
+            return Vec::new();
+        }
+        let n = self.waiting.len().min(TYPING_BATCH);
+        let batch: Vec<_> = self.waiting.drain(..n).collect();
+        self.next = (!self.waiting.is_empty()).then(|| now + TYPING_EVERY);
+        batch
+    }
+
+    /// When the next batch is due; `None` when nothing waits.
+    pub fn next_at(&self) -> Option<Instant> {
+        self.next
+    }
+
+    /// How many packets still wait.
+    pub fn waiting(&self) -> usize {
+        self.waiting.len()
+    }
 }
 
 /// The platform clipboard. On desktop that is egui-winit's (arboard, or smithay-clipboard on Wayland), so

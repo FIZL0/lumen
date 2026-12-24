@@ -4,8 +4,9 @@
 
 use lumen_app::clipboard::{
     Clipboard, ClipboardMode, ClipboardSync, HostRequest, MAX_SYNC_BYTES, MAX_TYPING_BYTES,
-    PasteRefusal, paste_as_typing,
+    PasteRefusal, TYPING_BATCH, TYPING_EVERY, TypingPace, paste_as_typing,
 };
+use std::time::{Duration, Instant};
 use lumen_app::keymap::HostKeyboard;
 use lumen_proto::http::{ClipboardRefusal, HostError, HostKind};
 use lumen_proto::input::{InputPacket, Key, Modifiers, key_packet, magic, text_packets};
@@ -326,4 +327,77 @@ fn sunshine_fallback_refuses_empty_and_too_long_texts() {
         )
         .is_ok()
     );
+}
+
+/// B79's text: 179 bytes, five lines, capitals, every ASCII symbol, a tab and trailing spaces.
+const LONG_PASTE: &str = "Hello, World! The QUICK brown Fox #42\n~`!@#$%^&*()-_=+[]{}\\|;:'\",.<>/?\n\tA tab first, two spaces last  \necho \"$HOME\" && ls -la | grep -v x > /dev/null\nLast line: MiXeD 0123456789.\n";
+
+/// Runs `pace` to the end as the session does, each batch at the time it is due: (when, packet) in send order.
+fn drain(pace: &mut TypingPace, first: Vec<InputPacket>, t0: Instant) -> Vec<(Instant, InputPacket)> {
+    let mut sent: Vec<_> = first.into_iter().map(|p| (t0, p)).collect();
+    while let Some(at) = pace.next_at() {
+        // Too early: nothing.
+        assert!(pace.due(at - Duration::from_micros(1)).is_empty());
+        sent.extend(pace.due(at).into_iter().map(|p| (at, p)));
+    }
+    sent
+}
+
+#[test]
+fn a_long_paste_is_sent_a_few_keys_at_a_time() {
+    let mut kb = HostKeyboard::default();
+    let packets = paste_as_typing(&mut FakeClipboard::with(LONG_PASTE), &mut kb).unwrap();
+    assert!(packets.len() > 400, "{} packets", packets.len());
+
+    let mut pace = TypingPace::new();
+    let t0 = Instant::now();
+    let first = pace.typed(packets.clone(), t0);
+    assert_eq!(first.len(), TYPING_BATCH, "the first batch goes at once");
+    let sent = drain(&mut pace, first, t0);
+
+    // Every packet, in order, none twice.
+    assert_eq!(sent.iter().map(|(_, p)| p.clone()).collect::<Vec<_>>(), packets);
+    assert_eq!(pace.waiting(), 0);
+    // Never more than a batch at a time, and batches at least TYPING_EVERY apart.
+    let mut at = Vec::<Instant>::new();
+    for chunk in sent.chunk_by(|a, b| a.0 == b.0) {
+        assert!(chunk.len() <= TYPING_BATCH);
+        at.push(chunk[0].0);
+    }
+    assert!(at.windows(2).all(|w| w[1] - w[0] >= TYPING_EVERY));
+    // And the whole paste still takes about a second at most.
+    let took = sent.last().unwrap().0 - t0;
+    assert!(took < Duration::from_secs(1), "{took:?}");
+}
+
+#[test]
+fn input_sent_during_a_paste_goes_after_it() {
+    let mut kb = HostKeyboard::default();
+    let packets = paste_as_typing(&mut FakeClipboard::with("abc"), &mut kb).unwrap();
+    let mut pace = TypingPace::new();
+    let t0 = Instant::now();
+    let first = pace.typed(packets.clone(), t0);
+    let click = key_packet(Key::Escape, true, Modifiers::NONE);
+    assert_eq!(pace.input(click.clone()), None, "held back behind the typed keys");
+    let sent: Vec<_> = drain(&mut pace, first, t0).into_iter().map(|(_, p)| p).collect();
+    let mut want = packets;
+    want.push(click.clone());
+    assert_eq!(sent, want);
+
+    // Nothing typing: other input goes at once.
+    assert_eq!(pace.input(click.clone()), Some(click));
+    assert_eq!(pace.next_at(), None);
+}
+
+#[test]
+fn a_second_paste_waits_for_the_first() {
+    let mut kb = HostKeyboard::default();
+    let one = paste_as_typing(&mut FakeClipboard::with("one"), &mut kb).unwrap();
+    let two = paste_as_typing(&mut FakeClipboard::with("two"), &mut kb).unwrap();
+    let mut pace = TypingPace::new();
+    let t0 = Instant::now();
+    let first = pace.typed(one.clone(), t0);
+    assert!(pace.typed(two.clone(), t0).is_empty(), "the pace is kept across pastes");
+    let sent: Vec<_> = drain(&mut pace, first, t0).into_iter().map(|(_, p)| p).collect();
+    assert_eq!(sent, [one, two].concat());
 }

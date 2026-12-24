@@ -456,3 +456,9 @@ _Said_: Sunshine in a nested headless Wayland session
 _On screen_: nested Host
 _In code_: scripts/nested-host/check.sh, grab-only.c
 _Avoid_: nested Sunshine, second test host
+
+**Typing pace**:
+How fast Paste as typing hands its keys to the Host: a few at a time, so the Host's keyboard keeps up and loses none
+_Said_: pace the paste
+_In code_: clipboard::TypingPace, TYPING_BATCH, TYPING_EVERY, Session::type_packets
+_Avoid_: rate limit, throttle
