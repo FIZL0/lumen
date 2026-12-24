@@ -2,26 +2,27 @@
 
 This page records the changes made on machines outside the repo for the checks in these docs, and how to undo each.
 
-## T490 test bench: Apollo test host (T46)
+## This desktop's windows-vm: Apollo test host (T116)
 
-What changes on the test bench:
+What changes on this desktop:
 
-- The Docker daemon is started with `sudo systemctl start docker`. It is not enabled, so a reboot stops it.
-- A folder `~/.local/share/lumen-apollo-host/` holds the VM's disk, its OEM folder, and `vm.env` with the VM's account
-  password (mode 700).
-- A container `lumen-apollo-host` from dockurr/windows runs the Windows 11 VM with Apollo.
-- Its ports are published on the test bench's tailnet address (base 57989). Its screen and ssh are on the bench's
-  loopback only.
+- The `windows-vm` container is recreated once, with extra port bindings on 127.0.0.1: TCP 27984, 27989, 27990 and
+  28010, and UDP 27998-28010. Its image, settings and disk stay the same. The old container is renamed
+  `windows-vm-before-apollo` until the new one runs.
+- Apollo 0.4.6 is installed inside the VM as the service `ApolloService`, set to start automatically. It has the
+  firewall rules `lumen-apollo-tcp` and `lumen-apollo-udp`, and the folder `C:\lumen-apollo`.
+- `~/.local/share/lumen-apollo-host/` holds the state (mode 700): the web UI login and `host.env`.
+- `~/.cache/lumen-apollo-host/` holds the pinned Apollo installer.
 
-On this desktop, `~/.local/share/lumen-apollo-host/` holds the state: the web UI login, the VM's ssh key and
-`host.env` (mode 700).
+Why: Apollo Live checks by agents, now that the T490 test bench is gone.
 
-Why: Apollo checks run without loading this desktop, whose `windows-vm` is banned for its load.
+What happens without it: no Apollo Live checks. The shared tool reports the Apollo test host as missing.
 
-What happens without it: no Apollo Live checks by agents.
+How to undo: `scripts/apollo-host/down.sh --purge` uninstalls Apollo from the VM and deletes the state folder. Then
+delete `~/.cache/lumen-apollo-host/` by hand. The VM and its disk stay. To drop the extra port bindings too, recreate
+`windows-vm` with only the bindings it had before: 127.0.0.1:2222 to port 22, and 127.0.0.1:8006.
 
-How to undo: `scripts/apollo-host/down.sh --purge`. It stops the container, deletes the VM's disk and this desktop's
-state. Docker on the test bench is left running until a reboot.
+The T490 set-up that this replaces is gone with the T490. Nothing on this desktop needs undoing for it.
 
 ## FIZL0 sideloading source lists lumen (T105)
 
