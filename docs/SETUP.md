@@ -8,7 +8,7 @@ What changes on this desktop:
 
 - The `windows-vm` container is recreated once, with extra port bindings on 127.0.0.1: TCP 27984, 27989, 27990 and
   28010, and UDP 27998-28010. Its image, settings and disk stay the same. The old container is renamed
-  `windows-vm-before-apollo` until the new one runs.
+  `windows-vm-before-apollo` until the new one boots and answers ssh.
 - Apollo 0.4.6 is installed inside the VM as the service `ApolloService`, set to start automatically. It has the
   firewall rules `lumen-apollo-tcp` and `lumen-apollo-udp`, and the folder `C:\lumen-apollo`.
 - `~/.local/share/lumen-apollo-host/` holds the state (mode 700): the web UI login and `host.env`.

@@ -31,6 +31,18 @@
   403 Permission denied. Apollo gives every permission only to its first paired Client. `pin.sh` now gives the
   Client it paired every permission through `/api/clients/update` once it shows up in `/api/clients/list`.
 
+- The spec review found bugs, all fixed here: adding an `APOLLO_HOST_BIND` address was refused because the
+  127.0.0.1 ports were in use by windows-vm itself; the recreate could drop settings it does not copy (it now refuses
+  such a container); the old container was removed before the new one booted (now only after its ssh answers, and an
+  old one left by an earlier run stops `up.sh`); `down.sh --purge` reported success whatever happened.
+- `down.sh --purge`, first version: an inline PowerShell command broke on bash quoting, so Apollo stayed installed
+  while it said "uninstalled". Moved into `uninstall.ps1`. The second purge uninstalled Apollo, but the uninstaller
+  keeps `config\`, and the reinstall then crash-looped (Sunshine.exe faulting in ucrtbase.dll, 0xc0000409) on the
+  old `sunshine_state.json`; renaming that file made it start. `uninstall.ps1` now deletes Apollo's whole folder,
+  and `install.ps1` deletes a leftover folder with no `sunshine.exe`. The third cycle (purge, fresh `up.sh`,
+  pair, Stream) passed: 79 frames decoded.
+- AGENTS.md now says agents may start windows-vm only as the Apollo test host, through `up.sh` and `down.sh`.
+
 ## Decisions
 
 - Reuse `windows-vm` instead of a new Windows 11 container. A fresh Windows install takes 30-60 minutes, and the person
@@ -48,5 +60,4 @@
   saved frame shows the Windows Server desktop.
 - `APOLLO_HOST_BIND` with a tailnet or LAN address, for a phone or the Mac: it would publish Apollo on the network,
   and no check here needed it.
-- `down.sh --purge`. It was not run, so the installed host stays.
 - `AGENTS.md` still says never start `windows-vm`: filed as D8, not in this task's files.

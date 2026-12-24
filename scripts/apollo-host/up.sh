@@ -11,7 +11,7 @@
 #   3. installs Apollo in it (pinned installer, base port, web UI login, firewall)
 #   4. waits for Apollo's serverinfo on 127.0.0.1, and writes host.env with the address to stream from (the
 #      container's bridge address: see step 5)
-# The first run takes a few minutes; later runs only start the VM (about a minute). Exit 0 once serverinfo
+# The first run takes a few minutes; later runs only start the VM (10 s or so). Exit 0 once serverinfo
 # answers.
 #
 # Settings (environment):
@@ -80,13 +80,32 @@ have="$(docker inspect "$name" | jq -r '.[0].HostConfig.PortBindings // {} | to_
   .key as $k | .value[] | "\(.HostIp):\(.HostPort)/\($k | split("/")[1])"')"
 missing_ports="$(comm -23 <(want | sort -u) <(sort -u <<<"$have"))"
 if [ -n "$missing_ports" ]; then
-  # Refuse ports this desktop already uses.
+  # Refuse ports this desktop already uses, except those windows-vm itself publishes already (a new
+  # APOLLO_HOST_BIND address next to 127.0.0.1 reuses the same port numbers).
   used="$(ss -Hltnu | awk '{print $5}' | sed 's/.*://' | sort -un)"
-  for p in $tcp_ports $(seq "$udp_first" "$udp_last"); do
+  own="$(sed 's/.*:\([0-9]*\)\/.*/\1/' <<<"$have" | sort -un)"
+  for p in $(sed 's/.*:\([0-9]*\)\/.*/\1/' <<<"$missing_ports" | sort -un); do
+    grep -qx "$p" <<<"$own" && continue
     grep -qx "$p" <<<"$used" && die "port $p is already in use on this desktop: pick another APOLLO_HOST_PORT"
   done
-  say "recreating $name to publish Apollo's ports (same image, settings and disk)"
   info="$(docker inspect "$name")"
+  # Only these settings are copied below; refuse a container that has others, instead of losing them.
+  extra="$(jq -r '.[0] | [
+      (if .HostConfig.Privileged then "privileged" else empty end),
+      (if (.HostConfig.Sysctls // {}) != {} then "sysctls" else empty end),
+      (if (.HostConfig.Memory // 0) != 0 or (.HostConfig.NanoCpus // 0) != 0 then "resource limits" else empty end),
+      (if .HostConfig.NetworkMode != "bridge" and .HostConfig.NetworkMode != "default" then "network \(.HostConfig.NetworkMode)" else empty end),
+      (if ((.NetworkSettings.Networks // {}) | keys) != ["bridge"] then "other networks" else empty end),
+      (if (.HostConfig.Mounts // []) != [] then "mounts" else empty end)
+    ] | join(", ")' <<<"$info")"
+  [ -z "$extra" ] || die "$name has settings up.sh would not copy ($extra): publish Apollo's ports by hand"
+  img_cfg="$(docker image inspect "$(jq -r '.[0].Image' <<<"$info")" | jq -c '.[0].Config | [.Entrypoint, .Cmd]')"
+  [ "$(jq -c '.[0].Config | [.Entrypoint, .Cmd]' <<<"$info")" = "$img_cfg" ] ||
+    die "$name runs another command than its image's: publish Apollo's ports by hand"
+  old="$name-before-apollo"
+  docker inspect "$old" >/dev/null 2>&1 &&
+    die "$old exists from an earlier run: check that $name works, then remove $old (docker rm $old)"
+  say "recreating $name to publish Apollo's ports (same image, settings and disk)"
   stop_t="$(jq -r '.[0].Config.StopTimeout // 120' <<<"$info")"
   restart="$(jq -r '.[0].HostConfig.RestartPolicy.Name // "no" | if . == "" then "no" else . end' <<<"$info")"
   # Every binding it had (ssh on 2222, the screen on 8006), exactly as it was, then Apollo's.
@@ -108,14 +127,11 @@ if [ -n "$missing_ports" ]; then
     say "stopping $name first (Windows shuts down cleanly, up to $stop_t s)"
     docker stop -t "$stop_t" "$name" >/dev/null
   fi
-  old="$name-before-apollo"
-  docker rm "$old" >/dev/null 2>&1 || true
   docker rename "$name" "$old"
   if ! docker create "${args[@]}" "$image" >/dev/null; then
     docker rename "$old" "$name"
-    die "could not recreate $name; the old container is back as it was"
+    die "could not recreate $name; the old container has its name back (stopped: docker start $name)"
   fi
-  docker rm "$old" >/dev/null
 fi
 
 # 3. Start windows-vm and wait for its ssh.
@@ -128,6 +144,11 @@ until on_vm ver >/dev/null 2>&1; do
   [ "$SECONDS" -lt "$deadline" ] || die "no ssh into $name after $wait_s s; its screen: http://127.0.0.1:8006"
   sleep 5
 done
+# The recreated container boots and answers ssh: only now drop the old one.
+if docker inspect "$name-before-apollo" >/dev/null 2>&1; then
+  docker rm "$name-before-apollo" >/dev/null
+  say "removed the old container $name-before-apollo"
+fi
 
 # 4. Apollo in the VM, once.
 if ! on_vm 'if exist "C:\Program Files\Apollo\sunshine.exe" (exit 0) else (exit 1)' >/dev/null 2>&1; then

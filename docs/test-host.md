@@ -373,8 +373,9 @@ scripts/apollo-host/down.sh --purge   # also uninstalls Apollo and deletes the d
 Docker cannot add ports to a container, so the first `up.sh` recreates `windows-vm` once. The new container has the
 same image, settings, bind mounts (the VM's disk and its `oem` folder), devices and stop timeout, and the same
 bindings as before (ssh on 127.0.0.1:2222, the screen on 127.0.0.1:8006), plus Apollo's ports. The old container is
-kept under the name `windows-vm-before-apollo` until the new one is created. Then `up.sh` starts the VM, waits for its
-ssh, installs Apollo if `C:\Program Files\Apollo\sunshine.exe` is missing, and waits for serverinfo on 127.0.0.1.
+kept under the name `windows-vm-before-apollo` until the new one boots and answers ssh. `up.sh` refuses to recreate a
+container with settings it does not copy (privileged, sysctls, resource limits, other networks or another command).
+Then `up.sh` starts the VM, waits for its ssh, installs Apollo if `C:\Program Files\Apollo\sunshine.exe` is missing, and waits for serverinfo on 127.0.0.1.
 A later run only starts the VM: it took about 10 s in the test.
 
 Ports: this desktop's own Sunshine (the person's) has 47984-48010, and the Test host has 57989. So Apollo uses base
@@ -447,9 +448,11 @@ used Apollo's clipboard. T26 ran the same clipboard check with the Stream's vide
 and Opus; audio needs the VB-CABLE step below). The stock ports 47984-48010 that the steps below use are the desktop's
 own Sunshine's, so do not follow them here: use `up.sh` (base port 27989).
 
-## Apollo in the Windows VM (Live check, Windows only, person-run only)
+## Apollo in the Windows VM (Live check, Windows only, by hand)
 
-Only a person runs these steps; agents never start the VM.
+These are T17's steps by hand, on the stock ports. Agents use the
+[Apollo test host on this desktop](#apollo-test-host-on-this-desktop) instead: `up.sh` does these steps on base port
+27989.
 
 How T17 paired lumen-crypto with Apollo 0.4.6. Apollo is a Host that runs only on Windows, so it goes in the
 `windows-vm` container above, not in the Test host. This is a Live check run by a person by hand. It
@@ -498,11 +501,11 @@ Cleanup, to leave the shared VM as found:
   `reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Apollo"`. If it is still there, delete it with `reg delete ... /f`.
 - Close the ssh tunnel if you opened one, delete the `<dir>` identity and the cookie jar, and stop the VM: `docker stop windows-vm`.
 
-## Checking Apollo's clipboard (Live check, `clipboard_live`, person-run only)
+## Checking Apollo's clipboard (Live check, `clipboard_live`)
 
-`crates/lumen-proto/examples/clipboard_live.rs` checks Apollo's clipboard during a Stream. Run it after the Apollo
-steps above, against the container address from `docker inspect`, never a person's own Host. It is a Live check
-run by a person by hand (agents never start the VM), not part of the test gate.
+`crates/lumen-proto/examples/clipboard_live.rs` checks Apollo's clipboard during a Stream. Run it against the
+Apollo test host (`APOLLO_HOST_ADDR` and port 27989 from `host.env`), never a person's own Host. It is a Live check,
+not part of the test gate.
 
 1. Pair, if there is no Pairing yet. Post the PIN with `/api/login` and `/api/pin` on `https://<container-address>:47990`,
    as in step 6 above.
@@ -537,11 +540,11 @@ Cleanup, to leave the shared VM as found:
 - Delete `C:\Program Files\VB`.
 - Plus the Apollo cleanup above.
 
-## Checking that Apollo's audio carries sound (Live check, `audio_tone_live`, person-run only)
+## Checking that Apollo's audio carries sound (Live check, `audio_tone_live`)
 
 `crates/lumen-proto/examples/audio_tone_live.rs` (written for the Test host tone check, above) also works against
-Apollo. It takes `<host> <http-port> <pairing-dir> <tone-hz> [<PIN>]`. Person-run only: agents never start the VM.
-It is not part of the test gate. Never run it against a person's own Host.
+Apollo. It takes `<host> <http-port> <pairing-dir> <tone-hz> [<PIN>]`. Run it against the Apollo test host
+(`host.env`). It is not part of the test gate. Never run it against a person's own Host.
 
 1. Do the Apollo steps above and pair, as for the clipboard check.
 2. Give the VM a sound device with VB-CABLE, as in step 2 of the clipboard check, and restart `ApolloService`.

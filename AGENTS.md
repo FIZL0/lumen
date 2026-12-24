@@ -17,9 +17,10 @@ Windows, macOS, iOS and Android. Desktop use comes first and gaming not at all. 
   own keys and certificates.
 - **No real hosts in tests.** Unit tests run offline. Protocol tests use recorded or synthetic packets in
   `tests/fixtures/`. A live-host check must be a separate script that a person runs.
-- **Never start the `windows-vm` container.** It uses too much of the person's PC. Agents never run
-  `docker start windows-vm` or any live check against it. A check that needs Apollo is left for a person, and the
-  task's outcome names it as not checked (`--skipped-check "..." --by person`).
+- **Start the `windows-vm` container only as the Apollo test host.** It uses a lot of the person's PC. The person
+  lifted the ban for this one use (T116): a task that needs Apollo takes the shared tool (`--needs apollo`),
+  starts it with `scripts/apollo-host/up.sh`, runs its live check against it, and stops it with
+  `scripts/apollo-host/down.sh` when done. Never start it with `docker start windows-vm` or for anything else.
 
 ## Agent notes
 

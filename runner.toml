@@ -45,7 +45,7 @@ description = "The MacBook Air (M3, ssh mba, over Tailscale), driven over ssh wi
 check = "scripts/apollo-host/tool.sh"
 label = "Apollo test host"
 connect = "Nothing to do: an agent starts it on this desktop with scripts/apollo-host/up.sh"
-description = "Apollo 0.4.6 in this desktop's windows-vm (Docker, dockurr/windows, Windows Server 2025), base port 27989 on 127.0.0.1 (the desktop's own Sunshine has 47989, the Test host 57989). Start with scripts/apollo-host/up.sh (about a minute once installed), stop with down.sh after use, pair with scripts/apollo-host/pin.sh; address and login in ~/.local/share/lumen-apollo-host. How: docs/test-host.md, 'Apollo test host on this desktop'."
+description = "Apollo 0.4.6 in this desktop's windows-vm (Docker, dockurr/windows, Windows Server 2025), base port 27989 on 127.0.0.1 (the desktop's own Sunshine has 47989, the Test host 57989). Start with scripts/apollo-host/up.sh (10 s or so once installed), stop with down.sh after use, pair with scripts/apollo-host/pin.sh; address and login in ~/.local/share/lumen-apollo-host. How: docs/test-host.md, 'Apollo test host on this desktop'."
 
 # The app user: a task tagged `(app use)` uses the real app like a person would and files what it finds. lumen runs
 # in a headless sway of its own, paired with the Test host, which is the only computer its network reaches.

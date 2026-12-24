@@ -15,6 +15,8 @@ Start-Transcript C:\lumen-apollo\install.log | Out-Null
 $dir = 'C:\Program Files\Apollo'
 $uninst = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Apollo'
 if ((Test-Path $uninst) -and -not (Test-Path "$dir\sunshine.exe")) { Remove-Item $uninst -Recurse -Force }
+# A folder left by an earlier uninstall keeps an old sunshine_state.json, and Apollo crash-looped on it (T116).
+if ((Test-Path $dir) -and -not (Test-Path "$dir\sunshine.exe")) { Remove-Item -Recurse -Force $dir }
 Start-Process C:\lumen-apollo\Apollo-setup.exe -ArgumentList '/S' -Wait
 if (-not (Test-Path "$dir\sunshine.exe")) { Write-Output 'apollo-host: the installer left no sunshine.exe'; Stop-Transcript | Out-Null; exit 1 }
 Stop-Service ApolloService -ErrorAction SilentlyContinue
