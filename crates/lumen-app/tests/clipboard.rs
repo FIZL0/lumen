@@ -401,3 +401,25 @@ fn a_second_paste_waits_for_the_first() {
     let sent: Vec<_> = drain(&mut pace, first, t0).into_iter().map(|(_, p)| p).collect();
     assert_eq!(sent, [one, two].concat());
 }
+
+#[test]
+fn input_held_behind_a_paste_is_not_paced_itself() {
+    let mut kb = HostKeyboard::default();
+    let packets = paste_as_typing(&mut FakeClipboard::with("abcdef"), &mut kb).unwrap();
+    let mut pace = TypingPace::new();
+    let t0 = Instant::now();
+    let first = pace.typed(packets.clone(), t0);
+    // Mouse motion and the like, many packets during the paste.
+    let other: Vec<_> = (0..50)
+        .map(|_| key_packet(Key::Escape, true, Modifiers::NONE))
+        .collect();
+    for p in &other {
+        assert_eq!(pace.input(p.clone()), None);
+    }
+    let sent = drain(&mut pace, first, t0);
+    let typed_batches = packets.len().div_ceil(TYPING_BATCH);
+    let at: Vec<_> = sent.chunk_by(|a, b| a.0 == b.0).map(|c| c[0].0).collect();
+    assert_eq!(at.len(), typed_batches, "the other input went out with the last batch");
+    let sent: Vec<_> = sent.into_iter().map(|(_, p)| p).collect();
+    assert_eq!(sent, [packets, other].concat());
+}

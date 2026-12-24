@@ -10,7 +10,7 @@ Paste as typing sent all of a paste's key packets at once. The text in T118 is 1
 
 `crates/lumen-app/src/clipboard.rs` gets `TypingPace`. It is a queue with no IO. It releases `TYPING_BATCH` = 2 key packets every `TYPING_EVERY` = 2 ms. That is about one character per 2 ms. The 179-byte text takes about half a second. A paste at the 16 KiB limit takes tens of seconds.
 
-- Other input sent while typed packets wait goes behind them, so the order is kept.
+- Other input sent while typed packets wait goes behind them, so the order is kept. It is not paced itself: it goes out with the batch before it. (The spec review found that the first version drained other input at the typing pace too, so mouse motion during a long paste would have lagged behind; fixed, and tested by `input_held_behind_a_paste_is_not_paced_itself`. 3 more live runs after the fix: all PASS, no SYN_DROPPED.)
 - A second paste waits for the first.
 - `crates/lumen-app/src/session.rs` gets `Command::Type` and `Session::type_packets`. The session task sends each batch on a tokio `sleep_until` timer in its select loop.
 - `crates/lumen-app/src/shell/actions.rs` sends Paste as typing's packets through `type_packets`. Before, it sent them one by one with `send_input`.
@@ -31,13 +31,14 @@ Sunshine logged 462 key packets in every run. So lumen sent them all, and the lo
 
 ## Tests
 
-`crates/lumen-app/tests/clipboard.rs` adds three tests:
+`crates/lumen-app/tests/clipboard.rs` adds four tests:
 
 - `a_long_paste_is_sent_a_few_keys_at_a_time`: T118's 179-byte text. All packets come in order, never more than one batch at a time, batches at least `TYPING_EVERY` apart, and under 1 s overall.
 - `input_sent_during_a_paste_goes_after_it`
 - `a_second_paste_waits_for_the_first`
+- `input_held_behind_a_paste_is_not_paced_itself`
 
-`cargo test -p lumen-app --test clipboard` passes 24 tests. Clippy on lumen-app shows no warning in the changed files.
+`cargo test -p lumen-app --test clipboard` passes 25 tests. Clippy on lumen-app shows no warning in the changed files.
 
 These unit tests use the new API, so they cannot run on main. The before and after proof is the nested-host check.
 

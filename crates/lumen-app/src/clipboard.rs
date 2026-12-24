@@ -226,11 +226,12 @@ pub const TYPING_EVERY: Duration = Duration::from_millis(2);
 /// Paces Paste as typing's key packets, so a Linux Host's uinput keyboard is not handed hundreds of keys in the
 /// same millisecond: the kernel's buffer for that device then fills before the compositor reads it, and runs of
 /// characters are lost (B79). A Stream's other input sent while typed packets still wait goes behind them, so
-/// the order stays the order it was sent in. No IO: the session sends what it returns, and the tests drive it
-/// with their own clock.
+/// the order stays the order it was sent in; it is not paced itself, and goes out with the batch before it. No
+/// IO: the session sends what it returns, and the tests drive it with their own clock.
 #[derive(Debug, Default)]
 pub struct TypingPace {
-    waiting: VecDeque<InputPacket>,
+    /// Each packet, and whether it was typed (paced) or other input.
+    waiting: VecDeque<(bool, InputPacket)>,
     next: Option<Instant>,
 }
 
@@ -241,7 +242,7 @@ impl TypingPace {
 
     /// Queues typed `packets`; returns what to send now (a batch, when nothing was waiting before).
     pub fn typed(&mut self, packets: Vec<InputPacket>, now: Instant) -> Vec<InputPacket> {
-        self.waiting.extend(packets);
+        self.waiting.extend(packets.into_iter().map(|p| (true, p)));
         if self.next.is_none() {
             self.due(now)
         } else {
@@ -254,18 +255,28 @@ impl TypingPace {
         if self.waiting.is_empty() {
             Some(packet)
         } else {
-            self.waiting.push_back(packet);
+            self.waiting.push_back((false, packet));
             None
         }
     }
 
-    /// The packets due at `now`: a batch once the wait since the last one is over, else none.
+    /// The packets due at `now`: once the wait since the last batch is over, the next [`TYPING_BATCH`] typed
+    /// packets and all other input up to the typed packet after them; else none.
     pub fn due(&mut self, now: Instant) -> Vec<InputPacket> {
         if self.next.is_some_and(|at| now < at) {
             return Vec::new();
         }
-        let n = self.waiting.len().min(TYPING_BATCH);
-        let batch: Vec<_> = self.waiting.drain(..n).collect();
+        let mut batch = Vec::new();
+        let mut typed = 0;
+        while let Some((is_typed, _)) = self.waiting.front() {
+            if *is_typed {
+                if typed == TYPING_BATCH {
+                    break;
+                }
+                typed += 1;
+            }
+            batch.extend(self.waiting.pop_front().map(|(_, p)| p));
+        }
         self.next = (!self.waiting.is_empty()).then(|| now + TYPING_EVERY);
         batch
     }
