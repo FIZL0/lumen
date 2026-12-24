@@ -16,7 +16,7 @@ count is the T114 paragraph there); everything else is here, and a task that unl
 Three queued tasks will let agents run whole groups without a person:
 
 - T45 registers the iPhone 15 Pro rig, so agents can run the **iPhone** checks with `scripts/iphone-check.sh`.
-- T46 sets up an Apollo Host on the T490, so agents can run the **Apollo** checks.
+- The Apollo test host (T116, in this desktop's windows-vm, base port 27989) lets agents run the **Apollo** checks: take the shared tool with `--needs apollo`, start it with `scripts/apollo-host/up.sh` and stop it with `scripts/apollo-host/down.sh` (docs/test-host.md, "Apollo test host on this desktop"). The T490 plan (T46) is gone. Not tried: sound from it (no audio device until VB-CABLE is installed in the VM) and `APOLLO_HOST_BIND` with a tailnet or LAN address for a phone or the Mac.
 - T47 records lumen's sound and checks it with a script, so the **Ears** checks need no listener.
 
 ## iPhone (the iPhone 15 Pro rig, docs/iphone.md)
@@ -73,7 +73,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Switch the phone between light and dark with lumen open; lumen follows at once (B70; T74a).
 - Not run yet: a real MediaCodec failure, where every picture fails, resets and then replaces the decoder during a Stream (B77). T104 showed the method works on VideoToolbox (damaged frames fail with an error, they are not hidden), and T112 runs the same on the Android phone.
 
-## Apollo (a Windows Host running Apollo; never the windows-vm on this desktop)
+## Apollo (a Windows Host running Apollo; the Apollo test host in this desktop's windows-vm, started only with `scripts/apollo-host/up.sh`)
 
 - Portrait mode with Apollo's Virtual display: the tall size is asked from the Host, also when turned mid-Stream (F11, T33).
 - Apollo's Virtual display follows the lumen window when it is resized (F10).
@@ -173,7 +173,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - The Mac group on the mac shared tool, `scripts/mac-check.sh` (T75a, waits for the Mac's lid to be open).
 - Opening cost on the T490: copy the release test binary there and run `--ignored --nocapture opening_cost` (F24a; T48 queued, waits for the T490).
 - Done (T56, 2026-12-16): the iPhone group above, with the iPhone 15 Pro rig. What it could not run is still listed there, with the reason.
-- The Apollo group above, once T46's Apollo Host on the T490 is up (T58).
+- The Apollo group above, against the Apollo test host on this desktop (`--needs apollo`, `scripts/apollo-host/up.sh`; T58).
 - Done (T57, 2026-12-15): the busy-computer restart (F54a) in the app window against the Test host passes; the message shows only about 0.3 s (B21).
 - The keep-awake check on Linux, `scripts/keep-awake-check.sh` (F67): headless sway and Xvfb; the screen stays on during a Stream and idles with no lumen.
 - Done (T111, 2026-12-22): F70's README package lists for Debian/Ubuntu and Fedora, built in containers on this desktop (Debian 13, Ubuntu 26.04.1, Fedora 45) with only the listed packages plus rustup: `cargo build --release -p lumen-app` and `scripts/install-linux.sh` passed in each, and no package was missing. Logs and the scripts to run it again are in journal/2026-12-22-T111-linux-package-lists.
@@ -234,7 +234,7 @@ T114 (2026-12-22) cut the runner's list from 11 checks in 11 entries down to 6 c
 
 These checks were run by a later task, or no longer apply. Nobody needs to do them.
 
-- Apollo section of docs/test-host.md (T2): D1 wrote it; the windows-vm is now off limits (D4).
+- Apollo section of docs/test-host.md (T2): D1 wrote it; D4 had put the windows-vm off limits; T116 lifted that for the Apollo test host only (`scripts/apollo-host/up.sh`).
 - Commands in that section against a live VM (D1): T17, T24 and T26 ran them.
 - GPU tests on macOS (F8): T11 passed on the MacBook Air's Metal adapter.
 - Build lumen-decode with FFmpeg on macOS (F7): CI's macOS job, T13.

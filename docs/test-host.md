@@ -448,17 +448,17 @@ used Apollo's clipboard. T26 ran the same clipboard check with the Stream's vide
 and Opus; audio needs the VB-CABLE step below). The stock ports 47984-48010 that the steps below use are the desktop's
 own Sunshine's, so do not follow them here: use `up.sh` (base port 27989).
 
-## Apollo in the Windows VM (Live check, Windows only, by hand)
+## Apollo in the Windows VM (Live check, Windows only; the steps `up.sh` runs)
 
-These are T17's steps by hand, on the stock ports. Agents use the
-[Apollo test host on this desktop](#apollo-test-host-on-this-desktop) instead: `up.sh` does these steps on base port
-27989.
+Agents do not follow these steps: `scripts/apollo-host/up.sh` does steps 1 to 3 and `pin.sh` does step 6, on base port
+27989 (see [Apollo test host on this desktop](#apollo-test-host-on-this-desktop)). They are kept as T17's record of how
+lumen-crypto paired with Apollo 0.4.6 on the stock ports, and for doing it by hand. The ports below
+(47984-48010, 58984-58990) are the stock ones: on this desktop 47989 and 47990 are the person's own Sunshine, so use
+27989 and 27990 (from `host.env`) there. Apollo is a Host that runs only on Windows, so it goes in the
+`windows-vm` container above, not in the Test host. It is not part of the test gate. Facts are in
+`journal/2026-12-11-T17-apollo-pairing/README.md`.
 
-How T17 paired lumen-crypto with Apollo 0.4.6. Apollo is a Host that runs only on Windows, so it goes in the
-`windows-vm` container above, not in the Test host. This is a Live check run by a person by hand. It
-is not part of the test gate. Facts are in `journal/2026-12-11-T17-apollo-pairing/README.md`.
-
-1. Start the VM: `docker start windows-vm`. Wait until ssh answers on 127.0.0.1:2222.
+1. Start the VM with `scripts/apollo-host/up.sh` (never `docker start windows-vm`). Wait until ssh answers on 127.0.0.1:2222.
 2. Install Apollo silently inside the VM, from `Apollo-0.4.6.exe` (github.com/ClassicOldSong/Apollo):
    `Apollo-0.4.6.exe /S`. It runs as `ApolloService`, with software H.264 when the VM has no GPU, and listens on
    47984, 47989, 47990 and 48010.
@@ -499,7 +499,7 @@ Cleanup, to leave the shared VM as found:
 - Delete `C:\Program Files\Apollo` and the installer.
 - Check that the registry key `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Apollo` is gone:
   `reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Apollo"`. If it is still there, delete it with `reg delete ... /f`.
-- Close the ssh tunnel if you opened one, delete the `<dir>` identity and the cookie jar, and stop the VM: `docker stop windows-vm`.
+- Close the ssh tunnel if you opened one, delete the `<dir>` identity and the cookie jar, and stop the VM with `scripts/apollo-host/down.sh`.
 
 ## Checking Apollo's clipboard (Live check, `clipboard_live`)
 
@@ -507,15 +507,16 @@ Cleanup, to leave the shared VM as found:
 Apollo test host (`APOLLO_HOST_ADDR` and port 27989 from `host.env`), never a person's own Host. It is a Live check,
 not part of the test gate.
 
-1. Pair, if there is no Pairing yet. Post the PIN with `/api/login` and `/api/pin` on `https://<container-address>:47990`,
-   as in step 6 above.
+1. Start the host with `scripts/apollo-host/up.sh`; `<container-address>` is `APOLLO_HOST_ADDR` in
+   `~/.local/share/lumen-apollo-host/host.env`. Pair, if there is no Pairing yet: `scripts/apollo-host/pin.sh <PIN> <name>`
+   posts the PIN (web UI on 127.0.0.1:27990) and gives the Client every permission.
 2. Give the VM a sound device. The VM has no sound device, so Apollo logs "Unable to initialize audio capture" and sends
    no audio, and the check fails at the audio wait. In the VM, download VB-CABLE
    (https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip) and unzip it. Add the signer certificate of
    `vbaudio_cable64_2003.cat` to the `TrustedPublisher` store: get it with `Get-AuthenticodeSignature`, save it with
    `Export-Certificate`, then `certutil -addstore TrustedPublisher <cer>`. Run `VBCABLE_Setup_x64.exe -i -h`, then
    restart `ApolloService`. Windows Audio was already running.
-3. Run `cargo run -p lumen-proto --example clipboard_live -- <container-address> 47989 <pairing-dir> [<PIN>]`.
+3. Run `cargo run -p lumen-proto --example clipboard_live -- <container-address> 27989 <pairing-dir> [<PIN>]`.
    A fresh Apollo gives its first paired Client all permissions. Later Clients lack clipboard permission, and the
    check stops with "no clipboard permission".
 4. It checks six steps:
@@ -553,7 +554,7 @@ Apollo. It takes `<host> <http-port> <pairing-dir> <tone-hz> [<PIN>]`. Run it ag
    `(New-Object System.Media.SoundPlayer '<file>').PlayLooping()`. Keep the PowerShell window open.
    Not tried yet: if a sound played from the ssh session does not reach Apollo, play it from the VM's console session
    (the web viewer on port 8006) instead.
-4. Run `cargo run -p lumen-proto --example audio_tone_live -- <container-address> 47989 <pairing-dir> 1000`.
+4. Run `cargo run -p lumen-proto --example audio_tone_live -- <container-address> 27989 <pairing-dir> 1000`.
 5. It passes when 1 s in a row holds the tone on both channels (louder than -40 dBFS, at least 0.9 of the energy at
    1000 Hz). It fails 30 s after the first audio packet otherwise. Negative control: run it again with `1500` as the
    tone while the VM still plays 1000 Hz. It must fail.
