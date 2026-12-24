@@ -60,4 +60,6 @@
   saved frame shows the Windows Server desktop.
 - `APOLLO_HOST_BIND` with a tailnet or LAN address, for a phone or the Mac: it would publish Apollo on the network,
   and no check here needed it.
-- `AGENTS.md` still says never start `windows-vm`: filed as D8, not in this task's files.
+- The recreate step with the review's new guards (refusing settings it does not copy, keeping the old container until
+  ssh answers): windows-vm already has its ports, so the step does not run again. Its guard expressions were run by
+  hand against windows-vm and found nothing to refuse (see below).
