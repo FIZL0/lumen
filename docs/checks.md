@@ -251,7 +251,7 @@ These checks were run by a later task, or no longer apply. Nobody needs to do th
 - iOS build reaching a Host over HTTPS (F21): T4a paired the iPhone over HTTPS.
 - stream_live against Apollo (T22): T26 ran the same setup with video and audio on Apollo.
 - Clipboard against a real Apollo Host (T24): T24 and T26 ran it on Apollo 0.4.6.
-- Sound from the Apollo test host (D9's skipped check): T119 (audio_tone_live passed, 1500 Hz negative control failed; B80 filed).
+- Sound from the Apollo test host (D9's skipped check): T119 (audio_tone_live passed, 1500 Hz negative control failed as it must; B80 filed).
 - Run the documented mobile build commands (R3): F31 and F32 built both apps.
 - VideoToolbox decoding on an iPhone (F30), and Annex B output accepted by VideoToolbox (F28): T4a streamed 10 s on the iPhone, which decodes with VideoToolbox.
 - iOS build and run on the iPhone (F32): T4a.

@@ -556,8 +556,8 @@ Apollo. It takes `<host> <http-port> <pairing-dir> <tone-hz> [<PIN>]`. Run it ag
 3. In the VM, play a steady 1000 Hz tone on the default playback device for at least a minute. One way in PowerShell:
    write a 60 s, 48 kHz, 16-bit stereo 1000 Hz sine WAV file and play it with
    `(New-Object System.Media.SoundPlayer '<file>').PlayLooping()`. Keep the PowerShell window open.
-   A sound played from the ssh session (Windows session 0) does not reach Apollo, because Apollo sends no audio while
-   nothing plays there. Play it in the console session (the web viewer on port 8006 shows it) with a scheduled task
+   A sound played from the ssh session (Windows session 0) does not reach the device Apollo captures, and on Windows
+   Apollo sends no audio packets at all while that device is silent. Play it in the console session (the web viewer on port 8006 shows it) with a scheduled task
    that runs as the logged-in user `runner`:
    `schtasks /Create /TN <name> /SC ONCE /ST 23:59 /IT /RU runner /TR "powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File <script>"`,
    then `schtasks /Run /TN <name>`. The script plays the WAV with `PlaySync` in a loop (a 10 s file worked).

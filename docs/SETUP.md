@@ -13,6 +13,10 @@ What changes on this desktop:
   firewall rules `lumen-apollo-tcp` and `lumen-apollo-udp`, and the folder `C:\lumen-apollo`.
 - `~/.local/share/lumen-apollo-host/` holds the state (mode 700): the web UI login and `host.env`.
 - `~/.cache/lumen-apollo-host/` holds the pinned Apollo installer.
+- VB-CABLE (VB-Audio Virtual Cable, driver pack 45) is installed inside the VM (T119): its signer certificate is in the
+  `TrustedPublisher` store, and its setup files are in `C:\lumen-apollo\vbcable`. It gives the VM a sound device, so
+  Apollo can send a Stream's sound. Without it, Apollo logs "Unable to initialize audio capture" and a Stream has no
+  sound. To undo it, follow the VB-CABLE cleanup in docs/test-host.md, "Checking Apollo's clipboard".
 
 Why: Apollo Live checks by agents, now that the T490 test bench is gone.
 
