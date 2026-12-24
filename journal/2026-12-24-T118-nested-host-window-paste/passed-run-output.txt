@@ -1,0 +1,13 @@
+Host sway on wayland-2
+nested Sunshine answers on 61989
+paired, first Stream done
+grab-only: grabbed /dev/input/event260 (libvirtualhid Keyboard)
+grab-only: grabbed /dev/input/event262 (libvirtualhid Mouse (Absolute))
+grab-only: grabbed /dev/input/event261 (libvirtualhid Mouse)
+grab-only: grabbed /dev/input/event264 (libvirtualhid Pen Tablet)
+grab-only: grabbed /dev/input/event263 (libvirtualhid Touchscreen)
+pressing Ctrl+Alt+Shift+V in lumen's window
+key packets the nested Sunshine got: 462
+no SYN_DROPPED on the Host's devices
+PASS: the text typed on the nested Host from lumen's window is identical to the text copied (179 bytes)
+wl_display_dispatch: Broken pipe
