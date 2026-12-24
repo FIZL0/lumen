@@ -22,9 +22,11 @@ The text is the same as T117's: 179 bytes, five lines, capitals, every ASCII sym
 
 13 runs got to the paste (runs 2 to 14). 5 passed. 8 lost text. Once a run lost 108 bytes, everything after line 2. The other losses were runs of 16 to 22 characters. For example, "grep -v x > /dev/null" became "gre", and "Last line: MiXeD 012" became "La" followed by "3456789.".
 
+After the review fixes (the runtime folder is now made after the EXIT trap is set), run 15 checked the script again. It failed the same way, with a SYN_DROPPED line and all 462 key packets logged, and cleaned up after itself. The counts above and in docs/checks.md are of runs 2 to 14.
+
 ## Cause
 
-Sunshine logged all 462 key packets in every run, the passing one and the failing ones alike. So lumen sent everything, and Sunshine received everything.
+Sunshine logged all 462 key packets in each run where they were counted (runs 4 to 14, with `NESTED_HOST_LOG_LEVEL=debug`; runs 2 and 3 ran at info level), the passing ones and the failing ones alike. So lumen sent everything, and Sunshine received everything.
 
 With the read() hook (runs 9 to 14), every failed run (11, 13 and 14) printed SYN_DROPPED lines, and every passed run (9, 10 and 12) printed none. lumen sends all of a paste's key packets at once. Sunshine writes them to its uinput keyboard within the same millisecond. The kernel's evdev buffer for the device fills before sway reads it, and the events in it are dropped.
 

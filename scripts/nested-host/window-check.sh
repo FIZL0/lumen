@@ -26,8 +26,6 @@ repo="$(cd "$here/../.." && pwd)"
 port="${NESTED_HOST_PORT:-61989}"
 work="${1:-$(mktemp -d "${TMPDIR:-/tmp}/lumen-nested-window.XXXXXX")}"
 mkdir -p "$work/home/.config/sunshine" "$work/client"
-# The Client sway's runtime folder: short, as a socket path must fit in 108 bytes. Deleted at the end.
-client_run="$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/lnw.XXXXXX")"
 lumen="${NESTED_HOST_LUMEN:-$repo/target/release/lumen}"
 [ -x "$lumen" ] || { echo "build it first: cargo build --release --locked -p lumen-app --bin lumen" >&2; exit 2; }
 for tool in sway foot sunshine cc curl jq grim wl-copy uv; do
@@ -38,7 +36,7 @@ for p in $((port - 5)) "$port" $((port + 1)) $((port + 21)); do
   if ss -ltn "sport = :$p" | grep -q LISTEN; then echo "port $p is in use" >&2; exit 2; fi
 done
 
-host_sway_pid="" sunshine_pid="" pair_pid="" sway_pid="" device_pid="" lumen_pid=""
+host_sway_pid="" sunshine_pid="" pair_pid="" sway_pid="" device_pid="" lumen_pid="" client_run=""
 cleanup() {
   local pid status=$?
   # A killed program's wait returns non-zero, which set -e would take for a failure and end the trap early.
@@ -48,10 +46,12 @@ cleanup() {
     kill "$pid" 2>/dev/null
     wait "$pid" 2>/dev/null
   done
-  rm -rf -- "$client_run"
+  [ -z "$client_run" ] || rm -rf -- "$client_run"
   exit "$status"
 }
 trap cleanup EXIT
+# The Client sway's runtime folder: short, as a socket path must fit in 108 bytes. Deleted at the end.
+client_run="$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/lnw.XXXXXX")"
 
 # ---- The Host: check.sh's headless sway with grab-only.so, and a second Sunshine ----
 
