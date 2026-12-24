@@ -4,6 +4,7 @@ Goal: lumen, a ground-up, fast Rust remote-desktop client for Sunshine/Apollo ho
 
 ### Next
 
+- [ ] **T117** Replaces T103 (drop it): T490 is gone, do it on this desktop: Sunshine in a nested headless Wayland session (never the person's live one), stream lumen to it, Paste as typing into a terminal there, compare. Check: text matches, recorded in docs/checks.md | files: docs/checks.md
 - [ ] **T116** Replaces T46 (drop it): T490 is gone, build the Apollo test host on this desktop's windows-vm; the person lifted the VM ban for this. Check: up.sh, then curl localhost:47989/serverinfo returns Apollo XML | files: scripts/apollo-host/up.sh, scripts/apollo-host/down.sh, runner.toml, docs/test-host.md
 - [ ] **V2** (follow-up, critical) Release: bump the version where the project keeps it, per the project's versioning rules (e.g. its README, CHANGELOG.md or AGENTS.md), move CHANGELOG.md's Unreleased entries under the new version heading, commit to main so the release workflow tags and publishes it. Check: the release workflow passed (gh run list) and gh release view shows the new tag
 - [~] **R58** (spare) Use spare limit: research one proposal for a yes or no, with the Claude usage left before the weekly reset. Check: one findings page that ends in one DECIDE with a recommendation. | files: docs/spare/** BLOCKED: DECIDE: Merge the five Needs you cards that all wait on the ThinkPad T490 being off into one card? [Yes, merge into one card (recommended) / No, leave the cards as they are] (asked 2026-12-22 00:09)
