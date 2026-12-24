@@ -356,56 +356,69 @@ Shared code with `scripts/desktop-check.sh` is in `scripts/desktop-check/session
 - Audio is a null sink. Nothing is heard.
 - Software encoding only.
 
-## Apollo test host on the T490
+## Apollo test host on this desktop
 
-The Apollo test host is Apollo 0.4.6 in a Windows 11 VM on the T490 test bench, driven from the desktop over
-`ssh tp` (`APOLLO_HOST_SSH`). The installer is pinned by sha256 in `scripts/apollo-host/up.sh`. The VM is
-dockurr/windows, pinned by digest, with 6G RAM, 4 CPUs and a 64G disk, in Docker on the T490. It never runs on the
-desktop, whose `windows-vm` is banned for its load. Agents may run it, unlike `windows-vm`.
+The Apollo test host is Apollo 0.4.6 in this desktop's `windows-vm` container: dockurr/windows, Windows Server 2025
+evaluation, 4 GB RAM. The person lifted the ban on `windows-vm` for this (T116), because the T490 test bench is gone.
+`scripts/apollo-host/up.sh` sets it up. The installer is pinned by sha256 in that script.
 
 Start and stop:
 
 ```
-scripts/apollo-host/up.sh             # first start: downloads and installs Windows and Apollo unattended, 30-60 min
-scripts/apollo-host/down.sh           # stop and remove the container; keeps the VM's disk
-scripts/apollo-host/down.sh --purge   # also deletes the VM's disk and the desktop's state
+scripts/apollo-host/up.sh             # first run: publishes Apollo's ports, installs Apollo, a few minutes
+scripts/apollo-host/down.sh           # stop windows-vm; keeps its disk and Apollo
+scripts/apollo-host/down.sh --purge   # also uninstalls Apollo and deletes the desktop's state; windows-vm and its disk stay
 ```
 
-Later starts reuse the disk and answer in a few minutes. `up.sh` starts Docker on the T490 (`systemctl start
-docker`); Docker is not enabled at boot.
+Docker cannot add ports to a container, so the first `up.sh` recreates `windows-vm` once. The new container has the
+same image, settings, bind mounts (the VM's disk and its `oem` folder), devices and stop timeout, and the same
+bindings as before (ssh on 127.0.0.1:2222, the screen on 127.0.0.1:8006), plus Apollo's ports. The old container is
+kept under the name `windows-vm-before-apollo` until the new one boots and answers ssh. `up.sh` refuses to recreate a
+container with settings it does not copy (privileged, sysctls, resource limits, other networks or another command).
+Then `up.sh` starts the VM, waits for its ssh, installs Apollo if `C:\Program Files\Apollo\sunshine.exe` is missing, and waits for serverinfo on 127.0.0.1.
+A later run only starts the VM: it took about 10 s in the test.
 
-Ports: the T490 runs its own Sunshine (the person's) on the stock ports 47984-48010, so Apollo uses base port
-57989 (`APOLLO_HOST_PORT`), the same layout as the Test host table:
+Ports: this desktop's own Sunshine (the person's) has 47984-48010, and the Test host has 57989. So Apollo uses base
+port 27989 (`APOLLO_HOST_PORT`), below the ephemeral range (32768 and up):
 
-- TCP 57984 (HTTPS), 57989 (HTTP serverinfo), 57990 (web UI), 58010 (RTSP),
-- UDP 57998-58010 (video, control, audio).
+- TCP 27984 (HTTPS), 27989 (HTTP serverinfo), 27990 (web UI), 28010 (RTSP),
+- UDP 27998-28010 (video, control, audio).
 
-They are published only on the T490's tailnet address. The VM's screen (noVNC, port 8006) and its ssh (port 2222)
-are on the T490's `127.0.0.1` only, so reach them through ssh:
+The web UI (27990) is published on 127.0.0.1 only. The other ports are published on `APOLLO_HOST_BIND` (default
+127.0.0.1). Add a tailnet or LAN address there, space separated, for a phone or the Mac (not tried yet).
+
+Stream from the container's Docker bridge address (172.17.0.x), which `up.sh` writes to `host.env`. dockurr/windows
+forwards every port there, TCP and UDP, to the VM. Through the published 127.0.0.1 ports a Stream pairs and launches,
+but no video arrives (Docker's loopback UDP relay, T116), so 127.0.0.1 is only for serverinfo and the web UI. The
+bridge address can change when the container restarts; `up.sh` writes it again each time.
+
+The VM's screen is at http://127.0.0.1:8006. Its ssh is on 127.0.0.1 port 2222, with the key in
+`~/.local/share/windows-vm/`:
 
 ```
-ssh -L 8006:127.0.0.1:8006 tp         # the VM's screen, then open http://127.0.0.1:8006
-ssh -i <state>/key -o UserKnownHostsFile=<state>/known_hosts -J tp -p 2222 runner@127.0.0.1
+ssh -i ~/.local/share/windows-vm/key -o UserKnownHostsFile=~/.local/share/windows-vm/known_hosts -p 2222 runner@127.0.0.1
 ```
 
-Here `<state>` is `~/.local/share/lumen-apollo-host`.
+`install.ps1`, copied into `C:\lumen-apollo`, runs Apollo's installer silently. It sets `port` in `sunshine.conf` and
+the web UI login, adds the firewall rules `lumen-apollo-tcp` and `lumen-apollo-udp`, and sets `ApolloService` to start
+automatically.
 
-State: `~/.local/share/lumen-apollo-host` on the desktop (`APOLLO_HOST_STATE`), mode 700:
+State: `~/.local/share/lumen-apollo-host` (`APOLLO_HOST_STATE`), mode 700. The installer is cached in
+`~/.cache/lumen-apollo-host/`. The state holds:
 
-- `credentials.env`: the web UI user `lumen` with a random password, and the Windows password,
-- `key` and `key.pub`: the ssh key for the VM (key-only auth),
-- `host.env`: `APOLLO_HOST_ADDR` and `APOLLO_HOST_PORT`.
+- `credentials.env`: the web UI user `lumen` with a random password,
+- `host.env`: `APOLLO_HOST_ADDR` (the container's bridge address) and `APOLLO_HOST_PORT`.
 
-It sits outside the repo, so every worktree sees it. On the T490, `~/.local/share/lumen-apollo-host` holds `storage/`
-(the VM's disk), `oem/` (the installer and its install script) and `vm.env`. The web UI login file in `oem/` is
-deleted once Apollo answers. Never log or commit any of these.
+It sits outside the repo, so every worktree sees it. Never log or commit any of these.
 
 Pairing without a person: start the Client's pairing, for example
-`cargo run -p lumen-crypto --example pair_live -- <addr>:57989 <pin> <name> <dir>` with the address from `host.env`,
-then run `scripts/apollo-host/pin.sh <PIN> <name>`. It logs in to the web UI with `/api/login` and retries
-`/api/pin` every second for up to `APOLLO_PIN_WAIT` (60 s). The other Apollo checks in this page (`clipboard_live`,
-`audio_tone_live`) work against it with host `APOLLO_HOST_ADDR` and port 57989, instead of the container address and
-47989.
+`LUMEN_PAIR_PIN=<pin> target/release/lumen live-check <addr>:27989 --config <dir>` or
+`cargo run -p lumen-crypto --example pair_live -- <addr>:27989 <pin> <name> <dir>` with `<addr>` from `host.env`,
+then run `scripts/apollo-host/pin.sh <PIN> <name>`. It logs in to the web UI with `/api/login` and retries `/api/pin`
+every second for up to `APOLLO_PIN_WAIT` (60 s). Apollo gives only its first paired Client every permission; later
+ones get view and list, and their launch is refused (403). So once the Client shows up in `/api/clients/list`,
+`pin.sh` gives it every permission through `/api/clients/update`. The other Apollo checks in this page
+(`clipboard_live`, `audio_tone_live`) work against it with `APOLLO_HOST_ADDR` and port 27989.
 
 Shared tool: `[run.tools.apollo]` in `runner.toml`. `scripts/apollo-host/tool.sh` exits 0 (free) when serverinfo
 answers, and 69 (missing) with the reason on its first line. A task takes it with `--needs apollo`, and may run
@@ -413,43 +426,33 @@ answers, and 69 (missing) with the reason on its first line. A task takes it wit
 
 Limits:
 
-- Software H.264 only: the VM has no GPU.
-- No sound device, so the VB-CABLE steps of the clipboard section still apply by hand.
-- The VM loads the T490, so a perf bench on the T490 is not meaningful while it runs. Run `down.sh` after.
+- Software H.264 only: the VM has no real GPU (a Red Hat VirtIO display), and serverinfo shows `MaxLumaPixelsHEVC 0`.
+- The VM uses 4 GB of RAM and loads this desktop. Run `down.sh` after use.
+- No sound device, so the VB-CABLE steps of the clipboard section still apply by hand. The Windows Audio service runs.
 
-Status: not yet verified end to end (T46). `down.sh --purge` works, and `up.sh` got as far as a running Windows 11
-desktop with the install script started. Apollo's serverinfo has not answered yet, because the T490 dropped off the
-tailnet during the second install.
+Status: verified on 2026-12-24 (T116). `up.sh` recreated the container and installed Apollo, and serverinfo answered
+with Apollo's XML. The web UI login answered 200 on 127.0.0.1:27990. `pair_live` against 127.0.0.1:27989 paired with
+`pin.sh` (steps 1-4). `down.sh` then `tool.sh` gave 69, and a second `up.sh` took about 10 s and `tool.sh` gave 0.
+`lumen live-check` with a fresh identity paired through `pin.sh`, got every permission, and decoded 77 frames of the
+VM's desktop in 8 s (1280x720, 9.5 fps, software H.264, `--no-audio`) from the bridge address. Not verified: the
+Stream's sound, and `APOLLO_HOST_BIND` with a non-loopback address.
 
 ## Optional: Apollo in the `windows-vm` container (verified for pairing, clipboard and a decoded Stream only)
 
-**Person-run only.** The VM uses too much of the person's PC, so agents never start it or run a live check against
-it (see AGENTS.md). Agents use the [Apollo test host on the T490](#apollo-test-host-on-the-t490) instead. A task that
-needs Apollo leaves the check for a person and names it as not checked.
+This is the same VM that now runs the Apollo test host. Set it up and use it with
+[Apollo test host on this desktop](#apollo-test-host-on-this-desktop). Use it for Apollo-only features, such as the
+virtual display and clipboard sync.
 
 T17 and T21 paired with Apollo in this container. T24 set up a Stream (control stream only, no video or audio) and
-used Apollo's clipboard. T26 ran the same clipboard check with the Stream's video and audio received and decoded
-(software H.264 and Opus; audio needs the VB-CABLE step below). Nothing else has been checked here. Use it only for Apollo-only features, such as the virtual display and clipboard sync.
+used Apollo's clipboard. T26 ran the same clipboard check with the Stream's video and audio decoded (software H.264
+and Opus; audio needs the VB-CABLE step below). The stock ports 47984-48010 that the steps below use are the desktop's
+own Sunshine's, so do not follow them here: use `up.sh` (base port 27989).
 
-The VM is the Docker container `windows-vm`: dockurr/windows, Windows Server 2025 evaluation, 4 GB RAM. Access
-details are in `~/.claude/ACCESS.md`:
+## Apollo in the Windows VM (Live check, Windows only, by hand)
 
-- start with `docker start windows-vm`,
-- ssh to 127.0.0.1:2222 with the key in `~/.local/share/windows-vm/`,
-- the screen is at http://127.0.0.1:8006,
-- stop with `docker stop windows-vm`.
-
-Install Apollo inside the VM from its GitHub releases (github.com/ClassicOldSong/Apollo).
-
-The Host is reachable directly at the container's Docker bridge address, with no tunnel and no port publishing.
-Get the address with `docker inspect windows-vm --format '{{.NetworkSettings.Networks.bridge.IPAddress}}'`.
-dockurr/windows runs in NAT mode and forwards the container's ports, TCP and UDP, to the guest. So Apollo's stock
-ports 47984, 47989, 47990 and 48010 work, the Stream's UDP ports work, and they do not clash with the person's own
-Sunshine on 127.0.0.1.
-
-## Apollo in the Windows VM (Live check, Windows only, person-run only)
-
-Only a person runs these steps; agents never start the VM.
+These are T17's steps by hand, on the stock ports. Agents use the
+[Apollo test host on this desktop](#apollo-test-host-on-this-desktop) instead: `up.sh` does these steps on base port
+27989.
 
 How T17 paired lumen-crypto with Apollo 0.4.6. Apollo is a Host that runs only on Windows, so it goes in the
 `windows-vm` container above, not in the Test host. This is a Live check run by a person by hand. It
@@ -498,11 +501,11 @@ Cleanup, to leave the shared VM as found:
   `reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Apollo"`. If it is still there, delete it with `reg delete ... /f`.
 - Close the ssh tunnel if you opened one, delete the `<dir>` identity and the cookie jar, and stop the VM: `docker stop windows-vm`.
 
-## Checking Apollo's clipboard (Live check, `clipboard_live`, person-run only)
+## Checking Apollo's clipboard (Live check, `clipboard_live`)
 
-`crates/lumen-proto/examples/clipboard_live.rs` checks Apollo's clipboard during a Stream. Run it after the Apollo
-steps above, against the container address from `docker inspect`, never a person's own Host. It is a Live check
-run by a person by hand (agents never start the VM), not part of the test gate.
+`crates/lumen-proto/examples/clipboard_live.rs` checks Apollo's clipboard during a Stream. Run it against the
+Apollo test host (`APOLLO_HOST_ADDR` and port 27989 from `host.env`), never a person's own Host. It is a Live check,
+not part of the test gate.
 
 1. Pair, if there is no Pairing yet. Post the PIN with `/api/login` and `/api/pin` on `https://<container-address>:47990`,
    as in step 6 above.
@@ -537,11 +540,11 @@ Cleanup, to leave the shared VM as found:
 - Delete `C:\Program Files\VB`.
 - Plus the Apollo cleanup above.
 
-## Checking that Apollo's audio carries sound (Live check, `audio_tone_live`, person-run only)
+## Checking that Apollo's audio carries sound (Live check, `audio_tone_live`)
 
 `crates/lumen-proto/examples/audio_tone_live.rs` (written for the Test host tone check, above) also works against
-Apollo. It takes `<host> <http-port> <pairing-dir> <tone-hz> [<PIN>]`. Person-run only: agents never start the VM.
-It is not part of the test gate. Never run it against a person's own Host.
+Apollo. It takes `<host> <http-port> <pairing-dir> <tone-hz> [<PIN>]`. Run it against the Apollo test host
+(`host.env`). It is not part of the test gate. Never run it against a person's own Host.
 
 1. Do the Apollo steps above and pair, as for the clipboard check.
 2. Give the VM a sound device with VB-CABLE, as in step 2 of the clipboard check, and restart `ApolloService`.

@@ -1,148 +1,187 @@
 #!/usr/bin/env bash
-# Start the Apollo test host: a Windows 11 VM (dockurr/windows) in Docker on the T490 test bench, with
-# Apollo installed unattended and its ports published on the T490's tailnet address. Run it on the desktop;
-# it drives the T490 over ssh. Never on this desktop: the desktop's own `windows-vm` is off limits.
-# See docs/test-host.md, "Apollo test host on the T490".
+# Start the Apollo test host: Apollo 0.4.6 in this desktop's `windows-vm` (Docker, dockurr/windows, Windows
+# Server 2025), its ports published on 127.0.0.1. The person lifted the windows-vm ban for this (T116).
+# See docs/test-host.md, "Apollo test host on this desktop".
 #
 # Usage: scripts/apollo-host/up.sh
-# The first start downloads Windows and installs it with Apollo: about 30-60 min on the T490. Later starts
-# reuse the VM's disk and answer in a few minutes. Exit 0 once Apollo's serverinfo answers on the tailnet.
+# What it does, each step only when needed:
+#   1. publishes Apollo's ports on windows-vm: Docker cannot add ports to a container, so it recreates it with
+#      the same image, settings and disk (the old one is kept, renamed, until the new one runs)
+#   2. starts windows-vm and waits for its ssh
+#   3. installs Apollo in it (pinned installer, base port, web UI login, firewall)
+#   4. waits for Apollo's serverinfo on 127.0.0.1, and writes host.env with the address to stream from (the
+#      container's bridge address: see step 5)
+# The first run takes a few minutes; later runs only start the VM (10 s or so). Exit 0 once serverinfo
+# answers.
 #
 # Settings (environment):
-#   APOLLO_HOST_SSH    ssh name of the T490 (default tp)
-#   APOLLO_HOST_STATE  this desktop's state folder (default ~/.local/share/lumen-apollo-host): web UI
-#                      login, the VM's ssh key, host.env. Mode 700, never committed or logged.
-#   APOLLO_HOST_PORT   Apollo's base port (default 57989): the T490's own Sunshine has the stock 47989
-#   APOLLO_HOST_WAIT   seconds to wait for serverinfo (default 5400)
-#   APOLLO_HOST_RAM, APOLLO_HOST_CPUS, APOLLO_HOST_DISK  the VM's size (default 6G, 4, 64G)
-#   APOLLO_HOST_WINDOWS  dockurr/windows VERSION (default 11)
+#   APOLLO_HOST_STATE  this desktop's state folder (default ~/.local/share/lumen-apollo-host): web UI login and
+#                      host.env. Mode 700, never committed or logged.
+#   APOLLO_HOST_PORT   Apollo's base port (default 27989): this desktop's own Sunshine has the stock 47989 and
+#                      the Test host 57989. Below 32768, so no outgoing connection holds it.
+#   APOLLO_HOST_BIND   addresses to publish the stream ports on (default 127.0.0.1; add the tailnet or LAN
+#                      address, space separated, for a phone or the Mac). The web UI stays on 127.0.0.1.
+#   APOLLO_HOST_WAIT   seconds to wait for ssh and for serverinfo (default 600)
+#   WINDOWS_VM_DIR     windows-vm's folder (default ~/.local/share/windows-vm): its ssh key and known_hosts
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-tp="${APOLLO_HOST_SSH:-tp}"
 state="${APOLLO_HOST_STATE:-$HOME/.local/share/lumen-apollo-host}"
-port="${APOLLO_HOST_PORT:-57989}"
-wait_s="${APOLLO_HOST_WAIT:-5400}"
-ram="${APOLLO_HOST_RAM:-6G}"
-cpus="${APOLLO_HOST_CPUS:-4}"
-disk="${APOLLO_HOST_DISK:-64G}"
-windows="${APOLLO_HOST_WINDOWS:-11}"
-name="lumen-apollo-host"
-# The folder on the T490, relative to its user's home.
-rdir=".local/share/lumen-apollo-host"
-image="dockurr/windows@sha256:16fd7c39a3e48bb946d29c59dc6015942e5b900a1fa5d7e5552053bfc48ee2ea"
+port="${APOLLO_HOST_PORT:-27989}"
+bind="${APOLLO_HOST_BIND:-127.0.0.1}"
+wait_s="${APOLLO_HOST_WAIT:-600}"
+vmdir="${WINDOWS_VM_DIR:-$HOME/.local/share/windows-vm}"
+name="windows-vm"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/lumen-apollo-host"
 apollo_url="https://github.com/ClassicOldSong/Apollo/releases/download/v0.4.6/Apollo-0.4.6.exe"
 apollo_sha="42b2aefaacb3474511517a56b96ee9f0517f30ac38b5dd2fda9fd5b478f5021a"
-ssh_url="https://github.com/PowerShell/Win32-OpenSSH/releases/download/10.0.0.0p2-Preview/OpenSSH-Win64-v10.0.0.0.msi"
-ssh_sha="ddec9c53864280759cf9f74791cefd387100e3946aa849a1c138a4ed1b96b7d9"
 
 die() { echo "apollo-host: $*" >&2; exit 1; }
 say() { echo "apollo-host: $*"; }
-on_tp() { ssh -o BatchMode=yes -o ConnectTimeout=15 "$tp" "$@"; }
+on_vm() {
+  ssh -i "$vmdir/key" -o UserKnownHostsFile="$vmdir/known_hosts" -o BatchMode=yes -o ConnectTimeout=5 \
+    -o LogLevel=ERROR -p 2222 runner@127.0.0.1 "$@"
+}
 
 case "$port" in ''|*[!0-9]*) die "APOLLO_HOST_PORT must be a number" ;; esac
 [ "$port" -ge 1030 ] && [ "$port" -le 65500 ] || die "APOLLO_HOST_PORT must be between 1030 and 65500"
-command -v curl >/dev/null || die "needs curl"
-on_tp true 2>/dev/null || die "the T490 ($tp) does not answer ssh: is it on and on the tailnet?"
-
-# 1. This desktop's state: web UI login, the VM's ssh key. Generated once, kept between starts.
-mkdir -p "$state"
-chmod 700 "$state"
-if [ ! -f "$state/credentials.env" ]; then
-  umask 077
-  {
-    echo "APOLLO_USER=lumen"
-    echo "APOLLO_PASS=$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | head -c 24)"
-    echo "WINDOWS_PASS=$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | head -c 24)"
-  } >"$state/credentials.env"
-fi
-[ -f "$state/key" ] || ssh-keygen -q -t ed25519 -N '' -C lumen-apollo-host -f "$state/key"
-# shellcheck disable=SC1091
-. "$state/credentials.env"
-
-# 2. The T490: KVM, Docker, its tailnet address, and no clash with its own Sunshine.
-on_tp 'test -c /dev/kvm' || die "the T490 has no /dev/kvm"
-on_tp 'sudo -n true' || die "the T490's sudo asks for a password"
-if ! on_tp 'systemctl is-active -q docker'; then
-  say "starting Docker on the T490 (not enabled at boot)"
-  on_tp 'sudo -n systemctl start docker'
-fi
-addr="$(on_tp 'tailscale ip -4' | head -1)"
-[ -n "$addr" ] || die "the T490 has no tailnet address"
+for t in curl jq docker ssh scp sha256sum; do command -v "$t" >/dev/null || die "needs $t"; done
+docker inspect "$name" >/dev/null 2>&1 || die "there is no $name container on this desktop"
+[ -f "$vmdir/key" ] || die "no ssh key for $name at $vmdir/key"
 tcp_ports="$((port - 5)) $port $((port + 1)) $((port + 21))"
 udp_first=$((port + 9))
 udp_last=$((port + 21))
 
-running="$(on_tp "sudo -n docker inspect -f '{{.State.Running}}' $name 2>/dev/null" || true)"
-if [ "$running" != "true" ]; then
-  # Refuse ports the T490 already uses (its own Sunshine has 47984-48010).
-  used="$(on_tp 'sudo -n ss -Hltnu' | awk '{print $5}' | sed 's/.*://' | sort -un)"
-  for p in $tcp_ports $(seq "$udp_first" "$udp_last") 8006 2222; do
-    if grep -qx "$p" <<<"$used"; then
-      die "port $p is already in use on the T490: pick another APOLLO_HOST_PORT"
-    fi
+# 1. This desktop's state: the web UI login, generated once and kept.
+mkdir -p "$state"
+chmod 700 "$state"
+if [ ! -f "$state/credentials.env" ]; then
+  (
+    umask 077
+    {
+      echo "APOLLO_USER=lumen"
+      echo "APOLLO_PASS=$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | head -c 24)"
+    } >"$state/credentials.env"
+  )
+fi
+# shellcheck disable=SC1091
+. "$state/credentials.env"
+
+# 2. Apollo's ports on windows-vm. The web UI (port+1) only on 127.0.0.1; the rest on every APOLLO_HOST_BIND.
+want() { # the "ip:port/proto" bindings windows-vm should have for Apollo
+  local a p
+  echo "127.0.0.1:$((port + 1))/tcp"
+  for a in $bind; do
+    for p in $((port - 5)) $port $((port + 21)); do echo "$a:$p/tcp"; done
+    for p in $(seq "$udp_first" "$udp_last"); do echo "$a:$p/udp"; done
   done
+}
+have="$(docker inspect "$name" | jq -r '.[0].HostConfig.PortBindings // {} | to_entries[] |
+  .key as $k | .value[] | "\(.HostIp):\(.HostPort)/\($k | split("/")[1])"')"
+missing_ports="$(comm -23 <(want | sort -u) <(sort -u <<<"$have"))"
+if [ -n "$missing_ports" ]; then
+  # Refuse ports this desktop already uses, except those windows-vm itself publishes already (a new
+  # APOLLO_HOST_BIND address next to 127.0.0.1 reuses the same port numbers).
+  used="$(ss -Hltnu | awk '{print $5}' | sed 's/.*://' | sort -un)"
+  own="$(sed 's/.*:\([0-9]*\)\/.*/\1/' <<<"$have" | sort -un)"
+  for p in $(sed 's/.*:\([0-9]*\)\/.*/\1/' <<<"$missing_ports" | sort -un); do
+    grep -qx "$p" <<<"$own" && continue
+    grep -qx "$p" <<<"$used" && die "port $p is already in use on this desktop: pick another APOLLO_HOST_PORT"
+  done
+  info="$(docker inspect "$name")"
+  # Only these settings are copied below; refuse a container that has others, instead of losing them.
+  extra="$(jq -r '.[0] | [
+      (if .HostConfig.Privileged then "privileged" else empty end),
+      (if (.HostConfig.Sysctls // {}) != {} then "sysctls" else empty end),
+      (if (.HostConfig.Memory // 0) != 0 or (.HostConfig.NanoCpus // 0) != 0 then "resource limits" else empty end),
+      (if .HostConfig.NetworkMode != "bridge" and .HostConfig.NetworkMode != "default" then "network \(.HostConfig.NetworkMode)" else empty end),
+      (if ((.NetworkSettings.Networks // {}) | keys) != ["bridge"] then "other networks" else empty end),
+      (if (.HostConfig.Mounts // []) != [] then "mounts" else empty end)
+    ] | join(", ")' <<<"$info")"
+  [ -z "$extra" ] || die "$name has settings up.sh would not copy ($extra): publish Apollo's ports by hand"
+  img_cfg="$(docker image inspect "$(jq -r '.[0].Image' <<<"$info")" | jq -c '.[0].Config | [.Entrypoint, .Cmd]')"
+  [ "$(jq -c '.[0].Config | [.Entrypoint, .Cmd]' <<<"$info")" = "$img_cfg" ] ||
+    die "$name runs another command than its image's: publish Apollo's ports by hand"
+  old="$name-before-apollo"
+  docker inspect "$old" >/dev/null 2>&1 &&
+    die "$old exists from an earlier run: check that $name works, then remove $old (docker rm $old)"
+  say "recreating $name to publish Apollo's ports (same image, settings and disk)"
+  stop_t="$(jq -r '.[0].Config.StopTimeout // 120' <<<"$info")"
+  restart="$(jq -r '.[0].HostConfig.RestartPolicy.Name // "no" | if . == "" then "no" else . end' <<<"$info")"
+  # Every binding it had (ssh on 2222, the screen on 8006), exactly as it was, then Apollo's.
+  keep="$(jq -r '.[0].HostConfig.PortBindings // {} | to_entries[] | .key as $k | .value[] |
+    "\(.HostIp):\(.HostPort):\($k)"' <<<"$info")"
+  args=(--name "$name")
+  while IFS= read -r e; do args+=(-e "$e"); done < <(jq -r '.[0].Config.Env[] | select(startswith("PATH=") | not)' <<<"$info")
+  while IFS= read -r b; do args+=(-v "$b"); done < <(jq -r '.[0].HostConfig.Binds // [] | .[]' <<<"$info")
+  while IFS= read -r d; do args+=(--device "$d"); done < <(jq -r '.[0].HostConfig.Devices // [] | .[] | .PathOnHost' <<<"$info")
+  while IFS= read -r c; do args+=(--cap-add "${c#CAP_}"); done < <(jq -r '.[0].HostConfig.CapAdd // [] | .[]' <<<"$info")
+  args+=(--stop-timeout "$stop_t" --restart "$restart")
+  while IFS= read -r k; do [ -n "$k" ] && args+=(-p "$k"); done <<<"$keep"
+  while IFS= read -r w; do
+    ip="${w%%:*}"; rest="${w#*:}"; p="${rest%/*}"; proto="${rest#*/}"
+    grep -qx "$ip:$p:$p/$proto" <<<"$keep" || args+=(-p "$ip:$p:$p/$proto")
+  done < <(want)
+  image="$(jq -r '.[0].Image' <<<"$info")"
+  if [ "$(docker inspect -f '{{.State.Running}}' "$name")" = "true" ]; then
+    say "stopping $name first (Windows shuts down cleanly, up to $stop_t s)"
+    docker stop -t "$stop_t" "$name" >/dev/null
+  fi
+  docker rename "$name" "$old"
+  if ! docker create "${args[@]}" "$image" >/dev/null; then
+    docker rename "$old" "$name"
+    die "could not recreate $name; the old container has its name back (stopped: docker start $name)"
+  fi
 fi
 
-# 3. The VM's OEM folder: what install.ps1 needs at the first logon. Only for a fresh disk.
-fresh="$(on_tp "test -n \"\$(ls -A $rdir/storage 2>/dev/null)\" && echo no || echo yes")"
-on_tp "mkdir -p $rdir/oem $rdir/storage && chmod 700 $rdir"
-if [ "$fresh" = "yes" ]; then
-  say "fresh VM: putting Apollo 0.4.6, OpenSSH and the install script in its OEM folder"
-  fetch() { # file url sha256: download on the T490 unless the right file is already there
-    on_tp "cd $rdir/oem && { echo '$3  $1' | sha256sum -c --status 2>/dev/null ||
-      { curl -fsSL -o '$1' '$2' && echo '$3  $1' | sha256sum -c --status; }; }" ||
-      die "could not download $1 on the T490, or its sha256 did not match"
-  }
-  fetch Apollo-setup.exe "$apollo_url" "$apollo_sha"
-  fetch openssh.msi "$ssh_url" "$ssh_sha"
-  on_tp "cat > $rdir/oem/install.bat" <"$here/oem/install.bat"
-  on_tp "cat > $rdir/oem/install.ps1" <"$here/oem/install.ps1"
-  on_tp "cat > $rdir/oem/key.pub" <"$state/key.pub"
-  echo "$port" | on_tp "cat > $rdir/oem/apollo-port.txt"
-  printf '%s\n%s\n' "$APOLLO_USER" "$APOLLO_PASS" | on_tp "umask 077; cat > $rdir/oem/apollo-creds.txt"
+# 3. Start windows-vm and wait for its ssh.
+if [ "$(docker inspect -f '{{.State.Running}}' "$name")" != "true" ]; then
+  say "starting $name"
+  docker start "$name" >/dev/null
 fi
-printf 'USERNAME=runner\nPASSWORD=%s\n' "$WINDOWS_PASS" | on_tp "umask 077; cat > $rdir/vm.env"
-
-# 4. The container. Kept between starts with its disk, so later starts skip the install.
-if [ "$running" = "true" ]; then
-  say "the VM is already running"
-elif on_tp "sudo -n docker inspect $name >/dev/null 2>&1"; then
-  say "starting the stopped VM"
-  on_tp "sudo -n docker start $name >/dev/null"
-else
-  publish=""
-  for p in $tcp_ports; do publish+=" -p $addr:$p:$p/tcp"; done
-  publish+=" -p $addr:$udp_first-$udp_last:$udp_first-$udp_last/udp"
-  say "creating the VM (Windows $windows, $ram RAM, $cpus CPUs, $disk disk)"
-  on_tp "sudo -n docker pull -q $image >/dev/null"
-  on_tp "sudo -n docker run -d --name $name --device /dev/kvm --device /dev/net/tun --cap-add NET_ADMIN \
-    --stop-timeout 120 --env-file \$HOME/$rdir/vm.env -e VERSION=$windows -e RAM_SIZE=$ram -e CPU_CORES=$cpus \
-    -e DISK_SIZE=$disk -v \$HOME/$rdir/storage:/storage -v \$HOME/$rdir/oem:/oem \
-    -p 127.0.0.1:8006:8006 -p 127.0.0.1:2222:22 $publish $image >/dev/null"
-fi
-printf 'APOLLO_HOST_ADDR=%s\nAPOLLO_HOST_PORT=%s\nAPOLLO_HOST_SSH=%s\n' "$addr" "$port" "$tp" >"$state/host.env"
-
-# 5. Wait for Apollo's serverinfo on the tailnet.
-url="http://$addr:$port/serverinfo"
-say "waiting up to $wait_s s for $url (the screen: ssh -L 8006:127.0.0.1:8006 $tp, then http://127.0.0.1:8006)"
 deadline=$((SECONDS + wait_s))
-next_note=$SECONDS
-while :; do
-  if body="$(curl -fsS -m 5 "$url" 2>/dev/null)" && grep -q '<root' <<<"$body"; then
-    break
-  fi
-  [ "$SECONDS" -lt "$deadline" ] || die "no serverinfo after $wait_s s; see the VM: sudo docker logs $name on the T490"
-  if [ "$SECONDS" -ge "$next_note" ]; then
-    last="$(on_tp "sudo -n docker logs --tail 1 $name 2>&1" | tr -d '\r' | cut -c1-120 || true)"
-    say "$((SECONDS / 60)) min: ${last:-waiting}"
-    next_note=$((SECONDS + 120))
-  fi
-  sleep 10
+until on_vm ver >/dev/null 2>&1; do
+  [ "$SECONDS" -lt "$deadline" ] || die "no ssh into $name after $wait_s s; its screen: http://127.0.0.1:8006"
+  sleep 5
 done
-# The web UI login is in the VM now; drop the copy on the T490.
-on_tp "rm -f $rdir/oem/apollo-creds.txt"
+# The recreated container boots and answers ssh: only now drop the old one.
+if docker inspect "$name-before-apollo" >/dev/null 2>&1; then
+  docker rm "$name-before-apollo" >/dev/null
+  say "removed the old container $name-before-apollo"
+fi
 
+# 4. Apollo in the VM, once.
+if ! on_vm 'if exist "C:\Program Files\Apollo\sunshine.exe" (exit 0) else (exit 1)' >/dev/null 2>&1; then
+  mkdir -p "$cache"
+  if ! echo "$apollo_sha  $cache/Apollo-setup.exe" | sha256sum -c --status 2>/dev/null; then
+    say "downloading Apollo 0.4.6"
+    curl -fsSL -o "$cache/Apollo-setup.exe" "$apollo_url"
+    echo "$apollo_sha  $cache/Apollo-setup.exe" | sha256sum -c --status || die "Apollo's installer has the wrong sha256"
+  fi
+  say "installing Apollo 0.4.6 in $name (base port $port)"
+  on_vm 'if not exist C:\lumen-apollo mkdir C:\lumen-apollo' >/dev/null
+  scp -q -i "$vmdir/key" -o UserKnownHostsFile="$vmdir/known_hosts" -o BatchMode=yes -o LogLevel=ERROR -P 2222 \
+    "$cache/Apollo-setup.exe" "$here/install.ps1" runner@127.0.0.1:C:/lumen-apollo/
+  printf '%s\n%s\n' "$APOLLO_USER" "$APOLLO_PASS" |
+    on_vm "powershell -NoProfile -ExecutionPolicy Bypass -File C:\\lumen-apollo\\install.ps1 -Port $port" ||
+    die "Apollo's install failed; its log: C:\\lumen-apollo\\install.log in $name"
+  on_vm 'del /q C:\lumen-apollo\Apollo-setup.exe' >/dev/null 2>&1 || true
+fi
+# The address Clients use: the container's Docker bridge address. dockurr/windows forwards every port there,
+# TCP and UDP, to the VM. A Stream through the 127.0.0.1 ports pairs and launches but gets no video (T116:
+# Docker's loopback UDP relay), so 127.0.0.1 is only for serverinfo and the web UI. The bridge address can
+# change when the container restarts; up.sh writes it again each time.
+addr="$(docker inspect -f '{{with index .NetworkSettings.Networks "bridge"}}{{.IPAddress}}{{end}}' "$name")"
+[ -n "$addr" ] || die "$name has no address on Docker's bridge network"
+printf 'APOLLO_HOST_ADDR=%s\nAPOLLO_HOST_PORT=%s\n' "$addr" "$port" >"$state/host.env"
+
+# 5. Wait for Apollo's serverinfo.
+url="http://127.0.0.1:$port/serverinfo"
+say "waiting up to $wait_s s for $url"
+deadline=$((SECONDS + wait_s))
+until body="$(curl -fsS -m 5 "$url" 2>/dev/null)" && grep -q '<root' <<<"$body"; do
+  [ "$SECONDS" -lt "$deadline" ] || die "no serverinfo after $wait_s s; the VM's screen: http://127.0.0.1:8006"
+  sleep 5
+done
 say "Apollo is up: $url"
-say "pair: scripts/apollo-host/pin.sh <PIN> <device-name> while the client waits"
-say "ssh into the VM: ssh -i $state/key -o UserKnownHostsFile=$state/known_hosts -J $tp -p 2222 runner@127.0.0.1"
+say "stream from $addr:$port (host.env); pair: scripts/apollo-host/pin.sh <PIN> <device-name> while the client waits"

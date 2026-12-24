@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Enter a pairing PIN on the Apollo test host (on the T490): the step a person would do in Apollo's web UI.
+# Enter a pairing PIN on the Apollo test host (in this desktop's windows-vm): the step a person would do in Apollo's web UI.
 # Start the Client's pairing request first (it waits for the PIN), then run this. See docs/test-host.md.
 #
 # Usage: scripts/apollo-host/pin.sh <PIN> [device-name]
 #   device-name  the name Apollo gives the paired Client (default lumen-live-check)
 # Apollo has no list of waiting requests: a PIN posted before the Client's request arrives is refused,
 # so this retries every second for up to APOLLO_PIN_WAIT seconds (default 60).
+# Then it gives that Client every permission (see grant_all), so a second Client can launch a Stream too.
 # Exit 0 when Apollo accepted the PIN, 1 when it did not. Prints no PIN or password.
 set -euo pipefail
 
@@ -34,12 +35,37 @@ post_pin() {
     curl -sS -k -m 10 -b "$jar" -H 'Content-Type: application/json' --data-binary @- "$web/api/pin"
 }
 
+# Apollo gives only its first paired Client every permission; later ones get view and list, so their Stream
+# launch is refused (403). This is a test host: once the Client shows up in /api/clients/list (when its pairing
+# ends), give it every permission (Apollo's PERM::_all), keeping its other settings.
+all_perm=119480064
+grant_all() {
+  local until=$((SECONDS + 20)) c
+  while [ "$SECONDS" -lt "$until" ]; do
+    c="$(curl -fsS -k -m 10 -b "$jar" "$web/api/clients/list" 2>/dev/null |
+      jq -c --arg n "$device" '[.named_certs[]? | select(.name == $n)] | last // empty')" || c=""
+    if [ -n "$c" ]; then
+      [ "$(jq -r .perm <<<"$c")" = "$all_perm" ] && return 0
+      if jq -c --argjson p "$all_perm" '{uuid, name, display_mode, enable_legacy_ordering, allow_client_commands,
+          always_use_virtual_display, perm: $p}' <<<"$c" |
+        curl -fsS -k -m 10 -b "$jar" -H 'Content-Type: application/json' --data-binary @- \
+          "$web/api/clients/update" | jq -e '.status == true' >/dev/null 2>&1; then
+        echo "apollo-host: gave $device every permission"
+        return 0
+      fi
+    fi
+    sleep 0.2
+  done
+  echo "apollo-host: could not give $device every permission (it keeps Apollo's default: view and list)" >&2
+}
+
 deadline=$((SECONDS + wait_s))
 logged_in=no
 while :; do
   if [ "$logged_in" = no ] && login 2>/dev/null; then logged_in=yes; fi
   if [ "$logged_in" = yes ] && post_pin 2>/dev/null | jq -e '.status == true' >/dev/null 2>&1; then
     echo "apollo-host: PIN accepted for $device"
+    grant_all
     exit 0
   fi
   if [ "$SECONDS" -ge "$deadline" ]; then

@@ -83,8 +83,8 @@ _In code_: scripts/test-host
 _Avoid_: virtual environment, fake host
 
 **Apollo test host**:
-A throwaway Apollo Host in a Windows VM on the T490 test bench, used for Live checks of Apollo-only features.
-_Said_: Apollo test host on the T490
+A throwaway Apollo Host in this desktop's Windows VM, used for Live checks of Apollo-only features.
+_Said_: Apollo test host
 _On screen_: Apollo test host
 _In code_: scripts/apollo-host, [run.tools.apollo]
 _Avoid_: windows-vm, Apollo VM
