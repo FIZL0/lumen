@@ -449,3 +449,10 @@ _Said_: which app a Host streams
 _On screen_: App (Host details), Desktop (default)
 _In code_: app_choice, Settings::app_hosts, app_host_ui, HostsAction::ListApps
 _Avoid_: game, program, title
+
+**Nested Host**:
+A second Sunshine on this desktop that streams a hidden desktop session of its own and types through a real virtual keyboard that only that hidden session reads
+_Said_: Sunshine in a nested headless Wayland session
+_On screen_: nested Host
+_In code_: scripts/nested-host/check.sh, grab-only.c
+_Avoid_: nested Sunshine, second test host

@@ -1,0 +1,13 @@
+nested sway on wayland-2
+nested Sunshine answers on 61989
+paired, first Stream done
+grab-only: grabbed /dev/input/event260 (libvirtualhid Keyboard)
+grab-only: grabbed /dev/input/event261 (libvirtualhid Mouse)
+grab-only: grabbed /dev/input/event262 (libvirtualhid Mouse (Absolute))
+grab-only: grabbed /dev/input/event264 (libvirtualhid Pen Tablet)
+grab-only: grabbed /dev/input/event263 (libvirtualhid Touchscreen)
+launched "Desktop"
+control stream connected
+sending 456 packets for "Hello, World! The QUICK brown Fox #42\n~`!@#$%^&*()-_=+[]{}\\|;:'\",.<>/?\n\tA tab first, two spaces last  \necho \"$HOME\" && ls -la | grep -v x > /dev/null\nLast line: MiXeD 0123456789." and Enter
+soft_keyboard_live: OK
+PASS: the text typed on the nested Host is identical to the text copied (179 bytes)
