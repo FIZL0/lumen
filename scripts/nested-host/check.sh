@@ -37,8 +37,9 @@ for p in $((port - 5)) "$port" $((port + 1)) $((port + 21)); do
   if ss -ltn "sport = :$p" | grep -q LISTEN; then echo "port $p is in use" >&2; exit 2; fi
 done
 
-sway_pid="" sunshine_pid=""
+sway_pid="" sunshine_pid="" pair_pid=""
 cleanup() {
+  [ -n "$pair_pid" ] && kill "$pair_pid" 2>/dev/null && wait "$pair_pid" 2>/dev/null
   [ -n "$sunshine_pid" ] && kill "$sunshine_pid" 2>/dev/null && wait "$sunshine_pid" 2>/dev/null
   [ -n "$sway_pid" ] && kill "$sway_pid" 2>/dev/null && wait "$sway_pid" 2>/dev/null
   true
@@ -117,6 +118,8 @@ for _ in $(seq 120); do
   kill -0 "$sunshine_pid" || { tail -30 "$work/sunshine.log" >&2; exit 1; }
   sleep 0.5
 done
+curl -s -m 2 "http://127.0.0.1:$port/serverinfo" | grep -q lumen-nested-host ||
+  { echo "the nested Sunshine did not answer on $port" >&2; tail -30 "$work/sunshine.log" >&2; exit 1; }
 echo "nested Sunshine answers on $port"
 
 # Pair, and open a first Stream that sends no input: Sunshine makes its uinput devices at the first
@@ -134,7 +137,8 @@ for _ in $(seq 60); do
 done
 body="$(jq -nc --arg pin "$pin" --arg id "$id" '{pin: $pin, name: "lumen-live-check"} + (if $id == "" then {} else {pairing_id: $id} end)')"
 curl -sS -k -m 10 -u "$user:$pass" -H 'Content-Type: application/json' -d "$body" "$api" >/dev/null
-wait "$pair_pid" || { cat "$work/pair.log" >&2; exit 1; }
+wait "$pair_pid" || { pair_pid=""; cat "$work/pair.log" >&2; exit 1; }
+pair_pid=""
 echo "paired, first Stream done"
 sleep 2
 grep "grab-only" "$work/sway.log" || true

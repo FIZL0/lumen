@@ -58,7 +58,8 @@ static int filter(const char *path, int fd) {
 }
 
 static mode_t mode_arg(int flags, va_list ap) {
-    return (flags & (O_CREAT | O_TMPFILE)) ? (mode_t)va_arg(ap, int) : 0;
+    // O_TMPFILE holds the O_DIRECTORY bit, so it is tested whole.
+    return ((flags & O_CREAT) || (flags & O_TMPFILE) == O_TMPFILE) ? (mode_t)va_arg(ap, int) : 0;
 }
 
 #define WRAP_OPEN(fn)                                                         \
