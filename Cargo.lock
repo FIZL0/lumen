@@ -1909,7 +1909,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lumen-app"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "block2 0.6.2",
  "directories",
@@ -1958,7 +1958,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-audio"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "cpal",
  "objc2-audio-toolbox",
@@ -1972,7 +1972,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-crypto"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "aes",
  "rand_chacha",
@@ -1987,7 +1987,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-decode"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "ffmpeg-next",
  "ndk",
@@ -2001,7 +2001,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-input"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "thiserror 2.0.21",
  "toml 0.9.12+spec-1.1.0",
@@ -2009,7 +2009,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-proto"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -2035,7 +2035,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-render"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "bytemuck",
  "lumen-decode",
