@@ -104,14 +104,17 @@ async fn pinned_client(host: &str, port: u16, dir: &Path, pin: Option<&String>) 
     Ok((paired.client, true))
 }
 
-/// Right after a fresh Pairing, wait up to [`FRESH_GRANT_WAIT`] for `scripts/apollo-host/pin.sh` to grant the
-/// new Client every permission: Apollo gives it only view and list, so until then a clipboard get answers 401
+/// Right after a fresh Pairing, wait until `grant_deadline` for `scripts/apollo-host/pin.sh` to grant the new
+/// Client every permission: Apollo gives it only view and list, so until then a clipboard get answers 401
 /// (no clipboard permission) instead of 403 (no Stream).
-async fn wait_for_fresh_grant(client: &HostClient) {
-    let deadline = Instant::now() + FRESH_GRANT_WAIT;
-    while Instant::now() < deadline {
+async fn wait_for_fresh_grant(client: &HostClient, grant_deadline: Instant) {
+    loop {
         match client.clipboard_text().await {
             Err(HostError::ClipboardRefused(ClipboardRefusal::NoPermission)) => {
+                if Instant::now() >= grant_deadline {
+                    println!("clipboard get right after pairing: still no permission after {FRESH_GRANT_WAIT:?}");
+                    return;
+                }
                 println!("clipboard get right after pairing: no permission yet, waiting for the grant");
                 tokio::time::sleep(FRESH_GRANT_RETRY).await;
             }
@@ -120,14 +123,18 @@ async fn wait_for_fresh_grant(client: &HostClient) {
     }
 }
 
-/// `/launch`; right after a fresh Pairing, a 403 is tried again every [`FRESH_GRANT_RETRY`] up to
-/// [`FRESH_GRANT_WAIT`], as the permission grant may not be in yet (see [`wait_for_fresh_grant`]).
-async fn launch(client: &HostClient, request: &LaunchRequest, fresh_pairing: bool) -> Result<LaunchReply, String> {
-    let deadline = Instant::now() + FRESH_GRANT_WAIT;
+/// `/launch`; right after a fresh Pairing (`grant_deadline` is set), a 403 is tried again every
+/// [`FRESH_GRANT_RETRY`] until that deadline, as the permission grant may not be in yet (see
+/// [`wait_for_fresh_grant`]).
+async fn launch(
+    client: &HostClient,
+    request: &LaunchRequest,
+    grant_deadline: Option<Instant>,
+) -> Result<LaunchReply, String> {
     loop {
         match client.launch(request).await {
             Err(HostError::Status { code: 403, .. } | HostError::Http(403))
-                if fresh_pairing && Instant::now() < deadline =>
+                if grant_deadline.is_some_and(|d| Instant::now() < d) =>
             {
                 println!("launch: 403 right after pairing, the permission grant may not be in yet; trying again");
                 tokio::time::sleep(FRESH_GRANT_RETRY).await;
@@ -468,8 +475,10 @@ async fn run(args: &[String]) -> Result<(), String> {
         return Err("HTTPS serverinfo does not show PairStatus 1: pair again (delete host-cert.der)".into());
     }
 
-    if fresh_pairing {
-        wait_for_fresh_grant(&client).await;
+    // One budget for both waits on the permission grant after a fresh Pairing.
+    let grant_deadline = fresh_pairing.then(|| Instant::now() + FRESH_GRANT_WAIT);
+    if let Some(deadline) = grant_deadline {
+        wait_for_fresh_grant(&client, deadline).await;
     }
     expect_no_stream(&client, "before the Stream").await?;
 
@@ -481,7 +490,7 @@ async fn run(args: &[String]) -> Result<(), String> {
     let key_id = OsRng.next_u32() as i32;
     let mut request = LaunchRequest::new(app.id, WIDTH, HEIGHT, FPS, key.clone(), key_id);
     request.app_uuid = app.uuid.clone();
-    let reply = launch(&client, &request, fresh_pairing).await?;
+    let reply = launch(&client, &request, grant_deadline).await?;
     println!("launched {:?}", app.title);
 
     let result = stream_and_clipboard(&client, ip, &reply.session_url, &key, key_id).await;
