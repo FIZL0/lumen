@@ -190,6 +190,10 @@ impl LumenApp {
         self.send(packets);
         if let Some(action) = action {
             self.run_action(action);
+            if let Screen::Stream(s) = &mut self.screen {
+                let ended = s.asked_to_end;
+                s.end_confirm.after_end(ended);
+            }
         }
         self.redraw();
     }
