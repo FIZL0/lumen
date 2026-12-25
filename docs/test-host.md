@@ -419,8 +419,8 @@ every second for up to `APOLLO_PIN_WAIT` (60 s). Apollo gives only its first pai
 ones get view and list, and their launch is refused (403). So once the Client shows up in `/api/clients/list`,
 `pin.sh` gives it every permission through `/api/clients/update`. A second Pairing under the same name is renamed
 `<name> (2)` by Apollo, so `pin.sh` grants the Client that was not in the list before the PIN went in. A Client that
-launches the moment its Pairing ends (`audio_tone_live`, `clipboard_live`) can beat that grant and get 403 on its first
-launch; run it again with the same Pairing folder. The other Apollo checks in this page
+launches the moment its Pairing ends (`audio_tone_live`, `clipboard_live`) can beat that grant; since T120 those
+examples wait up to 10 s for the grant after a fresh Pairing and retry the launch. The other Apollo checks in this page
 (`clipboard_live`, `audio_tone_live`) work against it with `APOLLO_HOST_ADDR` and port 27989.
 
 Shared tool: `[run.tools.apollo]` in `runner.toml`. `scripts/apollo-host/tool.sh` exits 0 (free) when serverinfo
