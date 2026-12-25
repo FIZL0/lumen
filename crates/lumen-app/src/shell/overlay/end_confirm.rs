@@ -1,8 +1,8 @@
 //! The End confirm on the phone Stream screen: End Stream in the Edge menu does not end the Stream at once, it opens
 //! a small iOS 5 alert, "End the Stream?", with End (red) and Cancel as its last button. End ends the Stream; Cancel,
 //! a tap beside it, Escape or Back go back to the Stream untouched. A desktop Key combo for End Stream does not come
-//! here: it ends the Stream at once, as before. From End on, the Ending HUD ([`show_ending`]) says the Stream is
-//! ending until the Stream screen closes.
+//! here: it ends the Stream at once, as before. From End (or that Key combo) on, the Ending HUD ([`show_ending`])
+//! says the Stream is ending until the Stream screen closes.
 
 use lumen_input::Action;
 
@@ -67,9 +67,10 @@ impl EndConfirm {
     }
 }
 
-/// The Stream screen's part of the End confirm in this frame: the Ending HUD once End was answered.
-pub fn show_over_stream(ctx: &egui::Context, confirm: &EndConfirm) {
-    if confirm.ending() {
+/// The Stream screen's part of the End confirm in this frame: the Ending HUD once End was answered, or once the
+/// Stream was asked to end some other way (`asked_to_end`: End Stream's desktop Key combo, which skips the popup).
+pub fn show_over_stream(ctx: &egui::Context, confirm: &EndConfirm, asked_to_end: bool) {
+    if confirm.ending() || asked_to_end {
         show_ending(ctx);
     }
 }
@@ -234,9 +235,20 @@ mod tests {
 
     /// A frame over the Stream as the shell draws it (`draw.rs`): the stats overlay is off (its status line, which
     /// says "Ending the Stream…" too, shows only with stats on), the popup while it asks, the Ending HUD once ending.
+    /// The Stream was not asked to end another way.
     fn stream_frame(
         ctx: &egui::Context,
         confirm: &EndConfirm,
+        events: Vec<egui::Event>,
+    ) -> (Option<Answer>, Vec<String>) {
+        stream_frame_asked(ctx, confirm, false, events)
+    }
+
+    /// [`stream_frame`], with the shell's `asked_to_end` (set by End Stream's Key combo too).
+    fn stream_frame_asked(
+        ctx: &egui::Context,
+        confirm: &EndConfirm,
+        asked_to_end: bool,
         events: Vec<egui::Event>,
     ) -> (Option<Answer>, Vec<String>) {
         let raw = egui::RawInput {
@@ -260,7 +272,7 @@ mod tests {
             if confirm.is_open() {
                 got = show(ctx);
             }
-            show_over_stream(ctx, confirm);
+            show_over_stream(ctx, confirm, asked_to_end);
         });
         out.textures_delta.clear();
         let painted = crate::shell::phone_shots::painted(&out);
@@ -311,6 +323,18 @@ mod tests {
         assert!(confirm.ending());
         confirm.after_end(false);
         assert!(!confirm.ending());
+    }
+
+    #[test]
+    fn end_stream_key_combo_shows_the_ending_state_on_the_next_frame() {
+        // End Stream's desktop Key combo ends the Stream at once: the End confirm stays untouched, and the shell
+        // only marks the Stream as asked to end.
+        let confirm = EndConfirm::default();
+        let (_, painted) = stream_frame_asked(&egui::Context::default(), &confirm, true, vec![]);
+        assert!(
+            painted.iter().any(|t| t == ENDING),
+            "the next frame does not say the Stream is ending: {painted:?}"
+        );
     }
 
     #[test]
