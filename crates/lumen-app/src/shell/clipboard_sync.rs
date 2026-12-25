@@ -25,6 +25,22 @@ impl LumenApp {
         }
     }
 
+    /// Clipboard sync: `packets` went to the Host; a copy or cut key combo among them fetches the Host's text
+    /// soon, while the window still has focus ([`clipboard::ClipboardSync::key_sent`]).
+    pub(super) fn keys_sent(&mut self, packets: &[lumen_proto::input::InputPacket]) {
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        let now = std::time::Instant::now();
+        let requests: Vec<HostRequest> = packets
+            .iter()
+            .filter_map(|p| s.clipboard.key_sent(p, now))
+            .collect();
+        for request in requests {
+            self.host_clipboard(request);
+        }
+    }
+
     /// Clipboard sync: makes `request` of the Host clipboard; the reply comes back as a
     /// [`UserEvent::Clipboard`].
     pub(super) fn host_clipboard(&self, request: HostRequest) {
@@ -43,6 +59,11 @@ impl LumenApp {
             while let Some(request) = requests.recv().await {
                 let reply = match request {
                     HostRequest::Fetch => ClipboardReply::Fetched(client.clipboard_text().await),
+                    // Requests asked meanwhile wait behind it, so they stay in order.
+                    HostRequest::FetchAfter(delay) => {
+                        tokio::time::sleep(delay).await;
+                        ClipboardReply::Fetched(client.clipboard_text().await)
+                    }
                     HostRequest::Send(text) => {
                         let result = client.set_clipboard_text(&text).await;
                         ClipboardReply::Sent(text, result)

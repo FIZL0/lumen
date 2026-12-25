@@ -385,7 +385,9 @@ impl LumenApp {
             .unwrap_or((1280, 720))
     }
 
-    fn send(&self, packets: impl IntoIterator<Item = proto_input::InputPacket>) {
+    fn send(&mut self, packets: impl IntoIterator<Item = proto_input::InputPacket>) {
+        let packets: Vec<proto_input::InputPacket> = packets.into_iter().collect();
+        self.keys_sent(&packets);
         if let Screen::Stream(s) = &self.screen
             && let Some(session) = &s.session
         {

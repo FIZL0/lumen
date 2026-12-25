@@ -3,7 +3,7 @@
 //! syncs nothing while Paste as typing types the text.
 
 use lumen_app::clipboard::{
-    Clipboard, ClipboardMode, ClipboardSync, HostRequest, MAX_SYNC_BYTES, MAX_TYPING_BYTES,
+    COPY_FETCH_DELAY, Clipboard, ClipboardMode, ClipboardSync, HostRequest, MAX_SYNC_BYTES, MAX_TYPING_BYTES,
     PasteRefusal, TYPING_BATCH, TYPING_EVERY, TypingPace, paste_as_typing,
 };
 use std::time::{Duration, Instant};
@@ -87,6 +87,83 @@ fn an_empty_local_clipboard_sends_nothing() {
 fn focus_lost_fetches_the_host_text() {
     let mut sync = apollo();
     assert_eq!(sync.focus_lost(), Some(HostRequest::Fetch));
+}
+
+/// The packets the Host gets for pressing `keys` in order and holding them, as the Stream's keyboard sends them.
+fn chord(keys: &[Key]) -> Vec<InputPacket> {
+    let mut kb = HostKeyboard::default();
+    keys.iter().map(|&k| kb.packet(k, true)).collect()
+}
+
+/// What `sync` asks of the Host clipboard for each of `packets`, all sent at `now`.
+fn asked(sync: &mut ClipboardSync, packets: &[InputPacket], now: Instant) -> Vec<HostRequest> {
+    packets.iter().filter_map(|p| sync.key_sent(p, now)).collect()
+}
+
+const SOON: HostRequest = HostRequest::FetchAfter(COPY_FETCH_DELAY);
+
+#[test]
+fn a_copy_or_cut_key_combo_fetches_the_host_text_soon() {
+    // Wayland (B82): fetched while the window still has focus, as the fetch on focus loss lands too late there.
+    let now = Instant::now();
+    for keys in [
+        &[Key::LeftCtrl, Key::C][..],
+        &[Key::RightCtrl, Key::X],
+        &[Key::LeftCtrl, Key::Insert],
+        &[Key::LeftShift, Key::Delete],
+        &[Key::LeftCtrl, Key::LeftShift, Key::C],
+    ] {
+        let mut sync = apollo();
+        assert_eq!(asked(&mut sync, &chord(keys), now), vec![SOON], "{keys:?}");
+    }
+}
+
+#[test]
+fn other_keys_and_combos_fetch_nothing() {
+    let now = Instant::now();
+    for keys in [
+        &[Key::C][..],
+        &[Key::LeftCtrl],
+        &[Key::LeftCtrl, Key::V],
+        &[Key::LeftShift, Key::Insert],
+        &[Key::Delete],
+        &[Key::LeftCtrl, Key::Delete],
+        &[Key::LeftCtrl, Key::LeftAlt, Key::C],
+        &[Key::LeftSuper, Key::C],
+    ] {
+        let mut sync = apollo();
+        assert_eq!(asked(&mut sync, &chord(keys), now), vec![], "{keys:?}");
+    }
+    // Letting go of the C of Ctrl+C is no new copy.
+    let mut sync = apollo();
+    let up = key_packet(Key::C, false, Modifiers::CTRL);
+    assert_eq!(asked(&mut sync, &[up], now), vec![]);
+}
+
+#[test]
+fn a_held_copy_combo_fetches_once_per_delay() {
+    let mut sync = apollo();
+    let start = Instant::now();
+    let press = key_packet(Key::C, true, Modifiers::CTRL);
+    assert_eq!(sync.key_sent(&press, start), Some(SOON));
+    // Key repeats while held.
+    assert_eq!(sync.key_sent(&press, start + Duration::from_millis(30)), None);
+    assert_eq!(sync.key_sent(&press, start + COPY_FETCH_DELAY / 2), None);
+    // A copy again once the last fetch is due.
+    assert_eq!(sync.key_sent(&press, start + COPY_FETCH_DELAY), Some(SOON));
+}
+
+#[test]
+fn a_copy_combo_fetches_nothing_without_sync_or_the_read_permission() {
+    let now = Instant::now();
+    let press = key_packet(Key::C, true, Modifiers::CTRL);
+    let mut sunshine = ClipboardSync::new(ClipboardMode::for_host(HostKind::Sunshine, true));
+    assert_eq!(sunshine.key_sent(&press, now), None);
+    let mut off = ClipboardSync::new(ClipboardMode::for_host(HostKind::Apollo, false));
+    assert_eq!(off.key_sent(&press, now), None);
+    let mut no_read = apollo();
+    no_read.fetched(Err(refused(ClipboardRefusal::NoPermission)), &mut FakeClipboard::default());
+    assert_eq!(no_read.key_sent(&press, now), None);
 }
 
 #[test]

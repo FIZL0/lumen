@@ -3,7 +3,9 @@
 //!
 //! When it syncs (as Artemis does): the window gaining focus (and the Stream starting) sends the local text to
 //! the Host, as the person may have copied something here; the window losing focus fetches the Host's text, as
-//! the person may have copied something there and is going to paste it here. No polling.
+//! the person may have copied something there and is going to paste it here. A copy or cut key combo sent to the
+//! Host fetches too, a moment later, while the window still has focus: Wayland lets only the focused window set
+//! the clipboard, so there the fetch on focus loss comes too late. No polling.
 //!
 //! * [`ClipboardSync`] decides what to send and what to take, with no IO, so the tests drive it with a fake
 //!   [`Clipboard`]. It never echoes a text back to the side it came from, skips texts over [`MAX_SYNC_BYTES`],
@@ -29,6 +31,32 @@ pub const MAX_SYNC_BYTES: usize = 1024 * 1024;
 /// The longest text Paste as typing types (16 KiB): typing goes key by key, and a stray huge clip would keep
 /// the Host typing for minutes.
 pub const MAX_TYPING_BYTES: usize = 16 * 1024;
+
+/// How long after a copy or cut key combo goes to the Host its clipboard is fetched: time for the key to cross
+/// the network and for the Host app to put the text on its clipboard.
+pub const COPY_FETCH_DELAY: Duration = Duration::from_millis(300);
+
+/// Whether `packet` presses a copy or cut key combo on the Host: Ctrl+C, Ctrl+X or Ctrl+Insert (with Shift too, as
+/// terminals copy with Ctrl+Shift+C), or Shift+Delete. Alt or Super held makes it some other combo.
+pub fn is_copy_combo(packet: &InputPacket) -> bool {
+    use lumen_proto::input::{Key, Modifiers, magic};
+    let b = &packet.bytes;
+    // `size u32 BE | magic u32 LE | flags u8 | key code u16 LE | modifiers u8 | ...`
+    if b.len() < 12 || u32::from_le_bytes([b[4], b[5], b[6], b[7]]) != magic::KEY_DOWN {
+        return false;
+    }
+    let vk = u16::from_le_bytes([b[9], b[10]]) & 0xFF;
+    let held = Modifiers(b[11]);
+    if held.contains(Modifiers::ALT) || held.contains(Modifiers::META) {
+        return false;
+    }
+    let is = |key: Key| vk == u16::from(key.virtual_key());
+    if held.contains(Modifiers::CTRL) {
+        is(Key::C) || is(Key::X) || is(Key::Insert)
+    } else {
+        held.contains(Modifiers::SHIFT) && is(Key::Delete)
+    }
+}
 
 /// A clipboard that holds text: the platform's ([`system_clipboard`]) or a test's fake.
 pub trait Clipboard {
@@ -63,6 +91,8 @@ impl ClipboardMode {
 pub enum HostRequest {
     /// Read the Host's text (`HostClient::clipboard_text`), then hand the reply to [`ClipboardSync::fetched`].
     Fetch,
+    /// As [`HostRequest::Fetch`], after waiting this long: the Host app's time to put a copied text there.
+    FetchAfter(Duration),
     /// Set the Host's text (`HostClient::set_clipboard_text`), then hand the reply to [`ClipboardSync::sent`].
     Send(String),
 }
@@ -78,6 +108,8 @@ pub struct ClipboardSync {
     can_fetch: bool,
     /// The Host lets this Client set its clipboard (its permissions say so, until it answers 401).
     can_send: bool,
+    /// When the last copy or cut key combo asked for a fetch ([`ClipboardSync::key_sent`]).
+    copy_fetch_at: Option<Instant>,
 }
 
 impl ClipboardSync {
@@ -87,6 +119,7 @@ impl ClipboardSync {
             last_synced: None,
             can_fetch: true,
             can_send: true,
+            copy_fetch_at: None,
         }
     }
 
@@ -133,6 +166,24 @@ impl ClipboardSync {
     /// The window lost focus: fetch the Host's text.
     pub fn focus_lost(&mut self) -> Option<HostRequest> {
         self.can_fetch().then_some(HostRequest::Fetch)
+    }
+
+    /// `packet` went to the Host at `now`. When it presses a copy or cut key combo ([`is_copy_combo`]), fetch
+    /// the Host's text [`COPY_FETCH_DELAY`] later, while this window still has the keyboard focus: on Wayland
+    /// only the focused window can set the clipboard, so the fetch when focus leaves lands too late there
+    /// (smithay-clipboard drops it). A held combo's key repeats ask once per [`COPY_FETCH_DELAY`].
+    pub fn key_sent(&mut self, packet: &InputPacket, now: Instant) -> Option<HostRequest> {
+        if !self.can_fetch() || !is_copy_combo(packet) {
+            return None;
+        }
+        if self
+            .copy_fetch_at
+            .is_some_and(|at| now.saturating_duration_since(at) < COPY_FETCH_DELAY)
+        {
+            return None;
+        }
+        self.copy_fetch_at = Some(now);
+        Some(HostRequest::FetchAfter(COPY_FETCH_DELAY))
     }
 
     /// The reply to a [`HostRequest::Send`] of `text`.
