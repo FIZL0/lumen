@@ -81,12 +81,14 @@ have="$(docker inspect "$name" | jq -r '.[0].HostConfig.PortBindings // {} | to_
   .key as $k | .value[] | "\(.HostIp):\(.HostPort)/\($k | split("/")[1])"')"
 missing_ports="$(comm -23 <(want | sort -u) <(sort -u <<<"$have"))"
 # Apollo's port range is port-5 .. port+21; a binding there that is not wanted any more (an address dropped
-# from APOLLO_HOST_BIND) is stale, and recreating drops it, so the ports go back to what want() lists.
+# from APOLLO_HOST_BIND) is stale, and recreating drops it, so the ports go back to what want() lists. That
+# includes a binding in the range added by hand; one from another APOLLO_HOST_PORT is outside it and kept.
 apollo_range() { # reads "ip:port/proto" lines, prints those in Apollo's port range
   local l p
   while IFS= read -r l; do
     [ -n "$l" ] || continue
     p="${l##*:}"; p="${p%/*}"
+    case "$p" in ''|*[!0-9]*) continue ;; esac
     [ "$p" -ge $((port - 5)) ] && [ "$p" -le $((port + 21)) ] && echo "$l"
   done
   return 0
@@ -119,14 +121,14 @@ if [ -n "$missing_ports" ] || [ -n "$stale_ports" ]; then
   old="$name-before-apollo"
   docker inspect "$old" >/dev/null 2>&1 &&
     die "$old exists from an earlier run: check that $name works, then remove $old (docker rm $old)"
-  say "recreating $name to publish Apollo's ports (same image, settings and disk)"
+  say "recreating $name to change Apollo's published ports (same image, settings and disk)"
   stop_t="$(jq -r '.[0].Config.StopTimeout // 120' <<<"$info")"
   restart="$(jq -r '.[0].HostConfig.RestartPolicy.Name // "no" | if . == "" then "no" else . end' <<<"$info")"
   # Every binding it had (ssh on 2222, the screen on 8006), exactly as it was, but the stale ones; then Apollo's.
   keep="$(jq -r '.[0].HostConfig.PortBindings // {} | to_entries[] | .key as $k | .value[] |
     "\(.HostIp):\(.HostPort):\($k)"' <<<"$info" | while IFS= read -r k; do
-      ip="${k%%:*}"; rest="${k#*:}"; hp="${rest%%:*}"; proto="${k##*/}"
-      grep -qx "$ip:$hp/$proto" <<<"$stale_ports" || echo "$k"
+      proto="${k##*/}"; rest="${k%:*}"; hp="${rest##*:}"; ip="${rest%:*}" # ip may hold colons (IPv6)
+      grep -qxF "$ip:$hp/$proto" <<<"$stale_ports" || echo "$k"
     done)"
   args=(--name "$name")
   while IFS= read -r e; do args+=(-e "$e"); done < <(jq -r '.[0].Config.Env[] | select(startswith("PATH=") | not)' <<<"$info")

@@ -17,7 +17,8 @@ Try `APOLLO_HOST_BIND` with a LAN address on the Apollo test host, for the first
 - `curl http://192.168.0.x:27989/serverinfo` from this desktop returned Apollo's serverinfo XML (status 200, SUNSHINE_SERVER_FREE).
 - Without `APOLLO_HOST_BIND`: `docker port windows-vm` showed 19 bindings, all on 127.0.0.1, as before the task. curl to the LAN address on 27989 was refused. 127.0.0.1:27989 serverinfo answered.
 - A third `up.sh` with nothing changed did not recreate the container (0.6 s).
-- After `down.sh`, all 19 bindings were still on 127.0.0.1.
+- After `down.sh`, `docker inspect windows-vm` (its HostConfig.PortBindings; `docker port` lists nothing for a stopped container) showed all 19 bindings still on 127.0.0.1.
+- Spec review fixes after the runs: the stale-port match is literal (`grep -F`), the binding parse allows IPv6 addresses, and a non-numeric port is skipped. These fixes were checked offline against `docker inspect`'s binding list, not by another recreate.
 
 ## Tried that failed
 
