@@ -7,6 +7,8 @@
 # Apollo has no list of waiting requests: a PIN posted before the Client's request arrives is refused,
 # so this retries every second for up to APOLLO_PIN_WAIT seconds (default 60).
 # Then it gives that Client every permission (see grant_all), so a second Client can launch a Stream too.
+# A Client that launches the moment its pairing ends (audio_tone_live, clipboard_live) can still beat the grant
+# and get 403 on that first launch; its next run with the same pairing folder launches.
 # Exit 0 when Apollo accepted the PIN, 1 when it did not. Prints no PIN or password.
 set -euo pipefail
 
@@ -38,12 +40,20 @@ post_pin() {
 # Apollo gives only its first paired Client every permission; later ones get view and list, so their Stream
 # launch is refused (403). This is a test host: once the Client shows up in /api/clients/list (when its pairing
 # ends), give it every permission (Apollo's PERM::_all), keeping its other settings.
+# A second pairing with the same name is renamed '<name> (2)' and so on, and the older Client is still listed,
+# so the Client to grant is the one that is new since before the PIN went in: its uuid is not in known_uuids.
+# Apollo appends a new Client to the list, so the last such entry is the newest.
 all_perm=119480064
+known_uuids='[]'
+list_clients() {
+  curl -fsS -k -m 10 -b "$jar" "$web/api/clients/list" 2>/dev/null
+}
 grant_all() {
   local until=$((SECONDS + 20)) c
   while [ "$SECONDS" -lt "$until" ]; do
-    c="$(curl -fsS -k -m 10 -b "$jar" "$web/api/clients/list" 2>/dev/null |
-      jq -c --arg n "$device" '[.named_certs[]? | select(.name == $n)] | last // empty')" || c=""
+    c="$(list_clients | jq -c --arg n "$device" --argjson known "$known_uuids" '
+      [.named_certs[]? | select((.name == $n or (.name | startswith($n + " ("))) and
+        (.uuid as $u | any($known[]; . == $u) | not))] | last // empty')" || c=""
     if [ -n "$c" ]; then
       [ "$(jq -r .perm <<<"$c")" = "$all_perm" ] && return 0
       if jq -c --argjson p "$all_perm" '{uuid, name, display_mode, enable_legacy_ordering, allow_client_commands,
@@ -62,7 +72,11 @@ grant_all() {
 deadline=$((SECONDS + wait_s))
 logged_in=no
 while :; do
-  if [ "$logged_in" = no ] && login 2>/dev/null; then logged_in=yes; fi
+  if [ "$logged_in" = no ] && login 2>/dev/null; then
+    logged_in=yes
+    # The Clients paired before this PIN (its pairing ends only after Apollo takes the PIN).
+    known_uuids="$(list_clients | jq -c '[.named_certs[]?.uuid]')" || known_uuids='[]'
+  fi
   if [ "$logged_in" = yes ] && post_pin 2>/dev/null | jq -e '.status == true' >/dev/null 2>&1; then
     echo "apollo-host: PIN accepted for $device"
     grant_all
