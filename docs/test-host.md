@@ -360,7 +360,7 @@ scripts/apollo-host/down.sh
 - It pairs a fresh Client identity with the Apollo test host as `lumen-app-user`: `lumen live-check` against
   `APOLLO_HOST_ADDR:APOLLO_HOST_PORT` from `host.env` (base port 27989), with `scripts/apollo-host/pin.sh` entering the PIN (and granting every
   permission). When the live check's first launch beats that grant (403), it runs the live check once more,
-  already paired.
+  already paired. Verified on 2026-12-24 (T126) with the grant held back 15 s: the first launch got 403, and the second live check decoded 35 frames.
 - No Test host is started, and `host stop|start|restart|forget` are refused.
 - lumen runs in the desktop's own network, not in the pasta namespace: the Stream's video comes only through the
   container's bridge address (172.17.0.x), which the namespace cannot reach. lumen.toml holds only the Apollo test
