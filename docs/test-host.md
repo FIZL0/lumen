@@ -430,7 +430,10 @@ port 27989 (`APOLLO_HOST_PORT`), below the ephemeral range (32768 and up):
 - UDP 27998-28010 (video, control, audio).
 
 The web UI (27990) is published on 127.0.0.1 only. The other ports are published on `APOLLO_HOST_BIND` (default
-127.0.0.1). Add a tailnet or LAN address there, space separated, for a phone or the Mac (not tried yet).
+127.0.0.1). Add a tailnet or LAN address there, space separated, for a phone or the Mac. T129 (2026-12-25) tried a LAN
+address (`APOLLO_HOST_BIND="127.0.0.1 192.168.0.x"`): serverinfo answered there from this desktop. A tailnet address is not
+tried. A later `up.sh` without that address drops its ports again. It recreates the container (a few minutes), since it
+removes the Apollo port bindings that `APOLLO_HOST_BIND` no longer lists.
 
 Stream from the container's Docker bridge address (172.17.0.x), which `up.sh` writes to `host.env`. dockurr/windows
 forwards every port there, TCP and UDP, to the VM. Through the published 127.0.0.1 ports a Stream pairs and launches,
@@ -483,7 +486,10 @@ with Apollo's XML. The web UI login answered 200 on 127.0.0.1:27990. `pair_live`
 `pin.sh` (steps 1-4). `down.sh` then `tool.sh` gave 69, and a second `up.sh` took about 10 s and `tool.sh` gave 0.
 `lumen live-check` with a fresh identity paired through `pin.sh`, got every permission, and decoded 77 frames of the
 VM's desktop in 8 s (1280x720, 9.5 fps, software H.264, `--no-audio`) from the bridge address. The Stream's sound was
-verified by T119 with `audio_tone_live` (see its section below). Not verified: `APOLLO_HOST_BIND` with a non-loopback address.
+verified by T119 with `audio_tone_live` (see its section below). T129 (2026-12-25) tried `APOLLO_HOST_BIND` with a LAN
+address: the Apollo ports were published there, and serverinfo answered from this desktop. Not verified: a Stream
+(pairing, video, sound) over that address, a client on another machine on the LAN, a tailnet address, and this
+desktop's firewall towards other LAN machines. See journal/2026-12-25-T129-apollo-lan-bind/README.md.
 
 ## Optional: Apollo in the `windows-vm` container (verified for pairing, clipboard and a decoded Stream only)
 
