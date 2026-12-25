@@ -32,7 +32,7 @@ This ran on the iPhone 15 Pro rig. The Mac did not answer, so the IPA was built 
 
 - Install, Add by address and pairing passed.
 - The Stream step failed (picture spread 0.0). Right after the Connect tap the phone showed the app switcher with lumen's Stream in it, so the picture was arriving. lumen then went to the background. The device output shows Metal "Insufficient Permission (to submit GPU work from background)", and the 10 s shot was black.
-- The phone's lock was held by T171, a task of another project on this desktop, at that moment. Another session driving the phone at the same time is the likeliest cause. This is not proven.
+- The phone's lock was free during this run. T171, a task of another project on this desktop, took it about 10 minutes after the run ended. So the cause of the app switcher is unknown. B87 was filed to find why lumen went to the background right after Connect and came back black instead of redrawing the Stream.
 
 Later the phone was free. The lock was taken as T134, and the Test host was started with `scripts/iphone-check.sh host`. lumen opened, still paired. The Test host row was tapped and the Stream showed. A swipe in from the left edge opened the Edge menu. End Stream showed the End confirm popup ("End the Stream?"), and End was tapped.
 
@@ -54,11 +54,11 @@ Result: the machine part passed. The check stays on the list for the part that n
 
 ### B83: merged, not run
 
-The test iPhone cannot pinch, since that takes two fingers. B83 was merged into T56's own-iPhone line: "drag the pointer past each edge, and the view glides with it so the pointer stays on screen, also after you pinch-pan away from it". Dropped as its own item.
+The test iPhone cannot pinch, since that takes two fingers. Nothing of B83 could be tried without a pinch, because getting zoomed in at all needs the two-finger pinch the rig cannot make. B83 was merged into T56's own-iPhone line: "drag the pointer past each edge, and the view glides with it so the pointer stays on screen, also after you pinch-pan away from it". Dropped as its own item.
 
 ### B82: host-to-client copy on X11, Windows and macOS
 
-Not run here.
+Not run here. It was queued instead of run, because the X11 run needs an X11 session driver against the Apollo test host, and that driver does not exist yet. The runner itself hands agent-runnable checks to check tasks in the same way, so T137 (X11) and T136 (macOS) carry the result when they run. The Mac was in use the whole time.
 
 - X11: the run needs an X11 session driver against the Apollo test host. That driver does not exist yet. B82's own run used an uncommitted driver.
 - macOS: the Mac was in use. The mac tool showed that someone had used it seconds before.
@@ -70,10 +70,10 @@ Dropped as its own item.
 ## Kept on the list, with the reason
 
 - B7, the sound by listening: see above.
-- F50, Wake a sleeping computer: no computer here sleeps with Wake-on-LAN on. The ThinkPad is off.
+- F50, Wake a sleeping computer: no Host here sleeps with Wake-on-LAN on. The ThinkPad is off, and the other PCs (such as rycs) run other work and are not Hosts.
 - F62, on a Windows computer, with B82's Windows copy: no Windows PC with a graphics card is here. The windows-vm may only be streamed from, never used to run lumen (AGENTS.md).
-- B39, on an iPad: there is no iPad here.
-- T56, by feel on the person's own iPhone, with B83: the rig cannot swipe from the edge, pinch or turn by hand.
+- B39, the 120 Hz iPad line: smoothness needs a real iPad, and there is none here. The keyboards are also queued for the iPad Pro 13 Simulator on this desktop as T138, which first needs a Simulator build of lumen.
+- T56, by feel on the person's own iPhone, with B83: the test iPhone's swipes reach lumen, not the system's Home gesture (a swipe in from the left edge does open lumen's Edge menu, as the B84 run shows). It cannot pinch or turn by hand, and smoothness is judged by eye.
 - T106, on the person's own iPhone over Tailscale and mobile data: the test iPhone has no Tailscale and no mobile service.
 
 Final list: 6 checks. 3 can be done anywhere, 1 on an iPad, and 2 on the iPhone 15 Pro. That is the runner's own grouping.
@@ -94,3 +94,14 @@ Final list: 6 checks. 3 can be done anywhere, 1 on an iPad, and 2 on the iPhone 
 - The cause of the app switcher in the first iPhone run is not proven.
 - The Apollo test host still keeps the Client "lumen" paired from rycs. Its identity on rycs was deleted. It was left because `scripts/apollo-host/unpair.sh` removes every Client of that name, including this desktop's own live-check Client.
 - The iPhone keeps the lumen build from this branch installed. It is the same code as main.
+
+## Spec review
+
+A fresh reviewer read this journal against the task. What it flagged, and what was done:
+
+- B82 was queued, not run. It stays queued, for the reason given under B82.
+- B84's first failure had no fix task. B87 was filed to find why lumen went to the background.
+- The reasons for the missing hardware were sharpened (see Kept on the list). B39's keyboards were given the iPad Pro 13 Simulator task T138.
+- T56's reason said the rig cannot swipe from the edge. A swipe in from the left edge does open the Edge menu, so the reason was reworded.
+- B7 passed on a rerun after failing once. T135 fixes the check's timing.
+- B83 was not tried, because getting zoomed in at all needs a pinch.
