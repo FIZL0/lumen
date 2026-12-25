@@ -154,9 +154,8 @@ impl LumenApp {
                 Output::Host(event) => {
                     if let Screen::Stream(s) = &mut self.screen
                         && let Some(packet) = s.keyboard.engine_event(event)
-                        && let Some(session) = &s.session
                     {
-                        session.send_input(packet);
+                        self.send([packet]);
                     }
                 }
                 Output::Action(action) => self.run_action(action),

@@ -108,9 +108,7 @@ impl LumenApp {
             // A release is only sent for a key the Host holds (focus loss may have released it already).
             Some(MappedKey::Direct(key)) if pressed || s.keyboard.is_down(key) => {
                 let packet = s.keyboard.packet(key, pressed);
-                if let Some(session) = &s.session {
-                    session.send_input(packet);
-                }
+                self.send([packet]);
             }
             Some(MappedKey::Direct(_)) => {}
             None => {}
