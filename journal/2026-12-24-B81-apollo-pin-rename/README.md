@@ -25,6 +25,10 @@
     `(5)` both had `119480064`. A later `audio_tone_live` run with the `(5)` folder launched: 6130 Opus packets decoded,
     0 lost, 285 video events. No tone was played in the VM, so the tone part failed as expected. Only the launch was
     under test.
+  - After the spec review's fixes (no PIN goes in until the list of known Clients is read; the message names the
+    Client that got the grant), with (3) to (5) unpaired first: `pin.sh` printed "gave lumen-live-check (3) every
+    permission", `(3)` had `119480064`, and a later `audio_tone_live` run with its folder printed `launched "Desktop"`
+    (6126 Opus packets, 289 video events). `(3)` was unpaired again afterwards.
 
 ## What failed along the way
 

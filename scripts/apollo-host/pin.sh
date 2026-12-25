@@ -60,7 +60,7 @@ grant_all() {
           always_use_virtual_display, perm: $p}' <<<"$c" |
         curl -fsS -k -m 10 -b "$jar" -H 'Content-Type: application/json' --data-binary @- \
           "$web/api/clients/update" | jq -e '.status == true' >/dev/null 2>&1; then
-        echo "apollo-host: gave $device every permission"
+        echo "apollo-host: gave $(jq -r .name <<<"$c") every permission"
         return 0
       fi
     fi
@@ -72,10 +72,11 @@ grant_all() {
 deadline=$((SECONDS + wait_s))
 logged_in=no
 while :; do
-  if [ "$logged_in" = no ] && login 2>/dev/null; then
+  # The Clients paired before this PIN (its pairing ends only after Apollo takes the PIN). Without that list
+  # grant_all could pick an older Client again, so no PIN goes in until it is read.
+  if [ "$logged_in" = no ] && login 2>/dev/null &&
+    known_uuids="$(list_clients | jq -ce '[.named_certs[]?.uuid]')"; then
     logged_in=yes
-    # The Clients paired before this PIN (its pairing ends only after Apollo takes the PIN).
-    known_uuids="$(list_clients | jq -c '[.named_certs[]?.uuid]')" || known_uuids='[]'
   fi
   if [ "$logged_in" = yes ] && post_pin 2>/dev/null | jq -e '.status == true' >/dev/null 2>&1; then
     echo "apollo-host: PIN accepted for $device"
