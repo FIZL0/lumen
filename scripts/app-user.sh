@@ -45,6 +45,10 @@
 # session, wl-clipboard (for clipboard).
 #
 # Settings (environment, for start): TEST_HOST_PORT   the Test host's base port (default 62989)
+#                                    APP_USER_SOUND=1 lumen plays the Stream's sound (audio = true) into a
+#   PipeWire null sink of its own, lumen-app-user-sound, never the speakers, and pw-record records that sink to
+#   target/app-user/sound.wav until stop, which unloads the sink. Check it: scripts/tone-check.py FILE HZ.
+#   Needs pactl and pw-record.
 set -euo pipefail
 
 self="$(readlink -f "${BASH_SOURCE[0]}")"
@@ -85,6 +89,7 @@ window_open() { windows | jq -e 'length > 0' >/dev/null; }
 start() {
   case "$*" in "" | fresh | apollo) ;; *) fail "start takes nothing, fresh or apollo" ;; esac
   need sway swaymsg grim xkbcli uv docker jq pasta systemd-run
+  [ "${APP_USER_SOUND:-}" != 1 ] || need pactl pw-record
   ! active || fail "a session is already running; stop it first (scripts/app-user.sh stop)"
   local mode="${1:-test}"
   if [ "$mode" = apollo ]; then
@@ -100,13 +105,13 @@ start() {
   (cd "$root" && cargo build -q --release --locked -p lumen-app)
   if [ "$mode" = apollo ]; then say "starting sway and lumen, pairing with the Apollo test host"
   else say "starting sway, the Test host and lumen"; fi
-  rm -f "$out"/*.log
+  rm -f "$out"/*.log "$out/sound.wav" "$out/sound.module"
   systemd-run --user --quiet --collect --unit="$unit" --working-directory="$root" \
     -p RuntimeDirectory="$unit" -p RuntimeDirectoryMode=0700 -p RuntimeMaxSec=3h -p TimeoutStopSec=15 \
     -p StandardOutput="file:$out/service.log" -p StandardError="file:$out/service.log" \
     -p ExecStopPost="\"$self\" _cleanup $mode" \
     --setenv=PATH="$PATH" --setenv=TEST_HOST_PORT="$TEST_HOST_PORT" --setenv=APOLLO_HOST_STATE="$apollo_state" \
-    "$self" _serve "$@"
+    --setenv=APP_USER_SOUND="${APP_USER_SOUND:-}" "$self" _serve "$@"
   for _ in $(seq 1 600); do
     if [ -e "$run/ready" ]; then
       say "lumen is open; look with: scripts/app-user.sh shot"
@@ -123,12 +128,20 @@ start() {
 # The service itself: runs until stopped.
 _serve() {
   nested_env
-  # No way out to the person's session: no session bus, no sound device.
-  export DBUS_SESSION_BUS_ADDRESS="unix:path=$run/no-bus" ALSA_CONFIG_PATH=/dev/null
+  # No way out to the person's session: no session bus, no sound device (with APP_USER_SOUND=1, only the null
+  # sink start_sound makes).
+  export DBUS_SESSION_BUS_ADDRESS="unix:path=$run/no-bus"
+  local audio=false
+  if [ "${APP_USER_SOUND:-}" = 1 ]; then
+    start_sound
+    audio=true
+  else
+    export ALSA_CONFIG_PATH=/dev/null
+  fi
   start_sway
   start_device vpointer warp:960,540
   start_device vkbd -
-  local settings="audio = false
+  local settings="audio = $audio
 discover_lan = false
 discover_tailscale = false"
   local p="$TEST_HOST_PORT" code=0 app
@@ -176,8 +189,27 @@ pair_apollo() {
     fail "pairing or the first Stream failed (log: $out/pair.log)"
 }
 
+# APP_USER_SOUND=1: a null sink for lumen's ALSA output (PipeWire's ALSA plugin takes its target from
+# PIPEWIRE_ALSA), and pw-record on that sink's monitor. The service's stop ends pw-record, which closes the WAV.
+sound_sink=lumen-app-user-sound
+start_sound() {
+  # nested_env points XDG_RUNTIME_DIR at $run; PipeWire's sockets are in the user's own runtime folder.
+  local user_run
+  user_run="$(dirname "$run")"
+  export PIPEWIRE_RUNTIME_DIR="$user_run" PULSE_SERVER="unix:$user_run/pulse/native"
+  pactl load-module module-null-sink sink_name="$sound_sink" sink_properties=device.description="$sound_sink" \
+    >"$out/sound.module" || fail "could not make the null sink $sound_sink"
+  pw-record -P stream.capture.sink=true --target "$sound_sink" --rate 48000 --channels 2 --format s16 \
+    "$out/sound.wav" >>"$out/sound.log" 2>&1 &
+  export PIPEWIRE_ALSA="{ target.object=\"$sound_sink\" }"
+}
+
 # After the service: remove the Test host, or unpair start apollo's Client (its lines go to cleanup.log for stop).
 _cleanup() {
+  if [ -s "$out/sound.module" ]; then
+    pactl unload-module "$(cat "$out/sound.module")" || true
+    rm -f "$out/sound.module"
+  fi
   if [ "${1:-}" = apollo ]; then
     "$here/apollo-host/unpair.sh" "$apollo_client" 2>&1 | tee "$out/cleanup.log"
   else
