@@ -358,7 +358,7 @@ scripts/apollo-host/down.sh
 ```
 
 - It pairs a fresh Client identity with the Apollo test host as `lumen-app-user`: `lumen live-check` against
-  `APOLLO_HOST_ADDR:27989` from `host.env`, with `scripts/apollo-host/pin.sh` entering the PIN (and granting every
+  `APOLLO_HOST_ADDR:APOLLO_HOST_PORT` from `host.env` (base port 27989), with `scripts/apollo-host/pin.sh` entering the PIN (and granting every
   permission). When the live check's first launch beats that grant (403), it runs the live check once more,
   already paired.
 - No Test host is started, and `host stop|start|restart|forget` are refused.

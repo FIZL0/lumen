@@ -38,7 +38,8 @@
 # 127.0.0.1 exists, so no search or typed address reaches a real Host. It has no sound device either.
 # start apollo is the exception: the Apollo test host streams from windows-vm's Docker bridge address (its video
 # does not come through 127.0.0.1), which the namespace cannot reach, so lumen runs in the desktop's own network.
-# Its config holds only the Apollo test host, with the LAN and Tailscale searches off; a typed address would reach.
+# Its config holds only the Apollo test host, with the LAN and Tailscale searches off; but an address typed in
+# Add by address would reach other computers, so type none.
 #
 # Needs: what desktop-check.sh needs for Wayland (sway, grim, xkbcli, uv, docker), jq, pasta, a systemd user
 # session, wl-clipboard (for clipboard).
@@ -166,8 +167,10 @@ pair_apollo() {
   LUMEN_PAIR_PIN="$pin" "$lumen" live-check "$address" --config "$cfg/lumen" --seconds 3 --no-audio \
     >"$out/pair.log" 2>&1 &
   client=$!
-  "$here/apollo-host/pin.sh" "$pin" "$apollo_client" >"$out/apollo-pin.log" 2>&1 ||
+  if ! "$here/apollo-host/pin.sh" "$pin" "$apollo_client" >"$out/apollo-pin.log" 2>&1; then
+    kill "$client" 2>/dev/null || true
     fail "the Apollo test host did not take the PIN (log: $out/apollo-pin.log)"
+  fi
   wait "$client" && return 0
   "$lumen" live-check "$address" --config "$cfg/lumen" --seconds 3 --no-audio >>"$out/pair.log" 2>&1 ||
     fail "pairing or the first Stream failed (log: $out/pair.log)"
