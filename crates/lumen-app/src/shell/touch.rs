@@ -18,7 +18,10 @@
 //! Picture zoom: in Trackpad mode and Direct touch, two fingers spreading apart or closing in (a pinch, told
 //! from a two-finger scroll by [`lumen_input::Pinch`]) zoom the picture about the fingers, and moving them
 //! together while pinching pans it; nothing of a pinch reaches the Host. Taps and scrolls still do. The Fit
-//! picture action goes back to the fit. Touch passthrough leaves pinches to the Host.
+//! picture action goes back to the fit. Touch passthrough leaves pinches to the Host. Zoomed in, Trackpad
+//! mode keeps the Host's pointer on screen: the zoom pans after it past an edge, a pointer a pinch left off
+//! screen comes back on the next move, and the Host's pointer is sent where lumen shows it (absolute
+//! positions instead of relative moves, so the Host's pointer speed cannot carry it off the shown part).
 //!
 //! Time stamps are milliseconds since the trackpad was made, so tests can drive it with their own clock.
 
@@ -28,8 +31,8 @@ use lumen_input::{
     Action, DirectConfig, DirectTouch, GestureMap, HostTouch, HostTouchPhase, MouseButton,
     TouchEvent, TouchPassthrough, TouchPhase, Trackpad, TrackpadConfig, TrackpadOutput,
 };
-use lumen_input::{Pinch, PinchConfig};
 use lumen_proto::input::{self as proto_input, InputPacket, MouseButton as HostButton};
+use lumen_input::{Pinch, PinchConfig};
 use lumen_render::{Crop, Placement, Rotation, Zoom};
 
 use crate::more_settings::TouchChoice;
@@ -941,9 +944,7 @@ mod tests {
 
     /// One finger sliding right from x 200 in steps of 20 pixels, `steps` times, then lifting.
     fn slide_right(pad: &mut TouchTrackpad, steps: u32) -> bool {
-        let mut zoomed = pad
-            .touch_at(&finger(WinitPhase::Started, 200.0, 600.0), 0)
-            .zoomed;
+        let mut zoomed = pad.touch_at(&finger(WinitPhase::Started, 200.0, 600.0), 0).zoomed;
         let mut x = 200.0;
         for step in 1..=steps {
             x += 20.0;
@@ -951,9 +952,7 @@ mod tests {
             zoomed |= r.zoomed;
         }
         let end = u64::from(steps) * 8 + 8;
-        zoomed |= pad
-            .touch_at(&finger(WinitPhase::Ended, x, 600.0), end)
-            .zoomed;
+        zoomed |= pad.touch_at(&finger(WinitPhase::Ended, x, 600.0), end).zoomed;
         zoomed
     }
 
@@ -995,10 +994,7 @@ mod tests {
             pad.touch_at(&finger(WinitPhase::Moved, x, 600.0), step * 8);
             let now = pad.zoom.apply(fit, WINDOW).crop.x;
             // One move of at most a few dozen Host pixels pans by no more than that: a small step.
-            assert!(
-                now >= last && now - last < 0.03,
-                "step {step}: {last} -> {now}"
-            );
+            assert!(now >= last && now - last < 0.03, "step {step}: {last} -> {now}");
             last = now;
         }
     }
