@@ -4,20 +4,33 @@
 Usage: scripts/tone-check.py FILE.wav TONE_HZ
 
 FILE.wav is 16-bit PCM, 48 kHz, one or two channels (scripts/app-user.sh records one with APP_USER_SOUND=1). It is
-cut into 100 ms windows and each channel of each window is measured as audio_tone_live measures the Stream's
-decoded audio (crates/lumen-proto/examples/audio_tone_live.rs): its level in dBFS and the share of its energy at
-TONE_HZ (Goertzel). A window holds the tone when every channel is louder than -40 dBFS with 0.9 or more of it at
-TONE_HZ. It passes (exit 0) when 10 windows in a row (1 s) hold the tone, and prints how many windows were silent,
-held the tone or held other sound. Standard library only.
+cut into 100 ms windows. For each channel of each window: its level in dBFS, its loudest frequency, and the share
+of its energy near TONE_HZ (Hann window, energy within 1 % of TONE_HZ plus the window's 20 Hz main lobe). The band
+is wider than audio_tone_live's exact Goertzel bin (crates/lumen-proto/examples/audio_tone_live.rs) because what the
+app plays went through lumen's adaptive playback rate, which speeds the sound up or slows it down by up to 0.5 %
+to keep its buffer filled: a 1000 Hz tone comes out between 995 and 1005 Hz.
+
+A window holds the tone when every channel is louder than -40 dBFS, its loudest frequency is within 1 % of TONE_HZ
+and 0.9 or more of its energy is in the band. It passes
+(exit 0) when 10 windows in a row (1 s) hold the tone. It prints how many windows were silent, held the tone or held
+other sound, and the loudest frequencies seen in tone windows. Needs numpy.
 """
 
-import math
-import struct
 import sys
 import wave
 
+try:
+    import numpy as np
+except ImportError:
+    print("tone-check: needs numpy (pacman -S python-numpy, or: uv run --with numpy scripts/tone-check.py ...)",
+          file=sys.stderr)
+    sys.exit(2)
+
 RATE = 48_000
-WINDOW = RATE // 10  # 100 ms: a whole number of cycles for any tone in whole tens of Hz
+WINDOW = RATE // 10  # 100 ms
+PAD = 16  # zero padding, for a 0.6 Hz frequency grid
+RATE_SPREAD = 0.01  # the band's half width, as a share of the tone (the playback rate moves up to 0.5 %)
+MAIN_LOBE_HZ = 2 * RATE / WINDOW  # a Hann window's main lobe half width: 20 Hz for 100 ms
 TONE_WINDOWS = 10
 MIN_TONE_DBFS = -40.0
 MIN_TONE_SHARE = 0.9
@@ -25,17 +38,17 @@ SILENT_DBFS = -60.0
 
 
 def channel_level(samples, tone_hz):
-    """(dBFS, share of the energy at tone_hz) of one channel's window, samples in -1.0..1.0."""
-    n = len(samples)
-    energy = sum(s * s for s in samples)
-    dbfs = 20.0 * math.log10(math.sqrt(energy / n)) if energy > 0 else -math.inf
-    coeff = 2.0 * math.cos(2.0 * math.pi * tone_hz / RATE)
-    s1 = s2 = 0.0
-    for x in samples:
-        s1, s2 = x + coeff * s1 - s2, s1
-    power = s1 * s1 + s2 * s2 - coeff * s1 * s2
-    share = min(power / (energy * n / 2.0), 1.0) if energy > 0 else 0.0
-    return dbfs, share
+    """(dBFS, loudest frequency, share of the energy in the band around tone_hz) of one channel's window."""
+    mean_square = float(np.mean(samples * samples))
+    if mean_square == 0.0:
+        return -np.inf, 0.0, 0.0
+    dbfs = 10.0 * np.log10(mean_square)
+    spectrum = np.abs(np.fft.rfft(samples * np.hanning(len(samples)), n=len(samples) * PAD)) ** 2
+    freqs = np.fft.rfftfreq(len(samples) * PAD, 1.0 / RATE)
+    half = tone_hz * RATE_SPREAD + MAIN_LOBE_HZ
+    band = (freqs >= tone_hz - half) & (freqs <= tone_hz + half)
+    share = float(spectrum[band].sum() / spectrum.sum())
+    return dbfs, float(freqs[np.argmax(spectrum)]), share
 
 
 def main(argv):
@@ -50,36 +63,37 @@ def main(argv):
                   f"{rate} Hz {channels} ch", file=sys.stderr)
             return 2
         data = w.readframes(w.getnframes())
-    values = struct.unpack(f"<{len(data) // 2}h", data[: len(data) // 2 * 2])
-    frames = len(values) // channels
+    values = np.frombuffer(data[: len(data) // (2 * channels) * 2 * channels], "<i2")
+    values = values.reshape(-1, channels).astype(np.float64) / 32768.0
     windows = silent = tone = other = run = best = 0
     first_tone = None
     weakest = None
-    for start in range(0, frames - WINDOW + 1, WINDOW):
-        levels = []
-        for c in range(channels):
-            chunk = values[(start * channels) + c:(start + WINDOW) * channels:channels]
-            levels.append(channel_level([v / 32768.0 for v in chunk], tone_hz))
+    peaks = []
+    for start in range(0, len(values) - WINDOW + 1, WINDOW):
+        levels = [channel_level(values[start:start + WINDOW, c], tone_hz) for c in range(channels)]
         windows += 1
-        if all(db > MIN_TONE_DBFS and share >= MIN_TONE_SHARE for db, share in levels):
+        if all(db > MIN_TONE_DBFS and share >= MIN_TONE_SHARE and abs(peak - tone_hz) <= tone_hz * RATE_SPREAD
+               for db, peak, share in levels):
             tone += 1
             run += 1
+            best = max(best, run)
             if first_tone is None:
                 first_tone = start / RATE
-            weakest = levels if weakest is None else [
-                (min(a[0], b[0]), min(a[1], b[1])) for a, b in zip(weakest, levels)]
-            best = max(best, run)
+            weakest = [(db, share) for db, _, share in levels] if weakest is None else [
+                (min(w[0], l[0]), min(w[1], l[2])) for w, l in zip(weakest, levels)]
+            peaks.extend(peak for _, peak, _ in levels)
         else:
             run = 0
-            if all(db < SILENT_DBFS for db, _ in levels):
+            if all(db < SILENT_DBFS for db, _, _ in levels):
                 silent += 1
             else:
                 other += 1
     print(f"tone-check: {windows} windows of 100 ms: {silent} silent, {tone} with the {tone_hz:g} Hz tone, "
           f"{other} with other sound; longest tone run {best} windows")
     if first_tone is not None:
-        print(f"tone-check: first tone window at {first_tone:.1f} s; weakest: " + "; ".join(
-            f"ch{c} {db:.1f} dBFS, {share:.3f} at the tone" for c, (db, share) in enumerate(weakest)))
+        print(f"tone-check: first tone window at {first_tone:.1f} s; loudest frequency {min(peaks):.1f} to "
+              f"{max(peaks):.1f} Hz; weakest: " + "; ".join(
+                  f"ch{c} {db:.1f} dBFS, {share:.3f} in the band" for c, (db, share) in enumerate(weakest)))
     if best >= TONE_WINDOWS:
         print("tone-check: OK")
         return 0
