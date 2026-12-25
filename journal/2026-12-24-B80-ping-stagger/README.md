@@ -9,7 +9,8 @@
   pings matter.
 - Fix: `crates/lumen-proto/src/audio.rs` gets `AUDIO_PING_DELAY`, half of `PING_INTERVAL` (250 ms). `receive_audio` uses
   `interval_at(now + AUDIO_PING_DELAY, PING_INTERVAL)`, so its first ping lands midway between the first and second
-  video pings. Both keep pinging every 500 ms. `video.rs` is unchanged.
+  video pings. Both keep pinging every 500 ms. `video.rs` is unchanged. The lumen app's own audio ping loop
+  (`start_audio` in `crates/lumen-app/src/session.rs`) waits the same delay.
 - Cost: audio starts about 250 ms later. The first audio packet comes about 300 ms after the start, not about 45 ms.
 - New test `crates/lumen-proto/tests/ping_stagger.rs`. It runs both receivers on tokio paused time against local UDP
   sockets. It checks that the first audio ping is at least 100 ms after the first video ping and at least 100 ms before
@@ -40,8 +41,11 @@
 
 ## Not verified
 
-- The lumen app (`crates/lumen-app/src/session.rs`, which opens its sockets a little apart) against Apollo was not run.
-  It uses the same `receive_audio`, so it gets the same delay.
+- The lumen app against Apollo was not run live. Its audio socket task (`start_audio` in
+  `crates/lumen-app/src/session.rs`) does not use `receive_audio`; it has its own ping loop. The spec review found it
+  still pinged at once, so it now waits `AUDIO_PING_DELAY` too. It starts a few milliseconds after the video task (one
+  UDP connect between them), so its first audio ping lands about 250 ms after the first video ping. `lumen live-check`
+  prints no audio packet count, so a live run would not show whether audio arrived; no test covers the app's ping timing.
 - Sunshine hosts were not re-run live. Sunshine keeps a peer per socket, so a delay does not matter to it. The unit
   tests cover the ping timing.
 

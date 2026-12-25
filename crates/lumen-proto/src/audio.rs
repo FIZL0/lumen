@@ -24,7 +24,8 @@ use crate::video::{PING_INTERVAL, RTP_HEADER_LEN, ping_packet};
 /// midway between two video pings. Apollo 0.4.6 receives video and audio pings into one shared peer address,
 /// and when both first pings arrive together it records one socket's port for both streams, so the Stream
 /// gets only video or only audio. Sunshine keeps a peer per socket; moonlight-common-c pings from separate
-/// threads, which keeps them apart by chance.
+/// threads, which keeps them apart by chance. The delay counts from when the audio receiver starts, so start it
+/// together with the video receiver (within a few milliseconds), as lumen-app and the live examples do.
 pub const AUDIO_PING_DELAY: std::time::Duration = PING_INTERVAL.checked_div(2).unwrap();
 
 /// RTP payload type of an audio packet.
