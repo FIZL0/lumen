@@ -127,7 +127,9 @@ impl Connect {
             State::Failed(why) => {
                 failed_alert(ui, &self.host, why, ("Try Again", Answer::TryAgain))
             }
-            State::Forgotten => failed_alert(ui, &self.host, FORGOT_US, ("Pair", Answer::Pair)),
+            State::Forgotten => {
+                failed_alert(ui, &self.host, FORGOT_US, ("Pair", Answer::Pair))
+            }
             State::Revealing(_) | State::Over => None,
         }
     }
@@ -158,7 +160,12 @@ fn connecting_hud(ui: &egui::Ui, host: &str) -> bool {
 }
 
 /// The alert of a failed connect: Cancel, and `other` (its label and what it answers).
-fn failed_alert(ui: &egui::Ui, host: &str, why: &str, other: (&str, Answer)) -> Option<Answer> {
+fn failed_alert(
+    ui: &egui::Ui,
+    host: &str,
+    why: &str,
+    other: (&str, Answer),
+) -> Option<Answer> {
     let id = egui::Id::unique("connect-failed");
     let title = format!("Cannot Connect to {host}");
     let buttons = [

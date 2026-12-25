@@ -101,9 +101,7 @@ mod linux {
             let conn = match Conn::open() {
                 Ok(c) => c,
                 Err(e) => {
-                    tracing::warn!(
-                        "X11 raw mouse motion: {e}; using winit's (moves may come twice)"
-                    );
+                    tracing::warn!("X11 raw mouse motion: {e}; using winit's (moves may come twice)");
                     return None;
                 }
             };
@@ -147,13 +145,8 @@ mod linux {
                 };
                 let (mut opcode, mut event, mut error) = (0, 0, 0);
                 let name = c"XInputExtension";
-                if (xlib.XQueryExtension)(
-                    display,
-                    name.as_ptr(),
-                    &mut opcode,
-                    &mut event,
-                    &mut error,
-                ) == 0
+                if (xlib.XQueryExtension)(display, name.as_ptr(), &mut opcode, &mut event, &mut error)
+                    == 0
                 {
                     return fail("the X server has no XInput extension");
                 }

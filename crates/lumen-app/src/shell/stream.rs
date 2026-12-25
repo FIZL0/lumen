@@ -164,9 +164,7 @@ impl LumenApp {
             Screen::Stream(s) if s.session.is_some() => SessionNow::Runs,
             _ => SessionNow::Ended,
         };
-        let again = self
-            .background
-            .back(SystemTime::now(), Instant::now(), session);
+        let again = self.background.back(SystemTime::now(), Instant::now(), session);
         if !matches!(self.screen, Screen::Stream(_)) {
             return;
         }
@@ -374,20 +372,13 @@ impl LumenApp {
             }
             ended @ (SessionEvent::Ended(_) | SessionEvent::Dropped { .. }) => {
                 s.session = None;
-                match self
-                    .background
-                    .on_end(&ended, s.asked_to_end, Instant::now())
-                {
+                match self.background.on_end(&ended, s.asked_to_end, Instant::now()) {
                     OnEnd::Wait => {
-                        tracing::info!(
-                            "the Stream ended in the back; it starts again in the front"
-                        );
+                        tracing::info!("the Stream ended in the back; it starts again in the front");
                         return;
                     }
                     OnEnd::StartAgain => {
-                        tracing::info!(
-                            "the Stream ended after a moment in the back; starting it again"
-                        );
+                        tracing::info!("the Stream ended after a moment in the back; starting it again");
                         self.start_again();
                         return;
                     }

@@ -151,10 +151,7 @@ fn digits_count_down_from_0_and_leave_the_taken_ones() {
     let plain = Bindings::default();
     let first = [Some(Key::Digit0), Some(Key::Digit9), Some(Key::Digit8)];
     assert_eq!(chord_keys(3, &plain, &none), first);
-    assert_eq!(
-        chord_keys(11, &plain, &none)[9..],
-        [Some(Key::Digit1), None]
-    );
+    assert_eq!(chord_keys(11, &plain, &none)[9..], [Some(Key::Digit1), None]);
     // A Host's own commands take 1 and 2: the combos' digits do not move.
     let commands = HostCommands::new(
         (0..2)
@@ -165,10 +162,7 @@ fn digits_count_down_from_0_and_leave_the_taken_ones() {
             .collect(),
     );
     assert_eq!(chord_keys(3, &plain, &commands), first);
-    assert_eq!(
-        chord_keys(9, &plain, &commands)[7..],
-        [Some(Key::Digit3), None]
-    );
+    assert_eq!(chord_keys(9, &plain, &commands)[7..], [Some(Key::Digit3), None]);
     let bound = lumen_input::InputConfig::from_toml_str("[combos]\nstats = \"9\"\n").unwrap();
     assert_eq!(
         chord_keys(2, &bound.combos, &none),

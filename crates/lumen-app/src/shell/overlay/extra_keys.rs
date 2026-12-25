@@ -91,10 +91,7 @@ fn show_buttons(
     let bottom = toolbar_bottom(screen.bottom(), safe.bottom(), height);
     let opened = more_opened(ctx, keys.more_shown());
     let toolbar = egui::Rect::from_min_max(
-        egui::pos2(
-            screen.left(),
-            bottom - (2.0 * ROW_HEIGHT - more_offset(opened)),
-        ),
+        egui::pos2(screen.left(), bottom - (2.0 * ROW_HEIGHT - more_offset(opened))),
         egui::pos2(screen.right(), bottom),
     );
     let mut buttons = Buttons {
@@ -530,14 +527,8 @@ mod tests {
         assert!(keys.toggle_more());
         let opening = slide(&ctx, &keys, 2, 20);
         let heights: Vec<f32> = opening.iter().map(|f| f.1).collect();
-        assert!(
-            heights[0] > ROW_HEIGHT && heights[0] < 2.0 * ROW_HEIGHT,
-            "{heights:?}"
-        );
-        assert!(
-            heights.windows(2).all(|w| w[1] >= w[0]),
-            "only up: {heights:?}"
-        );
+        assert!(heights[0] > ROW_HEIGHT && heights[0] < 2.0 * ROW_HEIGHT, "{heights:?}");
+        assert!(heights.windows(2).all(|w| w[1] >= w[0]), "only up: {heights:?}");
         // Eased: quick at first, so most of the way is done in the first half of the time.
         let half = heights[6] - ROW_HEIGHT;
         assert!(half > 0.75 * ROW_HEIGHT, "{half} of {ROW_HEIGHT} at 0.1 s");
@@ -550,20 +541,14 @@ mod tests {
         // The row rides up with the toolbar's top (to the nearest pixel), from behind the extra-keys row.
         for (more, height) in &opening {
             let top = more.expect("the More keys are drawn");
-            assert!(
-                (top - (bottom - height)).abs() <= 0.5,
-                "{top} under a toolbar {height} high"
-            );
+            assert!((top - (bottom - height)).abs() <= 0.5, "{top} under a toolbar {height} high");
         }
 
         // ⋯ again: back down the same way, then gone.
         assert!(!keys.toggle_more());
         let closing = slide(&ctx, &keys, 22, 20);
         let down: Vec<f32> = closing.iter().map(|f| f.1).collect();
-        assert!(
-            down[0] < 2.0 * ROW_HEIGHT && down[0] > ROW_HEIGHT,
-            "{down:?}"
-        );
+        assert!(down[0] < 2.0 * ROW_HEIGHT && down[0] > ROW_HEIGHT, "{down:?}");
         assert!(down.windows(2).all(|w| w[1] <= w[0]), "only down: {down:?}");
         assert!(down[6] - ROW_HEIGHT < 0.25 * ROW_HEIGHT, "{down:?}");
         for frame in &closing[at(0.2) + 1..] {
@@ -585,10 +570,7 @@ mod tests {
         // Where it is a frame into its way down: each frame of the tap takes it a few points lower.
         let (closing, _) = laid_out(&ctx, &keys, 336.0);
         let at = rect_of(&closing, first).center();
-        assert!(
-            at.y < SCREEN.y - 336.0 - ROW_HEIGHT,
-            "still above the row: {at:?}"
-        );
+        assert!(at.y < SCREEN.y - 336.0 - ROW_HEIGHT, "still above the row: {at:?}");
         assert_eq!(tap_at(&ctx, &keys, 336.0, at), None);
     }
 
@@ -635,10 +617,7 @@ mod tests {
         let mut kb = HostKeyboard::default();
         // Hidden: the whole row, docked at the bottom, and its keyboard button opens the keyboard.
         let (docked, _) = laid_out(&ctx, &keys, 0.0);
-        assert!(
-            docked.len() > 2,
-            "the whole row while the keyboard is hidden"
-        );
+        assert!(docked.len() > 2, "the whole row while the keyboard is hidden");
         let open = rect_of(&docked, Tap::Toggle);
         assert_eq!(open.bottom(), SCREEN.y, "{open:?}");
         assert_eq!(tap_at(&ctx, &keys, 0.0, open.center()), Some(Tap::Toggle));
@@ -872,11 +851,7 @@ mod tests {
             "one full-width row on the bottom of the safe area"
         );
         for (which, rect) in &buttons {
-            assert_eq!(
-                rect.y_range(),
-                toolbar.y_range(),
-                "{which:?} is off the row"
-            );
+            assert_eq!(rect.y_range(), toolbar.y_range(), "{which:?} is off the row");
         }
         // ⋯ opens the More keys row above it, docked too.
         let mut keys = keys;

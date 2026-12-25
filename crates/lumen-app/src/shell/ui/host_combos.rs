@@ -98,9 +98,7 @@ pub fn list(ui: &mut egui::Ui, combos: &[HostCombo]) {
         for (i, combo) in combos.iter().enumerate() {
             let keys = combo.keys_text();
             let detail = (!combo.name.is_empty()).then_some((keys.as_str(), None));
-            if g.tap_row(None, &combo.title(), detail, look::chevron)
-                .clicked()
-            {
+            if g.tap_row(None, &combo.title(), detail, look::chevron).clicked() {
                 let draft = Draft {
                     changes: Some(i),
                     combo: combo.clone(),

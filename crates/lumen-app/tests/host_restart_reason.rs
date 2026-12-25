@@ -54,11 +54,7 @@ fn assert_host_side(stalled: Duration) {
     assert!(why.contains("restarted"), "{why}");
     let notice = StatusNotice::restart(stalled);
     assert!(!notice.text().contains("busy"), "{}", notice.text());
-    assert!(
-        notice.text().contains("Host stopped answering"),
-        "{}",
-        notice.text()
-    );
+    assert!(notice.text().contains("Host stopped answering"), "{}", notice.text());
 }
 
 /// The late polls add up to over 3 s (60 ms late after every 40 ms of running, for 5 s), then lumen polls on time
@@ -113,10 +109,7 @@ fn a_host_that_goes_quiet_after_a_long_stall_is_this_computers() {
 
 #[test]
 fn a_host_restart_while_lumen_polls_steadily_is_host_side() {
-    assert_host_side(host_restarts_while_lumen_runs(
-        MS,
-        Duration::from_millis(10),
-    ));
+    assert_host_side(host_restarts_while_lumen_runs(MS, Duration::from_millis(10)));
 }
 
 /// What T56 saw on the iPhone: the Host restarted, lumen polled on with some late polls (60 ms here, half the
@@ -171,10 +164,7 @@ async fn an_ordinary_host_restart_reconnects() {
         let (down, back) = (Duration::from_millis(down), Duration::from_millis(back));
         let (stop, after, told) = host_away(down, back).await;
         assert_eq!(stop, HostStop::Back, "down {down:?}, back {back:?}");
-        assert!(
-            after < back + Duration::from_secs(1),
-            "noticed late: {after:?}"
-        );
+        assert!(after < back + Duration::from_secs(1), "noticed late: {after:?}");
         assert_eq!(told, 1, "the window shows its Reconnect notice once");
         assert_eq!(window_answer(stop), Some(AfterStream::Restart));
     }
@@ -185,21 +175,16 @@ async fn an_app_ended_on_the_host_ends_the_stream() {
     let never = Duration::from_secs(3600);
     let (stop, after, told) = host_away(never, never).await;
     assert_eq!(stop, HostStop::AppEnded);
-    assert!(
-        after <= STOPS_WITHIN + Duration::from_millis(200),
-        "{after:?}"
-    );
+    assert!(after <= STOPS_WITHIN + Duration::from_millis(200), "{after:?}");
     assert_eq!(told, 0);
-    assert!(matches!(
-        window_answer(stop),
-        Some(AfterStream::End(Some(_)))
-    ));
+    assert!(matches!(window_answer(stop), Some(AfterStream::End(Some(_)))));
 }
 
 /// One lost request is not a stopped Host: a reconnect would start the app the person just ended there.
 #[tokio::test(start_paused = true)]
 async fn one_lost_answer_is_not_a_host_stop() {
-    let (stop, _, told) = host_away(Duration::from_millis(250), Duration::from_millis(350)).await;
+    let (stop, _, told) =
+        host_away(Duration::from_millis(250), Duration::from_millis(350)).await;
     assert_eq!((stop, told), (HostStop::AppEnded, 0));
 }
 
@@ -208,10 +193,7 @@ async fn a_host_gone_for_good_ends_the_stream() {
     let (stop, after, _) = host_away(Duration::ZERO, Duration::from_secs(3600)).await;
     assert_eq!(stop, HostStop::Gone);
     assert!(after < BACK_WITHIN + Duration::from_secs(1), "{after:?}");
-    assert!(matches!(
-        window_answer(stop),
-        Some(AfterStream::End(Some(_)))
-    ));
+    assert!(matches!(window_answer(stop), Some(AfterStream::End(Some(_)))));
 }
 
 /// The person ends the Stream while lumen waits for a Host that would come back 5 s later: no reconnect.
@@ -229,10 +211,7 @@ async fn a_user_quit_while_the_host_is_away_does_not_reconnect() {
     let event = end(watch, quit, GRACEFUL.into()).await;
     assert_eq!(event, SessionEvent::Ended(Ok(())));
     assert_eq!(start.elapsed(), Duration::from_secs(2));
-    assert_eq!(
-        StreamRestarts::new().after(&event, Instant::now()),
-        Some(AfterStream::End(None))
-    );
+    assert_eq!(StreamRestarts::new().after(&event, Instant::now()), Some(AfterStream::End(None)));
 }
 
 #[test]
@@ -240,15 +219,9 @@ fn a_host_that_keeps_restarting_is_not_followed_for_ever() {
     let mut restarts = StreamRestarts::new();
     let now = Instant::now();
     for _ in 0..MAX_RESTARTS {
-        assert_eq!(
-            restarts.after(&HostStop::Back.event(GRACEFUL.into()), now),
-            Some(AfterStream::Restart)
-        );
+        assert_eq!(restarts.after(&HostStop::Back.event(GRACEFUL.into()), now), Some(AfterStream::Restart));
     }
-    assert!(matches!(
-        restarts.after(&HostStop::Back.event(GRACEFUL.into()), now),
-        Some(AfterStream::End(Some(_)))
-    ));
+    assert!(matches!(restarts.after(&HostStop::Back.event(GRACEFUL.into()), now), Some(AfterStream::End(Some(_)))));
 }
 
 /// The question itself, over a socket: a listening Host answers, one with its port closed does not.
@@ -267,12 +240,8 @@ async fn a_host_with_its_port_closed_does_not_answer() {
                 }
                 let mut stream = stream.unwrap();
                 let _ = stream.read(&mut [0; 4096]);
-                let xml =
-                    include_str!("../../lumen-proto/tests/fixtures/sunshine-serverinfo-http.xml");
-                let head = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                    xml.len()
-                );
+                let xml = include_str!("../../lumen-proto/tests/fixtures/sunshine-serverinfo-http.xml");
+                let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", xml.len());
                 stream.write_all((head + xml).as_bytes()).unwrap();
             }
         }

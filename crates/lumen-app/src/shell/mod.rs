@@ -24,7 +24,6 @@ mod game_activity;
 mod gpu;
 mod home_indicator;
 mod host_list;
-mod idle_wait;
 mod input_grab;
 /// Public for tests/keep_awake.rs only.
 #[doc(hidden)]
@@ -34,18 +33,19 @@ mod keys;
 #[doc(hidden)]
 pub mod look_again;
 pub mod mobile;
-pub mod pacing;
 mod phone_keys;
 mod portrait_mode;
 pub(crate) mod safe_area;
-mod screen_time;
 mod stream;
 mod stream_input;
-pub mod touch;
+mod idle_wait;
 mod user_events;
 mod window_events;
 mod window_icon;
 mod window_open;
+pub mod touch;
+pub mod pacing;
+mod screen_time;
 mod overlay {
     pub mod combo_sheet;
     pub mod edge_menu;

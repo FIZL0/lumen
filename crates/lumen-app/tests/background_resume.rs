@@ -26,10 +26,7 @@ fn away_for(b: &mut Background, away: Duration, session: SessionNow) -> bool {
 fn after_ten_seconds_or_two_minutes_the_stream_starts_again_at_once() {
     for secs in [10, 120] {
         let mut b = Background::default();
-        assert!(
-            away_for(&mut b, Duration::from_secs(secs), SessionNow::Runs),
-            "{secs} s"
-        );
+        assert!(away_for(&mut b, Duration::from_secs(secs), SessionNow::Runs), "{secs} s");
     }
 }
 
@@ -39,17 +36,9 @@ fn a_stream_that_ended_in_the_back_waits_for_the_front() {
         let mut b = Background::default();
         let left = SystemTime::now();
         b.left(left);
-        assert_eq!(
-            b.on_end(&end, false, Instant::now()),
-            OnEnd::Wait,
-            "{end:?}"
-        );
+        assert_eq!(b.on_end(&end, false, Instant::now()), OnEnd::Wait, "{end:?}");
         // However short it was: there is no session to go on with.
-        assert!(b.back(
-            left + Duration::from_secs(1),
-            Instant::now(),
-            SessionNow::Ended
-        ));
+        assert!(b.back(left + Duration::from_secs(1), Instant::now(), SessionNow::Ended));
     }
 }
 
@@ -66,11 +55,7 @@ fn a_moment_away_that_closed_the_sockets_starts_the_stream_again_once() {
     assert!(!away_for(&mut b, Duration::from_secs(1), SessionNow::Runs));
     let now = Instant::now();
     assert_eq!(b.on_end(&sockets_closed(), false, now), OnEnd::StartAgain);
-    assert_eq!(
-        b.on_end(&sockets_closed(), false, now),
-        OnEnd::AsUsual,
-        "a Host that is gone"
-    );
+    assert_eq!(b.on_end(&sockets_closed(), false, now), OnEnd::AsUsual, "a Host that is gone");
 }
 
 #[test]
@@ -85,20 +70,14 @@ fn an_end_long_after_the_way_back_is_as_usual() {
 fn a_stream_started_again_that_fails_ends_as_usual() {
     let mut b = Background::default();
     assert!(away_for(&mut b, Duration::from_secs(120), SessionNow::Runs));
-    assert_eq!(
-        b.on_end(&sockets_closed(), false, Instant::now()),
-        OnEnd::AsUsual
-    );
+    assert_eq!(b.on_end(&sockets_closed(), false, Instant::now()), OnEnd::AsUsual);
 }
 
 #[test]
 fn a_stream_the_person_ended_stays_ended() {
     let mut b = Background::default();
     b.left(SystemTime::now());
-    assert_eq!(
-        b.on_end(&SessionEvent::Ended(Ok(())), false, Instant::now()),
-        OnEnd::AsUsual
-    );
+    assert_eq!(b.on_end(&SessionEvent::Ended(Ok(())), false, Instant::now()), OnEnd::AsUsual);
 }
 
 #[test]
@@ -106,11 +85,7 @@ fn a_clock_set_back_meanwhile_counts_as_long_away() {
     let mut b = Background::default();
     let left = SystemTime::now();
     b.left(left);
-    assert!(b.back(
-        left - Duration::from_secs(3600),
-        Instant::now(),
-        SessionNow::Runs
-    ));
+    assert!(b.back(left - Duration::from_secs(3600), Instant::now(), SessionNow::Runs));
 }
 
 #[test]
@@ -123,14 +98,7 @@ fn opening_the_app_or_a_stream_never_in_the_back_changes_nothing() {
 #[test]
 fn a_stream_still_ending_when_the_person_left_does_not_come_back() {
     let mut b = Background::default();
-    assert!(!away_for(
-        &mut b,
-        Duration::from_secs(120),
-        SessionNow::AskedToEnd
-    ));
+    assert!(!away_for(&mut b, Duration::from_secs(120), SessionNow::AskedToEnd));
     b.left(SystemTime::now());
-    assert_eq!(
-        b.on_end(&sockets_closed(), true, Instant::now()),
-        OnEnd::AsUsual
-    );
+    assert_eq!(b.on_end(&sockets_closed(), true, Instant::now()), OnEnd::AsUsual);
 }

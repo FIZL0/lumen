@@ -71,8 +71,7 @@ mod platform {
 
     pub fn watch(window: &Window, changed: impl Fn() + 'static) {
         let Some(view) = view(window) else { return };
-        let handler =
-            RcBlock::new(move |_: NonNull<AnyObject>, _: *mut UITraitCollection| changed());
+        let handler = RcBlock::new(move |_: NonNull<AnyObject>, _: *mut UITraitCollection| changed());
         // SAFETY: iOS 17, lumen's oldest. The trait is a class, as the array wants, and the block has the handler's
         // signature: the view and its traits before. UIKit copies the block, and drops it with the view.
         unsafe {

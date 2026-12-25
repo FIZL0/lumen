@@ -6,8 +6,8 @@ use lumen_proto::http::App;
 use super::ui::connecting::Connect;
 use super::ui::hosts::HostsAction;
 use super::{LumenApp, Screen, UserEvent, look_again, paired, ui};
-use crate::app_choice;
 use crate::config::{AppConfig, SavedHost};
+use crate::app_choice;
 use crate::hosts::{self, ConnectError, Connected, PairTarget};
 
 /// The saved, paired Host that `target` names: its name, its `uniqueid` or one of its addresses.
@@ -137,7 +137,9 @@ impl LumenApp {
             // waits for it (lumen_proto::pair), so it cannot end the new session on the Host.
             let _ = pin_task.await;
             let result = match hosts::address_to_pair(&config, &target).await {
-                Ok(addr) => hosts::pair_host_otp(&store, &config, &addr, &otp, &passphrase).await,
+                Ok(addr) => {
+                    hosts::pair_host_otp(&store, &config, &addr, &otp, &passphrase).await
+                }
                 Err(e) => Err(e),
             };
             let _ = proxy.send_event(UserEvent::Paired(result));
@@ -185,7 +187,11 @@ impl LumenApp {
 
     /// Asks the Host being connected to for the app to stream.
     fn reach_host(&mut self) {
-        let Some(mut host) = self.connect.as_ref().and_then(|c| self.saved_host(c.key())) else {
+        let Some(mut host) = self
+            .connect
+            .as_ref()
+            .and_then(|c| self.saved_host(c.key()))
+        else {
             return;
         };
         // Discovery may know more addresses (a LAN address and a Tailscale one): try them all.

@@ -605,22 +605,11 @@ fn the_host_list_keeps_its_places_while_searching_found_and_nothing_found() {
                 assert_eq!(loading.len(), if *looking { 2 } else { 0 }, "{name} {what}");
                 skeleton = loading.first().copied().unwrap_or(skeleton);
                 let nothing_found = usize::from(*what == "nothing-found");
-                assert_eq!(
-                    frame.all(NOTHING_FOUND).len(),
-                    nothing_found,
-                    "{name} {what}"
-                );
+                assert_eq!(frame.all(NOTHING_FOUND).len(), nothing_found, "{name} {what}");
                 if *what == "found" {
-                    assert_eq!(
-                        one("living-room"),
-                        skeleton,
-                        "{name}: in the first skeleton's place"
-                    );
+                    assert_eq!(one("living-room"), skeleton, "{name}: in the first skeleton's place");
                 }
-                assert_eq!(
-                    frame.moving, *looking,
-                    "{name} {what}: frames only while it moves"
-                );
+                assert_eq!(frame.moving, *looking, "{name} {what}: frames only while it moves");
             }
             for later in &places[1..] {
                 assert_eq!(*later, places[0], "{name}: a row moved");
@@ -636,11 +625,7 @@ fn a_saved_host_is_not_called_offline_before_the_first_search_ends() {
     let [(_, _, rows), ..] = search_states();
     let mut run = HostListRun::new(size, insets);
     let says = |frame: &phone_shots::HostListFrame, text: &str| {
-        frame
-            .parts
-            .iter()
-            .filter(|(l, _)| l.starts_with(text))
-            .count()
+        frame.parts.iter().filter(|(l, _)| l.starts_with(text)).count()
     };
     let first = run.frame(0.0, true, &rows, vec![]);
     assert_eq!((says(&first, "Offline"), says(&first, "Looking…")), (0, 2));
@@ -656,9 +641,7 @@ fn a_saved_host_is_not_called_offline_before_the_first_search_ends() {
 fn a_flick_on_the_host_list_keeps_its_momentum() {
     use egui::{Event, Modifiers, PointerButton, TouchPhase, pos2};
     let (_, size, insets) = LIST_SCREENS[0];
-    let rows: Vec<HostRow> = (0..30)
-        .map(|i| row(&format!("host-{i}"), true, true))
-        .collect();
+    let rows: Vec<HostRow> = (0..30).map(|i| row(&format!("host-{i}"), true, true)).collect();
     let mut run = HostListRun::new(size, insets);
     let mut time = 0.0;
     let mut frame = |events: Vec<Event>| {
@@ -682,10 +665,7 @@ fn a_flick_on_the_host_list_keeps_its_momentum() {
         modifiers: Modifiers::NONE,
     };
     // A finger seen once tells egui this is a touch screen.
-    frame(vec![
-        touch(TouchPhase::Start, 600.0),
-        touch(TouchPhase::End, 600.0),
-    ]);
+    frame(vec![touch(TouchPhase::Start, 600.0), touch(TouchPhase::End, 600.0)]);
     for _ in 0..3 {
         frame(vec![]);
     }
@@ -697,16 +677,9 @@ fn a_flick_on_the_host_list_keeps_its_momentum() {
     let mut y = 600.0;
     for _ in 0..8 {
         y -= 20.0;
-        frame(vec![
-            touch(TouchPhase::Move, y),
-            Event::PointerMoved(pos2(200.0, y)),
-        ]);
+        frame(vec![touch(TouchPhase::Move, y), Event::PointerMoved(pos2(200.0, y))]);
     }
-    let (left, ..) = frame(vec![
-        touch(TouchPhase::End, y),
-        button(y, false),
-        Event::PointerGone,
-    ]);
+    let (left, ..) = frame(vec![touch(TouchPhase::End, y), button(y, false), Event::PointerGone]);
     let mut tops = vec![left];
     let mut stopped = false;
     for _ in 0..600 {
@@ -758,20 +731,12 @@ fn server_commands_in_the_edge_menu_stay_inside_the_safe_area() {
     use lumen_app::server_commands::HostCommands;
     use lumen_proto::server_commands::HostCommand;
     let Some(gpu) = gpu() else { return };
-    let names = [
-        "Lock screen",
-        "Sleep",
-        "Restart Explorer",
-        "Turn off the screens",
-    ];
+    let names = ["Lock screen", "Sleep", "Restart Explorer", "Turn off the screens"];
     let mut commands = HostCommands::new(
         names
             .iter()
             .zip(0..)
-            .map(|(name, index)| HostCommand {
-                index,
-                name: name.to_string(),
-            })
+            .map(|(name, index)| HostCommand { index, name: name.to_string() })
             .collect(),
     );
     for asking in [None, Some(1)] {
@@ -810,10 +775,7 @@ fn assert_edge_menu(picture: &RgbPicture, insets: MarginF32, name: &str) {
     assert!(!same(panel, dimmed), "{name}: no panel: {panel:?}");
     // The panel is a slow gradient across, so near columns are alike.
     let (left, beside) = (picture.pixel(0, bottom), picture.pixel(8, bottom));
-    assert!(
-        same(left, beside),
-        "{name}: the panel starts away from the edge"
-    );
+    assert!(same(left, beside), "{name}: the panel starts away from the edge");
     let right = picture.pixel(picture.width - 1, bottom);
     assert!(same(right, dimmed), "{name}: the dimmed Stream is cut");
 }
@@ -837,14 +799,8 @@ fn the_portrait_notice_fits_the_upright_phone() {
     use lumen_app::portrait::{Orientation, no_tall_desktop_reason};
     let Some(gpu) = gpu() else { return };
     let hosts = [
-        (
-            "not-ready",
-            "<VirtualDisplayCapable>true</VirtualDisplayCapable><VirtualDisplayDriverReady>false</VirtualDisplayDriverReady>",
-        ),
-        (
-            "not-capable",
-            "<VirtualDisplayCapable>false</VirtualDisplayCapable>",
-        ),
+        ("not-ready", "<VirtualDisplayCapable>true</VirtualDisplayCapable><VirtualDisplayDriverReady>false</VirtualDisplayDriverReady>"),
+        ("not-capable", "<VirtualDisplayCapable>false</VirtualDisplayCapable>"),
     ];
     for (why, fields) in hosts {
         let info = lumen_proto::http::ServerInfo::parse(&format!(
@@ -853,13 +809,8 @@ fn the_portrait_notice_fits_the_upright_phone() {
         ))
         .unwrap();
         let text = no_tall_desktop_reason(&info, true, Some(Orientation::Portrait)).unwrap();
-        let picture = phone_shots::stream_notice(
-            &gpu.device,
-            &gpu.queue,
-            points(SCREEN),
-            UPRIGHT_INSETS,
-            text,
-        );
+        let picture =
+            phone_shots::stream_notice(&gpu.device, &gpu.queue, points(SCREEN), UPRIGHT_INSETS, text);
         let name = format!("portrait-notice-{why}-upright");
         save(&picture, &name);
         let safe = Rect::safe((picture.width, picture.height), UPRIGHT_INSETS, 1);

@@ -200,10 +200,7 @@ fn a_screen_twice_as_fast_shows_every_frame_and_none_later() {
         let arrivals = steady(Duration::from_millis(ms));
         let took = run_on(&arrivals, true, FAST, lead(FAST));
         assert_eq!(took.len(), 60, "frames {ms} ms after a refresh");
-        assert!(
-            took.iter().all(|t| *t <= lead(FAST) + FAST + TICK),
-            "{took:?}"
-        );
+        assert!(took.iter().all(|t| *t <= lead(FAST) + FAST + TICK), "{took:?}");
     }
 }
 
@@ -252,15 +249,9 @@ fn a_120_fps_stream_on_a_120_hz_screen_shows_every_frame_with_none_left_waiting(
         arrivals.push(10 * FAST + phase + Duration::from_millis(3));
         arrivals.sort_unstable();
         let took = run_on(&arrivals, true, FAST, lead(FAST));
-        let behind = took
-            .iter()
-            .filter(|t| **t > lead(FAST) + FAST + TICK)
-            .count();
+        let behind = took.iter().filter(|t| **t > lead(FAST) + FAST + TICK).count();
         // Frames just early for a refresh that is taken are let through a few times, then one catches up.
-        assert!(
-            behind <= MOST_EARLY as usize,
-            "{behind} frames behind at {phase:?}"
-        );
+        assert!(behind <= MOST_EARLY as usize, "{behind} frames behind at {phase:?}");
         assert!(*took.last().unwrap() <= lead(FAST) + FAST + TICK);
     }
 }

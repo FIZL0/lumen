@@ -141,9 +141,7 @@ fn host_identity() -> &'static ClientIdentity {
 
 /// Any client certificate passes the handshake, as on Sunshine: the 401 comes after it.
 fn server_tls_config() -> rustls::ServerConfig {
-    let provider = rustls::crypto::CryptoProvider::get_default()
-        .unwrap()
-        .clone();
+    let provider = rustls::crypto::CryptoProvider::get_default().unwrap().clone();
     let verifier = AnyClientCert(provider.signature_verification_algorithms);
     let key = host_identity().key_pkcs8_der().unwrap().to_vec();
     rustls::ServerConfig::builder_with_provider(provider)
@@ -262,10 +260,7 @@ async fn a_401_makes_the_row_unpaired_and_its_details_offer_pair() {
     assert!(says(&list, "No longer knows this device"));
     assert!(!details.all("Pair").is_empty(), "no Pair in the details");
     assert!(details.all("Connect").is_empty(), "Connect in the details");
-    assert!(
-        !details.all("Forget").is_empty(),
-        "no Forget in the details"
-    );
+    assert!(!details.all("Forget").is_empty(), "no Forget in the details");
     assert!(says(&details, "no longer knows this device"));
 
     // After a restart and another search too.
