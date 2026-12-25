@@ -6,7 +6,7 @@
 //! talks to the running Stream through the [`Session`] handle.
 
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc as std_mpsc};
 use std::time::{Duration, Instant};
 
@@ -554,6 +554,8 @@ async fn run(
     });
 
     let mut windows = StatsWindows::new();
+    // Frames decoded over the Stream's whole one-second windows, for the end-of-Stream log line.
+    let mut frames_decoded: u64 = 0;
     let mut video_seen = false;
     // After a lost or dropped frame, later frames refer to it: skip them until an IDR frame comes.
     let mut waiting_for_idr = false;
@@ -646,6 +648,7 @@ async fn run(
             }
             window = windows.next() => {
                 let snapshot = stats.lock().unwrap().take(window, control.stats().round_trip_time);
+                frames_decoded += u64::from(snapshot.frames_decoded);
                 sink.event(SessionEvent::Stats(snapshot));
             }
         }
@@ -656,6 +659,11 @@ async fn run(
     video_task.abort();
     audio.task.abort();
     let _ = audio.thread.join();
+    tracing::info!(
+        frames_decoded,
+        audio_packets = audio.packets.load(Ordering::Relaxed),
+        "Stream ended"
+    );
     drop(decode_tx);
     let _ = decode_thread.join();
     if quit_app {
@@ -779,6 +787,8 @@ fn deliver(
 struct Audio {
     task: tokio::task::JoinHandle<()>,
     thread: std::thread::JoinHandle<()>,
+    /// Audio packets received from the Host in this Stream, for the end-of-Stream log line.
+    packets: Arc<AtomicU64>,
 }
 
 /// Receives audio packets (stamping each with its arrival time for the adaptive jitter buffer) and, when `play_audio`
@@ -827,6 +837,8 @@ fn start_audio(
         })
         .expect("spawn the audio thread");
 
+    let packets = Arc::new(AtomicU64::new(0));
+    let received = packets.clone();
     let task = tokio::spawn(async move {
         // With no output device the packets are dropped, but the socket still pings the Host: Sunshine ends a
         // Stream whose audio port never hears from the Client within 10 s ("Initial Ping Timeout"). So the
@@ -860,6 +872,9 @@ fn start_audio(
                 n = socket.recv(&mut buf) => {
                     let Ok(n) = n else { return };
                     let arrived = Instant::now();
+                    if received.fetch_add(1, Ordering::Relaxed) == 0 {
+                        tracing::info!("first audio packet from the Host");
+                    }
                     depacketizer.push(&buf[..n], &mut out);
                     for event in out.drain(..) {
                         match event {
@@ -875,7 +890,11 @@ fn start_audio(
             }
         }
     });
-    Audio { task, thread }
+    Audio {
+        task,
+        thread,
+        packets,
+    }
 }
 
 /// Opens the default output device for `stream`.
