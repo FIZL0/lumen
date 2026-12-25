@@ -550,7 +550,8 @@ Apollo. It takes `<host> <http-port> <pairing-dir> <tone-hz> [<PIN>]`. Run it ag
 1. Do the Apollo steps above and pair, as for the clipboard check. For a fresh identity, pass the PIN to `audio_tone_live`
    and run `scripts/apollo-host/pin.sh <PIN> lumen-live-check` (pin.sh needs that exact name to give every permission).
    The first run after pairing can get 403 on `/launch`, because the permission grant lands after the launch. Run it
-   again without the PIN.
+   again without the PIN. If an older Pairing has the same name, Apollo adds " (2)" to the new one, and `pin.sh` does not
+   grant it (B81).
 2. VB-CABLE is already installed on the Apollo test host (T119), so there is nothing to do. On a new VM disk, do step 2
    of the clipboard check and restart `ApolloService`.
 3. In the VM, play a steady 1000 Hz tone on the default playback device for at least a minute. One way in PowerShell:
@@ -572,10 +573,10 @@ on the Apollo test host, so later Apollo checks have sound. To remove it, use th
 
 Status: verified on 2026-12-24 (T119). The 1000 Hz check passed: the first audio packet came 43 ms after the start, and
 the tone was heard at -9.3 dBFS, with 0.975 of the energy at 1000 Hz on both channels (13 of 14 windows had the tone).
-The negative control with 1500 Hz, while the VM played 1000 Hz, failed as it must. Known issue (B80): about half the
-runs got no audio packets, or audio with almost no video. Apollo 0.4.6's UDP listener shares one `peer` endpoint between
-the video and audio sockets, and lumen's first video and audio pings leave at the same instant, so Apollo records one
-port and that Stream gets only one of them. Run it again until a run's audio flows. The lumen fix is B80 and is not done yet.
+The negative control with 1500 Hz, while the VM played 1000 Hz, failed as it must. Fixed by B80 on 2026-12-24.
+Apollo 0.4.6 shares one peer address between its video and audio sockets, so lumen now sends its first audio ping half
+a ping interval (250 ms) after the first video ping. Before, 2 of 10 runs got both streams. After, 10 of 10 passed with
+audio and video, the first audio packet about 300 ms after the start.
 The Test host passed the same check (T28).
 
 ## Stream setup check (Live check, `stream_live`)

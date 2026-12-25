@@ -838,7 +838,12 @@ fn start_audio(
         let mut depacketizer = AudioDepacketizer::new(key);
         let mut buf = vec![0u8; 2048];
         let mut out = Vec::new();
-        let mut ping = tokio::time::interval(lumen_proto::video::PING_INTERVAL);
+        // The first audio ping waits AUDIO_PING_DELAY so it never reaches the Host with the first video ping
+        // (Apollo 0.4.6 would then give both streams one port, B80).
+        let mut ping = tokio::time::interval_at(
+            tokio::time::Instant::now() + lumen_proto::audio::AUDIO_PING_DELAY,
+            lumen_proto::video::PING_INTERVAL,
+        );
         let mut count = 0u32;
         loop {
             tokio::select! {
