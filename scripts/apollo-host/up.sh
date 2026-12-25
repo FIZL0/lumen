@@ -21,6 +21,7 @@
 #                      the Test host 57989. Below 32768, so no outgoing connection holds it.
 #   APOLLO_HOST_BIND   addresses to publish the stream ports on (default 127.0.0.1; add the tailnet or LAN
 #                      address, space separated, for a phone or the Mac). The web UI stays on 127.0.0.1.
+#                      A run without an address it had before drops that address's ports (a recreate).
 #   APOLLO_HOST_WAIT   seconds to wait for ssh and for serverinfo (default 600)
 #   WINDOWS_VM_DIR     windows-vm's folder (default ~/.local/share/windows-vm): its ssh key and known_hosts
 set -euo pipefail
@@ -79,7 +80,20 @@ want() { # the "ip:port/proto" bindings windows-vm should have for Apollo
 have="$(docker inspect "$name" | jq -r '.[0].HostConfig.PortBindings // {} | to_entries[] |
   .key as $k | .value[] | "\(.HostIp):\(.HostPort)/\($k | split("/")[1])"')"
 missing_ports="$(comm -23 <(want | sort -u) <(sort -u <<<"$have"))"
-if [ -n "$missing_ports" ]; then
+# Apollo's port range is port-5 .. port+21; a binding there that is not wanted any more (an address dropped
+# from APOLLO_HOST_BIND) is stale, and recreating drops it, so the ports go back to what want() lists.
+apollo_range() { # reads "ip:port/proto" lines, prints those in Apollo's port range
+  local l p
+  while IFS= read -r l; do
+    [ -n "$l" ] || continue
+    p="${l##*:}"; p="${p%/*}"
+    [ "$p" -ge $((port - 5)) ] && [ "$p" -le $((port + 21)) ] && echo "$l"
+  done
+  return 0
+}
+stale_ports="$(comm -13 <(want | sort -u) <(apollo_range <<<"$have" | sort -u))"
+if [ -n "$missing_ports" ] || [ -n "$stale_ports" ]; then
+  [ -z "$stale_ports" ] || say "dropping Apollo ports no longer in APOLLO_HOST_BIND: $(tr '\n' ' ' <<<"$stale_ports")"
   # Refuse ports this desktop already uses, except those windows-vm itself publishes already (a new
   # APOLLO_HOST_BIND address next to 127.0.0.1 reuses the same port numbers).
   used="$(ss -Hltnu | awk '{print $5}' | sed 's/.*://' | sort -un)"
@@ -108,9 +122,12 @@ if [ -n "$missing_ports" ]; then
   say "recreating $name to publish Apollo's ports (same image, settings and disk)"
   stop_t="$(jq -r '.[0].Config.StopTimeout // 120' <<<"$info")"
   restart="$(jq -r '.[0].HostConfig.RestartPolicy.Name // "no" | if . == "" then "no" else . end' <<<"$info")"
-  # Every binding it had (ssh on 2222, the screen on 8006), exactly as it was, then Apollo's.
+  # Every binding it had (ssh on 2222, the screen on 8006), exactly as it was, but the stale ones; then Apollo's.
   keep="$(jq -r '.[0].HostConfig.PortBindings // {} | to_entries[] | .key as $k | .value[] |
-    "\(.HostIp):\(.HostPort):\($k)"' <<<"$info")"
+    "\(.HostIp):\(.HostPort):\($k)"' <<<"$info" | while IFS= read -r k; do
+      ip="${k%%:*}"; rest="${k#*:}"; hp="${rest%%:*}"; proto="${k##*/}"
+      grep -qx "$ip:$hp/$proto" <<<"$stale_ports" || echo "$k"
+    done)"
   args=(--name "$name")
   while IFS= read -r e; do args+=(-e "$e"); done < <(jq -r '.[0].Config.Env[] | select(startswith("PATH=") | not)' <<<"$info")
   while IFS= read -r b; do args+=(-v "$b"); done < <(jq -r '.[0].HostConfig.Binds // [] | .[]' <<<"$info")
