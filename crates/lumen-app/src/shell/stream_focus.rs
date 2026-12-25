@@ -62,8 +62,17 @@ mod tests {
     use lumen_input::{Bindings, Key, KeyEvent};
     use lumen_proto::input::{Key as HostKey, Modifiers, key_packet};
 
-    fn press(engine: &mut ComboEngine, keyboard: &mut HostKeyboard, key: Key, down: bool) -> Vec<InputPacket> {
-        let event = if down { KeyEvent::down(key) } else { KeyEvent::up(key) };
+    fn press(
+        engine: &mut ComboEngine,
+        keyboard: &mut HostKeyboard,
+        key: Key,
+        down: bool,
+    ) -> Vec<InputPacket> {
+        let event = if down {
+            KeyEvent::down(key)
+        } else {
+            KeyEvent::up(key)
+        };
         host_packets(engine.key(event), keyboard)
     }
 
@@ -73,7 +82,9 @@ mod tests {
     fn super_reaches_the_host_after_focus_comes_back() {
         let mut engine = ComboEngine::new(Bindings::default());
         let mut keyboard = HostKeyboard::default();
-        let wanted = GrabChoice::Always.wanted(false).expect("Always wants the grab");
+        let wanted = GrabChoice::Always
+            .wanted(false)
+            .expect("Always wants the grab");
         set_engine_grab(&mut engine, &mut keyboard, wanted);
         lost(&mut engine, &mut keyboard);
         assert!(!engine.is_grabbed(), "the grab ends with focus");
@@ -82,9 +93,15 @@ mod tests {
         press(&mut engine, &mut keyboard, Key::LeftSuper, false);
 
         gained(&mut engine, &mut keyboard, GrabChoice::Always, false);
-        assert!(engine.is_grabbed(), "focus back: Input grab Always is on again");
+        assert!(
+            engine.is_grabbed(),
+            "focus back: Input grab Always is on again"
+        );
         let sent = press(&mut engine, &mut keyboard, Key::LeftSuper, true);
-        assert_eq!(sent, vec![key_packet(HostKey::LeftSuper, true, Modifiers::NONE)]);
+        assert_eq!(
+            sent,
+            vec![key_packet(HostKey::LeftSuper, true, Modifiers::NONE)]
+        );
         let sent = press(&mut engine, &mut keyboard, Key::T, true);
         assert_eq!(sent, vec![key_packet(HostKey::T, true, Modifiers::META)]);
     }
@@ -93,11 +110,23 @@ mod tests {
     fn focus_back_follows_the_setting() {
         let mut engine = ComboEngine::new(Bindings::default());
         let mut keyboard = HostKeyboard::default();
-        assert_eq!(gained(&mut engine, &mut keyboard, GrabChoice::Off, true).0, None);
-        assert!(!engine.is_grabbed(), "Off: only the Key combo turns the grab on");
-        assert_eq!(gained(&mut engine, &mut keyboard, GrabChoice::Fullscreen, false).0, Some(false));
+        assert_eq!(
+            gained(&mut engine, &mut keyboard, GrabChoice::Off, true).0,
+            None
+        );
+        assert!(
+            !engine.is_grabbed(),
+            "Off: only the Key combo turns the grab on"
+        );
+        assert_eq!(
+            gained(&mut engine, &mut keyboard, GrabChoice::Fullscreen, false).0,
+            Some(false)
+        );
         assert!(!engine.is_grabbed());
-        assert_eq!(gained(&mut engine, &mut keyboard, GrabChoice::Fullscreen, true).0, Some(true));
+        assert_eq!(
+            gained(&mut engine, &mut keyboard, GrabChoice::Fullscreen, true).0,
+            Some(true)
+        );
         assert!(engine.is_grabbed());
     }
 
@@ -108,8 +137,10 @@ mod tests {
         set_engine_grab(&mut engine, &mut keyboard, true);
         press(&mut engine, &mut keyboard, Key::LeftSuper, true);
         let ups = lost(&mut engine, &mut keyboard);
-        assert_eq!(ups, vec![key_packet(HostKey::LeftSuper, false, Modifiers::NONE)]);
+        assert_eq!(
+            ups,
+            vec![key_packet(HostKey::LeftSuper, false, Modifiers::NONE)]
+        );
         assert_eq!(keyboard.modifiers(), Modifiers::NONE);
     }
-
 }

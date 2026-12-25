@@ -403,9 +403,7 @@ pub fn end_frame(ctx: &Context) {
         let dim = (f32::from(over.dim) * ease(progress)) as u8;
         painter.rect_filled(screen, 0.0, Color32::from_black_alpha(dim));
         let (place, opacity) = match over.enter {
-            Enter::Slide | Enter::FromLeft => {
-                (over.enter.place(progress, over.rect, screen), 1.0)
-            }
+            Enter::Slide | Enter::FromLeft => (over.enter.place(progress, over.rect, screen), 1.0),
             // An alert fades at the size it had.
             Enter::Pop | Enter::Fade => (
                 over.enter

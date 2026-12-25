@@ -38,14 +38,18 @@ impl StatusNotice {
     /// starting the Stream again.
     pub fn link_restart() -> StatusNotice {
         StatusNotice {
-            text: "The Host stopped answering (it restarted, or the network changed): reconnecting…".into(),
+            text:
+                "The Host stopped answering (it restarted, or the network changed): reconnecting…"
+                    .into(),
             until: None,
         }
     }
 
     /// The link is too slow for the Stream's bitrate, and lumen is starting it again at a lower one.
     pub fn slow_link() -> StatusNotice {
-        StatusNotice::new("The connection is too slow for this picture: starting it again at a lower bitrate…")
+        StatusNotice::new(
+            "The connection is too slow for this picture: starting it again at a lower bitrate…",
+        )
     }
 
     /// Why lumen is starting the Stream again after the Host stopped answering, `stalled` being how long lumen

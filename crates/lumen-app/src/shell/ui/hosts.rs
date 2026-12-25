@@ -499,7 +499,8 @@ impl HostsScreen {
                         .truncate(),
                 );
                 ui.label(
-                    egui::RichText::new(row_detail(row, unknown)).color(ui.visuals().weak_text_color()),
+                    egui::RichText::new(row_detail(row, unknown))
+                        .color(ui.visuals().weak_text_color()),
                 );
             });
             ui.add_space(10.0);
@@ -955,7 +956,10 @@ mod tests {
         }];
         let rows = crate::hosts::merge_hosts(&config, &discovered);
         // The list puts paired rows under My computers and the rest under Found nearby.
-        assert!(rows.iter().all(|r| r.paired), "a row under Found nearby: {rows:?}");
+        assert!(
+            rows.iter().all(|r| r.paired),
+            "a row under Found nearby: {rows:?}"
+        );
         let rects = row_rects(&rows);
         assert_eq!(rects.len(), 1, "the Host shows {} times", rects.len());
         let left = egui::pos2(rects[0].left() + 80.0, rects[0].center().y);

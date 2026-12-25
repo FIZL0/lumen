@@ -151,7 +151,9 @@ pub fn painted(out: &egui::FullOutput) -> Vec<(String, egui::Rect)> {
     fn add(shape: &egui::Shape, to: &mut Vec<(String, egui::Rect)>) {
         match shape {
             egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| add(s, to)),
-            egui::Shape::Text(t) => to.push((t.galley.text().to_string(), t.visual_bounding_rect())),
+            egui::Shape::Text(t) => {
+                to.push((t.galley.text().to_string(), t.visual_bounding_rect()))
+            }
             _ => {}
         }
     }
@@ -223,7 +225,13 @@ pub fn edge_menu_action(size: egui::Vec2, label: &str) -> Option<lumen_input::Ac
     let frame = |time: f64, events| {
         let mut tap = None;
         let mut out = ctx.run_ui(input_with(size, None, time, events), |ui| {
-            tap = edge_menu::show(ui.ctx(), 0.0, &[], &HostCommands::default(), &Refused::default());
+            tap = edge_menu::show(
+                ui.ctx(),
+                0.0,
+                &[],
+                &HostCommands::default(),
+                &Refused::default(),
+            );
         });
         let texts = painted(&out);
         out.textures_delta.clear();
@@ -429,6 +437,13 @@ pub fn more_keys(
     let bindings = lumen_input::Bindings::default();
     let theme = egui::Theme::Light;
     draw_as(&gpu, size, Some(insets), theme, 2.0, &frames, |ui| {
-        extra_keys::show(ui.ctx(), &keys, &bindings, &[], keyboard, &Refused::default());
+        extra_keys::show(
+            ui.ctx(),
+            &keys,
+            &bindings,
+            &[],
+            keyboard,
+            &Refused::default(),
+        );
     })
 }

@@ -383,7 +383,10 @@ pub async fn run(args: LiveCheckArgs) -> Result<String, String> {
     if c.frames == 0 {
         return Err(format!("no video frame decoded in {streamed:.1} s"));
     }
-    let summary = Summary::of(streamed_windows(&c.seconds, windows_at_stop), c.input_from_second);
+    let summary = Summary::of(
+        streamed_windows(&c.seconds, windows_at_stop),
+        c.input_from_second,
+    );
     println!(
         "decode time {:.1} ms average, latency ~{} ms average",
         summary.decode_time.as_secs_f64() * 1000.0,

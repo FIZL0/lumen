@@ -5,7 +5,9 @@
 use egui::epaint::MarginF32;
 use lumen_app::hosts::HostRow;
 use lumen_app::shell::connecting::{Answer, Connect};
-use lumen_app::shell::phone_shots::{EdgeMenuFrame, EdgeMenuRun, HostListFrame, HostListRun, painted};
+use lumen_app::shell::phone_shots::{
+    EdgeMenuFrame, EdgeMenuRun, HostListFrame, HostListRun, painted,
+};
 use lumen_app::shell::transition::{self, MOVE, Motion, ease, pop_scale};
 
 /// An upright phone, in points.
@@ -312,7 +314,11 @@ fn the_edge_menu_slides_in_from_the_left_and_out_again() {
 
         let start = run.frame(0.0, true, 0.0, vec![]);
         assert!(start.moving);
-        assert!(start.panel.is_none(), "nothing shows yet: {:?}", start.panel);
+        assert!(
+            start.panel.is_none(),
+            "nothing shows yet: {:?}",
+            start.panel
+        );
         let half = run.frame(MOVE / 2.0, true, 0.0, vec![]);
         assert!(close_to(at(&half), left_by(150.0)), "{:?}", half.panel);
         let end = run.frame(1.0, true, 0.0, vec![]);
@@ -326,7 +332,11 @@ fn the_edge_menu_slides_in_from_the_left_and_out_again() {
         run.frame(2.0, false, 0.0, vec![]);
         let leaving = run.frame(2.0 + MOVE / 2.0, false, 0.0, vec![]);
         assert!(leaving.moving);
-        assert!(close_to(at(&leaving), left_by(150.0)), "{:?}", leaving.panel);
+        assert!(
+            close_to(at(&leaving), left_by(150.0)),
+            "{:?}",
+            leaving.panel
+        );
         let gone = run.frame(3.0, false, 0.0, vec![]);
         assert!(gone.panel.is_none() && gone.painted.is_empty());
         assert!(!run.frame(3.1, false, 0.0, vec![]).moving);

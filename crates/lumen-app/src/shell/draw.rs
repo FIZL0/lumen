@@ -8,7 +8,8 @@ use winit::window::Theme;
 use super::pacing::Pacer;
 use super::ui::connecting::Answer;
 use super::{
-    LumenApp, Screen, field_keys, home_indicator, overlay, pacing, safe_area, screen_time, soft_keys, system_theme, ui,
+    LumenApp, Screen, field_keys, home_indicator, overlay, pacing, safe_area, screen_time,
+    soft_keys, system_theme, ui,
 };
 use crate::stats::StatusNotice;
 

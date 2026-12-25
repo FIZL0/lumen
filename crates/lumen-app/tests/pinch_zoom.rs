@@ -463,3 +463,181 @@ mod render {
         let _ = wh;
     }
 }
+
+/// The part of the zoomed picture the window shows, in window pixels: (left, top, right, bottom).
+fn shown(h: &TouchTrackpad) -> (f64, f64, f64, f64) {
+    let (x, y, w, hh) = h.zoom().rect(&fit(), WINDOW);
+    let (ww, wh) = (f64::from(WINDOW.0), f64::from(WINDOW.1));
+    (x.max(0.0), y.max(0.0), (x + w).min(ww), (y + hh).min(wh))
+}
+
+/// Where the Host's pointer is thought to be, in window pixels.
+fn cursor_at(h: &TouchTrackpad) -> (f64, f64) {
+    let (u, v) = h.cursor().expect("the pointer moved");
+    let (x, y, w, hh) = h.zoom().rect(&fit(), WINDOW);
+    (x + u * w, y + v * hh)
+}
+
+/// Asserts the pointer is on the shown part of the picture.
+fn assert_cursor_shown(h: &TouchTrackpad, what: &str) {
+    if h.cursor().is_none() {
+        // Not moved yet (the finger has not left its touch slop).
+        return;
+    }
+    let (l, t, r, b) = shown(h);
+    let (cx, cy) = cursor_at(h);
+    assert!(
+        (l - 0.5..=r + 0.5).contains(&cx) && (t - 0.5..=b + 0.5).contains(&cy),
+        "{what}: the pointer at {cx:.1},{cy:.1} is off the shown part {l:.1},{t:.1} to {r:.1},{b:.1}"
+    );
+}
+
+/// A Trackpad mode handler on a 1920x1080 Stream, zoomed in all the way (8x) about the window's centre, so
+/// the picture sticks out of the window on every side.
+fn zoomed_in() -> TouchTrackpad {
+    let mut h = handler(TouchChoice::Trackpad);
+    h.set_stream_size(Some(STREAM));
+    feed(&mut h, &pinch(0, 100.0, 800.0));
+    assert!(h.zoom().factor() > 7.9, "{:?}", h.zoom());
+    let (l, t, r, b) = shown(&h);
+    assert_eq!((l, t, r, b), (0.0, 0.0, 1179.0, 2556.0));
+    h
+}
+
+/// One finger swiping `(dx, dy)` pixels from the window's centre in 10 steps at `start_ms`, checking the
+/// pointer after every update.
+fn swipe(h: &mut TouchTrackpad, start_ms: u64, (dx, dy): (f64, f64), what: &str) {
+    let (cx, cy) = (589.5, 1278.0);
+    feed(h, &[(start_ms, touch(7, TouchPhase::Started, cx, cy))]);
+    for step in 1..=10 {
+        let f = step as f64 / 10.0;
+        let t = start_ms + 10 * step;
+        feed(
+            h,
+            &[(t, touch(7, TouchPhase::Moved, cx + dx * f, cy + dy * f))],
+        );
+        assert_cursor_shown(h, what);
+    }
+    let t = start_ms + 110;
+    feed(h, &[(t, touch(7, TouchPhase::Ended, cx + dx, cy + dy))]);
+    assert_cursor_shown(h, what);
+}
+
+#[test]
+fn the_view_pans_to_keep_the_pointer_on_screen_past_every_edge() {
+    for (what, dir) in [
+        ("left", (-1.0, 0.0)),
+        ("right", (1.0, 0.0)),
+        ("top", (0.0, -1.0)),
+        ("bottom", (0.0, 1.0)),
+    ] {
+        let mut h = zoomed_in();
+        let before = shown(&h);
+        let start = h.zoom().rect(&fit(), WINDOW);
+        // Enough swipes to cross the whole 8x picture and push on past its far edge.
+        for i in 0..40 {
+            swipe(
+                &mut h,
+                1000 + 1000 * i,
+                (500.0 * dir.0, 500.0 * dir.1),
+                what,
+            );
+        }
+        assert_eq!(shown(&h), before, "{what}: the window stays covered");
+        let end = h.zoom().rect(&fit(), WINDOW);
+        // The picture moved the other way to the pointer: it panned all the way to that edge.
+        let (pic_w, pic_h) = (end.2, end.3);
+        match what {
+            "left" => assert_eq!(end.0, 0.0, "{what}: {start:?} {end:?}"),
+            "right" => assert!((end.0 - (1179.0 - pic_w)).abs() < 1e-6, "{what}: {end:?}"),
+            "top" => assert_eq!(end.1, 0.0, "{what}: {start:?} {end:?}"),
+            _ => assert!((end.1 - (2556.0 - pic_h)).abs() < 1e-6, "{what}: {end:?}"),
+        }
+    }
+}
+
+/// Two fingers pinching in all the way (8x) about the window's centre, then, still down, dragging the
+/// picture `dx` pixels sideways in 10 steps before lifting: a pinch that pans as it zooms.
+fn pinch_then_pan(start_ms: u64, dx: f64) -> Vec<(u64, Touch)> {
+    let mut events = pinch(start_ms, 100.0, 800.0);
+    events.truncate(events.len() - 2);
+    let (l, r, cy) = (189.5, 989.5, 1278.0);
+    for step in 1..=10 {
+        let d = dx * step as f64 / 10.0;
+        let t = start_ms + 200 + 10 * step;
+        events.push((t, touch(1, TouchPhase::Moved, l + d, cy)));
+        events.push((t, touch(2, TouchPhase::Moved, r + d, cy)));
+    }
+    let t = start_ms + 320;
+    events.push((t, touch(1, TouchPhase::Ended, l + dx, cy)));
+    events.push((t, touch(2, TouchPhase::Ended, r + dx, cy)));
+    events
+}
+
+#[test]
+fn a_pointer_a_pinch_left_off_screen_comes_back_on_the_next_move() {
+    for (what, pan) in [("left", 3000.0), ("right", -3000.0)] {
+        let mut h = handler(TouchChoice::Trackpad);
+        h.set_stream_size(Some(STREAM));
+        // The pointer first moves a little, so lumen knows where it is.
+        swipe(&mut h, 0, (60.0, 0.0), "before the pinch");
+        // A pinch drags the picture far sideways: the pointer is now off the window to the `what` side.
+        feed(&mut h, &pinch_then_pan(1000, pan));
+        let (l, _, r, _) = shown(&h);
+        let (cx, _) = cursor_at(&h);
+        assert!(
+            cx < l || cx > r,
+            "{what}: the pinch should have left the pointer off screen"
+        );
+        // The next small move, any way, brings it back on screen: from the first update that moves the
+        // Host's pointer (before it the finger is still in its touch slop) to the lift.
+        let (cx, cy) = (589.5, 1278.0);
+        feed(&mut h, &[(3000, touch(7, TouchPhase::Started, cx, cy))]);
+        let mut moved = false;
+        for step in 1..=10 {
+            let t = 3000 + 10 * step;
+            let out = feed(
+                &mut h,
+                &[(t, touch(7, TouchPhase::Moved, cx, cy + 3.0 * step as f64))],
+            );
+            moved |= !out.packets.is_empty();
+            if moved {
+                assert_cursor_shown(&h, what);
+            }
+        }
+        assert!(moved, "{what}: the finger should have moved the pointer");
+    }
+}
+
+#[test]
+fn zoomed_in_the_host_pointer_goes_where_it_is_shown() {
+    let mut h = zoomed_in();
+    let mut sent = TouchResult::default();
+    for i in 0..3 {
+        let (cx, cy) = (589.5, 1278.0);
+        let t = 1000 + 1000 * i;
+        let mut events = vec![(t, touch(7, TouchPhase::Started, cx, cy))];
+        for step in 1..=10 {
+            let d = 200.0 * step as f64 / 10.0;
+            events.push((
+                t + 10 * step,
+                touch(7, TouchPhase::Moved, cx + d, cy + d / 2.0),
+            ));
+        }
+        events.push((t + 110, touch(7, TouchPhase::Ended, cx + 200.0, cy + 100.0)));
+        sent = feed(&mut h, &events);
+    }
+    // The Host's pointer is put where lumen shows it, whatever the Host did with the moves before (its
+    // pointer speed, or a pointer lumen never saw move): its last move is to that spot on the Stream.
+    let (u, v) = h.cursor().expect("the pointer moved");
+    let (_, _, w, hh) = h.zoom().rect(&fit(), WINDOW);
+    let (rw, rh) = (w.round() as i16, hh.round() as i16);
+    let want = proto_input::mouse_position_packet(
+        (u * f64::from(rw)).round() as i16,
+        (v * f64::from(rh)).round() as i16,
+        rw,
+        rh,
+    );
+    let last = sent.packets.last().expect("the moves sent packets");
+    assert_eq!(last.bytes, want.bytes);
+}

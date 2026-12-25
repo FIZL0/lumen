@@ -1018,10 +1018,7 @@ pub fn paint_spinner(ui: &Ui, centre: Pos2, spokes: (f32, f32, f32), on_dark: bo
         };
         let turn =
             egui::emath::Rot2::from_angle(std::f32::consts::TAU / 12.0 * (k + turned) as f32);
-        let points = spoke
-            .iter()
-            .map(|p| centre + turn * p.to_vec2())
-            .collect();
+        let points = spoke.iter().map(|p| centre + turn * p.to_vec2()).collect();
         ui.painter()
             .add(PathShape::convex_polygon(points, colour, Stroke::NONE));
     }

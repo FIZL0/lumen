@@ -115,13 +115,31 @@ fn overlay_pictures() {
         ("toolbar-ctrl", |ctx, h| toolbar(ctx, true, false, h)),
         ("toolbar-more", |ctx, h| toolbar(ctx, true, true, h)),
         ("edge-menu", |ctx, _| {
-            edge_menu::show(ctx, 0.0, &combos(), &HostCommands::default(), &Refused::default());
+            edge_menu::show(
+                ctx,
+                0.0,
+                &combos(),
+                &HostCommands::default(),
+                &Refused::default(),
+            );
         }),
         ("edge-menu-commands", |ctx, _| {
-            edge_menu::show(ctx, 0.0, &combos(), &host_commands(None), &Refused::default());
+            edge_menu::show(
+                ctx,
+                0.0,
+                &combos(),
+                &host_commands(None),
+                &Refused::default(),
+            );
         }),
         ("edge-menu-asking", |ctx, _| {
-            edge_menu::show(ctx, 0.0, &combos(), &host_commands(Some(1)), &Refused::default());
+            edge_menu::show(
+                ctx,
+                0.0,
+                &combos(),
+                &host_commands(Some(1)),
+                &Refused::default(),
+            );
         }),
         // Over the toolbar, on the soft keyboard.
         ("edge-menu-keyboard", |ctx, h| {

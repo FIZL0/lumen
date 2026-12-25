@@ -88,8 +88,11 @@ impl LumenApp {
                 };
                 if pressed && prefix_held {
                     let combos = &self.config.settings.host_combos;
-                    let digits =
-                        host_combos::chord_keys(combos.len(), s.engine.bindings(), &s.host_commands);
+                    let digits = host_combos::chord_keys(
+                        combos.len(),
+                        s.engine.bindings(),
+                        &s.host_commands,
+                    );
                     if let Some(i) = digits.iter().position(|&d| d == Some(key))
                         && let Some(outputs) = s.engine.key_for_chord(key, &combos[i].keys())
                     {

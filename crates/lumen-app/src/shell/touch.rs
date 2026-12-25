@@ -28,8 +28,8 @@ use lumen_input::{
     Action, DirectConfig, DirectTouch, GestureMap, HostTouch, HostTouchPhase, MouseButton,
     TouchEvent, TouchPassthrough, TouchPhase, Trackpad, TrackpadConfig, TrackpadOutput,
 };
-use lumen_proto::input::{self as proto_input, InputPacket, MouseButton as HostButton};
 use lumen_input::{Pinch, PinchConfig};
+use lumen_proto::input::{self as proto_input, InputPacket, MouseButton as HostButton};
 use lumen_render::{Crop, Placement, Rotation, Zoom};
 
 use crate::more_settings::TouchChoice;
@@ -444,7 +444,8 @@ impl TouchTrackpad {
     /// Trackpad mode moved the Host's pointer by `(dx, dy)` Host pixels: follow it, and when it goes past the
     /// edge of the shown part of a zoomed picture, pan the zoom by as much as it went past, so it stays in view
     /// (as macOS zoom does). The pan is never more than this move went that way, so the picture glides with the
-    /// pointer and never jumps, even when a pinch had panned the pointer out of view. True when it panned.
+    /// pointer and never jumps. A pointer a pinch left off the shown part is first brought back to its
+    /// nearest edge, so it is on screen again from the next move. True when it panned.
     fn follow_cursor(&mut self, dx: i32, dy: i32) -> bool {
         if !matches!(self.pad, Recogniser::Trackpad(_)) {
             return false;
@@ -455,15 +456,71 @@ impl TouchTrackpad {
         if fit.width == 0 || fit.height == 0 {
             return false;
         }
+        self.move_cursor(fit, window, (sw, sh), dx, dy)
+    }
+
+    /// Where to put the Host's pointer when it moved while zoomed in (Trackpad mode): the absolute pointer
+    /// position of [`Self::cursor`], as (x, y, width, height) on the Stream, in its own axes, on a reference
+    /// size as large as the picture is drawn. Zoomed in, lumen sends this instead of a relative move, so the
+    /// Host's pointer is where the zoom follows it whatever the Host's pointer speed does to relative moves.
+    /// `None` at the fit, outside Trackpad mode, or before the Stream's size is known: then moves stay
+    /// relative.
+    fn cursor_position(&self) -> Option<(i16, i16, i16, i16)> {
+        if !matches!(self.pad, Recogniser::Trackpad(_))
+            || self.zoom.is_fit()
+            || self.stream_size.is_none()
+        {
+            return None;
+        }
+        let (fit, window) = self.fit?;
+        if fit.width == 0 || fit.height == 0 {
+            return None;
+        }
+        let (u, v) = self.cursor?;
+        let (_, _, w, h) = self.zoom.rect(&fit, window);
+        // The pointer in the Stream's own axes, as fractions of it (the turn [`Self::move_cursor`] makes,
+        // undone).
+        let ((s, t), (rw, rh)) = match fit.rotation {
+            Rotation::None => ((u, v), (w, h)),
+            Rotation::Cw90 => ((v, 1.0 - u), (h, w)),
+            Rotation::Half => ((1.0 - u, 1.0 - v), (w, h)),
+            Rotation::Ccw90 => ((1.0 - v, u), (h, w)),
+        };
+        let size = |v: f64| v.round().clamp(1.0, f64::from(i16::MAX));
+        let (rw, rh) = (size(rw), size(rh));
+        let at = |f: f64, r: f64| (f * r).round().clamp(0.0, r - 1.0) as i16;
+        Some((at(s, rw), at(t, rh), rw as i16, rh as i16))
+    }
+
+    /// [`Self::follow_cursor`] once the picture and the Stream's size are known.
+    fn move_cursor(
+        &mut self,
+        fit: Placement,
+        window: (u32, u32),
+        (sw, sh): (u32, u32),
+        dx: i32,
+        dy: i32,
+    ) -> bool {
         let (x, y, w, h) = self.zoom.rect(&fit, window);
         let (ww, wh) = (f64::from(window.0), f64::from(window.1));
         // The shown part of the picture, in window pixels.
         let (left, right) = (x.max(0.0), (x + w).min(ww));
         let (top, bottom) = (y.max(0.0), (y + h).min(wh));
-        let before = self.cursor.unwrap_or_else(|| {
+        let mut before = self.cursor.unwrap_or_else(|| {
             // Nothing known yet: start in the middle of what is shown.
-            (((left + right) / 2.0 - x) / w, ((top + bottom) / 2.0 - y) / h)
+            (
+                ((left + right) / 2.0 - x) / w,
+                ((top + bottom) / 2.0 - y) / h,
+            )
         });
+        if !self.zoom.is_fit() {
+            // A pinch may have panned the pointer off the shown part: bring it back to the nearest edge, so
+            // it never stays off screen (zoomed in, the Host's pointer is put where this says).
+            before = (
+                before.0.clamp((left - x) / w, (right - x) / w),
+                before.1.clamp((top - y) / h, (bottom - y) / h),
+            );
+        }
         // The move in the Stream's axes, as fractions of the Stream, turned into the picture's window axes.
         let (a, b) = (f64::from(dx) / f64::from(sw), f64::from(dy) / f64::from(sh));
         let (du, dv) = match fit.rotation {
@@ -788,9 +845,15 @@ impl TouchTrackpad {
             match output {
                 TrackpadOutput::MouseMove { dx, dy } => {
                     result.zoomed |= self.follow_cursor(dx, dy);
-                    result
-                        .packets
-                        .extend(proto_input::mouse_motion_packets(dx, dy));
+                    match self.cursor_position() {
+                        // Zoomed in: put the Host's pointer where the zoom follows it.
+                        Some((x, y, w, h)) => result
+                            .packets
+                            .push(proto_input::mouse_position_packet(x, y, w, h)),
+                        None => result
+                            .packets
+                            .extend(proto_input::mouse_motion_packets(dx, dy)),
+                    }
                 }
                 TrackpadOutput::ButtonDown(b) => result
                     .packets
@@ -878,7 +941,9 @@ mod tests {
 
     /// One finger sliding right from x 200 in steps of 20 pixels, `steps` times, then lifting.
     fn slide_right(pad: &mut TouchTrackpad, steps: u32) -> bool {
-        let mut zoomed = pad.touch_at(&finger(WinitPhase::Started, 200.0, 600.0), 0).zoomed;
+        let mut zoomed = pad
+            .touch_at(&finger(WinitPhase::Started, 200.0, 600.0), 0)
+            .zoomed;
         let mut x = 200.0;
         for step in 1..=steps {
             x += 20.0;
@@ -886,7 +951,9 @@ mod tests {
             zoomed |= r.zoomed;
         }
         let end = u64::from(steps) * 8 + 8;
-        zoomed |= pad.touch_at(&finger(WinitPhase::Ended, x, 600.0), end).zoomed;
+        zoomed |= pad
+            .touch_at(&finger(WinitPhase::Ended, x, 600.0), end)
+            .zoomed;
         zoomed
     }
 
@@ -928,7 +995,10 @@ mod tests {
             pad.touch_at(&finger(WinitPhase::Moved, x, 600.0), step * 8);
             let now = pad.zoom.apply(fit, WINDOW).crop.x;
             // One move of at most a few dozen Host pixels pans by no more than that: a small step.
-            assert!(now >= last && now - last < 0.03, "step {step}: {last} -> {now}");
+            assert!(
+                now >= last && now - last < 0.03,
+                "step {step}: {last} -> {now}"
+            );
             last = now;
         }
     }
@@ -953,5 +1023,35 @@ mod tests {
         slide_right(&mut pad, 60);
         assert_eq!(pad.zoom, before);
         assert_eq!(pad.cursor(), None);
+    }
+
+    #[test]
+    fn the_zoomed_pointer_position_lands_where_the_turned_picture_shows_it() {
+        // A wide Stream in an upright window, drawn turned each way and zoomed 3x.
+        for rotation in [
+            Rotation::None,
+            Rotation::Cw90,
+            Rotation::Half,
+            Rotation::Ccw90,
+        ] {
+            let fit = Placement::compute(STREAM, (1000, 1600), ScalingMode::Linear, rotation);
+            let mut pad = TouchTrackpad::new(GestureMap::default(), 1.0);
+            pad.set_picture(Some(fit), (1000, 1600));
+            pad.set_stream_size(Some(STREAM));
+            pad.zoom = Zoom::new(3.0, (0.5, 0.5));
+            pad.cursor = Some((0.45, 0.6));
+            let (x, y, w, h) = pad.cursor_position().expect("zoomed in Trackpad mode");
+            // The same spot as the picture's own mapping of that window point gives.
+            let (rx, ry, rw, rh) = pad.zoom.rect(&fit, (1000, 1600));
+            let view = StreamView::from(pad.zoom.apply(fit, (1000, 1600)));
+            let ((sx, sy), (fw, fh)) = view.map((rx + 0.45 * rw, ry + 0.6 * rh));
+            let near = |a: i16, ra: i16, b: f64, rb: f64| {
+                (f64::from(a) / f64::from(ra) - b / rb).abs() < 0.002
+            };
+            assert!(
+                near(x, w, sx, fw) && near(y, h, sy, fh),
+                "{rotation:?}: {x},{y} of {w}x{h}, want {sx:.0},{sy:.0} of {fw:.0}x{fh:.0}"
+            );
+        }
     }
 }

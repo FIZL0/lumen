@@ -4,8 +4,8 @@
 //! [`Settings::app_hosts`] under the Host's `uniqueid`. A saved app the Host no longer lists falls back to
 //! Desktop, as if nothing was chosen.
 
-use lumen_proto::http::App;
 use lumen_proto::HostClient;
+use lumen_proto::http::App;
 
 use crate::config::{AppConfig, ConfigStore, SavedHost, Settings};
 use crate::hosts::{self, ConnectError};
@@ -50,7 +50,9 @@ pub fn pick_app<'a>(apps: &'a [App], saved: Option<&str>) -> Option<&'a App> {
             .or_else(|| listed().next())
     };
     // Only Apollo's placeholder: it is what Desktop was before an app could be chosen.
-    chosen.or_else(default).or_else(|| hosts::pick_desktop(apps))
+    chosen
+        .or_else(default)
+        .or_else(|| hosts::pick_desktop(apps))
 }
 
 /// What the default streams, as the app row names it: "Desktop (default)", or the Host's first app when `known`

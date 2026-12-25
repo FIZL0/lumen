@@ -93,9 +93,11 @@ mod tests {
     #[test]
     fn app_id_names_the_desktop_file() {
         let desktop = include_str!("../../../../assets/linux/lumen.desktop");
-        assert!(desktop
-            .lines()
-            .any(|l| l == format!("StartupWMClass={APP_ID}")));
+        assert!(
+            desktop
+                .lines()
+                .any(|l| l == format!("StartupWMClass={APP_ID}"))
+        );
         assert!(desktop.lines().any(|l| l == format!("Icon={APP_ID}")));
     }
 }

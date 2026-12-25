@@ -18,7 +18,8 @@ fn sample() -> StreamStats {
         decode_time: Duration::from_micros(2500),
         audio_lost: 3,
         stages: StageStats {
-            median: [400, 100, 2100, 900, 3000, 500, 1200].map(|us| Some(Duration::from_micros(us))),
+            median: [400, 100, 2100, 900, 3000, 500, 1200]
+                .map(|us| Some(Duration::from_micros(us))),
             replaced: 4,
         },
     }
@@ -107,7 +108,10 @@ fn full_adds_where_a_frames_time_goes() {
     let lines = overlay_lines(StatsLevel::Full, Some(&s), STATUS, STATUS, 20_000, true);
     assert_eq!(lines[3], STAGES);
     let one = overlay_lines(StatsLevel::OneLine, Some(&s), STATUS, STATUS, 20_000, true);
-    assert!(!one[0].contains("replaced"), "for the full step only: {one:?}");
+    assert!(
+        !one[0].contains("replaced"),
+        "for the full step only: {one:?}"
+    );
     // Nothing shown in this window: the stages say so, not 0 ms.
     s.stages = StageStats::default();
     let lines = overlay_lines(StatsLevel::Full, Some(&s), STATUS, STATUS, 20_000, true);

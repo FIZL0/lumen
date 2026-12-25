@@ -41,7 +41,10 @@ fn no_choice_streams_desktop_else_the_first_app() {
     assert_eq!(app_choice::pick_app(&apps, None).unwrap().id, 1);
     let no_desktop = vec![app(7, "Notepad"), app(8, "Paint")];
     assert_eq!(app_choice::pick_app(&no_desktop, None).unwrap().id, 7);
-    assert_eq!(app_choice::pick_app(&no_desktop, Some("Gone")).unwrap().id, 7);
+    assert_eq!(
+        app_choice::pick_app(&no_desktop, Some("Gone")).unwrap().id,
+        7
+    );
     assert!(app_choice::pick_app(&[], Some("Notepad")).is_none());
 }
 
@@ -59,7 +62,10 @@ fn apollos_placeholder_is_never_offered_or_picked() {
         app(APOLLO_PERMISSION_DENIED_APP_ID, "Permission denied"),
         app(7, "Notepad"),
     ];
-    assert_eq!(app_choice::pick_app(&no_desktop, Some("Gone")).unwrap().id, 7);
+    assert_eq!(
+        app_choice::pick_app(&no_desktop, Some("Gone")).unwrap().id,
+        7
+    );
 }
 
 #[test]
@@ -80,8 +86,16 @@ fn the_default_is_named_after_what_it_streams() {
 fn the_choice_is_saved_per_host_and_survives_lumen_toml() {
     let mut settings = Settings::default();
     assert!(app_choice::saved_app(&settings, "HOST-A").is_none());
-    assert!(app_choice::set_app(&mut settings, "HOST-A", Some("Steam Big Picture".into())));
-    assert!(!app_choice::set_app(&mut settings, "HOST-A", Some("Steam Big Picture".into())));
+    assert!(app_choice::set_app(
+        &mut settings,
+        "HOST-A",
+        Some("Steam Big Picture".into())
+    ));
+    assert!(!app_choice::set_app(
+        &mut settings,
+        "HOST-A",
+        Some("Steam Big Picture".into())
+    ));
     assert!(app_choice::saved_app(&settings, "HOST-B").is_none());
 
     let config = AppConfig {
