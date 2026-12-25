@@ -22,7 +22,7 @@ Result: 7 checks on the list, at most 10.
 ## Tried that failed
 
 - `agent-runner device ssh t490 -- uname -a` gave "ssh: connect to host omarchy-tp port 22: Connection timed out". So T48's measurement could not run now. That is why it is T127.
-- The plan add for the LAN bind check was first refused as similar to T46 (the old T490 Apollo plan). I filed T129 with `--force`. That also noted T46 by mistake, so T46 needs to ignore that line.
+- The plan add for the LAN bind check was first refused as similar to T46 (the old T490 Apollo plan). The refused add was then noted on T46 by mistake. I filed T129 with `--force` and added a note on T46 saying to ignore that line.
 - I did not run the Apollo checks myself. Each needs its own session on the Apollo test host. D9 recreates the windows-vm container twice. B80's app check needs a tone in the VM and maybe a new log line. So they are filed as tasks instead.
 
 ## Not verified
