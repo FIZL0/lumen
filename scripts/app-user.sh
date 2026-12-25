@@ -197,10 +197,18 @@ start_sound() {
   local user_run
   user_run="$(dirname "$run")"
   export PIPEWIRE_RUNTIME_DIR="$user_run" PULSE_SERVER="unix:$user_run/pulse/native"
+  # A sink an earlier session left behind (its cleanup did not run) would share the name: unload it first.
+  local id
+  for id in $(pactl list short modules | awk -v s="sink_name=$sound_sink" '$2 == "module-null-sink" && index($0, s) {print $1}'); do
+    pactl unload-module "$id" || true
+  done
   pactl load-module module-null-sink sink_name="$sound_sink" sink_properties=device.description="$sound_sink" \
     >"$out/sound.module" || fail "could not make the null sink $sound_sink"
   pw-record -P stream.capture.sink=true --target "$sound_sink" --rate 48000 --channels 2 --format s16 \
     "$out/sound.wav" >>"$out/sound.log" 2>&1 &
+  local rec=$!
+  sleep 0.5
+  kill -0 "$rec" 2>/dev/null || fail "pw-record did not start (log: $out/sound.log)"
   export PIPEWIRE_ALSA="{ target.object=\"$sound_sink\" }"
 }
 

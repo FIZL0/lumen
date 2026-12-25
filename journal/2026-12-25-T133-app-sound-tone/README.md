@@ -39,6 +39,7 @@ Five runs in a row, all tone-check OK:
 - Each run had 2 to 4 windows marked "other sound": short dips, likely from the VM's 10 s PlaySync loop restarting or from concealed packets. Not investigated.
 - Negative control: tone-check at 1500 Hz on runs 1 and 5 failed, with 0 tone windows.
 - Sink count after the runs: 0.
+- The screenshots of runs 1, 2, 4 and 5 were not opened. Each is about 1.16 MB, the same size as run 3's, which showed the Windows desktop. With 130 to 132 decoded frames per run, each run had a picture.
 
 ## Tried that failed
 
@@ -46,8 +47,18 @@ Five runs in a row, all tone-check OK:
 - A band-only version (the share rule without the loudest-frequency rule). It also passed a 1020 Hz control. The loudest-frequency rule was added; now 1020 Hz and 1500 Hz fail.
 - The first set of five runs, in worktree s1. The runner moved the session to worktree s2 after `agent-runner wait-for apollo`, which killed run 1. Its `lumen-app-user` service was still running and was stopped with `systemctl --user stop lumen-app-user.service`; that ran the cleanup, which unloaded the sink. The service's `nested_env` sets `XDG_RUNTIME_DIR` to its own folder, so `start_sound` sets `PIPEWIRE_RUNTIME_DIR` and `PULSE_SERVER` to the user's real runtime folder.
 
+## Review fixes
+
+The spec review found three things, now fixed:
+
+- The docstring of `scripts/tone-check.py` claimed 995 to 1005 Hz, but runs 1 to 3 read 993.1 Hz. The docstring now says 993 to 1005 Hz, and that the 1 % margin covers the rate change and windows measured a little off.
+- `start_sound` now unloads any null sink named `lumen-app-user-sound` that an earlier session left behind, before it loads its own.
+- `start_sound` now fails at once with "pw-record did not start" if `pw-record` is not running 0.5 s after it starts.
+
+Checked: with a stale sink loaded by hand, `APP_USER_SOUND=1 scripts/app-user.sh start` (Test host mode) left exactly one such sink while running, recorded `target/app-user/sound.wav`, and `stop` left none.
+
 ## Not verified
 
 - Nobody listened. The check is by tone-check only.
 - The cause of the 2 to 4 "other sound" windows per run.
-- `APP_USER_SOUND=1` without `apollo` (the Test host mode, in a pasta namespace) was not run. PipeWire's unix socket does not depend on the network namespace, but that is not tested.
+- In Test host mode only the sink, the recording and the cleanup were checked, not a tone. The Test host played none.

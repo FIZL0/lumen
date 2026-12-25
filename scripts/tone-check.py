@@ -8,7 +8,9 @@ cut into 100 ms windows. For each channel of each window: its level in dBFS, its
 of its energy near TONE_HZ (Hann window, energy within 1 % of TONE_HZ plus the window's 20 Hz main lobe). The band
 is wider than audio_tone_live's exact Goertzel bin (crates/lumen-proto/examples/audio_tone_live.rs) because what the
 app plays went through lumen's adaptive playback rate, which speeds the sound up or slows it down by up to 0.5 %
-to keep its buffer filled: a 1000 Hz tone comes out between 995 and 1005 Hz.
+to keep its buffer filled. In T133's five Apollo Streams a 1000 Hz tone's loudest frequency read 993 to 1005 Hz:
+the rate change, and the frequency of a short window measured a little off when the window holds a rate change or
+the Host's loop restarting. The 1 % margin covers both.
 
 A window holds the tone when every channel is louder than -40 dBFS, its loudest frequency is within 1 % of TONE_HZ
 and 0.9 or more of its energy is in the band. It passes
