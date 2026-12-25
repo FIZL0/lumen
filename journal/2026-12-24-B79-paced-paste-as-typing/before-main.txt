@@ -1,0 +1,8 @@
+before run 1: exit 1 FAIL: the text typed differs from the text copied | 2 SYN_DROPPED lines | key packets the nested Sunshine got: 462
+before run 2: exit 1 FAIL: the text typed differs from the text copied | 1 SYN_DROPPED lines | key packets the nested Sunshine got: 462
+before run 3: exit 1 FAIL: the text typed differs from the text copied | 2 SYN_DROPPED lines | key packets the nested Sunshine got: 462
+before run 4: exit 0 PASS: the text typed on the nested Host from lumen's window  | 0 SYN_DROPPED lines | key packets the nested Sunshine got: 462
+before run 5: exit 1 FAIL: the text typed differs from the text copied | 2 SYN_DROPPED lines | key packets the nested Sunshine got: 462
+before run 6: exit 0 PASS: the text typed on the nested Host from lumen's window  | 0 SYN_DROPPED lines | key packets the nested Sunshine got: 462
+
+[exited with code 0]

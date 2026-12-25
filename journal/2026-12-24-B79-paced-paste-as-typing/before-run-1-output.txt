@@ -1,0 +1,30 @@
+Host sway on wayland-2
+nested Sunshine answers on 61989
+paired, first Stream done
+grab-only: grabbed /dev/input/event260 (libvirtualhid Keyboard)
+grab-only: grabbed /dev/input/event262 (libvirtualhid Mouse (Absolute))
+grab-only: grabbed /dev/input/event261 (libvirtualhid Mouse)
+grab-only: grabbed /dev/input/event264 (libvirtualhid Pen Tablet)
+grab-only: grabbed /dev/input/event263 (libvirtualhid Touchscreen)
+pressing Ctrl+Alt+Shift+V in lumen's window
+key packets the nested Sunshine got: 462
+grab-only: SYN_DROPPED on fd 41: the kernel dropped input events
+grab-only: SYN_DROPPED on fd 41: the kernel dropped input events
+/home/ryha/.cache/claude-tmp/claude-1000/s/426837541648/scratchpad/runs/before-1/copied.txt /home/ryha/.cache/claude-tmp/claude-1000/s/426837541648/scratchpad/runs/before-1/out.txt differ: byte 93, line 3
+FAIL: the text typed differs from the text copied
+6,13c6,10
+< 0000120   r   s   t   ,       t   w   o       s   p   a   c   e   s    
+< 0000140   l   a   s   t          \n   e   c   h   o       "   $   H   O
+< 0000160   M   E   "       &   &       l   s       -   l   a       |    
+< 0000200   g   r   e   p       -   v       x       >       /   d   e   v
+< 0000220   /   n   u   l   l  \n   L   a   s   t       l   i   n   e   :
+< 0000240       M   i   X   e   D       0   1   2   3   4   5   6   7   8
+< 0000260   9   .  \n
+< 0000263
+---
+> 0000120   r   s   t   ,       t   w   o       s   p   a   H   O   M   E
+> 0000140   "       &   &       l   s       -   l   a       |       g   r
+> 0000160   e   p       -   v       x       >       /   d   e   v   M   i
+> 0000200   X   e   D       0   1   2   3   4   5   6   7   8   9   .  \n
+> 0000220
+wl_display_dispatch: Broken pipe

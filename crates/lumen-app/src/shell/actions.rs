@@ -95,7 +95,14 @@ impl LumenApp {
                     _ => None,
                 };
                 match typed {
-                    Some(Ok(packets)) => self.send(packets),
+                    // Paced, so a Linux Host's uinput keyboard keeps up (B79).
+                    Some(Ok(packets)) => {
+                        if let Screen::Stream(s) = &self.screen
+                            && let Some(session) = &s.session
+                        {
+                            session.type_packets(packets);
+                        }
+                    }
                     Some(Err(why)) => tracing::info!("Paste as typing: {why}"),
                     None => {}
                 }
