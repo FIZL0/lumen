@@ -9,14 +9,16 @@
 - How: a scratch copy of `scripts/app-user.sh`, not committed. It pairs with Apollo through `lumen live-check`
   plus `scripts/apollo-host/pin.sh` (Client name `lumen-t123`). It runs lumen without the pasta network namespace,
   because the Apollo bridge address (172.17.0.x) is not reachable from it. lumen's config had only the Apollo Host,
-  with LAN and Tailscale searches off. Filed as a follow-up (see the task list below), so later app-use tasks can do this with a script.
+  with LAN and Tailscale searches off. A follow-up (T124) is filed to add this to `scripts/app-user.sh`, so later app-use tasks can do it with a script.
 - Multi-app lists: PASS.
   - The Host's "..." menu, App drop-down, listed three apps: "Desktop (default)", "Steam Big Picture", "Virtual Display".
   - Picked Virtual Display, closed the menu, reopened it: the choice was kept.
   - Connect: the Stream started (1920x1080, software decoding). Apollo's log said "Session resuming for app [Virtual Display]".
-  - Apollo then added a second Host display. Notepad opened on that one, off the streamed display.
+  - Apollo's Virtual Display app adds a virtual Host display beside the VM's own (Apollo's doing, not lumen's), so
+    the Host desktop had two. Notepad later opened on the one that was not streamed.
 - Host-to-client clipboard copy: FAIL on Wayland (sway).
-  - In the Stream, opened Notepad from the Host's taskbar search, typed "copied on the host 7731", Ctrl+A, Ctrl+C.
+  - In the Stream, opened Notepad from the Host's taskbar search. Its window was on the other Host display, out of
+    sight, but it had the keyboard, so the keys went to it blind: typed "copied on the host 7731", Ctrl+A, Ctrl+C.
     The Host clipboard held that text (read with Get-Clipboard in the console session through a scheduled task).
   - Moved sway's focus to an empty workspace, as a person switching to another app.
   - lumen did fetch. Its debug log shows "host clipboard request set=false" and no "could not read the Host clipboard" line.
@@ -33,7 +35,9 @@
 ## What failed along the way
 
 - The first try at the fetch, at info log level, showed nothing in lumen's log. Restarted with `LUMEN_LOG=debug`
-  (lumen takes only plain levels: error, info, debug, trace) to see the request.
+  (lumen takes only plain levels: error, info, debug, trace) to see the request. The restart paired a second Client
+  (Apollo named it `lumen-t123 (2)`), hence two Clients to unpair. The Host clipboard still held the Notepad text,
+  so the second session only had to move focus away.
 
 ## Not verified
 
