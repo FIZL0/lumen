@@ -511,10 +511,7 @@ impl TouchTrackpad {
         let (top, bottom) = (y.max(0.0), (y + h).min(wh));
         let mut before = self.cursor.unwrap_or_else(|| {
             // Nothing known yet: start in the middle of what is shown.
-            (
-                ((left + right) / 2.0 - x) / w,
-                ((top + bottom) / 2.0 - y) / h,
-            )
+            (((left + right) / 2.0 - x) / w, ((top + bottom) / 2.0 - y) / h)
         });
         if !self.zoom.is_fit() {
             // A pinch may have panned the pointer off the shown part: bring it back to the nearest edge, so
