@@ -184,10 +184,8 @@ impl LumenApp {
                             );
                         }
                     }
-                    // From End (or End Stream's Key combo) until the Stream screen closes.
-                    if s.end_confirm.ending() || s.asked_to_end {
-                        overlay::end_confirm::show_ending(&ctx);
-                    }
+                    // From End until the Stream screen closes.
+                    overlay::end_confirm::show_over_stream(&ctx, &s.end_confirm);
                 }
             });
             if let Some(connect) = &mut self.connect {

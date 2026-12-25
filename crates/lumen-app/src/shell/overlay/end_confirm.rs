@@ -59,6 +59,19 @@ impl EndConfirm {
         self.ending |= answer == Answer::End;
         (answer == Answer::End).then_some(Action::Quit)
     }
+
+    /// After End's action ran: `ended` is false when it ended nothing (no session to end), and then no Ending HUD
+    /// waits for a Stream screen that does not close.
+    pub fn after_end(&mut self, ended: bool) {
+        self.ending &= ended;
+    }
+}
+
+/// The Stream screen's part of the End confirm in this frame: the Ending HUD once End was answered.
+pub fn show_over_stream(ctx: &egui::Context, confirm: &EndConfirm) {
+    if confirm.ending() {
+        show_ending(ctx);
+    }
 }
 
 /// The Ending HUD's line.
@@ -247,9 +260,7 @@ mod tests {
             if confirm.is_open() {
                 got = show(ctx);
             }
-            if confirm.ending() {
-                show_ending(ctx);
-            }
+            show_over_stream(ctx, confirm);
         });
         out.textures_delta.clear();
         let painted = crate::shell::phone_shots::painted(&out);
@@ -289,6 +300,17 @@ mod tests {
             painted.iter().any(|t| t == ENDING),
             "the next frame does not say the Stream is ending: {painted:?}"
         );
+    }
+
+    #[test]
+    fn end_that_ended_nothing_shows_no_ending_state() {
+        let mut confirm = EndConfirm::default();
+        confirm.edge_menu_action(Action::Quit);
+        confirm.answer(Answer::End);
+        confirm.after_end(true);
+        assert!(confirm.ending());
+        confirm.after_end(false);
+        assert!(!confirm.ending());
     }
 
     #[test]

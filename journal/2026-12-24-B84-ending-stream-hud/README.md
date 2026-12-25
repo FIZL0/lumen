@@ -26,10 +26,13 @@ The next frame painted no text at all.
 
 - `EndConfirm` now remembers End was answered (`ending()`), and `end_confirm::show_ending` draws the Ending HUD:
   iOS 5's dark HUD with the large spinner and "Ending the Stream…" in the middle of the safe area.
-- `draw.rs` draws it on the Stream screen while `end_confirm.ending()` or `asked_to_end` is set. The Stream screen
-  closes (`end_stream`) when the session ends, and that takes the HUD with it.
-- Decision: the HUD shows for End Stream's desktop Key combo too (`asked_to_end`). The same thing went wrong there,
-  and the fix is the same line.
+- `draw.rs` calls `end_confirm::show_over_stream`, which draws the HUD while `end_confirm.ending()` is set. The test
+  calls the same function. The Stream screen closes (`end_stream`) when the session ends, and that takes the HUD with
+  it.
+- `end_confirm_answer` (actions.rs) clears `ending` when End ended nothing (no session, so `asked_to_end` stayed
+  false). Without that, the HUD would wait for a Stream screen that never closes.
+- Spec review: my first version also showed the HUD for End Stream's desktop Key combo (`asked_to_end`). The task did
+  not ask for that, so I took it out of this branch and filed it as a follow-up.
 
 ## Tried and dropped
 
@@ -60,4 +63,5 @@ centred, nothing is cut off, and it reads well on both.
   the same drawing code, run through egui offline. The person can try it: End Stream in the Edge menu, End, and the
   HUD should show until the Host list comes back.
 - A session that is already gone when End is answered (`session` None, only for a moment during a restart): `Quit`
-  does nothing then, as before, and the HUD would stay up until that restart's Stream ends. I did not change that.
+  still does nothing then, as before, and now no HUD shows either. `after_end` has a unit test, but the
+  `end_confirm_answer` call site has no test, because the shell has no test harness for `LumenApp`.
