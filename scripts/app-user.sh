@@ -7,6 +7,10 @@
 #   start            build lumen, start sway and the Test host, pair a fresh Client identity and open lumen's window
 #   start fresh      the same, but as on a first start: lumen has no settings, no Client identity and no Host. The
 #                    Test host is at 127.0.0.1:62989; type a pairing's PIN into it: scripts/test-host/pin.sh PIN
+#   start apollo     the same as start, but with the Apollo test host (start it first: scripts/apollo-host/up.sh)
+#                    in place of the Test host: for Apollo features (Clipboard sync, the App drop-down's apps).
+#                    It pairs a fresh Client named lumen-app-user, and stop unpairs it. No pasta namespace here,
+#                    see below; host stop|start|restart|forget are refused.
 #   input STEP...    send keys and mouse steps, in order:
 #       click:X,Y  rightclick:X,Y  doubleclick:X,Y  hover:X,Y     the screenshot's pixels (1920x1080)
 #       drag:X1,Y1,X2,Y2       press at the first point, let go at the second
@@ -32,6 +36,9 @@
 #
 # Only the Test host: lumen runs in a network namespace (pasta) in which nothing but the Test host's ports on
 # 127.0.0.1 exists, so no search or typed address reaches a real Host. It has no sound device either.
+# start apollo is the exception: the Apollo test host streams from windows-vm's Docker bridge address (its video
+# does not come through 127.0.0.1), which the namespace cannot reach, so lumen runs in the desktop's own network.
+# Its config holds only the Apollo test host, with the LAN and Tailscale searches off; a typed address would reach.
 #
 # Needs: what desktop-check.sh needs for Wayland (sway, grim, xkbcli, uv, docker), jq, pasta, a systemd user
 # session, wl-clipboard (for clipboard).
@@ -49,6 +56,8 @@ lumen="$root/target/release/lumen"
 export TEST_HOST_NAME=lumen-test-host-app
 export TEST_HOST_PORT="${TEST_HOST_PORT:-62989}"
 export TEST_HOST_LOG_LEVEL=debug
+apollo_state="${APOLLO_HOST_STATE:-$HOME/.local/share/lumen-apollo-host}"
+apollo_client=lumen-app-user # the name the Apollo test host gives start apollo's Client
 # shellcheck source=scripts/desktop-check/session.sh
 . "$here/desktop-check/session.sh"
 # shellcheck source=scripts/desktop-check/app-states.sh
@@ -73,19 +82,30 @@ windows() { sway_msg -t get_tree | jq '[.. | objects | select(.pid? != null)]'; 
 window_open() { windows | jq -e 'length > 0' >/dev/null; }
 
 start() {
-  case "$*" in "" | fresh) ;; *) fail "start takes nothing, or fresh" ;; esac
+  case "$*" in "" | fresh | apollo) ;; *) fail "start takes nothing, fresh or apollo" ;; esac
   need sway swaymsg grim xkbcli uv docker jq pasta systemd-run
   ! active || fail "a session is already running; stop it first (scripts/app-user.sh stop)"
+  local mode="${1:-test}"
+  if [ "$mode" = apollo ]; then
+    need curl
+    [ -f "$apollo_state/host.env" ] || fail "no Apollo test host here (start it with scripts/apollo-host/up.sh)"
+    # shellcheck disable=SC1091
+    . "$apollo_state/host.env"
+    curl -fsS -m 5 "http://127.0.0.1:$APOLLO_HOST_PORT/serverinfo" >/dev/null 2>&1 ||
+      fail "the Apollo test host does not answer: start it with scripts/apollo-host/up.sh"
+  fi
   mkdir -p "$out"
   say "building lumen"
   (cd "$root" && cargo build -q --release --locked -p lumen-app)
-  say "starting sway, the Test host and lumen"
+  if [ "$mode" = apollo ]; then say "starting sway and lumen, pairing with the Apollo test host"
+  else say "starting sway, the Test host and lumen"; fi
   rm -f "$out"/*.log
   systemd-run --user --quiet --collect --unit="$unit" --working-directory="$root" \
     -p RuntimeDirectory="$unit" -p RuntimeDirectoryMode=0700 -p RuntimeMaxSec=3h -p TimeoutStopSec=15 \
     -p StandardOutput="file:$out/service.log" -p StandardError="file:$out/service.log" \
-    -p ExecStopPost="\"$self\" _cleanup" \
-    --setenv=PATH="$PATH" --setenv=TEST_HOST_PORT="$TEST_HOST_PORT" "$self" _serve "$@"
+    -p ExecStopPost="\"$self\" _cleanup $mode" \
+    --setenv=PATH="$PATH" --setenv=TEST_HOST_PORT="$TEST_HOST_PORT" --setenv=APOLLO_HOST_STATE="$apollo_state" \
+    "$self" _serve "$@"
   for _ in $(seq 1 600); do
     if [ -e "$run/ready" ]; then
       say "lumen is open; look with: scripts/app-user.sh shot"
@@ -107,14 +127,22 @@ _serve() {
   start_sway
   start_device vpointer warp:960,540
   start_device vkbd -
-  start_host
-  # fresh: not even a lumen.toml, so every setting is lumen's own default.
-  [ "${1:-}" = fresh ] || pair_fresh "audio = false
+  local settings="audio = false
 discover_lan = false
 discover_tailscale = false"
   local p="$TEST_HOST_PORT" code=0 app
-  LUMEN_LOG=info pasta -q --splice-only -t none -u none \
-    -T "$((p - 5)),$p,$((p + 21))" -U "$((p + 9))-$((p + 11))" -- "$lumen" >"$out/lumen.log" 2>&1 &
+  if [ "${1:-}" = apollo ]; then
+    touch "$run/apollo"
+    pair_apollo "$settings"
+    # The desktop's own network: the bridge address is not in a pasta namespace (see the top of this file).
+    LUMEN_LOG=info "$lumen" >"$out/lumen.log" 2>&1 &
+  else
+    start_host
+    # fresh: not even a lumen.toml, so every setting is lumen's own default.
+    [ "${1:-}" = fresh ] || pair_fresh "$settings"
+    LUMEN_LOG=info pasta -q --splice-only -t none -u none \
+      -T "$((p - 5)),$p,$((p + 21))" -U "$((p + 9))-$((p + 11))" -- "$lumen" >"$out/lumen.log" 2>&1 &
+  fi
   app=$!
   for _ in $(seq 1 100); do window_open && break; kill -0 "$app" 2>/dev/null || break; sleep 0.2; done
   window_open || fail "lumen opened no window (log: $out/lumen.log)"
@@ -125,7 +153,35 @@ discover_tailscale = false"
   sleep infinity
 }
 
-_cleanup() { "$here/test-host/down.sh"; }
+# As pair_fresh, with the Apollo test host: lumen.toml with the [settings] lines $1, then a fresh Client identity
+# paired as $apollo_client. pin.sh then gives it every permission, but the live check's first launch can beat
+# that grant (403); the Pairing is saved by then, so a second live check needs no PIN.
+pair_apollo() {
+  local pin client
+  # shellcheck disable=SC1091
+  . "$apollo_state/host.env"
+  address="$APOLLO_HOST_ADDR:$APOLLO_HOST_PORT"
+  printf '[settings]\n%s\n' "$1" >"$cfg/lumen/lumen.toml"
+  pin="$(shuf -i 1000-9999 -n 1)"
+  LUMEN_PAIR_PIN="$pin" "$lumen" live-check "$address" --config "$cfg/lumen" --seconds 3 --no-audio \
+    >"$out/pair.log" 2>&1 &
+  client=$!
+  "$here/apollo-host/pin.sh" "$pin" "$apollo_client" >"$out/apollo-pin.log" 2>&1 ||
+    fail "the Apollo test host did not take the PIN (log: $out/apollo-pin.log)"
+  wait "$client" && return 0
+  "$lumen" live-check "$address" --config "$cfg/lumen" --seconds 3 --no-audio >>"$out/pair.log" 2>&1 ||
+    fail "pairing or the first Stream failed (log: $out/pair.log)"
+}
+
+# After the service: remove the Test host, or unpair start apollo's Client (its lines go to cleanup.log for stop).
+_cleanup() {
+  if [ "${1:-}" = apollo ]; then
+    "$here/apollo-host/unpair.sh" "$apollo_client" 2>&1 | tee "$out/cleanup.log"
+  else
+    rm -f "$out/cleanup.log"
+    "$here/test-host/down.sh"
+  fi
+}
 
 input() {
   lumen_open
@@ -173,14 +229,21 @@ shot() {
 stop() {
   if active; then
     ours || fail "the running session belongs to another worktree"
+    rm -f "$out/cleanup.log"
     systemctl --user stop "$unit.service"
+    [ ! -s "$out/cleanup.log" ] || cat "$out/cleanup.log"
   fi
   ! active || fail "the service $unit is still running"
   say "stopped"
 }
 
 case "${1:-}" in
-  start | input | window | clipboard | host | shot | stop | _serve | _cleanup) "$@" ;;
+  host)
+    running
+    [ ! -e "$run/apollo" ] || fail "host acts on the Test host; this session streams from the Apollo test host"
+    "$@"
+    ;;
+  start | input | window | clipboard | shot | stop | _serve | _cleanup) "$@" ;;
   *)
     sed -n '/^# Usage/,/^# start leaves/p' "$self" | sed '$d; s/^# \{0,1\}//'
     [ "${1:-}" = help ] || exit 2

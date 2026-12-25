@@ -339,10 +339,41 @@ bus and no sound device.
 Don't run it at the same time as `desktop-check.sh` in the same worktree: both use `scripts/test-host/state/`.
 
 Limits of this path: a restart (stop, then start) begins with a fresh config, so settings that survive a restart
-cannot be tried; no sound; no Apollo features (the Test host is Sunshine).
+cannot be tried; no sound; no Apollo features (the Test host is Sunshine), except with `start apollo` below.
 
 Shared code with `scripts/desktop-check.sh` is in `scripts/desktop-check/session.sh`, `vkbd.py`, `vpointer.py`.
 `scripts/desktop-check/app-states.sh` holds app-user.sh's own state commands: `window`, `clipboard`, `host`.
+
+### With the Apollo test host (`scripts/app-user.sh start apollo`)
+
+For Apollo features (Clipboard sync, an App drop-down with more than one app), an app-use task that has the
+Apollo test host (`--needs apollo`) runs:
+
+```sh
+scripts/apollo-host/up.sh             # start it first: start apollo refuses when its serverinfo does not answer
+scripts/app-user.sh start apollo
+scripts/app-user.sh shot              # and input, window, clipboard as above
+scripts/app-user.sh stop              # unpairs the Client
+scripts/apollo-host/down.sh
+```
+
+- It pairs a fresh Client identity with the Apollo test host as `lumen-app-user`: `lumen live-check` against
+  `APOLLO_HOST_ADDR:27989` from `host.env`, with `scripts/apollo-host/pin.sh` entering the PIN (and granting every
+  permission). When the live check's first launch beats that grant (403), it runs the live check once more,
+  already paired.
+- No Test host is started, and `host stop|start|restart|forget` are refused.
+- lumen runs in the desktop's own network, not in the pasta namespace: the Stream's video comes only through the
+  container's bridge address (172.17.0.x), which the namespace cannot reach. lumen.toml holds only the Apollo test
+  host, with sound and the LAN and Tailscale searches off, so lumen looks for no other Host. A typed address would
+  reach other computers, so type none.
+- `stop` (and the 3-hour end) unpairs every Client named `lumen-app-user` or `lumen-app-user (N)` with
+  `scripts/apollo-host/unpair.sh`, and prints what it unpaired. With the Apollo test host already stopped, the
+  Client stays paired: start it again and run `scripts/apollo-host/unpair.sh lumen-app-user`.
+- On the Host list the Apollo test host shows under the VM's Windows computer name. Its "..." menu's App
+  drop-down lists Desktop (default), Steam Big Picture and Virtual Display.
+
+Status: verified on 2026-12-24 (T124): `start apollo` paired and opened lumen, the Host list showed the Apollo test
+host, its App drop-down listed the three apps, `host stop` was refused, and `stop` unpaired `lumen-app-user`.
 
 ## Limits
 
