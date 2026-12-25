@@ -375,6 +375,20 @@ scripts/apollo-host/down.sh
 Status: verified on 2026-12-24 (T124): `start apollo` paired and opened lumen, the Host list showed the Apollo test
 host, its App drop-down listed the three apps, `host stop` was refused, and `stop` unpaired `lumen-app-user`.
 
+### Sound from the app (`APP_USER_SOUND=1`)
+
+`APP_USER_SOUND=1 scripts/app-user.sh start apollo` makes lumen play the Stream's sound (lumen.toml `audio = true`)
+into a PipeWire null sink of its own, `lumen-app-user-sound`. PipeWire's ALSA plugin is pointed at that sink, so the
+speakers never get the sound. `pw-record` records the sink's monitor to `target/app-user/sound.wav` (48 kHz, 16-bit,
+stereo) until `stop`, and `stop` unloads the sink. It needs `pactl` and `pw-record`. Without `APP_USER_SOUND`,
+nothing changes: no sound device, and `ALSA_CONFIG_PATH=/dev/null`. Then `scripts/tone-check.py FILE.wav HZ` (needs
+numpy) checks the WAV for a tone: a 100 ms window holds the tone when each channel is louder than -40 dBFS, its
+loudest frequency is within 1 % of HZ, and at least 0.9 of its energy is within 1 % of HZ plus the Hann window's
+20 Hz main lobe. Ten windows in a row pass. The band is wider than `audio_tone_live`'s exact Goertzel bin because the
+app's adaptive playback rate shifts pitch by up to 0.5 %; an exact-bin check lost up to half the tone's share on a
+1000 Hz tone that came out at 1000 to 1005 Hz. The loudest-frequency rule keeps a 1020 Hz control failing. Verified
+on 2026-12-25 (T133): see journal/2026-12-25-T133-app-sound-tone/README.md.
+
 ## Limits
 
 - No `/dev/uinput` is passed into the container, on purpose. Uinput devices would appear on this machine's real
