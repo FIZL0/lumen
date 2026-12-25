@@ -7,8 +7,8 @@
 # Apollo has no list of waiting requests: a PIN posted before the Client's request arrives is refused,
 # so this retries every second for up to APOLLO_PIN_WAIT seconds (default 60).
 # Then it gives that Client every permission (see grant_all), so a second Client can launch a Stream too.
-# A Client that launches the moment its pairing ends (audio_tone_live, clipboard_live) can still beat the grant
-# and get 403 on that first launch; its next run with the same pairing folder launches.
+# A Client that launches the moment its pairing ends can still beat the grant and get 403 on that first launch;
+# audio_tone_live and clipboard_live wait for the grant (up to 10 s) after a fresh pairing.
 # Exit 0 when Apollo accepted the PIN, 1 when it did not. Prints no PIN or password.
 set -euo pipefail
 

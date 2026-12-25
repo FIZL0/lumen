@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 use lumen_crypto::{AesKey, ClientIdentity};
 use lumen_proto::audio::{AudioEvent, AudioKey, receive_audio};
 use lumen_proto::control::{ControlConfig, ControlEvent, ControlStream};
-use lumen_proto::http::LaunchRequest;
+use lumen_proto::http::{HostError, LaunchReply, LaunchRequest};
 use lumen_proto::rtsp::{EncryptionFlags, StreamConfig, VideoCodec, setup_stream};
 use lumen_proto::video::{VideoConfig, receive_video_with_key};
 use lumen_proto::{HostClient, UniqueId, pair};
@@ -35,6 +35,9 @@ use tokio::sync::mpsc;
 const DEVICE: &str = "lumen-live-check";
 const HOST_CERT_FILE: &str = "host-cert.der";
 const CANCEL_TRIES: u32 = 4;
+/// How long a launch right after a fresh Pairing keeps trying again on 403, and how far apart.
+const FRESH_LAUNCH_WAIT: Duration = Duration::from_secs(10);
+const FRESH_LAUNCH_RETRY: Duration = Duration::from_secs(1);
 
 const WIDTH: u32 = 1280;
 const HEIGHT: u32 = 720;
@@ -189,12 +192,13 @@ async fn resolve(host: &str, port: u16) -> Result<IpAddr, String> {
 }
 
 /// A Client pinned to the Host: from the saved Pairing in `dir`, or by pairing with `pin` and saving it.
+/// The flag is true when this call paired.
 async fn pinned_client(
     host: &str,
     port: u16,
     dir: &Path,
     pin: Option<&String>,
-) -> Result<HostClient, String> {
+) -> Result<(HostClient, bool), String> {
     let cert_path = dir.join(HOST_CERT_FILE);
     let unpaired = HostClient::new(host, port, UniqueId::random()).map_err(|e| e.to_string())?;
     if cert_path.exists() {
@@ -211,6 +215,7 @@ async fn pinned_client(
         );
         return unpaired
             .pinned(&identity, &host_cert, info.https_port)
+            .map(|c| (c, false))
             .map_err(|e| e.to_string());
     }
     let Some(pin) = pin else {
@@ -227,7 +232,36 @@ async fn pinned_client(
     lumen_crypto::private_file::write_private(&cert_path, &paired.host_cert_der)
         .map_err(|e| format!("save {HOST_CERT_FILE}: {e}"))?;
     println!("paired; Host certificate saved");
-    Ok(paired.client)
+    Ok((paired.client, true))
+}
+
+/// `/launch`; right after a fresh Pairing, a 403 is tried again every [`FRESH_LAUNCH_RETRY`] up to
+/// [`FRESH_LAUNCH_WAIT`]. Apollo gives a newly paired Client only view and list, and the launch can come before
+/// `scripts/apollo-host/pin.sh` has granted it every permission.
+async fn launch(
+    client: &HostClient,
+    request: &LaunchRequest,
+    fresh_pairing: bool,
+) -> Result<LaunchReply, String> {
+    let deadline = Instant::now() + FRESH_LAUNCH_WAIT;
+    loop {
+        match client.launch(request).await {
+            Err(e) if fresh_pairing && is_forbidden(&e) && Instant::now() < deadline => {
+                println!(
+                    "launch: 403 right after pairing, the permission grant may not be in yet; trying again"
+                );
+                tokio::time::sleep(FRESH_LAUNCH_RETRY).await;
+            }
+            other => return other.map_err(|e| format!("launch: {e}")),
+        }
+    }
+}
+
+fn is_forbidden(e: &HostError) -> bool {
+    matches!(
+        e,
+        HostError::Status { code: 403, .. } | HostError::Http(403)
+    )
 }
 
 async fn connected_udp(ip: IpAddr, port: u16) -> Result<UdpSocket, String> {
@@ -406,7 +440,7 @@ async fn run(args: &[String]) -> Result<(), String> {
         return Err("the tone must be whole tens of Hz between 20 and 20000".into());
     }
     let ip = resolve(host, port).await?;
-    let client = pinned_client(host, port, Path::new(dir), rest.first()).await?;
+    let (client, fresh_pairing) = pinned_client(host, port, Path::new(dir), rest.first()).await?;
     let info = client.server_info().await.map_err(|e| e.to_string())?;
     if !info.paired {
         return Err(
@@ -425,10 +459,7 @@ async fn run(args: &[String]) -> Result<(), String> {
     let key_id = OsRng.next_u32() as i32;
     let mut request = LaunchRequest::new(app.id, WIDTH, HEIGHT, FPS, key.clone(), key_id);
     request.app_uuid = app.uuid.clone();
-    let reply = client
-        .launch(&request)
-        .await
-        .map_err(|e| format!("launch: {e}"))?;
+    let reply = launch(&client, &request, fresh_pairing).await?;
     println!(
         "launched {:?}; listening for a {tone_hz} Hz tone",
         app.title

@@ -36,7 +36,7 @@ use lumen_crypto::{AesKey, ClientIdentity};
 use lumen_decode::{Acceleration, Codec, DecodeError, DecoderConfig, EncodedFrame, VideoDecoder};
 use lumen_proto::audio::{AudioEvent, AudioKey, receive_audio};
 use lumen_proto::control::{ControlConfig, ControlEvent, ControlStream};
-use lumen_proto::http::{ClipboardRefusal, HostError, LaunchRequest};
+use lumen_proto::http::{ClipboardRefusal, HostError, LaunchReply, LaunchRequest};
 use lumen_proto::rtsp::{EncryptionFlags, StreamConfig, StreamSetup, VideoCodec, setup_stream};
 use lumen_proto::video::{FrameKind, VideoConfig, VideoEvent, receive_video_with_key};
 use lumen_proto::{HostClient, UniqueId, pair};
@@ -49,6 +49,9 @@ const HOST_CERT_FILE: &str = "host-cert.der";
 /// Time for the Host to register the Stream once the control stream is up.
 const SETTLE: Duration = Duration::from_millis(500);
 const CANCEL_TRIES: u32 = 4;
+/// How long the first requests after a fresh Pairing wait for the permission grant, and how far apart they try.
+const FRESH_GRANT_WAIT: Duration = Duration::from_secs(10);
+const FRESH_GRANT_RETRY: Duration = Duration::from_secs(1);
 
 const WIDTH: u32 = 1280;
 const HEIGHT: u32 = 720;
@@ -78,7 +81,8 @@ async fn resolve(host: &str, port: u16) -> Result<IpAddr, String> {
 }
 
 /// A Client pinned to the Host: from the saved Pairing in `dir`, or by pairing with `pin` and saving it.
-async fn pinned_client(host: &str, port: u16, dir: &Path, pin: Option<&String>) -> Result<HostClient, String> {
+/// The flag is true when this call paired.
+async fn pinned_client(host: &str, port: u16, dir: &Path, pin: Option<&String>) -> Result<(HostClient, bool), String> {
     let cert_path = dir.join(HOST_CERT_FILE);
     let unpaired = HostClient::new(host, port, UniqueId::random()).map_err(|e| e.to_string())?;
     if cert_path.exists() {
@@ -86,7 +90,7 @@ async fn pinned_client(host: &str, port: u16, dir: &Path, pin: Option<&String>) 
         let host_cert = std::fs::read(&cert_path).map_err(|e| format!("read {HOST_CERT_FILE}: {e}"))?;
         let info = unpaired.server_info_http().await.map_err(|e| e.to_string())?;
         println!("serverinfo (HTTP): {} {:?}", info.hostname, info.app_version);
-        return unpaired.pinned(&identity, &host_cert, info.https_port).map_err(|e| e.to_string());
+        return unpaired.pinned(&identity, &host_cert, info.https_port).map(|c| (c, false)).map_err(|e| e.to_string());
     }
     let Some(pin) = pin else {
         return Err(format!("no saved Pairing in {}: give a PIN to pair first", dir.display()));
@@ -97,7 +101,40 @@ async fn pinned_client(host: &str, port: u16, dir: &Path, pin: Option<&String>) 
     lumen_crypto::private_file::write_private(&cert_path, &paired.host_cert_der)
         .map_err(|e| format!("save {HOST_CERT_FILE}: {e}"))?;
     println!("paired; Host certificate saved");
-    Ok(paired.client)
+    Ok((paired.client, true))
+}
+
+/// Right after a fresh Pairing, wait up to [`FRESH_GRANT_WAIT`] for `scripts/apollo-host/pin.sh` to grant the
+/// new Client every permission: Apollo gives it only view and list, so until then a clipboard get answers 401
+/// (no clipboard permission) instead of 403 (no Stream).
+async fn wait_for_fresh_grant(client: &HostClient) {
+    let deadline = Instant::now() + FRESH_GRANT_WAIT;
+    while Instant::now() < deadline {
+        match client.clipboard_text().await {
+            Err(HostError::ClipboardRefused(ClipboardRefusal::NoPermission)) => {
+                println!("clipboard get right after pairing: no permission yet, waiting for the grant");
+                tokio::time::sleep(FRESH_GRANT_RETRY).await;
+            }
+            _ => return,
+        }
+    }
+}
+
+/// `/launch`; right after a fresh Pairing, a 403 is tried again every [`FRESH_GRANT_RETRY`] up to
+/// [`FRESH_GRANT_WAIT`], as the permission grant may not be in yet (see [`wait_for_fresh_grant`]).
+async fn launch(client: &HostClient, request: &LaunchRequest, fresh_pairing: bool) -> Result<LaunchReply, String> {
+    let deadline = Instant::now() + FRESH_GRANT_WAIT;
+    loop {
+        match client.launch(request).await {
+            Err(HostError::Status { code: 403, .. } | HostError::Http(403))
+                if fresh_pairing && Instant::now() < deadline =>
+            {
+                println!("launch: 403 right after pairing, the permission grant may not be in yet; trying again");
+                tokio::time::sleep(FRESH_GRANT_RETRY).await;
+            }
+            other => return other.map_err(|e| format!("launch: {e}")),
+        }
+    }
 }
 
 /// A clipboard get that the Host must refuse because this Client has no Stream.
@@ -425,12 +462,15 @@ async fn run(args: &[String]) -> Result<(), String> {
     };
     let port: u16 = port.parse().map_err(|_| "bad port")?;
     let ip = resolve(host, port).await?;
-    let client = pinned_client(host, port, Path::new(dir), rest.first()).await?;
+    let (client, fresh_pairing) = pinned_client(host, port, Path::new(dir), rest.first()).await?;
     let info = client.server_info().await.map_err(|e| e.to_string())?;
     if !info.paired {
         return Err("HTTPS serverinfo does not show PairStatus 1: pair again (delete host-cert.der)".into());
     }
 
+    if fresh_pairing {
+        wait_for_fresh_grant(&client).await;
+    }
     expect_no_stream(&client, "before the Stream").await?;
 
     let apps = client.app_list().await.map_err(|e| e.to_string())?;
@@ -441,7 +481,7 @@ async fn run(args: &[String]) -> Result<(), String> {
     let key_id = OsRng.next_u32() as i32;
     let mut request = LaunchRequest::new(app.id, WIDTH, HEIGHT, FPS, key.clone(), key_id);
     request.app_uuid = app.uuid.clone();
-    let reply = client.launch(&request).await.map_err(|e| format!("launch: {e}"))?;
+    let reply = launch(&client, &request, fresh_pairing).await?;
     println!("launched {:?}", app.title);
 
     let result = stream_and_clipboard(&client, ip, &reply.session_url, &key, key_id).await;
