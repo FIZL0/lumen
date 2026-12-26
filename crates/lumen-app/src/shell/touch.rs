@@ -1,7 +1,6 @@
 //! Touch on the phone Stream screen, in the Touch mode the settings pick:
 //!
-//! * Trackpad mode ([`lumen_input::Trackpad`]): the relative mouse, button and scroll packets a laptop
-//!   trackpad would send the Host. One finger moving moves the Host's pointer; a quick tap left-clicks; a long
+//! * Trackpad mode ([`lumen_input::Trackpad`]): the screen works as a laptop trackpad. One finger moving moves the Host's pointer; a quick tap left-clicks; a long
 //!   press holds the left button for a drag.
 //! * Direct touch ([`lumen_input::DirectTouch`]): the pointer jumps to the finger (absolute mouse packets);
 //!   a tap left-clicks there, moving drags, a long press right-clicks.
@@ -19,10 +18,14 @@
 //! from a two-finger scroll by [`lumen_input::Pinch`]) zoom the picture about the fingers, and moving them
 //! together while pinching pans it; nothing of a pinch reaches the Host. Taps and scrolls still do. The Fit
 //! picture action goes back to the fit. Touch passthrough leaves pinches to the Host. Zoomed in, Trackpad
-//! mode keeps the Host's pointer on screen: the zoom pans after it past an edge, a pointer a pinch left off
-//! screen comes back on the next move, and the Host's pointer is sent where lumen shows it (absolute
-//! positions instead of relative moves, so the Host's pointer speed cannot carry it off the shown part). While the
-//! soft keyboard is up all this holds at the fit too, for the part of the picture above the Keyboard toolbar.
+//! mode keeps the Host's pointer on screen: the zoom pans after it past an edge, and a pointer a pinch left off
+//! screen comes back on the next move. While the soft keyboard is up all this holds at the fit too, for the part
+//! of the picture above the Keyboard toolbar.
+//!
+//! The Host never says where its pointer is, so Trackpad mode puts it where lumen thinks it is: once when the
+//! Stream shows ([`TouchTrackpad::place_pointer`]), and with every move an absolute position instead of a relative
+//! move, which the Host would scale by its own desktop's size and pointer speed. The Host holds its pointer to its
+//! desktop, so lumen keeps it out of the black bars around one of another shape ([`TouchTrackpad::see_frame`]).
 //!
 //! Soft keyboard: while it is up, the picture is slid, at the same size, into the window above the Keyboard
 //! toolbar ([`TouchTrackpad::set_keyboard`]), with the Host's pointer in the middle as far as the picture's edges
@@ -32,6 +35,7 @@
 
 use std::time::{Duration, Instant};
 
+use lumen_decode::CpuFrame;
 use lumen_input::{
     Action, DirectConfig, DirectTouch, GestureMap, HostTouch, HostTouchPhase, MouseButton,
     TouchEvent, TouchPassthrough, TouchPhase, Trackpad, TrackpadConfig, TrackpadOutput,
@@ -40,6 +44,7 @@ use lumen_proto::input::{self as proto_input, InputPacket, MouseButton as HostBu
 use lumen_input::{Pinch, PinchConfig};
 use lumen_render::{Crop, Placement, Rotation, Slide, Zoom};
 
+use crate::black_bars::BlackBars;
 use crate::more_settings::TouchChoice;
 use crate::portrait;
 
@@ -359,9 +364,16 @@ pub struct TouchTrackpad {
     /// Host's pointer across the picture.
     stream_size: Option<(u32, u32)>,
     /// Where the Host's pointer is thought to be, as fractions of the drawn picture's width and height (window
-    /// axes); `None` until the first move. Direct touch puts it there. In Trackpad mode lumen mostly sends
-    /// relative moves, so this adds them up, held to the picture as the Host holds its pointer to its screen.
+    /// axes); `None` until lumen first puts it somewhere. Held to the Host's desktop, as the Host holds it.
     cursor: Option<(f64, f64)>,
+    /// Where the move just made asks the Host to put its pointer: [`Self::cursor`], or past it, in what looks like
+    /// a black bar. The Host holds a pointer out of a real bar; in a dark edge of its desktop the pointer goes on,
+    /// and shows that it is no bar.
+    aim: Option<(f64, f64)>,
+    /// The black bars around the Host's desktop in the Stream (Trackpad mode).
+    bars: BlackBars,
+    /// The Stream's size when [`Self::place_pointer`] last put the pointer somewhere.
+    placed: Option<(u32, u32)>,
     /// How the picture was turned when [`Self::cursor`] was last put in its window axes.
     cursor_turn: Rotation,
 }
@@ -453,6 +465,9 @@ impl TouchTrackpad {
             fit: None,
             stream_size: None,
             cursor: None,
+            aim: None,
+            bars: BlackBars::default(),
+            placed: None,
             cursor_turn: Rotation::None,
         }
     }
@@ -464,10 +479,45 @@ impl TouchTrackpad {
         self.stream_size = size.filter(|s| s.0 > 0 && s.1 > 0);
     }
 
-    /// Where the Host's pointer is thought to be, as fractions of the drawn picture: in Trackpad mode once it
-    /// moved and the Stream's size is known, in Direct touch once a finger put it somewhere.
+    /// Where the Host's pointer is thought to be, as fractions of the drawn picture: in Trackpad mode once
+    /// [`Self::place_pointer`] or a move put it there, in Direct touch once a finger did.
     pub fn cursor(&self) -> Option<(f64, f64)> {
         self.cursor
+    }
+
+    /// Looks for the Host's black bars in a picture of the Stream (Trackpad mode), to keep the pointer out of them.
+    pub fn see_frame(&mut self, frame: &CpuFrame) {
+        if !matches!(self.pad, Recogniser::Trackpad(_)) {
+            return;
+        }
+        self.bars.see(frame);
+        self.cursor = self.cursor.map(|at| self.on_desktop(at));
+    }
+
+    /// The point of the drawn picture nearest to `at` (fractions, window axes) that is on the Host's desktop.
+    fn on_desktop(&self, at: (f64, f64)) -> (f64, f64) {
+        let (mut bar_x, mut bar_y) = self.bars.share();
+        if self.cursor_turn.is_quarter() {
+            (bar_x, bar_y) = (bar_y, bar_x);
+        }
+        (at.0.clamp(bar_x, 1.0 - bar_x), at.1.clamp(bar_y, 1.0 - bar_y))
+    }
+
+    /// Trackpad mode, once the Stream shows: the packet that puts the Host's pointer in the middle of what is
+    /// shown, as lumen cannot know where it was. Again when the Stream comes back at another size, where the
+    /// pointer stays at its part of the picture. `None` when there is nothing to do; call it as often as you like,
+    /// after [`Self::set_picture`] and [`Self::set_stream_size`].
+    pub fn place_pointer(&mut self) -> Option<InputPacket> {
+        if self.stream_size.is_none() || self.placed == self.stream_size {
+            return None;
+        }
+        if self.cursor.is_none() {
+            // A move by nothing starts in the middle.
+            self.follow_cursor(0, 0);
+        }
+        let (x, y, w, h) = self.cursor_position(self.cursor?)?;
+        self.placed = self.stream_size;
+        Some(proto_input::mouse_position_packet(x, y, w, h))
     }
 
     /// Trackpad mode moved the Host's pointer by `(dx, dy)` Host pixels: follow it, and when it goes past the
@@ -488,24 +538,20 @@ impl TouchTrackpad {
         self.move_cursor(fit, window, (sw, sh), dx, dy)
     }
 
-    /// Where to put the Host's pointer when it moved while the picture is zoomed in or slid above the soft
-    /// keyboard (Trackpad mode): the absolute pointer position of [`Self::cursor`], as (x, y, width, height) on
-    /// the Stream, in its own axes, on a reference size as large as the picture is drawn. Then lumen sends this
-    /// instead of a relative move, so the Host's pointer is where the picture follows it whatever the Host's
-    /// pointer speed does to relative moves. `None` at the fit with no soft keyboard, outside Trackpad mode, or
-    /// before the Stream's size is known: then moves stay relative.
-    fn cursor_position(&self) -> Option<(i16, i16, i16, i16)> {
-        if !matches!(self.pad, Recogniser::Trackpad(_))
-            || (self.zoom.is_fit() && self.slide.is_none())
-            || self.stream_size.is_none()
-        {
+    /// The absolute pointer position that puts the Host's pointer at `(u, v)` of the drawn picture (Trackpad
+    /// mode), as (x, y, width, height) on the Stream, in its own axes, on a reference size as large as the picture
+    /// is drawn, or as the Stream when that is larger. Sent instead of a relative move, it puts the Host's pointer
+    /// where lumen thinks it is, whatever the Host's desktop size and pointer speed do to relative moves. `None`
+    /// outside Trackpad mode, or before the Stream's size is known: then moves stay relative.
+    fn cursor_position(&self, (u, v): (f64, f64)) -> Option<(i16, i16, i16, i16)> {
+        if !matches!(self.pad, Recogniser::Trackpad(_)) {
             return None;
         }
+        let (sw, sh) = self.stream_size?;
         let (fit, window) = self.fit?;
         if fit.width == 0 || fit.height == 0 {
             return None;
         }
-        let (u, v) = self.cursor?;
         let (_, _, w, h) = self.zoom.rect(&fit, window);
         // The pointer in the Stream's own axes, as fractions of it (the turn [`Self::move_cursor`] makes,
         // undone).
@@ -515,6 +561,8 @@ impl TouchTrackpad {
             Rotation::Half => ((1.0 - u, 1.0 - v), (w, h)),
             Rotation::Ccw90 => ((1.0 - v, u), (h, w)),
         };
+        // Drawn smaller than the Stream, the picture's own pixels are too coarse to reach every spot of it.
+        let (rw, rh) = if rw < f64::from(sw) { (f64::from(sw), f64::from(sh)) } else { (rw, rh) };
         let size = |v: f64| v.round().clamp(1.0, f64::from(i16::MAX));
         let (rw, rh) = (size(rw), size(rh));
         let at = |f: f64, r: f64| (f * r).round().clamp(0.0, r - 1.0) as i16;
@@ -561,10 +609,12 @@ impl TouchTrackpad {
             Rotation::Half => (-a, -b),
             Rotation::Ccw90 => (b, -a),
         };
-        let after = (
+        let aim = (
             (before.0 + du).clamp(0.0, 1.0),
             (before.1 + dv).clamp(0.0, 1.0),
         );
+        let after = self.on_desktop(aim);
+        self.aim = Some(aim);
         self.cursor = Some(after);
         if !moves {
             return false;
@@ -1008,8 +1058,7 @@ impl TouchTrackpad {
             match output {
                 TrackpadOutput::MouseMove { dx, dy } => {
                     result.zoomed |= self.follow_cursor(dx, dy);
-                    match self.cursor_position() {
-                        // Zoomed in: put the Host's pointer where the zoom follows it.
+                    match self.aim.take().and_then(|at| self.cursor_position(at)) {
                         Some((x, y, w, h)) => result
                             .packets
                             .push(proto_input::mouse_position_packet(x, y, w, h)),
@@ -1217,8 +1266,7 @@ mod tests {
             pad.set_picture(Some(fit), (1000, 1600));
             pad.set_stream_size(Some(STREAM));
             pad.zoom = Zoom::new(3.0, (0.5, 0.5));
-            pad.cursor = Some((0.45, 0.6));
-            let (x, y, w, h) = pad.cursor_position().expect("zoomed in Trackpad mode");
+            let (x, y, w, h) = pad.cursor_position((0.45, 0.6)).expect("zoomed in Trackpad mode");
             // The same spot as the picture's own mapping of that window point gives.
             let (rx, ry, rw, rh) = pad.zoom.rect(&fit, (1000, 1600));
             let view = StreamView::from(pad.zoom.apply(fit, (1000, 1600)));

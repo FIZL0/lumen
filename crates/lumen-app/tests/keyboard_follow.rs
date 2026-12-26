@@ -293,7 +293,7 @@ fn a_pointer_a_pinch_left_behind_the_keyboard_comes_back_on_the_next_move() {
 }
 
 #[test]
-fn with_the_keyboard_hidden_moves_at_the_fit_stay_relative() {
+fn with_the_keyboard_hidden_moves_at_the_fit_still_say_where_the_pointer_goes() {
     let phone = SIDEWAYS;
     let mut h = phone.handler();
     phone.keyboard_up(&mut h);
@@ -301,9 +301,11 @@ fn with_the_keyboard_hidden_moves_at_the_fit_stay_relative() {
     phone.keyboard_hides(&mut h, 60.0);
     h.touch_at(&touch(7, TouchPhase::Started, 900.0, 300.0), 50_000);
     let r = h.touch_at(&touch(7, TouchPhase::Moved, 900.0, 360.0), 50_010);
-    let got = r.packets.last().expect("a move");
-    let relative = proto_input::mouse_motion_packets(1, 1);
-    assert_eq!(got.bytes[..8], relative[0].bytes[..8], "{got:?}");
+    let (sent, drawn) = (sent_position(&r), h.cursor().unwrap());
+    assert!(
+        (sent.0 - drawn.0).abs() < 0.002 && (sent.1 - drawn.1).abs() < 0.002,
+        "sent {sent:?}, drawn at {drawn:?}"
+    );
 }
 
 #[test]
