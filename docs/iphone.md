@@ -219,7 +219,7 @@ Commands for `x86sim`:
 - Turn the device with `simbox native orientation <device> landscapeLeft` (or `portrait`). Screenshots stay upright, so
   rotate them -90.
 - `drag` and `long-press` take sideways points. `swipe` of the hide key worked with sideways pixels.
-- The undocked keyboard's hide key is at about 704,1032 (points, upright). Its Esc in the toolbar is at about 24,728.
+- On the iPad mini, the undocked keyboard's hide key is at about 704,1032 (points, upright). Its Esc in the toolbar is at about 24,728.
 
 ## Gotchas
 
