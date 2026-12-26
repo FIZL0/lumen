@@ -84,7 +84,8 @@ fn nal(out: &mut Vec<u8>, header: u8, rbsp: &[u8]) {
     }
 }
 
-/// The lowest level_idc from 4.2 up that allows `columns` x `rows` macroblocks at `fps` (H.264 table A-1).
+/// The first of levels 4.2, 5.1 and 5.2 that allows `columns` x `rows` macroblocks at `fps` (H.264 table A-1), else
+/// 6.2, the highest there is.
 fn level(columns: u32, rows: u32, fps: u32) -> u32 {
     // level_idc, the most macroblocks a frame and the most a second.
     const LEVELS: [(u32, u32, u32); 3] = [(42, 8_704, 522_240), (51, 36_864, 983_040), (52, 36_864, 2_073_600)];
