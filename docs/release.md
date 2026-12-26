@@ -14,5 +14,11 @@ rebuilds the FIZL0 sideloading source (https://fizl0.github.io/apps/source.json)
 `REPOS` in FIZL0/apps `build.sh`. AltStore and SideStore users can add the FIZL0 source, or lumen's own:
 `https://github.com/FIZL0/lumen/releases/latest/download/altstore-source.json`.
 
+In an agent-runner release task, only `agent-runner done` may push the task branch, and the release needs that
+commit on GitHub. So do a `--dry-run` first, then `done`, then at once the real run in the foreground (under a
+minute with a warm build), and check `gh release view vX.Y.Z` before `agent-runner finish`. In the background it is
+cut off when the session ends, which is how 0.2.3 was never published. If the upload fails, fix it
+and run the script again before `finish` (a half-made release shows as a Draft in `gh release list`).
+
 The IPA is unsigned and uses the bundle id `io.github.fizl0.lumen`. The source takes `minOSVersion` from
 `ios/project.yml`.
