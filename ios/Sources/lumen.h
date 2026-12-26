@@ -25,3 +25,7 @@ void lumen_soft_keyboard_height(float height, float seconds, int32_t curve);
 
 // The function the app calls to show (true) or hide (false) the soft keyboard. NULL removes it.
 void lumen_set_soft_keyboard_hook(void (*hook)(bool show));
+
+// The function the app calls when a Stream begins (true) and ends (false): in between, what a hardware keyboard types
+// is wanted too, with the soft keyboard hidden. NULL removes it.
+void lumen_set_hardware_keys_hook(void (*hook)(bool wanted));

@@ -1,7 +1,7 @@
 //! The soft-keyboard bridge: its queue, show/hide hook and reported height in one test, because they are
 //! process-wide state and tests in one binary run in parallel; and the height's slide by itself.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -56,6 +56,24 @@ fn queue_waker_and_visibility_hook() {
     assert!(soft_keyboard::take_height_changed());
     assert!(!soft_keyboard::take_height_changed());
     assert_eq!(soft_keyboard::height(Instant::now()), (336.0, false));
+}
+
+static HARDWARE_CALLS: Mutex<Vec<bool>> = Mutex::new(Vec::new());
+
+extern "C" fn hardware_hook(wanted: bool) {
+    HARDWARE_CALLS.lock().unwrap().push(wanted);
+}
+
+#[test]
+fn the_platform_hears_once_when_a_stream_wants_hardware_keys_and_once_when_not() {
+    soft_keyboard::set_hardware_keys_hook(Some(hardware_hook));
+    // Asked every turn of the event loop: before, during and after a Stream.
+    for wanted in [false, false, true, true, true, false, false] {
+        soft_keyboard::want_hardware_keys(wanted);
+    }
+    soft_keyboard::set_hardware_keys_hook(None);
+    soft_keyboard::want_hardware_keys(true);
+    assert_eq!(*HARDWARE_CALLS.lock().unwrap(), [true, false]);
 }
 
 #[test]
