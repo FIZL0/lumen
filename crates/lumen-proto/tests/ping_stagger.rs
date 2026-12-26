@@ -5,9 +5,10 @@
 //! whole length. Apollo reads only the first ping of each stream for the peer, so the Client sends its first
 //! audio ping well after its first video ping, and keeps pinging each port every [`PING_INTERVAL`].
 //!
-//! The test runs on paused time, so the times it measures are exact and do not depend on the machine's load.
+//! The test runs on paused time, so the times it measures do not depend on the machine's load. They are rounded
+//! up to the test's next look for pings, one every [`STEP`].
 //! Paused time jumps to the next timer whenever the runtime is idle, even while a datagram is still on its way
-//! over loopback (macOS delivers it a moment after the send). So the Host's sockets block the test's only
+//! over loopback (as seems to happen on macOS). So the Host's sockets block the test's only
 //! thread, which holds the clock until every ping sent so far has arrived ([`HostPort::collect`]).
 
 use std::time::Duration;
@@ -47,8 +48,9 @@ impl HostPort {
         (Self { socket, marker, pings: Vec::new() }, client)
     }
 
-    /// Records the pings sent before this call. Loopback keeps the order, so they have all arrived once the
-    /// marker has. Blocks the thread on purpose: paused time cannot move meanwhile.
+    /// Records the pings sent before this call. This counts on loopback keeping the order of datagrams from two
+    /// sockets to one port, so that they have all arrived once the marker has. Blocks the thread on
+    /// purpose: paused time cannot move meanwhile.
     fn collect(&mut self) {
         self.marker.send(MARKER).unwrap();
         let mut buf = [0u8; 64];
