@@ -191,6 +191,15 @@ Commands for `x86sim`:
 - `pinch 1032 2350 700 120 700` on the docked keyboard floats it.
 - `long-press X Y --ms 250` taps, in points.
 - `key` types. `x86sim type` finds no focused text field in lumen.
+- `pinch 1032 2130 100 600 700` on the floating keyboard docks it again (iPad Pro 13, pixels).
+- The keyboard remembers floating or docked between launches. Take a screenshot first.
+- Only the iPad mini preset (`ipad-mini`) of the two tried shows Undock, Split and Floating in a menu when its hide key
+  is held: `drag 703,1103 623,933 --hold 1500 --ms 600` (points) undocks it. The iPad Pro 13 showed no such menu.
+- lumen can crash in the Simulator during a Stream, in Apple's Simulator Metal driver. After a check, run
+  `app-state com.ryha.lumen` and confirm it says running before believing a missing key packet.
+- `x86sim log show --match TEXT --last 5m` reads the NSLog lines from Swift.
+- On the iPad mini, digits sent with `key` right after `key 'shift+;'` came out shifted. Type a port on the Soft
+  keyboard's number page.
 
 ## Gotchas
 
