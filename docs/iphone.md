@@ -187,6 +187,7 @@ The Host is a Test host at `127.0.0.1:<port>`. Do not pair with the person's own
 
 Commands for `x86sim`:
 
+- Call it as `~/.local/share/x86sim/x86sim.AppImage --phone <device> …`. The `cli/x86sim` beside it finds no devices.
 - `keyboard hardware connect|disconnect`: a hardware keyboard.
 - `pinch 1032 2350 700 120 700` on the docked keyboard floats it.
 - `long-press X Y --ms 250` taps, in points.
@@ -194,12 +195,18 @@ Commands for `x86sim`:
 - `pinch 1032 2130 100 600 700` on the floating keyboard docks it again (iPad Pro 13, pixels).
 - The keyboard remembers floating or docked between launches. Take a screenshot first.
 - Only the iPad mini preset (`ipad-mini`) of the two tried shows Undock, Split and Floating in a menu when its hide key
-  is held: `drag 703,1103 623,933 --hold 1500 --ms 600` (points) undocks it. The iPad Pro 13 showed no such menu.
+  is held: `drag 703,1103 623,933 --hold 1500 --ms 600` (points) undocks it, and
+  `drag 703,1103 623,983 --hold 1500 --ms 600` picks Split. The split keyboard's hide key is at 712,1090.
+  Its menu has Merge, Dock and Merge, and Floating: `drag 712,1090 632,1021 --hold 1500 --ms 600` picks Floating.
+  (Points, upright.) The iPad Pro 13 showed no such menu.
 - lumen can crash in the Simulator during a Stream, in Apple's Simulator Metal driver. After a check, run
   `app-state com.ryha.lumen` and confirm it says running before believing a missing key packet.
 - `x86sim log show --match TEXT --last 5m` reads the NSLog lines from Swift.
 - On the iPad mini, digits sent with `key` right after `key 'shift+;'` came out shifted. Type a port on the Soft
   keyboard's number page.
+- A boot that stalls at the Apple logo under heavy load: `shutdown`, then `boot` again once the load has dropped.
+- A key count: count `begin keyboard packet` in the Test host's `docker logs` after each tap; 2 per letter. It needs
+  the debug log (`docs/test-host.md`, "Checking input packets").
 
 ## Gotchas
 

@@ -1,31 +1,74 @@
-# T145 split and floating Soft keyboard: not checked yet
+# T145 split and floating Soft keyboard: checked in the Simulator
+
+## Result
+
+Passed on both. Checked in an iPad mini (A20 Pro) and an iPad Pro 13-inch (M5) Simulator, iPadOS 27.2, on this
+desktop. No product code changed. A real iPad is not checked.
+
+The app was built from this branch at d8aa8dd, with no code changes and no extra logging:
+`IOS_SDK=~/.local/share/hst-ios/iPhoneSimulator.sdk scripts/build-ios-linux.sh --simulator`.
+
+The Simulator streamed from the Test host of this worktree (port 55989, TEST_HOST_LOG_LEVEL=debug).
 
 ## Purpose
 
-Rerun B88's floating Soft keyboard check in the iPad Simulator with main's code as it is, since B88's runs had extra logging. Also try the iPad mini's Split keyboard, which nobody has tried.
+Rerun B88's floating Soft keyboard check in the iPad Simulator with main's code as it is, since B88's runs had extra
+logging. Also try the iPad mini's Split keyboard, which nobody had tried.
 
-## State
+## Check
 
-Not checked yet; waiting for the Simulator.
+After every tap, `x86sim app-state` said lumen was running. The pid was the same through each device's run. Each
+letter gave exactly 2 key packets, press and release (g is code 8047, h is 8048). The letters show in the Host's
+terminal.
 
-## Build
+iPad mini, in order:
 
-The Simulator app was built from this branch at commit d8aa8dd, with no code changes and no extra logging: `IOS_SDK=~/.local/share/hst-ios/iPhoneSimulator.sdk scripts/build-ios-linux.sh --simulator` exited 0 and made target/ios-linux-sim/Lumen.app.
+- `g` docked: 2 packets.
+- Split chosen in the hide key's menu.
+- `h` on the right half: 2 packets.
+- `g` on the left half: 2 packets.
+- The hide key hid the split keyboard. One tap on the Keyboard toolbar's keyboard button brought it back, still split.
+- `h`: 2 packets.
+- Floating chosen in the menu.
+- `h` on the floating keyboard: 2 packets.
 
-The Simulator lock was held by another project's task (CO-F33a) before, during and after the build, so no device was created and no Test host was started.
+iPad Pro 13-inch:
 
-## Next
+- `g` docked: 2 packets.
+- Pinch floats it. `h`: 2 packets.
+- Pinch docks it. `g`: 2 packets.
+- The hide key hid it. One tap on the Keyboard toolbar's keyboard button brought it back.
+- `g`: 2 packets.
 
-- Take the lock as lumen-T145.
-- Create an iPad Pro 13 and an iPad mini device.
-- Start this worktree's Test host with TEST_HOST_LOG_LEVEL=debug on a port of its own, and pair.
-- In a Stream, tap letters on the docked, floating and split Soft keyboard. Each should give 2 key packets, with lumen still running.
-- Save screenshots in this folder.
+`ipad-mini.jpg`, left to right: `g` docked, `h` and `g` on the split keyboard, the split keyboard back after hiding,
+`h` floating.
+
+`ipad-pro-13.jpg`, left to right: `g` docked, `h` floating, `g` docked again, hidden, `g` after it came back.
+
+## Found, not fixed
+
+On the iPad mini, the split keyboard comes up near the bottom of the screen. It covers most of the Keyboard toolbar,
+which sits at the bottom of the window. Only two arrow buttons show between the halves (seen in `ipad-mini.jpg`).
+Esc, Tab, Ctrl and the keyboard button are out of reach until the keyboard is moved or hidden. This is out of scope
+for T145. It is filed as B93. Whether dragging the split keyboard up uncovers the toolbar was not tried.
+
+## Tried and failed
+
+- The first session found the Simulator locked by another project's task, and waited for it.
+- The iPad mini's first boot stalled at the Apple logo while the desktop's load average was over 90 (16 CPUs). Shutdown
+  and boot again worked at once, when the load had dropped.
+- `x86sim`, called as `app/0.18.0/cli/x86sim`, says "no device". `~/.local/share/x86sim/x86sim.AppImage --phone NAME`
+  works.
 
 ## Not verified
 
-Everything in the check (docked, floating, split), because the Simulator was busy.
+- A real iPad.
+- The undocked but unsplit keyboard. B88 ran it, with logging. It was not rerun here.
+- The Split keyboard sideways.
+- Dragging the split keyboard.
 
 ## Left in place
 
-Nothing.
+Nothing. Both devices were deleted, the Test host and its state were removed, and the Simulator lock was given back.
+iFizBox's own device `ifizbox` was running before the run. It was found off during the run (cause unknown), and was
+booted again.
