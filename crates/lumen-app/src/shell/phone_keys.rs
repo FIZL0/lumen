@@ -119,6 +119,7 @@ impl LumenApp {
         // The system hid the soft keyboard by itself (Android's back key, iOS's swipe down): the toolbar follows.
         // Reports from outside a Stream (lumen's own text fields) are drained and dropped.
         if soft_keys::PHONE {
+            crate::soft_keyboard::want_hardware_keys(matches!(self.screen, Screen::Stream(_)));
             if let Some(w) = &self.win {
                 soft_keys::follow_height(&w.window);
             }
@@ -140,7 +141,7 @@ impl LumenApp {
             }
         }
         if let Screen::Stream(s) = &self.screen
-            && s.soft_keys.keys.soft_keyboard_shown()
+            && s.soft_keys.takes_text()
         {
             let typed = soft_keys::take_typed(event_loop);
             self.soft_key_typed(typed);

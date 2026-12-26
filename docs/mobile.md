@@ -211,12 +211,16 @@ blocks), not FFmpeg's `videotoolbox` hwaccel, because iOS has no FFmpeg at all. 
   responder to show the keyboard and resigned to hide it, whose delegate forwards `insertText:` /
   `deleteBackward` to Rust as callbacks. Built in `ios/Sources/KeyboardBridge.swift`: `lumen_soft_key_text(ptr,
   len)`, `lumen_soft_key_backspace()`, `lumen_soft_keyboard_height` (reports `keyboardWillChangeFrame` with its duration
-  and curve, so the toolbar slides with the keyboard; B39), and `lumen_set_soft_keyboard_hook` for Rust's
-  show/hide request (`crates/lumen-app/src/soft_keyboard.rs`).
+  and curve, so the toolbar slides with the keyboard; B39), `lumen_set_soft_keyboard_hook` for Rust's
+  show/hide request, and `lumen_set_hardware_keys_hook` for the hardware keyboard request (both in
+  `crates/lumen-app/src/soft_keyboard.rs`).
   Same extra-keys row as Android: the egui Keyboard toolbar, one full-width row on top of the soft keyboard at the bottom of the Stream screen (B39), not an `inputAccessoryView`.
-- Hardware keyboards: `UIPress`/`pressesBegan` carries `UIKey.keyCode` (HID usage). winit forwards these as
-  `KeyboardInput` with `PhysicalKey` on 0.30, so the shared mapping works; check Caps Lock, Cmd and Globe
-  (Globe is eaten by iOS). Return a non-handled result for system shortcuts only.
+- Hardware keyboards: winit 0.30's iOS view has no `pressesBegan`, so `UIPress` never reaches Rust, and its
+  `UIKeyInput` characters have `PhysicalKey::Unidentified`, so the `shell/keys.rs` mapping cannot use them. lumen
+  does not use that path. Hardware keys arrive as text through the same hidden text field as the Soft keyboard:
+  during a Stream the field keeps the focus, also with the Soft keyboard hidden, and an empty view stands in for
+  the keyboard (`lumen_set_hardware_keys_hook`). Tested in the Simulator: text, Return and Backspace arrive, and a
+  held letter repeats as presses. Tab, arrows, Esc and Ctrl chords do not arrive (Cmd chords not tested). Globe is eaten by iOS.
 - Mouse/trackpad on iPad: `UIHoverGestureRecognizer`, `UIPointerInteraction`; winit gives `CursorMoved`. Pointer
   lock (`UIPointerLockState`) needs `prefersPointerLocked` on the view controller: this goes in the Swift host.
 

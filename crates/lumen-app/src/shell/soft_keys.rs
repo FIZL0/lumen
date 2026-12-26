@@ -65,6 +65,12 @@ impl SoftKeys {
         }
     }
 
+    /// Whether typed text is for the Host now. On iOS a hardware keyboard's comes with the soft keyboard hidden
+    /// too; elsewhere text then is a leftover of the soft keyboard's.
+    pub fn takes_text(&self) -> bool {
+        cfg!(target_os = "ios") || self.keys.soft_keyboard_shown()
+    }
+
     /// Text the soft keyboard typed, or its delete key.
     pub fn typed(&mut self, typed: SoftKey, kb: &mut HostKeyboard) -> Vec<InputPacket> {
         match typed {

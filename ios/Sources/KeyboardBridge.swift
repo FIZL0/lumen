@@ -1,7 +1,8 @@
 // The soft-keyboard bridge. winit's iOS view cannot bring up the keyboard, so a hidden text field does:
 // it becomes first responder to show the keyboard and resigns to hide it, and forwards what is typed to Rust
 // (lumen_soft_key_text, lumen_soft_key_backspace). The Rust shell asks for it through the hook registered
-// in `install`.
+// in `install`. winit's view takes no hardware keys either, so during a Stream the field keeps the focus while the
+// keyboard is hidden, with an empty view in the keyboard's place, and what a hardware keyboard types comes the same way.
 
 import UIKit
 
@@ -20,12 +21,27 @@ final class KeyCaptureField: UITextField, UITextFieldDelegate {
         smartInsertDeleteType = .no
         keyboardType = .default
         returnKeyType = .default
+        leadingGroups = inputAssistantItem.leadingBarButtonGroups
+        trailingGroups = inputAssistantItem.trailingBarButtonGroups
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not used")
     }
+
+    /// Whether focus brings up the keyboard, or nothing (the field then only takes a hardware keyboard's keys).
+    var showsKeyboard = true {
+        didSet {
+            inputView = showsKeyboard ? nil : UIView(frame: .zero)
+            // Else an iPad draws its undo and paste bar where the keyboard would be.
+            inputAssistantItem.leadingBarButtonGroups = showsKeyboard ? leadingGroups : []
+            inputAssistantItem.trailingBarButtonGroups = showsKeyboard ? trailingGroups : []
+        }
+    }
+    /// iOS's own buttons of that bar, for when the keyboard shows again.
+    private var leadingGroups: [UIBarButtonItemGroup] = []
+    private var trailingGroups: [UIBarButtonItemGroup] = []
 
     override func deleteBackward() {
         lumen_soft_key_backspace()
@@ -43,6 +59,10 @@ final class KeyCaptureField: UITextField, UITextFieldDelegate {
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
         KeyCaptureField.send("\n")
         return false
+    }
+
+    func textFieldDidEndEditing(_ textField: UITextField) {
+        KeyboardBridge.focusLost()
     }
 
     static func send(_ text: String) {
@@ -90,12 +110,30 @@ final class KeyboardPlaceView: UIView {
 enum KeyboardBridge {
     private static var field: KeyCaptureField?
     private static var place: KeyboardPlaceView?
+    /// The Soft keyboard is asked for.
+    private static var softKeyboard = false
+    /// A Stream is up: a hardware keyboard's keys are wanted, also with the Soft keyboard hidden.
+    private static var hardwareKeys = false
+    /// The bridge itself is moving the focus.
+    private static var movingFocus = false
 
-    /// Register the show/hide hook with Rust. Call before `lumen_main`.
+    /// Register the hooks with Rust. Call before `lumen_main`.
     static func install() {
         lumen_set_soft_keyboard_hook { show in
             // Rust may ask from any thread; UIKit is main-thread only.
-            DispatchQueue.main.async { KeyboardBridge.setVisible(show) }
+            DispatchQueue.main.async {
+                KeyboardBridge.softKeyboard = show
+                KeyboardBridge.updateFocus()
+            }
+        }
+        lumen_set_hardware_keys_hook { wanted in
+            DispatchQueue.main.async {
+                KeyboardBridge.hardwareKeys = wanted
+                // The Stream's Soft keyboard ends with it. Rust does not ask when iOS had hidden it and left the focus.
+                if !wanted { KeyboardBridge.softKeyboard = false }
+                // A Soft keyboard that is up takes them already.
+                if !KeyboardBridge.softKeyboard { KeyboardBridge.updateFocus() }
+            }
         }
         // Tell Rust when the keyboard comes and goes, also when the person hides it (swipe down, the hide key),
         // so the Keyboard toolbar does not go on thinking it is shown.
@@ -103,7 +141,8 @@ enum KeyboardBridge {
         center.addObserver(
             forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main
         ) { _ in
-            lumen_soft_keyboard_visible(true)
+            // iOS may post it for the empty view too.
+            if softKeyboard { lumen_soft_keyboard_visible(true) }
         }
         center.addObserver(
             // Did, not Will: a rotation or an undocked iPad keyboard can send a WillHide for a keyboard that stays.
@@ -131,7 +170,7 @@ enum KeyboardBridge {
     /// undocked, iOS posts DidHide and no DidShow, with the focus kept; the hide key takes the focus away. The
     /// notification's frame cannot tell: some of those DidHides put a floating keyboard below the screen.
     private static func upOnPad() -> Bool {
-        isPad && field?.isFirstResponder == true
+        isPad && softKeyboard && field?.isFirstResponder == true
     }
 
     private static var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
@@ -184,23 +223,42 @@ enum KeyboardBridge {
         place = view
     }
 
-    static func setVisible(_ show: Bool) {
-        if show {
-            guard let window = keyWindow() else { return }
-            let field = self.field ?? KeyCaptureField(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
-            if field.superview !== window {
-                field.removeFromSuperview()
-                window.addSubview(field)
-            }
-            self.field = field
-            followUndocked(in: window)
-            // The person hid the keyboard while the field kept focus: becomeFirstResponder alone does nothing.
-            if field.isFirstResponder {
-                field.resignFirstResponder()
-            }
-            field.becomeFirstResponder()
-        } else {
+    /// Gives the field the focus, with or without the keyboard, or takes it away, as Rust last asked.
+    private static func updateFocus() {
+        movingFocus = true
+        defer { movingFocus = false }
+        guard softKeyboard || hardwareKeys else {
             field?.resignFirstResponder()
+            return
+        }
+        guard let window = keyWindow() else { return }
+        let field = self.field ?? KeyCaptureField(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+        if field.superview !== window {
+            field.removeFromSuperview()
+            window.addSubview(field)
+        }
+        self.field = field
+        if softKeyboard { followUndocked(in: window) }
+        // The person hid the keyboard while the field kept focus, or the field takes hardware keys only until now:
+        // becomeFirstResponder alone does nothing.
+        if field.isFirstResponder {
+            field.resignFirstResponder()
+        }
+        field.showsKeyboard = softKeyboard
+        field.becomeFirstResponder()
+    }
+
+    /// The field lost the focus. When iOS took it (the hide key), the Soft keyboard is gone; a Stream still wants
+    /// a hardware keyboard's keys, so the field takes the focus back without it.
+    static func focusLost() {
+        guard !movingFocus else { return }
+        if softKeyboard {
+            softKeyboard = false
+            // Now, as taking the focus back may keep iOS from posting DidHide.
+            lumen_soft_keyboard_visible(false)
+        }
+        DispatchQueue.main.async {
+            if hardwareKeys, field?.isFirstResponder != true { updateFocus() }
         }
     }
 
