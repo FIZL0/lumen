@@ -45,7 +45,7 @@ phone at once. iFizBox's runner lists the same phone as its own `iphone15` tool.
 lock.
 
 An agent that holds the phone runs `scripts/iphone-check.sh` with `IPHONE_ME=<its task id>`. Then the busy line
-names the task. The iPhone checks to run are listed in `docs/checks.md`.
+names the task, as `lumen-<its task id>`. The iPhone checks to run are listed in `docs/checks.md`.
 
 Settings: `IPHONE_UI`, `IFIZBOX_15_RIG` and `IFIZBOX_15_UDID` as for `iphone-check.sh`. `IPHONE_WDA` is the
 WebDriverAgent address that this check alone probes (default `http://127.0.0.1:8100`; `iphone-check.sh` always
@@ -98,8 +98,9 @@ Run `scripts/iphone-check.sh [build|sign|host|phone|all]`. The default is `all`.
 
 To drive the phone by hand with the same helpers (`tap`, `shot`, `ocr`, `wait_word`, `u` for `ui-15.sh`, and
 `host_log SINCE`, the Test host's log since that time in seconds since the epoch),
-take the lock with `ui-15.sh lock <task id>`, set `IPHONE_ME` to that id, and source the script in bash:
-`. scripts/iphone-check.sh`. Sourced, it runs no step and leaves the lock alone. T56 ran the iPhone group of
+set `IPHONE_ME` to your task id, source the script in bash (`. scripts/iphone-check.sh`), and take the lock with
+`phone_lock`. Give it back with `"$ui" unlock "$me"`. Sourced, it runs no step and leaves the lock alone. Do not take the lock with `ui-15.sh lock` from a
+runner session: that marks it with the slot number (see Gotchas). T56 ran the iPhone group of
 `docs/checks.md` this way.
 
 ## Settings
@@ -115,7 +116,8 @@ Set these in the environment:
 - `IOS_BUNDLE_ID`: the bundle id that `build-ios-linux.sh` uses (default `com.ryha.lumen`).
 - `LUMEN_LOG`: lumen's log level on the phone (`error`, `warn`, `info`, `debug`, `trace`; default `debug`).
 - `IPHONE_UI`: the phone driver, iFizBox's `tools/ui-15.sh` (default `~/repos/iFizBox/tools/ui-15.sh`).
-- `IPHONE_ME`: the name the phone's lock is held under (default `lumen-iphone-check`).
+- `IPHONE_ME`: the task the phone's lock is held for (default `iphone-check`). The lock's owner is `lumen-` and this,
+  because another project may have a task with the same id.
 - `SIGNING_DIR`: the folder with `adhoc.mobileprovision`, `cert.p12` and `p12-password.txt` (default `~/sync/default/signing`).
 - `ZSIGN`: the zsign binary (default `~/.local/share/ifizbox-rig/zsign`).
 - `TEST_HOST_BIND`: the address the phone reaches the Host at (default: this machine's Tailscale IPv4).
@@ -195,4 +197,10 @@ Found on the phone:
   Full-size digits were misread (7469 as 7409).
 - "WebDriverAgent didn't answer" from `ui-15.sh`: the session that started WebDriverAgent may have ended and left its
   app stuck on the phone. `ui-15.sh up` sees it in the process list and starts no new one. With the phone's lock held,
-  run `ios --udid=<UDID> kill com.ryha.wda.xctrunner` in the rig folder, then `ui-15.sh <task id> up` (seen in B63a).
+  run `ios --udid=<UDID> kill com.ryha.wda.xctrunner` in the rig folder, then `ui-15.sh lumen-<task id> up` (seen in B63a).
+- lumen went to the background in mid-Stream, the app switcher showed, and later screenshots were all black (B87):
+  that was iFizBox's cleanup, not lumen. Its runner gives back every phone lock marked with the slot number of a
+  session that ended (`tools/ui-release.sh`), and lumen's slots have the same numbers. The cleanup goes Home, swipes
+  every app away and turns the screen off. `phone_lock` takes the lock with no slot number, so this cannot happen. The
+  device log tells: `Received request to open "com.apple.springboard" from testmanagerd`, then `killed from app
+  switcher`. When a run fails and its lock is gone, it says so.
