@@ -2,6 +2,8 @@
 //!
 //! Windows gives a UDP socket `ConnectionReset` (WSAECONNRESET) on its next receive after a datagram reached a
 //! closed port; Linux and macOS give an unconnected socket nothing. [`RefusingSocket`] plays Windows on every OS.
+//!
+//! It also plays a link that is down, where every OS refuses the send itself (B104).
 
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,11 +12,20 @@ use rusty_enet::{MTU_MAX, PacketReceived, SocketOptions};
 
 use super::*;
 
-/// A UDP socket that behaves as on Windows while `port_closed`: each datagram sent is refused, and the refusal
-/// comes back as an error from a later receive.
+/// How the socket reports a datagram that did not get through.
+#[derive(Clone, Copy)]
+enum Refusal {
+    /// As on Windows for a closed port: the send works, and a later receive gives `ConnectionReset`.
+    OnReceive,
+    /// As on a link that is down: the send itself fails with this error.
+    OnSend(io::ErrorKind),
+}
+
+/// A UDP socket that refuses each datagram sent while `port_closed`, in the way `refusal` says.
 struct RefusingSocket {
     udp: UdpSocket,
     port_closed: Arc<AtomicBool>,
+    refusal: Refusal,
     refusals: usize,
 }
 
@@ -28,7 +39,10 @@ impl Socket for RefusingSocket {
 
     fn send(&mut self, address: SocketAddr, buffer: &[u8]) -> io::Result<usize> {
         if self.port_closed.load(Ordering::Relaxed) {
-            self.refusals += 1;
+            match self.refusal {
+                Refusal::OnReceive => self.refusals += 1,
+                Refusal::OnSend(kind) => return Err(kind.into()),
+            }
             return Ok(buffer.len());
         }
         Socket::send(&mut self.udp, address, buffer)
@@ -43,9 +57,9 @@ impl Socket for RefusingSocket {
     }
 }
 
-/// Runs a control stream against a mock Host whose port is closed for `closed_for` (for good when `None`), and
-/// returns the first event within `wait` of the port closing, with how long after it came.
-fn first_event(closed_for: Option<Duration>, wait: Duration) -> Option<(ControlEvent, Duration)> {
+/// Runs a control stream against a mock Host whose port refuses datagrams, as `refusal` says, for `closed_for`
+/// (for good when `None`), and returns the first event within `wait` of that, with how long after it came.
+fn first_event(refusal: Refusal, closed_for: Option<Duration>, wait: Duration) -> Option<(ControlEvent, Duration)> {
     let host_socket = UdpSocket::bind("127.0.0.1:0").unwrap();
     let addr = host_socket.local_addr().unwrap();
     let stop_host = Arc::new(AtomicBool::new(false));
@@ -64,6 +78,7 @@ fn first_event(closed_for: Option<Duration>, wait: Duration) -> Option<(ControlE
     let socket = RefusingSocket {
         udp: UdpSocket::bind("127.0.0.1:0").unwrap(),
         port_closed: port_closed.clone(),
+        refusal,
         refusals: 0,
     };
     let config = ControlConfig { addr, connect_data: 0, key: AesKey::from_bytes([0x5a; 16]) };
@@ -93,7 +108,7 @@ fn first_event(closed_for: Option<Duration>, wait: Duration) -> Option<(ControlE
 
 #[test]
 fn a_refused_port_is_a_lost_link_not_a_disconnect() {
-    let (event, after) = first_event(None, PEER_TIMEOUT).expect("the lost link is reported before ENet's timeout");
+    let (event, after) = first_event(Refusal::OnReceive, None, PEER_TIMEOUT).expect("the lost link is reported before ENet's timeout");
     assert!(matches!(event, ControlEvent::Lost { .. }), "got {event:?} {after:?} after the port closed");
     // link_watch counts from the last datagram it heard, which can be a while before this thread saw the port close.
     assert!(after >= HOST_SILENT / 2, "link_watch decides, after its silence: got {after:?}");
@@ -101,6 +116,32 @@ fn a_refused_port_is_a_lost_link_not_a_disconnect() {
 
 #[test]
 fn a_port_refused_for_a_moment_keeps_the_stream() {
-    let event = first_event(Some(Duration::from_secs(1)), HOST_SILENT + Duration::from_secs(2));
+    let event = first_event(Refusal::OnReceive, Some(Duration::from_secs(1)), HOST_SILENT + Duration::from_secs(2));
     assert_eq!(event, None, "the Host answered again before link_watch gave it up");
+}
+
+#[test]
+fn a_link_that_refuses_sends_is_a_lost_link_not_a_disconnect() {
+    let refusal = Refusal::OnSend(io::ErrorKind::NetworkUnreachable);
+    let (event, after) = first_event(refusal, None, PEER_TIMEOUT).expect("the lost link is reported before ENet's timeout");
+    assert!(matches!(event, ControlEvent::Lost { .. }), "got {event:?} {after:?} after the link went down");
+    assert!(after >= HOST_SILENT / 2, "link_watch decides, after its silence: got {after:?}");
+}
+
+#[test]
+fn a_link_that_refuses_sends_for_a_moment_keeps_the_stream() {
+    let refusal = Refusal::OnSend(io::ErrorKind::NetworkUnreachable);
+    let event = first_event(refusal, Some(Duration::from_secs(1)), HOST_SILENT + Duration::from_secs(2));
+    assert_eq!(event, None, "the link came back before link_watch gave the Host up");
+}
+
+#[test]
+fn only_errors_of_the_link_count_as_a_lost_datagram() {
+    use io::ErrorKind::*;
+    for kind in [ConnectionReset, NetworkUnreachable, HostUnreachable, NetworkDown, AddrNotAvailable] {
+        assert!(is_link_error(&kind.into()), "{kind:?}");
+    }
+    for kind in [PermissionDenied, InvalidInput, NotConnected, Other] {
+        assert!(!is_link_error(&kind.into()), "{kind:?}");
+    }
 }
