@@ -46,6 +46,8 @@ impl LumenApp {
                         && (TOUCH_AS_TRACKPAD || super::phone_layout())
                     {
                         s.trackpad.see_frame(&frame);
+                        // A Stream of another size may have moved the part that shows, with its black bars.
+                        win.gpu.presenter.zoom = s.trackpad.zoom();
                     }
                     first_picture = self.connect.as_mut().is_some_and(|c| c.first_picture());
                     let new = (times, taken, Instant::now());

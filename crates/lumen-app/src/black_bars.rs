@@ -5,6 +5,10 @@
 //! A desktop that is black at its own edges looks the same. So the bars found are the widest the pictures so far
 //! allow: they shrink at once when anything (a window, the pointer) shows in them, and grow only after
 //! [`GROW_AFTER`] pictures that all allow it (the Host's desktop took another shape).
+//!
+//! When the Stream starts again at another size (the phone turned), the bars so far tell the desktop's shape, and so
+//! how wide its bars are now. They are taken where the first picture allows them: one picture alone may be dark at its
+//! edges, or all black.
 
 use lumen_decode::CpuFrame;
 
@@ -27,14 +31,36 @@ pub struct BlackBars {
     /// The same over the last `counted` pictures only.
     recent: Option<(u32, u32)>,
     counted: u32,
+    /// The bars the desktop would have at this size if it kept the shape it had in the Stream before.
+    expected: Option<(u32, u32)>,
 }
 
 impl BlackBars {
-    /// Looks at the next picture. One of another size starts over.
+    /// The size of the pictures seen, (0, 0) before the first.
+    pub fn size(&self) -> (u32, u32) {
+        self.size
+    }
+
+    /// The bars in a Stream of `size` around a desktop of the shape seen so far; `None` when none was seen.
+    fn expected_at(&self, size: (u32, u32)) -> Option<(u32, u32)> {
+        self.widest.or(self.expected)?;
+        let (bar_x, bar_y) = self.share();
+        let desktop = (
+            (f64::from(self.size.0) * (1.0 - 2.0 * bar_x)).max(1.0),
+            (f64::from(self.size.1) * (1.0 - 2.0 * bar_y)).max(1.0),
+        );
+        let (w, h) = (f64::from(size.0), f64::from(size.1));
+        let scale = (w / desktop.0).min(h / desktop.1);
+        let bar = |of: f64, desktop: f64| ((of - desktop * scale) / 2.0).round().max(0.0) as u32;
+        Some((bar(w, desktop.0), bar(h, desktop.1)))
+    }
+
+    /// Looks at the next picture. One of another size starts over, but for the desktop's shape.
     pub fn see(&mut self, frame: &CpuFrame) {
         let (w, h) = (frame.format.width, frame.format.height);
         if self.size != (w, h) {
-            *self = BlackBars { size: (w, h), ..BlackBars::default() };
+            let expected = self.expected_at((w, h));
+            *self = BlackBars { size: (w, h), expected, ..BlackBars::default() };
         }
         let whole = (w / 2, h / 2);
         let (mut x_bar, mut y_bar) = whole;
@@ -58,7 +84,12 @@ impl BlackBars {
             let (x, y) = bars.unwrap_or(whole);
             Some((x.min(x_bar), y.min(y_bar)))
         };
-        self.widest = narrower(self.widest);
+        // The first picture may only be dark where the bars seem wider than expected; narrower, the desktop took
+        // another shape.
+        let before = self.widest.or(self.expected.take().filter(|&(x, y)| {
+            x <= x_bar + MIN_BAR && y <= y_bar + MIN_BAR
+        }));
+        self.widest = narrower(before);
         self.recent = narrower(self.recent);
         self.counted += 1;
         if self.counted >= GROW_AFTER {
@@ -71,7 +102,7 @@ impl BlackBars {
     /// Black on all four sides is no Host's bars.
     pub fn share(&self) -> (f64, f64) {
         let part = |bar: u32, of: u32| f64::from(bar) / f64::from(of.max(1));
-        match self.widest {
+        match self.widest.or(self.expected) {
             Some((x, y)) if x > MIN_BAR && y <= MIN_BAR => (part(x, self.size.0), 0.0),
             Some((x, y)) if y > MIN_BAR && x <= MIN_BAR => (0.0, part(y, self.size.1)),
             _ => (0.0, 0.0),
