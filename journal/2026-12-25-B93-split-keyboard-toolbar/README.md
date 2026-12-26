@@ -31,8 +31,15 @@ packets: code 801B, actions 3 and 4, at 06:18:38 UTC on 2026-12-26. Action 3 is 
   Simulator crashes).
 - Split dragged up the screen: the toolbar goes to the bottom of the window, uncovered. Esc works.
 - Split dragged down until it docks: the toolbar is on top of it again.
-- The More keys panel row above the lifted toolbar was seen only on the first draft build. Its position in that case
-  was the same on the final build.
+- A split keyboard low on the screen, switched straight to Floating: the toolbar goes to the bottom.
+- The More keys panel opens above the lifted toolbar. With the keyboard dragged up, both rows fit under it, uncovered
+  (`after-more-keys.jpg`).
+
+The spec review asked about low split to Floating: an iPad may post only didChangeFrame there. So the bridge now also
+reports the height at didChangeFrame. That was the last change. On that build these were run again and passed: docked,
+Split, Esc (2 key packets, 801B, 07:25:13 UTC), hide and show, low split to Floating, More keys, drag up, drag down to
+dock. lumen did not crash in these runs (load average about 7). The pictures `after.jpg`, the Esc tap while the keyboard
+was dragged up and the one while it floated are from the build before it.
 
 ## Cause
 
@@ -68,9 +75,6 @@ both builds. Shutdown and boot fixed it. Those runs, and a run where the Simulat
 
 ## Not verified
 
-- PENDING (Simulator busy): the last change, reportHeight at didChangeFrame too, from the review. Everything above ran
-  on the build before it. To run, on `target/b93/after2.app` (or a new build): low split straight to Floating, and low
-  split hidden, then back: the toolbar must not stay in mid-screen. Then Split and Esc once more: 2 key packets.
 - A real iPad.
 - Landscape.
 - Undock without split. It is the same code path, and its frame is also as wide as the window.
