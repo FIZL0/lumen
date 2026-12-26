@@ -177,7 +177,7 @@ are taken as they are. Together they give back the typed string.
 ## iPad and iPhone Simulator on this desktop
 
 Build a Simulator app with `IOS_SDK=<an iPhoneSimulator SDK folder> scripts/build-ios-linux.sh --simulator`. It needs
-the Rust target `aarch64-apple-ios-sim` (`rustup target add aarch64-apple-ios-sim`).
+the Rust target `aarch64-apple-ios-sim` (`rustup target add aarch64-apple-ios-sim`). This desktop has an iPhoneSimulator SDK at `~/.local/share/hst-ios/iPhoneSimulator.sdk` (T155; B98 missed it).
 
 The Simulator belongs to iFizBox (its `docs/simulator.md`). Take its lock with `tools/ui-sim.sh lock lumen-<task id>`,
 with `AGENT_SLOT` unset. Use a device of your own: `simbox native create lumen-ipad --preset ipad-pro-13`, picked with
@@ -191,6 +191,7 @@ Commands for `x86sim`:
 - `keyboard hardware connect|disconnect`: a hardware keyboard.
 - `pinch 1032 2350 700 120 700` on the docked keyboard floats it.
 - `long-press X Y --ms 250` taps, in points.
+- Sideways, on the iPhone 18 Pro, the Keyboard toolbar's keyboard button is at `long-press 852,345 --ms 250` (keyboard hidden or not shown yet).
 - `key` types. `x86sim type` finds no focused text field in lumen.
 - `pinch 1032 2130 100 600 700` on the floating keyboard docks it again (iPad Pro 13, pixels).
 - The keyboard remembers floating or docked between launches. Take a screenshot first.

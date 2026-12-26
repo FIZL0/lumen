@@ -11,7 +11,7 @@ every one of the 77 is accounted for.
 
 T55 (2026-12-15) added the checks that landed since (F35 and F39 to F54a, T49, T53, B20) to these groups. The
 runner's own Try these by hand list now holds the checks under **On the runner's list** at the end (the newest
-count is the T114 paragraph there); everything else is here, and a task that unlocks a group (an iPhone rig, an Apollo Host) runs the group from this file.
+count is the T155 paragraph there); everything else is here, and a task that unlocks a group (an iPhone rig, an Apollo Host) runs the group from this file.
 
 Three queued tasks will let agents run whole groups without a person:
 
@@ -193,7 +193,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 
 ## On the runner's list
 
-The runner's Try these by hand list is what the T114 paragraph at the end of this section names. The numbered list below is the older one, from T55 and T60, kept for its history. Each of its items stands for a whole
+The runner's Try these by hand list is what the T155 paragraph at the end of this section names. The numbered list below is the older one, from T55 and T60, kept for its history. Each of its items stands for a whole
 group above (named after it), so whoever has the device works through that group. Phones and the Apollo Host are
 left off where an agent can run the check once its tool is back.
 
@@ -241,6 +241,8 @@ T109 (2026-12-22) cut the runner's list from 22 checks in 21 entries down to 6 c
 T114 (2026-12-22) cut the runner's list from 11 checks in 11 entries down to 6 checks in 6 entries, under its limit of ten. Merged: T107's check (on the person's own iPhone over Tailscale, on the network where a Stream once froze, the picture keeps changing or the too-slow line shows and it moves again within seconds; from B72) into T106's own-iPhone-over-Tailscale line. Moved to new check task T115 (iPhone 15 Pro rig): T110's sideways End confirm popup and Edge menu against the renderer's sideways pictures, and F77's App row on a phone. Moved to T59 (Apollo test host) by plan note: F77's App row against an Apollo Host. Moved to T75a (Mac) by plan note: T104's VideoToolbox with damaged frames on the Mac. Dropped as a duplicate: R59's Edge menu icons and phone keyboard on touch (T110 passed the Edge menu icons on the iPhone, typing is in the iPhone rig check, and the Android phone's Edge menu and Soft keyboard are in T74a and T74's rolled-up group). Kept unchanged: B7 speakers, F50 wake, F62 Windows, B39 iPad, T56 feel on own iPhone. The two rolled-up groups (T74's, T75's) are left as they were; the runner does not count them.
 
 T134 (2026-12-25) cut the runner's list from 10 checks to 6 and ran the checks agents can run. T129's LAN Stream from rycs passed, and B84's Ending box on the iPhone passed with the Test host paused. B7's Stream sound and test tone passed by machine; T135 fixes audio-check's timing after one failed run. Merged B83 into T56's own-iPhone line and B82's Windows copy into F62's Windows line. Queued B82 on X11 (T137) and macOS (T136). Filed B87 (the iPhone black screen after going to the background) and T138 (B39's keyboards in the iPad Simulator). Left B7 by ear, F50, F62, B39, T56 and T106, each with its reason. Journal: journal/2026-12-25-T134-by-hand-list.
+
+T155 (2026-12-26) cut the runner's list from 12 checks to 7. Passed and dropped: F79's File task in the UI lab, run for real into a throwaway agent-runner demo project (B2 was filed there); B98's pointer in view on a Host with another screen shape, in the iPhone 18 Pro Simulator (also F81a1's turn check); B87a, stale. Merged F81b and F81a1 into T56's own-iPhone line, B94 and B97 into F82, and B90 into one Windows computer line. Brought back Hyprland's Super and Alt+Tab (T75), the Windows computer line and the real iPad floating keyboard line: agent-runner moves a check into a setup task when it names a missing "... host", so write "computer", not "the Host" or "a Host", in a by-hand check. Left for a person: B7, F50, T56, T106, B90, F82 and T75, each with its reason. Filed B99 (the iPhone check script counts only relative mouse packets) and T157 (the iPhone 15 Pro runs). Journal: journal/2026-12-26-T155-by-hand-list.
 
 ## Already covered
 
@@ -303,6 +305,7 @@ T91 (2026-12-21) ran these on the iPhone 15 Pro, with the rig's WebDriverAgent w
 - B39's key row with a floating Soft keyboard and with a hardware keyboard on an iPad (T138, 2026-12-25): passed in the iPad Pro 13 Simulator, iPadOS 27.2, not on a real iPad. Journal: journal/2026-12-25-T138-ipad-keyboards-simulator/README.md.
 - B39's Keyboard toolbar row passed again on 2026-12-26 (T148), with B88's change in KeyboardBridge.swift: the keyboard half in the iPad Pro 13 Simulator, iPadOS 27.2 (sideways, at the bottom of lumen's window, which iPadOS had made smaller than the screen). Journal: journal/2026-12-26-T148-ipad-key-row-simulator/README.md.
 - Picture slide (F81a, F81a1, 2026-12-26) passed in the iPhone 18 Pro Simulator, iOS 27.2, upright and sideways, at the fit and at 2x, after a fix for a turned phone. A real iPhone is not checked. Journal: journal/2026-12-26-F81a1-picture-slide-simulator/README.md.
+- Pointer in view on a Host with another screen shape (B98, 2026-12-26, T155): passed in the iPhone 18 Pro Simulator, iOS 27.2, with a 1920x1080 Test host, upright at 2x with the Soft keyboard up, and sideways, where the Host's pointer stopped at the desktop's edge and was not in the black bar. Not on a real iPhone. Journal: journal/2026-12-26-T155-by-hand-list.
 - Frame rate at Match this screen: the log says screen_millihertz=120000 (fps=120), and the stats show 120 fps (F62, iPhone part).
 - Reduce Motion: with it on, three screenshots of the searching Host list are pixel-identical where the skeleton rows and the spinner are; with it off they differ (F64a).
 - A three-finger swipe up shows Stats in the first screenshot after it (B38b; Stream frames also redraw, so this does not prove the gesture's own redraw request).
