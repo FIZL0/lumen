@@ -157,7 +157,8 @@ impl LumenApp {
                             &s.refused,
                         );
                     }
-                    if s.hint_until.is_some() {
+                    // The UI lab can switch to the Phone layout while the hint is up.
+                    if s.hint_until.is_some() && !super::phone_layout() {
                         let prefix = overlay::combo_sheet::prefix_text(s.engine.bindings());
                         overlay::hint::show(&ctx, &prefix);
                     }

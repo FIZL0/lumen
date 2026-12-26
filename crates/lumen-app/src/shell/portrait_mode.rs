@@ -13,6 +13,11 @@ pub(super) fn explain_portrait(s: &mut Streaming, virtual_display: bool, window:
     }
 }
 
+/// Whether the Stream takes the window's shape, as a phone's does when it turns: on phones and in the Phone layout.
+pub(super) fn follows_device() -> bool {
+    portrait::follows_device() || super::phone_layout()
+}
+
 impl LumenApp {
     /// Follows a new `base` size or orientation (a window resize, a turned phone, Portrait mode turned on or
     /// off): when the size to ask the Host for stays the same (a Host that cannot turn its display), only the
@@ -29,7 +34,7 @@ impl LumenApp {
         let plan = s.portrait.plan(
             base,
             window,
-            portrait::follows_device(),
+            follows_device(),
             Strategy::for_host(&s.connected.info, virtual_display),
         );
         if plan.size == s.size && s.session.is_some() && s.restart_at.is_none() {
@@ -60,7 +65,7 @@ impl LumenApp {
                     .settings
                     .virtual_display_for(&s.connected.info.unique_id),
             );
-            let phone = portrait::follows_device();
+            let phone = follows_device();
             s.portrait = s
                 .portrait
                 .toggled(self.config.settings.portrait, window, phone, strategy);

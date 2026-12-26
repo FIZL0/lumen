@@ -50,6 +50,8 @@ To skip pairing, tick Paired already when you add the Fake Host.
 - The mouse acts as one finger.
 - The phone-only parts are on: touch as trackpad, the keyboard toolbar and the Edge menu.
 - Drag in from the left edge with the mouse to open the Edge menu.
+- The one-time Prefix hint, which names the Key combo prefix, does not show, and is not used up.
+- A Stream takes the window's shape, as on a phone held upright.
 
 ## Slow link
 
@@ -73,8 +75,8 @@ The Lab window says what agent-runner answered, or why filing failed.
 
 - The Fake Host sends no sound. It answers no Apollo Host commands and no clipboard requests.
 - The test pattern is always 512 x 288. In portrait it is letterboxed.
-- A few things still ask the build, not the layout, whether it is a phone (keep awake, the key combo prefix hint): in the
-  Phone layout they act as on the desktop.
+- Only platform behaviour still asks the build, not the layout, whether it is a phone (keep awake, the platform soft
+  keyboard, the system theme). In the Phone layout it acts as on the desktop.
 - Discovery probes only the saved and Fake Host addresses. There is no mDNS and no Tailscale.
 - The fixed-size phone window was checked in sway only. A tiling window manager may still tile it.
 - Not run on Windows or macOS. Both compile in scripts/check-targets.sh.
