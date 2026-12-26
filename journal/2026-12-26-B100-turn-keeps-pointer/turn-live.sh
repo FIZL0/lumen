@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # B100, live: the UI lab's Phone layout in a headless sway streams from a Test host with a 1280x1024 desktop; the
 # window turns (393x852, then 1920x884 fullscreen, and back) and the Host's pointer is read before and after.
-# Usage: turn-live.sh LUMEN_BINARY OUT_DIR     Needs sway, grim, jq, uv, docker. Nothing opens on the person's desktop.
+# Usage: HOST_AT=290,209 turn-live.sh LUMEN_BINARY OUT_DIR   (HOST_AT: the Test host on the Host list;
+# without it, only a picture of that list.) Needs sway, grim, jq, uv, docker. Nothing opens on the person's desktop.
 set -euo pipefail
 lumen="$(readlink -f "$1")"
 mkdir -p "$2"
@@ -51,10 +52,8 @@ shot hosts
 feed vpointer "warp:$HOST_AT click:272"
 sleep 8
 look 0-start
-# Swipes to the right and up, near T156's place.
-for _ in $(seq 1 "${SWIPES:-6}"); do
-  feed vpointer "warp:200,500 down:272 warp:230,480 warp:260,460 warp:290,440 warp:320,420 up:272 wait:700"
-done
+# One short swipe to the right and up: far from the corner, where the bug would not show.
+feed vpointer "warp:200,500 down:272 warp:208,496 wait:100 warp:216,492 wait:100 warp:224,488 wait:100 warp:232,484 wait:100 up:272 wait:700"
 look 1-upright
 turn enable
 look 2-sideways
