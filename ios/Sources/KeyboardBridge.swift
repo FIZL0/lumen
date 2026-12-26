@@ -264,8 +264,9 @@ enum KeyboardBridge {
     /// say where it is. Once a turn: a floating keyboard's frame is never the docked one either.
     private static func findAfterTurn(_ note: Notification) {
         guard upOnPad(), let window = keyWindow(), window.bounds.size != placedIn,
-            let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
+            let onScreen = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
         else { return }
+        let end = window.convert(onScreen, from: window.screen.coordinateSpace)
         let wide = abs(end.width - window.bounds.width) < 1
         // The turn ends with an empty frame along the bottom edge (undocked) or the old one moved down (split).
         // Any other empty frame comes while it still turns, too early to ask.

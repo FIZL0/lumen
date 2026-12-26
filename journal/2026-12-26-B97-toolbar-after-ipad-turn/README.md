@@ -71,6 +71,9 @@ edge) and docked: fine. Floating, turned both ways on the build with logging: fi
   uncovered.
 - A turn while lumen is in the background.
 - The cause of the SIGTRAP.
+- After the review, `findAfterTurn` converts the frame from screen to window coordinates, as `reportHeight` does. That
+  was compiled, not turned again in the Simulator: the logs show both frames equal at the end of a turn in full screen.
+  A lumen window smaller than the screen was not tried.
 
 ## Left in place
 
