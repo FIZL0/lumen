@@ -19,7 +19,7 @@
 #   LUMEN_MAC_DIR    build folder on the Mac, kept between runs for a faster build (default lumen-iphone-check)
 #   IPHONE_UI        the phone driver, iFizBox's tools/ui-15.sh (default ~/repos/iFizBox/tools/ui-15.sh);
 #                    it holds the phone's lock, starts go-ios and WebDriverAgent, taps, types and shoots
-#   IPHONE_ME        the name the phone's lock is held under (default lumen-iphone-check)
+#   IPHONE_ME        the task the phone's lock is held for (default iphone-check); the lock says lumen-<it>
 #   SIGNING_DIR      folder with adhoc.mobileprovision, cert.p12, p12-password.txt (default ~/sync/default/signing)
 #   ZSIGN            the zsign binary (default ~/.local/share/ifizbox-rig/zsign)
 #   TEST_HOST_BIND   the address the phone reaches the Host at (default: this machine's Tailscale IPv4)
@@ -39,7 +39,8 @@ shots="$out/shots"
 mac="${LUMEN_MAC:-mba}"
 mac_dir="${LUMEN_MAC_DIR:-lumen-iphone-check}"
 ui="${IPHONE_UI:-$HOME/repos/iFizBox/tools/ui-15.sh}"
-me="${IPHONE_ME:-lumen-iphone-check}"
+# Task ids repeat between projects, and a session gives back the locks under its own id: name the project too.
+me="lumen-${IPHONE_ME:-iphone-check}"
 signing="${SIGNING_DIR:-$HOME/sync/default/signing}"
 zsign="${ZSIGN:-$HOME/.local/share/ifizbox-rig/zsign}"
 bundle=com.ryha.lumen
@@ -49,7 +50,18 @@ host_name="${TEST_HOST_NAME:-lumen-test-host}"
 typed="lumen-iphone-$(date +%H%M%S)"
 
 say() { echo "== $*"; }
-fail() { echo "FAIL: $*" >&2; exit 1; }
+fail() {
+  echo "FAIL: $*" >&2
+  # Its lock given back under it, the phone was driven by someone else: Home, lumen closed, the screen off (B87).
+  if [ -n "$phone_locked" ] && [ "$("$ui" state 2>/dev/null | head -n 1)" != "$me" ]; then
+    echo "  $me no longer holds the phone's lock: another session took the phone during the run" >&2
+  fi
+  exit 1
+}
+phone_locked=
+# phone_lock: take the phone's lock, with no runner slot on it. iFizBox's runner gives back every lock marked with the
+# slot number of a session that ended, and lumen's slots have the same numbers: it closed lumen in mid-Stream (B87).
+phone_lock() { AGENT_SLOT='' "$ui" lock "$me" && phone_locked=1; }
 mkdir -p "$out" "$shots"
 
 # mac_answers: the Mac takes an ssh login within 10 s (it is off or away for days at a time).
@@ -317,7 +329,7 @@ phone() {
   # shellcheck disable=SC1091
   . "$here/test-host/state/host.env"
   port="$TEST_HOST_PORT"
-  "$ui" lock "$me" || fail "the iPhone is in use by another task"
+  phone_lock || fail "the iPhone is in use by another task"
   cleanup+=('"$ui" unlock "$me"')
   u wake
   say "installing lumen (a fresh install: no saved Hosts, no pairing)"
@@ -470,7 +482,7 @@ on_exit() {
 }
 trap on_exit EXIT
 
-# Sourced (`. scripts/iphone-check.sh`): only the helpers above (tap, shot, ocr, wait_word, u, host_log), for a
+# Sourced (`. scripts/iphone-check.sh`): only the helpers above (phone_lock, tap, shot, ocr, wait_word, u, host_log), for a
 # session that drives the phone by hand while it holds the lock itself.
 if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then trap - EXIT; set +euo pipefail; return 0; fi
 
