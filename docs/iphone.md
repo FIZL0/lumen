@@ -221,6 +221,8 @@ Commands for `x86sim`:
   rotate them -90.
 - `drag` and `long-press` take sideways points. `swipe` of the hide key worked with sideways pixels.
 - On the iPad mini, the undocked keyboard's hide key is at about 704,1032 (points, upright). Its Esc in the toolbar is at about 24,728.
+- On the iPhone 18 Pro, a turned device keeps the upright safe area, so the Dynamic Island covers Esc. This is not lumen's bug.
+- `pinch CX CY R1 R2 MS` takes pixels, e.g. `pinch 603 1310 200 400 800`, and zooms the Stream's picture to 2x, upright and sideways.
 
 ## Gotchas
 

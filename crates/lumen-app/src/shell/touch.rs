@@ -362,6 +362,8 @@ pub struct TouchTrackpad {
     /// axes); `None` until the first move. Direct touch puts it there. In Trackpad mode lumen mostly sends
     /// relative moves, so this adds them up, held to the picture as the Host holds its pointer to its screen.
     cursor: Option<(f64, f64)>,
+    /// How the picture was turned when [`Self::cursor`] was last put in its window axes.
+    cursor_turn: Rotation,
 }
 
 /// How close (a fraction of the shown part's width or height) the pointer may come to an edge of the shown
@@ -451,18 +453,15 @@ impl TouchTrackpad {
             fit: None,
             stream_size: None,
             cursor: None,
+            cursor_turn: Rotation::None,
         }
     }
 
     /// The Stream's size in Host pixels (`None` before the first frame): with it, a zoomed picture follows
-    /// the pointer in Trackpad mode.
+    /// the pointer in Trackpad mode. Another size (turning the phone starts the Stream again at one) leaves the
+    /// pointer at the same part of the picture, the best guess there is, as the Picture slide needs it.
     pub fn set_stream_size(&mut self, size: Option<(u32, u32)>) {
-        let size = size.filter(|s| s.0 > 0 && s.1 > 0);
-        if size != self.stream_size {
-            // Another Stream size: the Host's screen changed, and with it where its pointer is.
-            self.cursor = None;
-        }
-        self.stream_size = size;
+        self.stream_size = size.filter(|s| s.0 > 0 && s.1 > 0);
     }
 
     /// Where the Host's pointer is thought to be, as fractions of the drawn picture: in Trackpad mode once it
@@ -601,6 +600,13 @@ impl TouchTrackpad {
     pub fn set_picture(&mut self, fit: Option<Placement>, window: (u32, u32)) {
         self.fit = fit.map(|f| (f, window));
         if let Some((fit, window)) = self.fit {
+            if fit.rotation != self.cursor_turn {
+                // The picture is turned another way (Portrait mode): the pointer stays at its place in the Stream.
+                self.cursor = self
+                    .cursor
+                    .map(|at| from_stream_axes(fit.rotation, to_stream_axes(self.cursor_turn, at)));
+                self.cursor_turn = fit.rotation;
+            }
             self.view = Some(StreamView::from(self.slide.apply(self.zoom, fit, window)));
         } else {
             self.view = None;
@@ -1062,6 +1068,26 @@ fn host_button(b: MouseButton) -> HostButton {
         MouseButton::Left => HostButton::Left,
         MouseButton::Middle => HostButton::Middle,
         MouseButton::Right => HostButton::Right,
+    }
+}
+
+/// A point of the drawn picture (fractions, window axes), turned by `rotation`, in the Stream's own axes.
+fn to_stream_axes(rotation: Rotation, (u, v): (f64, f64)) -> (f64, f64) {
+    match rotation {
+        Rotation::None => (u, v),
+        Rotation::Cw90 => (v, 1.0 - u),
+        Rotation::Half => (1.0 - u, 1.0 - v),
+        Rotation::Ccw90 => (1.0 - v, u),
+    }
+}
+
+/// The reverse of [`to_stream_axes`].
+fn from_stream_axes(rotation: Rotation, (s, t): (f64, f64)) -> (f64, f64) {
+    match rotation {
+        Rotation::None => (s, t),
+        Rotation::Cw90 => (1.0 - t, s),
+        Rotation::Half => (1.0 - s, 1.0 - t),
+        Rotation::Ccw90 => (t, 1.0 - s),
     }
 }
 
