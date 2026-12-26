@@ -54,7 +54,39 @@ final class KeyCaptureField: UITextField, UITextFieldDelegate {
     }
 }
 
+/// An invisible view that iOS keeps in the place of an iPad's keyboard, undocked and split ones included, and that
+/// says when it moves.
+final class KeyboardPlaceView: UIView {
+    var moved: (() -> Void)?
+
+    init(in root: UIView) {
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        isHidden = true
+        translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(self)
+        let guide = root.keyboardLayoutGuide
+        guide.followsUndockedKeyboard = true
+        NSLayoutConstraint.activate([
+            leadingAnchor.constraint(equalTo: guide.leadingAnchor),
+            trailingAnchor.constraint(equalTo: guide.trailingAnchor),
+            topAnchor.constraint(equalTo: guide.topAnchor),
+            bottomAnchor.constraint(equalTo: guide.bottomAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    override var center: CGPoint { didSet { if center != oldValue { moved?() } } }
+    override func layoutSubviews() { super.layoutSubviews(); NSLog("B93 layoutSubviews %@", NSCoder.string(for: frame)) }
+    override var bounds: CGRect { didSet { if bounds != oldValue { moved?() } } }
+}
+
 enum KeyboardBridge {
+    private static var place: KeyboardPlaceView?
     private static var field: KeyCaptureField?
 
     /// Register the show/hide hook with Rust. Call before `lumen_main`.
@@ -120,6 +152,9 @@ enum KeyboardBridge {
         let takes = settled ? 0 : seconds
         let curve = (info[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.int32Value ?? 7
         lumen_soft_keyboard_height(Float(height), Float(gap), takes, curve)
+        let g = { NSCoder.string(for: window.rootViewController!.view.keyboardLayoutGuide.layoutFrame) + " view " + NSCoder.string(for: place?.frame ?? .null) }
+        NSLog("B93 guide now %@", g())
+        for t in [0.1, 0.5, 1.0] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { NSLog("B93 guide +%f %@", t, g()) } }
         NSLog("B93 settled=%d frame=%@ window=%@ focus=%d height=%f gap=%f", settled ? 1 : 0, NSCoder.string(for: frame), NSCoder.string(for: window.bounds), upOnPad() ? 1 : 0, height, gap)
     }
 
@@ -132,6 +167,14 @@ enum KeyboardBridge {
                 window.addSubview(field)
             }
             self.field = field
+            if isPad, let root = window.rootViewController?.view, place?.superview !== root {
+                place?.removeFromSuperview()
+                let place = KeyboardPlaceView(in: root)
+                place.moved = { [weak place] in
+                    NSLog("B93 place frame=%@ focus=%d", NSCoder.string(for: place?.frame ?? .null), upOnPad() ? 1 : 0)
+                }
+                self.place = place
+            }
             // The person hid the keyboard while the field kept focus: becomeFirstResponder alone does nothing.
             if field.isFirstResponder {
                 field.resignFirstResponder()
