@@ -5,43 +5,70 @@
 //! whole length. Apollo reads only the first ping of each stream for the peer, so the Client sends its first
 //! audio ping well after its first video ping, and keeps pinging each port every [`PING_INTERVAL`].
 //!
-//! The test runs on paused time, so the times it measures are exact and do not depend on the machine's load.
+//! The test runs on paused time, so the times it measures do not depend on the machine's load. They are rounded
+//! up to the test's next look for pings, one every [`STEP`].
+//! Paused time jumps to the next timer whenever the runtime is idle, even while a datagram is still on its way
+//! over loopback (as seems to happen on macOS). So the Host's sockets block the test's only
+//! thread, which holds the clock until every ping sent so far has arrived ([`HostPort::collect`]).
 
 use std::time::Duration;
 
 use lumen_proto::audio::receive_audio;
 use lumen_proto::video::{PING_INTERVAL, VideoConfig, receive_video_with_key};
-use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 /// The least time between the first video ping and the first audio ping that keeps them apart at the Host.
 const MIN_GAP: Duration = Duration::from_millis(100);
 
-/// A Host socket and a Client socket connected to it.
-async fn pair() -> (UdpSocket, UdpSocket) {
-    let host = UdpSocket::bind("127.0.0.1:0").await.unwrap();
-    let client = UdpSocket::bind("127.0.0.1:0").await.unwrap();
-    client.connect(host.local_addr().unwrap()).await.unwrap();
-    (host, client)
+/// How often the test looks for pings.
+const STEP: Duration = Duration::from_millis(10);
+
+/// What the test sends itself to learn that all earlier datagrams have arrived. Not a ping's length.
+const MARKER: &[u8] = b"marker";
+
+/// One of the Host's media ports, and when each ping arrived there.
+struct HostPort {
+    socket: std::net::UdpSocket,
+    marker: std::net::UdpSocket,
+    pings: Vec<Instant>,
 }
 
-/// The arrival times of the next `n` pings on `host`.
-async fn ping_times(host: &UdpSocket, n: usize) -> Vec<Instant> {
-    let mut buf = [0u8; 64];
-    let mut times = Vec::new();
-    while times.len() < n {
-        let len = host.recv(&mut buf).await.unwrap();
-        assert_eq!(len, 20, "a ping is the 16-byte payload and a 4-byte counter");
-        times.push(Instant::now());
+impl HostPort {
+    /// A Host port and a Client socket connected to it.
+    fn open() -> (Self, tokio::net::UdpSocket) {
+        let bind = || std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let (socket, marker, client) = (bind(), bind(), bind());
+        // Only reached when a marker is lost: fail instead of hanging.
+        socket.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        marker.connect(socket.local_addr().unwrap()).unwrap();
+        client.connect(socket.local_addr().unwrap()).unwrap();
+        client.set_nonblocking(true).unwrap();
+        let client = tokio::net::UdpSocket::from_std(client).unwrap();
+        (Self { socket, marker, pings: Vec::new() }, client)
     }
-    times
+
+    /// Records the pings sent before this call. This counts on loopback keeping the order of datagrams from two
+    /// sockets to one port, so that they have all arrived once the marker has. Blocks the thread on
+    /// purpose: paused time cannot move meanwhile.
+    fn collect(&mut self) {
+        self.marker.send(MARKER).unwrap();
+        let mut buf = [0u8; 64];
+        loop {
+            let len = self.socket.recv(&mut buf).expect("the marker arrives");
+            if &buf[..len] == MARKER {
+                return;
+            }
+            assert_eq!(len, 20, "a ping is the 16-byte payload and a 4-byte counter");
+            self.pings.push(Instant::now());
+        }
+    }
 }
 
 #[tokio::test(flavor = "current_thread", start_paused = true)]
 async fn first_audio_ping_leaves_well_after_first_video_ping() {
-    let (video_host, video_client) = pair().await;
-    let (audio_host, audio_client) = pair().await;
+    let (mut video_host, video_client) = HostPort::open();
+    let (mut audio_host, audio_client) = HostPort::open();
     let (video_tx, _video_rx) = mpsc::channel(8);
     let (audio_tx, _audio_rx) = mpsc::channel(8);
     let payload = Some([7u8; 16]);
@@ -57,10 +84,19 @@ async fn first_audio_ping_leaves_well_after_first_video_ping() {
     ));
     let audio = tokio::spawn(receive_audio(audio_client, None, payload, audio_tx));
 
-    let (video_times, audio_times) = tokio::join!(ping_times(&video_host, 3), ping_times(&audio_host, 3));
+    // Look halfway between the steps, never at the instant a ping is due: the clock only gets there once the
+    // receivers have sent what was due before.
+    let mut look = tokio::time::interval_at(start + STEP / 2, STEP);
+    while video_host.pings.len() < 3 || audio_host.pings.len() < 3 {
+        look.tick().await;
+        assert!(start.elapsed() < PING_INTERVAL * 4, "three pings on each port within four ping intervals");
+        video_host.collect();
+        audio_host.collect();
+    }
     video.abort();
     audio.abort();
 
+    let (video_times, audio_times) = (video_host.pings, audio_host.pings);
     let video_first = video_times[0] - start;
     let audio_first = audio_times[0] - start;
     assert!(
