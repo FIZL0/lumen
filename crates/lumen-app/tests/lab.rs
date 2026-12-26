@@ -3,7 +3,8 @@
 //! PIN), connects, and Streams its test pattern through the real Stream code into decoded frames.
 #![cfg(not(any(target_os = "ios", target_os = "android")))]
 
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use egui::epaint::MarginF32;
@@ -14,6 +15,7 @@ use lumen_app::lab::{HostKind, Lab, LabStore, Layout, NewHost, pattern::Pattern}
 use lumen_app::resolution::{self, ResolutionChoice};
 use lumen_app::session::{Session, SessionEvent, SessionSink, StreamRequest};
 use lumen_app::shell::lab_window::{DESKTOP_SIZE, Finger, PHONE_INSETS, PHONE_SIZE};
+use lumen_app::shell::net_runtime::{NetRuntime, QUIT_LIMIT};
 use lumen_app::shell::phone_shots::HostListRun;
 use lumen_app::shell::touch::TouchTrackpad;
 use lumen_decode::CpuFrame;
@@ -442,4 +444,33 @@ fn the_test_pattern_survives_packetizing() {
     assert_eq!(frames.len(), 1);
     assert_eq!(frames[0].data, frame);
     assert_eq!(frames[0].kind, lumen_proto::video::FrameKind::Idr);
+}
+
+/// B89: under Wine a Stream's receive tasks spin and never yield once their Fake Host is turned off, and closing the
+/// Lab window left lumen running. Quitting drops the shell's runtime, which must not wait for such a task.
+#[test]
+fn quit_returns_within_limit() {
+    let runtime = NetRuntime::new().unwrap();
+    let let_go = Arc::new(AtomicBool::new(false));
+    let (running, runs) = mpsc::channel();
+    let stop = let_go.clone();
+    runtime.spawn(async move {
+        running.send(()).unwrap();
+        while !stop.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    });
+    runs.recv_timeout(Duration::from_secs(10)).expect("the task runs");
+
+    let (quit, has_quit) = mpsc::channel();
+    let quitting = std::thread::spawn(move || {
+        drop(runtime);
+        let _ = quit.send(());
+    });
+    // The margin is for a busy machine.
+    let in_time = has_quit.recv_timeout(QUIT_LIMIT + Duration::from_secs(3));
+    // Let the task end either way, so that a failure does not hang the test.
+    let_go.store(true, Ordering::Relaxed);
+    quitting.join().unwrap();
+    assert!(in_time.is_ok(), "quitting still waits for a task that never yields");
 }

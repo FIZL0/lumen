@@ -36,6 +36,9 @@ mod keys;
 #[doc(hidden)]
 pub mod look_again;
 pub mod mobile;
+/// Public for tests/lab.rs only.
+#[doc(hidden)]
+pub mod net_runtime;
 mod phone_keys;
 mod portrait_mode;
 pub(crate) mod safe_area;
@@ -255,7 +258,7 @@ struct Window_ {
 }
 
 struct LumenApp {
-    runtime: tokio::runtime::Runtime,
+    runtime: net_runtime::NetRuntime,
     proxy: EventLoopProxy<UserEvent>,
     store: ConfigStore,
     config: AppConfig,
@@ -348,11 +351,7 @@ fn run_with(
     connect: Option<String>,
     lab: Option<LabStore>,
 ) -> Result<(), String> {
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .thread_name("lumen-net")
-        .build()
-        .map_err(|e| format!("tokio runtime: {e}"))?;
+    let runtime = net_runtime::NetRuntime::new().map_err(|e| format!("tokio runtime: {e}"))?;
     let config = store.load().map_err(|e| e.to_string())?;
     // Keep the client id from the first start.
     store.save(&config).map_err(|e| e.to_string())?;
