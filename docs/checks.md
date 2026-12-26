@@ -48,7 +48,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 
 ## iPad (a real one; none is attached to any machine here)
 
-- Needs a person: typing on the floating Soft keyboard of a real iPad in a Stream, every letter reaching the Host (B88, T142). Use a version after 0.2.4, since 0.2.4 lacks B88's fix. No iPad here can be driven: it needs someone to plug one in, tap Trust, turn on Developer Mode, and sign a WebDriverAgent for it. Steps in journal/2026-12-25-T142-real-ipad-floating-keyboard (README.md).
+- Needs a person: typing on the floating Soft keyboard of a real iPad in a Stream, every letter reaching the Host (B88, T142). Use a version after 0.2.4, since 0.2.4 lacks B88's fix. It needs a person's hands because no iPad is attached to any machine here and an iPhone has no floating keyboard; the iPad Simulator passed (B88). Steps in journal/2026-12-25-T142-real-ipad-floating-keyboard (README.md).
 
 ## Android phone (none is attached to this machine yet: the `android` shared tool, run by an agent once one is plugged in)
 

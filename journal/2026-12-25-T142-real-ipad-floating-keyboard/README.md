@@ -19,6 +19,7 @@ real iPad, so this check is left open.
 - omarchy-corsairai and the NAS: no Apple USB device.
 - T490, Steam Deck and the work laptop: ssh timed out, so they were not looked at.
 - Tailnet device list: iPhones, no iPad.
+- The Windows VM was not started: it cannot run iPadOS, and lumen may start it only as the Apollo test host.
 
 An iPad does announce itself on the home network over mDNS and AirPlay, as "iPad". So there may be one in the house.
 Whose it is and its model are not known.
@@ -47,11 +48,13 @@ The published 0.2.4 does not have B88's fix, because its tag was cut without it.
 
 On an iPad with a version after 0.2.4:
 
-1. Start a Stream and open a text editor on the Host.
-2. Open the Soft keyboard from the Keyboard toolbar and type `g`.
-3. Pinch the keyboard with two fingers so it floats. Type `h` without tapping the keyboard button first.
-4. Spread the keyboard to dock it, and type `g` again.
-5. Tap the hide key, then tap the Keyboard toolbar's keyboard button once.
+1. Install that version of lumen on the iPad, the same way as on the iPhone (the release's IPA or its source).
+2. Open lumen and pair with a Host, if it is not paired yet.
+3. Start a Stream and open a text editor on the Host.
+4. Open the Soft keyboard from the Keyboard toolbar and type `g`.
+5. Pinch the keyboard with two fingers so it floats. Type `h` without tapping the keyboard button first.
+6. Spread the keyboard to dock it, and type `g` again.
+7. Tap the hide key, then tap the Keyboard toolbar's keyboard button once.
 
 Expect: every letter appears on the Host, and that one tap brings the keyboard back.
 
