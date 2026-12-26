@@ -1114,7 +1114,8 @@ mod tests {
         let before = pad.zoom;
         slide_right(&mut pad, 60);
         assert_eq!(pad.zoom, before);
-        assert_eq!(pad.cursor(), None);
+        // The pointer is where the finger put it (the Picture slide looks it up); the zoom leaves it be.
+        assert!(pad.cursor().is_some());
     }
 
     #[test]
