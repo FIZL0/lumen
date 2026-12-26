@@ -1,7 +1,5 @@
 # T155: triage the Try these by hand list (12 checks down to 7)
 
-WIP notes.
-
 The list is `.runner/outcome/by-hand.json` in the main checkout, not in git. No runner command edits one item, so it
 was edited with a small script. It had 11 checks when filed, 12 when the work started (B98 had landed), and B97's
 check was added during the work.
@@ -68,7 +66,8 @@ Android (T74a), two displays (T79) and Mac (T75a) lines were left there, as open
 - F82: real iPad.
 - T75: Super and Alt+Tab on this desktop's Hyprland.
 
-Each line says why no machine here can do it.
+Each line says why no machine here can do it. B90 is not run in the windows-vm: AGENTS.md allows that only as the
+Apollo test host. Seven lines are fewer sittings, not fewer actions: some hold several checks for one device.
 
 ## Filed
 
