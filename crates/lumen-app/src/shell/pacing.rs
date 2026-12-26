@@ -14,7 +14,8 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 /// Whether this platform draws a Stream's frame on arrival: only where the screen says when it took a picture.
-pub const DRAW_ON_ARRIVAL: bool = cfg!(target_os = "ios");
+/// The iOS Simulator's Metal does not say (it has no presented handler).
+pub const DRAW_ON_ARRIVAL: bool = cfg!(all(target_os = "ios", not(target_abi = "sim")));
 
 /// Between the screen's refreshes at 60 Hz, which counts until the screen says otherwise ([`Pacer::refresh_every`]).
 pub const REFRESH: Duration = Duration::from_nanos(16_666_667);

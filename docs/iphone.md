@@ -112,7 +112,7 @@ Set these in the environment:
 - `LUMEN_MAC_DIR`: the build folder on the Mac (default `lumen-iphone-check`).
 - `SWIFT_TOOLCHAIN`: the swift.org toolchain for Linux that `build-ios-linux.sh` uses (default: the newest under
   `~/.local/share/swift`).
-- `IOS_SDK`: the iPhoneOS SDK folder that `build-ios-linux.sh` uses (default: the newest under `~/.local/share/ios-sdk`).
+- `IOS_SDK`: the iPhoneOS SDK folder that `build-ios-linux.sh` uses (default: the newest under `~/.local/share/ios-sdk`). With `--simulator` it is an iPhoneSimulator SDK folder (default: the newest under `~/.local/share/ios-sim-sdk`).
 - `IOS_BUNDLE_ID`: the bundle id that `build-ios-linux.sh` uses (default `com.ryha.lumen`).
 - `LUMEN_LOG`: lumen's log level on the phone (`error`, `warn`, `info`, `debug`, `trace`; default `debug`).
 - `IPHONE_UI`: the phone driver, iFizBox's `tools/ui-15.sh` (default `~/repos/iFizBox/tools/ui-15.sh`).
@@ -173,6 +173,24 @@ text does not appear in the Host's xterm. The proof is Sunshine's debug log. Sin
 ASCII characters as US-layout key presses (keyboard packets), and only characters with no key as unicode packets.
 The check decodes both, in order: key-down packets go through the US layout, Shift included, and unicode packets
 are taken as they are. Together they give back the typed string.
+
+## iPad and iPhone Simulator on this desktop
+
+Build a Simulator app with `IOS_SDK=<an iPhoneSimulator SDK folder> scripts/build-ios-linux.sh --simulator`. It needs
+the Rust target `aarch64-apple-ios-sim` (`rustup target add aarch64-apple-ios-sim`).
+
+The Simulator belongs to iFizBox (its `docs/simulator.md`). Take its lock with `tools/ui-sim.sh lock lumen-<task id>`,
+with `AGENT_SLOT` unset. Use a device of your own: `simbox native create lumen-ipad --preset ipad-pro-13`, picked with
+`IFIZBOX_SIM_DEVICE`. Delete it when done.
+
+The Host is a Test host at `127.0.0.1:<port>`. Do not pair with the person's own computers listed under Found nearby.
+
+Commands for `x86sim`:
+
+- `keyboard hardware connect|disconnect`: a hardware keyboard.
+- `pinch 1032 2350 700 120 700` on the docked keyboard floats it.
+- `long-press X Y --ms 250` taps, in points.
+- `key` types. `x86sim type` finds no focused text field in lumen.
 
 ## Gotchas
 

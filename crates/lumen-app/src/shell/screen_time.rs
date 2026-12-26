@@ -6,7 +6,7 @@
 
 use std::time::Instant;
 
-use super::pacing::Pacer;
+use super::pacing::{DRAW_ON_ARRIVAL, Pacer};
 use crate::frame_times::FrameTimes;
 
 #[cfg(target_os = "ios")]
@@ -48,7 +48,7 @@ pub fn retry_at() -> Option<Instant> {
 
 /// The picture just presented, at `presented`, shows this Stream frame.
 pub fn shows(times: FrameTimes, presented: Instant) {
-    if cfg!(target_os = "ios") {
+    if DRAW_ON_ARRIVAL {
         let mut w = WATCH.lock().unwrap();
         let id = w.last;
         w.frames.push((id, times, presented));
@@ -67,10 +67,14 @@ mod ios {
     use objc2_metal::MTLDrawable;
     use objc2_quartz_core::{CACurrentMediaTime, CAMetalDrawable, CAMetalLayer};
 
-    use super::WATCH;
+    use super::{DRAW_ON_ARRIVAL, WATCH};
 
-    /// Hears of every picture `surface` shows from now on.
+    /// Hears of every picture `surface` shows from now on. Not in the Simulator, whose drawables do not know
+    /// `addPresentedHandler`: calling it stops the app.
     pub fn watch(surface: &wgpu::Surface<'static>) {
+        if !DRAW_ON_ARRIVAL {
+            return;
+        }
         // SAFETY: the layer is only given a subclass, nothing of wgpu's is destroyed.
         let Some(surface) = (unsafe { surface.as_hal::<wgpu::hal::api::Metal>() }) else {
             return;
