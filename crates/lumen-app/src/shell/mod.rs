@@ -25,6 +25,9 @@ mod gpu;
 mod home_indicator;
 mod host_list;
 mod input_grab;
+/// The UI lab's side of the shell (`lumen --lab`, [`run_lab`]).
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+mod lab_window;
 /// Public for tests/keep_awake.rs only.
 #[doc(hidden)]
 pub mod keep_awake;
@@ -85,6 +88,7 @@ pub use ui::{connecting, transition};
 pub mod phone_shots;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use lumen_input::{ComboEngine, InputConfig};
@@ -156,6 +160,8 @@ enum UserEvent {
     Held,
     /// X11, while grabbed: a relative mouse move read by [`x11_motion::RawMotion`].
     RawMotion(i32, i32),
+    /// The UI lab: a fake Host's state changed, or a prompt was filed; the Lab window draws again.
+    Lab,
 }
 
 struct Streaming {
@@ -292,6 +298,17 @@ struct LumenApp {
     look_again: look_again::LookAgain,
     /// iOS: whether lumen is in the back, for its Stream on the way back (B71).
     background: Background,
+    /// The UI lab (`lumen --lab`): its fake Hosts and its window.
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    lab: Option<Box<lab_window::LabShell>>,
+}
+
+/// The UI lab shows the phone layout on a desktop ([`lab_window`]).
+static PHONE_LAYOUT: AtomicBool = AtomicBool::new(false);
+
+/// Whether the app is laid out and behaves as on a phone: on phones, and in the UI lab's phone layout.
+pub(crate) fn phone_layout() -> bool {
+    soft_keys::PHONE || PHONE_LAYOUT.load(Ordering::Relaxed)
 }
 
 /// Opens the window and runs until it closes. With `connect`, streams that saved Host straight away.
@@ -300,12 +317,35 @@ pub fn run(connect: Option<String>) -> Result<(), String> {
     run_in(EventLoop::<UserEvent>::with_user_event(), store, connect)
 }
 
+/// The UI lab (`lumen --lab`): the app window against fake Hosts, with the Lab window beside it. The app runs with
+/// the lab's own config dir, never the person's `lumen.toml` ([`crate::lab`]).
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+pub fn run_lab() -> Result<(), String> {
+    let store = crate::lab::LabStore::platform()?;
+    run_with(EventLoop::<UserEvent>::with_user_event(), store.app_store(), None, Some(store))
+}
+
 /// [`run`] with an event loop builder a phone entry point has prepared (Android hands it the activity) and the
 /// config store it chose (Android keeps it in the app's own data dir).
 fn run_in(
+    builder: EventLoopBuilder<UserEvent>,
+    store: ConfigStore,
+    connect: Option<String>,
+) -> Result<(), String> {
+    run_with(builder, store, connect, None)
+}
+
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+type LabStore = crate::lab::LabStore;
+#[cfg(any(target_os = "ios", target_os = "android"))]
+type LabStore = ();
+
+/// [`run_in`], in the UI lab when `lab` is given.
+fn run_with(
     mut builder: EventLoopBuilder<UserEvent>,
     store: ConfigStore,
     connect: Option<String>,
+    lab: Option<LabStore>,
 ) -> Result<(), String> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -348,7 +388,15 @@ fn run_in(
         redraw_later: redraw::RedrawLater::default(),
         look_again: look_again::LookAgain::new(cfg!(target_os = "ios")),
         background: Background::default(),
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        lab: None,
     };
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    if let Some(lab) = lab {
+        app.lab = Some(Box::new(lab_window::LabShell::open(lab, app.proxy.clone())?));
+    }
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    let _ = lab;
     app.refresh();
     event_loop
         .run_app(&mut app)

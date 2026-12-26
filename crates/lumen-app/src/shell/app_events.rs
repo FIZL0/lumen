@@ -20,6 +20,17 @@ impl ApplicationHandler<UserEvent> for LumenApp {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        // The UI lab: the Lab window's events are its own, and in the phone layout the mouse is a finger.
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        if self.lab.is_some() {
+            if self.lab_window_event(event_loop, _id, &event) {
+                return;
+            }
+            for event in self.lab_touch(event) {
+                self.on_window_event(event_loop, event);
+            }
+            return;
+        }
         self.on_window_event(event_loop, event);
     }
 

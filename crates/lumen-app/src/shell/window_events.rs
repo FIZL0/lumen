@@ -6,7 +6,7 @@ use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
 
 use super::pacing::Pacer;
-use super::{LumenApp, Screen, UserEvent, pacing, screen_time, soft_keys};
+use super::{LumenApp, Screen, UserEvent, pacing, screen_time};
 use crate::portrait::PortraitChoice;
 
 impl LumenApp {
@@ -100,7 +100,7 @@ impl LumenApp {
                     | WindowEvent::CursorLeft { .. }
                     | WindowEvent::MouseWheel { .. }
             );
-            if soft_keys::PHONE
+            if super::phone_layout()
                 && pointer
                 && let Some(w) = &mut self.win
             {

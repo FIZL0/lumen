@@ -25,6 +25,10 @@ impl LumenApp {
         match event {
             UserEvent::Frame => self.draw_now(Pacer::frame),
             UserEvent::Redraw => self.redraw(),
+            UserEvent::Lab => {
+                #[cfg(not(any(target_os = "ios", target_os = "android")))]
+                self.lab_wake();
+            }
             // In the back iOS changes it to and fro for its app switcher pictures; the way back redraws.
             UserEvent::SystemTheme => {
                 if !self.background.is_away() {

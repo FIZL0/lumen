@@ -63,6 +63,10 @@ impl LumenApp {
         if let Some(insets) = safe_area::platform_insets(&win.window) {
             raw.safe_area_insets = Some(insets);
         }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        if let Some(insets) = super::lab_window::phone_insets() {
+            raw.safe_area_insets = Some(insets);
+        }
         if soft_keys::PHONE {
             raw.system_theme = system_theme::of(&win.window).map(|theme| match theme {
                 Theme::Light => egui::Theme::Light,
@@ -157,7 +161,7 @@ impl LumenApp {
                         let prefix = overlay::combo_sheet::prefix_text(s.engine.bindings());
                         overlay::hint::show(&ctx, &prefix);
                     }
-                    if soft_keys::PHONE {
+                    if super::phone_layout() {
                         let (height, sliding) = crate::soft_keyboard::height(Instant::now());
                         if sliding {
                             ctx.request_repaint();
@@ -236,6 +240,8 @@ impl LumenApp {
             win.window.request_redraw();
         }
 
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        self.lab_after_draw();
         if first_picture {
             self.on_first_picture();
         }

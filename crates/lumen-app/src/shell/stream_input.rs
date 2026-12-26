@@ -7,7 +7,7 @@ use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::keyboard::{ModifiersState, PhysicalKey};
 
 use super::keys::{self, MappedKey};
-use super::{LumenApp, Screen, Window_, soft_keys, stream_focus, touch};
+use super::{LumenApp, Screen, Window_, stream_focus, touch};
 use crate::host_combos;
 use crate::portrait;
 use crate::server_commands;
@@ -258,7 +258,7 @@ impl LumenApp {
                 self.send(packets);
                 true
             }
-            WindowEvent::Touch(t) if TOUCH_AS_TRACKPAD => {
+            WindowEvent::Touch(t) if TOUCH_AS_TRACKPAD || super::phone_layout() => {
                 if let Screen::Stream(s) = &mut self.screen {
                     if s.edge_menu {
                         // The open edge menu has the touches (egui saw them before this).
@@ -289,7 +289,7 @@ impl LumenApp {
                         // An action may change an overlay (Stats), and a touch alone asks for no redraw.
                         self.redraw();
                     }
-                    if result.toggle_keyboard && soft_keys::PHONE {
+                    if result.toggle_keyboard && super::phone_layout() {
                         self.toggle_soft_keyboard();
                         self.redraw();
                     }
