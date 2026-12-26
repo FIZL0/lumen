@@ -137,6 +137,8 @@ final class KeyboardPlaceView: UIView {
 enum KeyboardBridge {
     private static var field: KeyCaptureField?
     private static var place: KeyboardPlaceView?
+    /// The window's size when the Soft keyboard was put up, or last looked for after a turn.
+    private static var placedIn = CGSize.zero
     /// The Soft keyboard is asked for.
     private static var softKeyboard = false
     /// A Stream is up: a hardware keyboard's keys are wanted, also with the Soft keyboard hidden.
@@ -190,6 +192,7 @@ enum KeyboardBridge {
             guard isPad else { return }
             lumen_soft_keyboard_visible(upOnPad())
             reportHeight(note)
+            findAfterTurn(note)
         }
         // Every move of the keyboard: up, down, emoji or suggestions, and the phone turning.
         center.addObserver(
@@ -256,6 +259,26 @@ enum KeyboardBridge {
         place = view
     }
 
+    /// Finds an undocked or split keyboard again after the iPad turned. iOS then posts no true frame for it, and its
+    /// guide keeps the place from before the turn until the keyboard is touched. Loading the keyboard again makes iOS
+    /// say where it is. Once a turn: a floating keyboard's frame is never the docked one either.
+    private static func findAfterTurn(_ note: Notification) {
+        guard upOnPad(), let window = keyWindow(), window.bounds.size != placedIn,
+            let onScreen = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
+        else { return }
+        let end = window.convert(onScreen, from: window.screen.coordinateSpace)
+        let wide = abs(end.width - window.bounds.width) < 1
+        // The turn ends with an empty frame along the bottom edge (undocked) or the old one moved down (split).
+        // Any other empty frame comes while it still turns, too early to ask.
+        if end.height == 0, !wide || abs(end.minY - window.bounds.maxY) >= 1 { return }
+        placedIn = window.bounds.size
+        // Docked: the frame is true.
+        if end.height > 0, wide, abs(end.maxY - window.bounds.maxY) < 1 { return }
+        DispatchQueue.main.async {
+            if upOnPad() { field?.reloadInputViews() }
+        }
+    }
+
     /// Gives the field the focus, with or without the keyboard, or takes it away, as Rust last asked.
     private static func updateFocus() {
         movingFocus = true
@@ -271,7 +294,10 @@ enum KeyboardBridge {
             window.addSubview(field)
         }
         self.field = field
-        if softKeyboard { followUndocked(in: window) }
+        if softKeyboard {
+            followUndocked(in: window)
+            placedIn = window.bounds.size
+        }
         // The person hid the keyboard while the field kept focus, or the field takes hardware keys only until now:
         // becomeFirstResponder alone does nothing.
         if field.isFirstResponder {
