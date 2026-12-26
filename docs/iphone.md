@@ -207,6 +207,9 @@ Commands for `x86sim`:
 - A boot that stalls at the Apple logo under heavy load: `shutdown`, then `boot` again once the load has dropped.
 - A key count: count `begin keyboard packet` in the Test host's `docker logs` after each tap; 2 per letter. It needs
   the debug log (`docs/test-host.md`, "Checking input packets").
+- Run a `tools/ui-sim.sh lock lumen-<task id>` call at least every 30 min. Direct x86sim calls do not refresh the lock.
+- To test a hardware keyboard, tap the Keyboard toolbar's keyboard button once first. Keys do not reach the Host before
+  that (B94).
 
 ## Gotchas
 
