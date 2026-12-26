@@ -421,10 +421,12 @@ fn packet(data: Vec<u8>, reliable: bool) -> Packet {
     if reliable { Packet::reliable(data) } else { Packet::unreliable_unsequenced(data) }
 }
 
-/// Whether a socket error says that the Host's port did not take a datagram, not that the socket itself failed.
-/// Windows reports a closed port this way on a later receive, where other systems say nothing (B101).
+/// Whether a socket error says that a datagram did not get to the Host, not that the socket itself failed.
+/// Windows reports a closed port as `ConnectionReset` on a later receive, where other systems say nothing (B101).
+/// The other kinds are how every OS refuses a send while the link is down or changing (B104).
 fn is_link_error(e: &std::io::Error) -> bool {
-    e.kind() == std::io::ErrorKind::ConnectionReset
+    use std::io::ErrorKind::*;
+    matches!(e.kind(), ConnectionReset | NetworkUnreachable | HostUnreachable | NetworkDown | AddrNotAvailable)
 }
 
 /// The ENet thread: connect, start, then serve commands and events until the Stream ends.
@@ -593,7 +595,7 @@ fn run<S: Socket<Address = SocketAddr, Error = std::io::Error>>(
                 Ok(None) => break,
                 // The datagram is lost, as on a silent link: `watch` says when the Host has been gone too long.
                 Err(e) if is_link_error(&e) => {
-                    tracing::debug!(error = %e, "the Host's port refused a control datagram");
+                    tracing::debug!(error = %e, "a control datagram did not get to the Host");
                     break;
                 }
                 Err(e) => {
