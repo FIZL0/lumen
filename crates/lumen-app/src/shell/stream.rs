@@ -392,6 +392,11 @@ impl LumenApp {
                     // still runs on the Host, so this is a `/resume`) at the size it had.
                     (None, Some(AfterStream::Restart)) => None,
                     (None, after) => {
+                        // Its Host may be off by now: its row shows when it is back.
+                        if let Some(after) = &after {
+                            let unique_id = &s.connected.info.unique_id;
+                            self.look_again.on_stream_end(unique_id, after);
+                        }
                         let name = s.host_name.clone();
                         let why = match after {
                             Some(AfterStream::End(why)) => why,
@@ -405,10 +410,6 @@ impl LumenApp {
                             self.end_stream(message);
                             self.host_forgot_us(&unique_id);
                             return;
-                        }
-                        // It ended with an error: its Host may be off, and its row shows when it is back.
-                        if why.is_some() {
-                            self.look_again.on_stream_lost(&s.connected.info.unique_id);
                         }
                         if self.connecting() {
                             self.end_stream(None);

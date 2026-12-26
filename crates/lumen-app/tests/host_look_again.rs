@@ -1,5 +1,5 @@
-//! B45: a Host lost during a Stream and back again shows online in the Host list with no press of Look again, on
-//! desktop as on a phone.
+//! B45, B95: a Host lost during a Stream, or gone after the person ended it, and back again shows online in the Host
+//! list with no press of Look again, on desktop as on a phone.
 //!
 //! Offline: a mock Host on 127.0.0.1 answers `serverinfo`, stops and starts again on the same port. The looks for
 //! Hosts are real ones, without mDNS and Tailscale so they reach nothing else; the wait between them is not slept.
@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use lumen_app::config::{AppConfig, SavedHost};
 use lumen_app::hosts::{HostRow, discover_config, merge_hosts};
-use lumen_app::session::{AfterStream, SessionEvent, StreamRestarts};
+use lumen_app::session::{SessionEvent, StreamRestarts};
 use lumen_app::shell::look_again::{LOOK_AGAIN_AFTER, LookAgain, Next};
 use lumen_proto::discover::{Source, TailscaleSource, discover};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -92,15 +92,12 @@ fn desktop() -> LookAgain {
     LookAgain::new(false)
 }
 
-/// The Stream's end, as the window takes it.
+/// The Stream's end: the same two calls the window makes, which decide what follows.
 fn stream_ends(look_again: &mut LookAgain, end: Result<(), String>) {
-    let after = StreamRestarts::new().after(&SessionEvent::Ended(end), Instant::now());
-    let Some(AfterStream::End(why)) = after else {
-        panic!("the Stream goes on: {after:?}");
-    };
-    if why.is_some() {
-        look_again.on_stream_lost(ID);
-    }
+    let after = StreamRestarts::new()
+        .after(&SessionEvent::Ended(end), Instant::now())
+        .expect("the Stream ended");
+    look_again.on_stream_end(ID, &after);
 }
 
 #[tokio::test]
@@ -132,14 +129,36 @@ async fn a_host_lost_during_a_stream_and_back_again_shows_online_by_itself() {
     assert_eq!(LOOK_AGAIN_AFTER, Duration::from_secs(5));
 }
 
+/// B95: Sunshine hung on a Stream the person ended, dumped core and was back half a minute later.
 #[tokio::test]
-async fn a_stream_the_person_ended_starts_no_looks() {
+async fn a_host_gone_after_the_person_ended_the_stream_shows_online_by_itself_once_back() {
     let host = MockHost::start(0).await;
     let config = paired_with(host.port);
-    host.stop().await;
     let mut look_again = desktop();
+    let port = host.stop().await;
     stream_ends(&mut look_again, Ok(()));
+    for _ in 0..10 {
+        let (row, next) = look(&config, &mut look_again).await;
+        assert!(!row.online, "the Host is off");
+        assert_eq!(next, Next::Later, "lumen stopped looking for the Host");
+        assert_eq!(look_again.on_wait_ended(true, false), Next::Now);
+    }
+
+    let _host = MockHost::start(port).await;
     let (row, next) = look(&config, &mut look_again).await;
-    assert_eq!(next, Next::Stop);
-    assert!(look_again.after_wake(&row.unique_id).contains("Look again"));
+    assert!(row.online, "the Host is back and its row says Offline");
+    assert_eq!(next, Next::Stop, "nothing is left to look for");
+}
+
+#[tokio::test]
+async fn a_host_that_answers_the_first_look_after_a_stream_gets_no_more_looks() {
+    let host = MockHost::start(0).await;
+    let config = paired_with(host.port);
+    for end in [Ok(()), Err("the video stopped".into())] {
+        let mut look_again = desktop();
+        stream_ends(&mut look_again, end);
+        let (row, next) = look(&config, &mut look_again).await;
+        assert!(row.online);
+        assert_eq!(next, Next::Stop, "a Host that answered is looked for again");
+    }
 }
