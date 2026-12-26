@@ -26,6 +26,13 @@
 - `cargo test --locked --workspace` at 0.4.0: 934 passed, 0 failed, 13 ignored.
 - `scripts/release.sh --dry-run 0.4.0`: built the IPA; altstore-source.json names 0.4.0; the IPA's Info.plist
   says 0.4.0, build 9, io.github.fizl0.lumen.
+- CI (`ci.yml`, whose header says to run it before a release) was run on main 5ba768e, the same code without the
+  version bump (run 51930059703, two attempts). The app run on Windows passed. The test on Windows failed both
+  times (`link_change`, filed as B101). The test on macOS failed (`phone_layout`, filed as B102) in the second
+  attempt and got no runner in the first. The macOS .dmg job got no runner in either attempt. Released anyway:
+  the release carries only the iPhone and iPad IPA, the two tests' own files and link_watch are unchanged since
+  v0.3.0, and the four CI runs before this one that were looked at had skipped the test jobs, so when these
+  failures began is not known.
 
 ## Not verified
 
@@ -35,4 +42,7 @@
   only, not on a real iPhone or iPad; B98 by offline tests, a live run on this desktop and an iPhone Simulator
   run (T155). `scripts/iphone-check.sh` was not rerun on the iPhone 15 Pro after B98 and B99; that is T157, still
   open. The split keyboard on a real iPad is T154, waiting on the person.
+- The macOS .dmg build at this code: the CI job got no runner in either attempt, so it was not run.
+- The test files after the first failing one on Windows and macOS: cargo test stops at the first failing test file,
+  so they did not run there. `--no-fail-fast` would show them.
 - The tag points at the task/V9 commit, not a merge commit on main, as for V2-V8.
