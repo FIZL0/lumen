@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use lumen_app::config::{AppConfig, SavedHost};
 use lumen_app::hosts::{HostRow, discover_config, merge_hosts};
-use lumen_app::session::{AfterStream, SessionEvent, StreamRestarts};
+use lumen_app::session::{SessionEvent, StreamRestarts};
 use lumen_app::shell::look_again::{LOOK_AGAIN_AFTER, LookAgain, Next};
 use lumen_proto::discover::{Source, TailscaleSource, discover};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -92,15 +92,12 @@ fn desktop() -> LookAgain {
     LookAgain::new(false)
 }
 
-/// The Stream's end, as the window takes it.
+/// The Stream's end: the same two calls the window makes, which decide what follows.
 fn stream_ends(look_again: &mut LookAgain, end: Result<(), String>) {
-    let clean = end.is_ok();
-    let after = StreamRestarts::new().after(&SessionEvent::Ended(end), Instant::now());
-    let Some(AfterStream::End(why)) = after else {
-        panic!("the Stream goes on: {after:?}");
-    };
-    assert_eq!(why.is_none(), clean);
-    look_again.on_stream_end(ID);
+    let after = StreamRestarts::new()
+        .after(&SessionEvent::Ended(end), Instant::now())
+        .expect("the Stream ended");
+    look_again.on_stream_end(ID, &after);
 }
 
 #[tokio::test]

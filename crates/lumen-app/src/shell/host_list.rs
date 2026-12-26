@@ -9,6 +9,7 @@ use super::{LumenApp, Screen, UserEvent, look_again, paired, ui};
 use crate::config::{AppConfig, SavedHost};
 use crate::app_choice;
 use crate::hosts::{self, ConnectError, Connected, PairTarget};
+use crate::session::AfterStream;
 
 /// The saved, paired Host that `target` names: its name, its `uniqueid` or one of its addresses.
 pub(super) fn find_saved(config: &AppConfig, target: &str) -> Option<String> {
@@ -240,6 +241,8 @@ impl LumenApp {
                 session.stop(true);
                 self.closing = Some((s.generation, connect.key().to_string()));
             }
+            let unique_id = &s.connected.info.unique_id;
+            self.look_again.on_stream_end(unique_id, &AfterStream::End(None));
             self.end_stream(None);
         }
         self.screen = Screen::Hosts;

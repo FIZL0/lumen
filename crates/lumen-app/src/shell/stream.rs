@@ -286,12 +286,7 @@ impl LumenApp {
         }
     }
 
-    /// Back to the Host list. Every end of a Stream comes through here, the person's own too: its Host may be off by
-    /// now, and its row shows when it is back.
     pub(super) fn end_stream(&mut self, message: Option<String>) {
-        if let Screen::Stream(s) = &self.screen {
-            self.look_again.on_stream_end(&s.connected.info.unique_id);
-        }
         self.keep_awake_for_stream(false);
         self.set_grab(false);
         if let Some(w) = &self.win {
@@ -397,6 +392,11 @@ impl LumenApp {
                     // still runs on the Host, so this is a `/resume`) at the size it had.
                     (None, Some(AfterStream::Restart)) => None,
                     (None, after) => {
+                        // Its Host may be off by now: its row shows when it is back.
+                        if let Some(after) = &after {
+                            let unique_id = &s.connected.info.unique_id;
+                            self.look_again.on_stream_end(unique_id, after);
+                        }
                         let name = s.host_name.clone();
                         let why = match after {
                             Some(AfterStream::End(why)) => why,
