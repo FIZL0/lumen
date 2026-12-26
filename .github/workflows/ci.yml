@@ -13,6 +13,10 @@ on:
         description: "Only build the macOS .dmg (skip the test and app-run jobs)"
         type: boolean
         default: false
+      lab_only:
+        description: "Only open the UI lab (lumen --lab) on Windows and macOS (skip the other jobs)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -23,7 +27,7 @@ env:
 jobs:
   test:
     name: test (${{ matrix.os }})
-    if: ${{ !inputs.app_run_only && !inputs.macos_dmg_only }}
+    if: ${{ !inputs.app_run_only && !inputs.macos_dmg_only && !inputs.lab_only }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -56,7 +60,7 @@ jobs:
   # 10x here); `app_run_only` skips the test jobs so this check stays cheap.
   app-run:
     name: app run (windows-latest)
-    if: ${{ !inputs.macos_dmg_only }}
+    if: ${{ !inputs.macos_dmg_only && !inputs.lab_only }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -109,7 +113,7 @@ jobs:
   # `macos_dmg_only` skips the other jobs.
   macos-dmg:
     name: macOS .dmg (macos-latest)
-    if: ${{ !inputs.app_run_only }}
+    if: ${{ !inputs.app_run_only && !inputs.lab_only }}
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -144,3 +148,49 @@ jobs:
           path: ${{ runner.temp }}/dmg/*.dmg
           if-no-files-found: error
 
+  # The UI lab on real Windows and macOS: its tests (pairing and Streams against Fake Hosts), then `lumen --lab` in
+  # each layout with one Fake Host, pictured after 20 s ("lab-run-<os>" artifacts). Fails when lumen exits by then;
+  # what the windows show is for a look at the pictures.
+  lab-run:
+    name: UI lab (${{ matrix.os }})
+    if: ${{ inputs.lab_only }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install FFmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: brew install pkg-config ffmpeg
+      - name: Install FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $name = "ffmpeg-n8.1-latest-win64-lgpl-shared-8.1"
+          $zip = "$env:RUNNER_TEMP\ffmpeg.zip"
+          Invoke-WebRequest "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          $dir = Join-Path $env:RUNNER_TEMP $name
+          "FFMPEG_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "$dir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - run: cargo build --locked -p lumen-app
+      - run: cargo test --locked -p lumen-app --test lab --no-run
+      - name: The lab's tests
+        timeout-minutes: 5
+        run: cargo test --locked -p lumen-app --test lab -- --test-threads=1
+      - name: Open the UI lab in each layout
+        if: always()
+        timeout-minutes: 5
+        shell: bash
+        run: scripts/lab-run.sh "$RUNNER_TEMP/lab-run"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lab-run-${{ matrix.os }}
+          path: ${{ runner.temp }}/lab-run
