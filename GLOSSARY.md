@@ -483,3 +483,10 @@ _Said_: phone layout, phone view
 _On screen_: Layout: Phone / Desktop (Lab window)
 _In code_: lab::Layout::Phone, shell::phone_layout()
 _Avoid_: mobile mode, phone mode
+
+**Picture slide**:
+Moving the Host's picture, at the same size, into the part of a phone's window above the Keyboard toolbar while the Soft keyboard is up, so the pointer is in the middle of what can be seen
+_Said_: focus the mouse in the middle of the new viewport
+_On screen_: the Host's picture moves up with the Soft keyboard, and back when it hides
+_In code_: lumen-render Slide, TouchTrackpad::set_keyboard, stream_input::slide_picture
+_Avoid_: lift, scroll, shift

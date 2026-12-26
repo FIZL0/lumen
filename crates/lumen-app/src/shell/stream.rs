@@ -58,6 +58,7 @@ impl LumenApp {
             w.gpu.presenter.scaling = settings.scaling.mode();
             // A new Stream starts fitted; the same Stream started again keeps its picture zoom.
             w.gpu.presenter.zoom = s.trackpad.zoom();
+            w.gpu.presenter.slide = s.trackpad.slide();
         }
         let request = StreamRequest {
             connected: s.connected.clone(),

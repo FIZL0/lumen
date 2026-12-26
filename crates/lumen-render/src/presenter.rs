@@ -9,6 +9,7 @@ use wgpu::util::DeviceExt;
 use crate::color::ConversionMatrix;
 use crate::frame::{FrameError, PixelLayout, YuvFrame};
 use crate::placement::{Filter, Placement, Rotation, ScalingMode, Zoom};
+use crate::slide::Slide;
 
 /// Format of the converted picture: 16-bit float keeps 10-bit sources exact enough.
 const PICTURE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -62,6 +63,8 @@ pub struct Presenter {
     pub auto_rotate: bool,
     /// Picture zoom over the fit (pinch to zoom on a phone); [`Zoom::FIT`] draws the plain fit.
     pub zoom: Zoom,
+    /// The picture slid above a phone's soft keyboard; [`Slide::NONE`] leaves it in the full window.
+    pub slide: Slide,
 }
 
 impl Presenter {
@@ -157,6 +160,7 @@ impl Presenter {
             rotation: Rotation::default(),
             auto_rotate: false,
             zoom: Zoom::FIT,
+            slide: Slide::NONE,
         }
     }
 
@@ -236,10 +240,11 @@ impl Presenter {
         Ok(())
     }
 
-    /// Where the current picture goes in a target of `target_size`, zoomed in by [`Self::zoom`].
+    /// Where the current picture goes in a target of `target_size`, zoomed in by [`Self::zoom`]
+    /// and slid by [`Self::slide`].
     pub fn placement(&self, target_size: (u32, u32)) -> Option<Placement> {
         let fit = self.fit_placement(target_size)?;
-        let mut p = self.zoom.apply(fit, target_size);
+        let mut p = self.slide.apply(self.zoom, fit, target_size);
         if !self.zoom.is_fit() && self.scaling != ScalingMode::Nearest {
             // Zoomed by a fraction, sharp pixels come out uneven: smooth them.
             p.filter = Filter::Linear;

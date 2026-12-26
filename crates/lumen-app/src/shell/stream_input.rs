@@ -31,6 +31,27 @@ pub(super) fn set_picture(trackpad: &mut touch::TouchTrackpad, win: Option<&Wind
     }
 }
 
+/// Slides the picture with the soft keyboard into the window above the Keyboard toolbar, drawn at `toolbar` (in
+/// points of `scale` pixels) in this frame, and tells the Stream's touch handling where it went.
+pub(super) fn slide_picture(
+    trackpad: &mut touch::TouchTrackpad,
+    win: &mut Window_,
+    toolbar: Option<egui::Rect>,
+    scale: f32,
+) {
+    set_picture(trackpad, Some(win));
+    match toolbar {
+        Some(toolbar) => {
+            let (height, _) = crate::soft_keyboard::height(Instant::now());
+            let area = (toolbar.top() * scale).round().max(0.0) as u32;
+            trackpad.set_keyboard(height, crate::soft_keyboard::going_to(), area);
+        }
+        // No toolbar on this screen, so no soft keyboard of the Stream's.
+        None => trackpad.set_keyboard(0.0, 0.0, 0),
+    }
+    win.gpu.presenter.slide = trackpad.slide();
+}
+
 /// The modifier a key sets, for keys the system-key grab took outside winit.
 pub(super) fn modifier_state(code: winit::keyboard::KeyCode) -> Option<ModifiersState> {
     use winit::keyboard::KeyCode as K;

@@ -23,6 +23,10 @@
 //! screen comes back on the next move, and the Host's pointer is sent where lumen shows it (absolute
 //! positions instead of relative moves, so the Host's pointer speed cannot carry it off the shown part).
 //!
+//! Soft keyboard: while it is up, the picture is slid, at the same size, into the window above the Keyboard
+//! toolbar ([`TouchTrackpad::set_keyboard`]), with the Host's pointer in the middle as far as the picture's edges
+//! allow. The Host is told nothing of it, and hiding the keyboard brings the earlier view back.
+//!
 //! Time stamps are milliseconds since the trackpad was made, so tests can drive it with their own clock.
 
 use std::time::{Duration, Instant};
@@ -33,7 +37,7 @@ use lumen_input::{
 };
 use lumen_proto::input::{self as proto_input, InputPacket, MouseButton as HostButton};
 use lumen_input::{Pinch, PinchConfig};
-use lumen_render::{Crop, Placement, Rotation, Zoom};
+use lumen_render::{Crop, Placement, Rotation, Slide, Zoom};
 
 use crate::more_settings::TouchChoice;
 use crate::portrait;
@@ -233,6 +237,19 @@ impl StreamView {
         let y = f64::from(self.crop.y) * full_h + y;
         portrait::unrotate((x, y), (full_w, full_h), self.rotation)
     }
+
+    /// Where `point` (window pixels) is on the picture as it shows in the window, turned or not, as fractions of
+    /// its width and height. A point off the shown picture is moved to its nearest edge.
+    fn fraction(&self, point: (f64, f64)) -> (f64, f64) {
+        let axis = |at: f64, start: f64, size: f64, crop: f32, shown: f32| {
+            let part = ((at - start) / size.max(1.0)).clamp(0.0, 1.0);
+            f64::from(crop) + part * f64::from(shown)
+        };
+        (
+            axis(point.0, self.x, self.width, self.crop.x, self.crop.width),
+            axis(point.1, self.y, self.height, self.crop.y, self.crop.height),
+        )
+    }
 }
 
 impl From<Placement> for StreamView {
@@ -329,14 +346,20 @@ pub struct TouchTrackpad {
     undecided: Vec<TouchEvent>,
     /// Picture zoom over the fit.
     zoom: Zoom,
+    /// The picture slid above the soft keyboard, over the zoom.
+    slide: Slide,
+    /// How high the soft keyboard is once it is wholly up, for how far a hiding one has gone.
+    keyboard_full: f32,
+    /// The window's size the slide was worked out for: in another one (a rotation) the pointer is looked up again.
+    keyboard_window: (u32, u32),
     /// The picture's fit in the window and the window's size, once known: what [`Self::zoom`] is over.
     fit: Option<(Placement, (u32, u32))>,
     /// The Stream's size in Host pixels (its own axes), once known: how far a relative move takes the
     /// Host's pointer across the picture.
     stream_size: Option<(u32, u32)>,
-    /// Where the Host's pointer is thought to be in Trackpad mode, as fractions of the drawn picture's width
-    /// and height (window axes); `None` until the first move. Lumen only sends relative moves there, so this
-    /// adds them up, held to the picture as the Host holds its pointer to its screen.
+    /// Where the Host's pointer is thought to be, as fractions of the drawn picture's width and height (window
+    /// axes); `None` until the first move. Direct touch puts it there. In Trackpad mode lumen mostly sends
+    /// relative moves, so this adds them up, held to the picture as the Host holds its pointer to its screen.
     cursor: Option<(f64, f64)>,
 }
 
@@ -421,6 +444,9 @@ impl TouchTrackpad {
             pinch: Pinch::new(pinch_config(if scale > 0.0 { scale } else { 1.0 })),
             undecided: Vec::new(),
             zoom: Zoom::FIT,
+            slide: Slide::NONE,
+            keyboard_full: 0.0,
+            keyboard_window: (0, 0),
             fit: None,
             stream_size: None,
             cursor: None,
@@ -438,8 +464,8 @@ impl TouchTrackpad {
         self.stream_size = size;
     }
 
-    /// Where the Host's pointer is thought to be, as fractions of the drawn picture (Trackpad mode, once it
-    /// moved and the Stream's size is known).
+    /// Where the Host's pointer is thought to be, as fractions of the drawn picture: in Trackpad mode once it
+    /// moved and the Stream's size is known, in Direct touch once a finger put it somewhere.
     pub fn cursor(&self) -> Option<(f64, f64)> {
         self.cursor
     }
@@ -504,7 +530,7 @@ impl TouchTrackpad {
         dx: i32,
         dy: i32,
     ) -> bool {
-        let (x, y, w, h) = self.zoom.rect(&fit, window);
+        let (x, y, w, h) = self.slide.rect(self.zoom, &fit, window);
         let (ww, wh) = (f64::from(window.0), f64::from(window.1));
         // The shown part of the picture, in window pixels.
         let (left, right) = (x.max(0.0), (x + w).min(ww));
@@ -559,12 +585,8 @@ impl TouchTrackpad {
             return false;
         }
         let zoom = self.zoom.pan(&fit, window, pan);
-        if zoom == self.zoom {
-            return false;
-        }
-        self.zoom = zoom;
-        self.view = Some(StreamView::from(zoom.apply(fit, window)));
-        true
+        let slide = self.slid_along(fit, window, zoom, (0.0, 0.0), pan);
+        self.show(fit, window, zoom, slide)
     }
 
     /// Where the picture is fitted in a `window` (width, height) with no zoom, as the presenter places it
@@ -573,7 +595,7 @@ impl TouchTrackpad {
     pub fn set_picture(&mut self, fit: Option<Placement>, window: (u32, u32)) {
         self.fit = fit.map(|f| (f, window));
         if let Some((fit, window)) = self.fit {
-            self.view = Some(StreamView::from(self.zoom.apply(fit, window)));
+            self.view = Some(StreamView::from(self.slide.apply(self.zoom, fit, window)));
         } else {
             self.view = None;
         }
@@ -587,9 +609,88 @@ impl TouchTrackpad {
     /// Show the whole picture fitted again (the Fit picture action).
     pub fn fit_picture(&mut self) {
         self.zoom = Zoom::FIT;
-        if let Some((fit, _)) = self.fit {
-            self.view = Some(StreamView::from(fit));
+        if let Some((fit, window)) = self.fit {
+            self.view = Some(StreamView::from(self.slide.apply(self.zoom, fit, window)));
         }
+    }
+
+    /// The soft keyboard is `height` high now, on its way to `goes_to` (the same unit), and leaves the top
+    /// `area` pixels of the window free above the Keyboard toolbar. The picture slides along with it, from its
+    /// place in the full window until the Host's pointer is in the middle of that area, as far as the
+    /// picture's edges allow; where the pointer is not known, the middle of what was shown goes there. The
+    /// pointer is looked up when the keyboard comes up and when the window turns, so the picture does not run
+    /// after it. Height 0 (hidden,
+    /// floating, or a hardware keyboard) is the earlier view. Call it after [`Self::set_picture`].
+    pub fn set_keyboard(&mut self, height: f32, goes_to: f32, area: u32) {
+        let Some((fit, window)) = self.fit.filter(|(f, _)| f.width > 0 && f.height > 0) else {
+            self.slide = Slide::NONE;
+            return;
+        };
+        let mut slide = Slide::NONE;
+        if height > 0.0 {
+            let before = self.slide.share;
+            // Up only goes further up and down only further down, so a keyboard that turns round halfway, or
+            // changes its height, never makes the picture jump.
+            let share = if goes_to > 0.0 {
+                self.keyboard_full = goes_to;
+                f64::from(height / goes_to).max(before)
+            } else {
+                f64::from(height / self.keyboard_full.max(height)).min(before)
+            };
+            let centre = if self.slide.is_none() {
+                self.cursor.unwrap_or_else(|| {
+                    let (x, y, w, h) = self.zoom.rect(&fit, window);
+                    let (ww, wh) = (f64::from(window.0), f64::from(window.1));
+                    ((ww / 2.0 - x) / w, (wh / 2.0 - y) / h)
+                })
+            } else if window != self.keyboard_window {
+                self.cursor.unwrap_or(self.slide.centre)
+            } else {
+                self.slide.centre
+            };
+            self.keyboard_window = window;
+            slide = Slide {
+                area,
+                centre,
+                share: share.min(1.0),
+            };
+        }
+        self.show(fit, window, self.zoom, slide);
+    }
+
+    /// How the picture is slid above the soft keyboard, to draw with.
+    pub fn slide(&self) -> Slide {
+        self.slide
+    }
+
+    /// The slide once the drawn picture is zoomed to `zoom` and moved so that what is at `from` (window pixels)
+    /// goes to `to`.
+    fn slid_along(
+        &self,
+        fit: Placement,
+        window: (u32, u32),
+        zoom: Zoom,
+        from: (f64, f64),
+        to: (f64, f64),
+    ) -> Slide {
+        if self.slide.is_none() {
+            return self.slide;
+        }
+        // Worked out as if the keyboard were wholly up, so a move while it still slides is no jump.
+        let up = Slide { share: 1.0, ..self.slide };
+        let (x, y, w, h) = up.rect(self.zoom, &fit, window);
+        let (_, _, new_w, new_h) = zoom.rect(&fit, window);
+        let at = ((from.0 - x) / w, (from.1 - y) / h);
+        self.slide.anchored((new_w, new_h), window, at, to)
+    }
+
+    /// Shows the picture with this zoom and slide; true when that is another view.
+    fn show(&mut self, fit: Placement, window: (u32, u32), zoom: Zoom, slide: Slide) -> bool {
+        let changed = zoom != self.zoom || slide != self.slide;
+        self.zoom = zoom;
+        self.slide = slide;
+        self.view = Some(StreamView::from(slide.apply(zoom, fit, window)));
+        changed
     }
 
     /// Pinch to zoom is on: the picture's fit is known and the Touch mode reads gestures.
@@ -696,11 +797,8 @@ impl TouchTrackpad {
                             .zoom
                             .zoom_at(&fit, window, m.from, m.ratio)
                             .pan(&fit, window, pan);
-                        if zoom != self.zoom {
-                            self.zoom = zoom;
-                            self.view = Some(StreamView::from(zoom.apply(fit, window)));
-                            result.zoomed = true;
-                        }
+                        let slide = self.slid_along(fit, window, zoom, m.from, m.to);
+                        result.zoomed |= self.show(fit, window, zoom, slide);
                     }
                     continue;
                 }
@@ -867,6 +965,7 @@ impl TouchTrackpad {
                 TrackpadOutput::PointerAt { x, y } => {
                     // No picture yet: nowhere to put the pointer.
                     if let Some(view) = self.view {
+                        self.cursor = Some(view.fraction((x, y)));
                         let ((x, y), (w, h)) = view.map((x, y));
                         let to16 = |v: f64| v.clamp(0.0, f64::from(i16::MAX)) as i16;
                         result.packets.push(proto_input::mouse_position_packet(
@@ -1015,7 +1114,8 @@ mod tests {
         let before = pad.zoom;
         slide_right(&mut pad, 60);
         assert_eq!(pad.zoom, before);
-        assert_eq!(pad.cursor(), None);
+        // The pointer is where the finger put it (the Picture slide looks it up); the zoom leaves it be.
+        assert!(pad.cursor().is_some());
     }
 
     #[test]

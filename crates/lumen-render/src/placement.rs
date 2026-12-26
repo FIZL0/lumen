@@ -252,7 +252,18 @@ impl Zoom {
         if self.is_fit() || fit.width == 0 || fit.height == 0 {
             return fit;
         }
-        let (x, y, w, h) = self.rect(&fit, window);
+        fit.shown_at(self.rect(&fit, window), window)
+    }
+}
+
+impl Placement {
+    /// This picture drawn at the rectangle (x, y, width, height), which may stick out of the `window`: the part
+    /// of the window it covers, and the part of the picture shown there.
+    pub(crate) fn shown_at(
+        self,
+        (x, y, w, h): (f64, f64, f64, f64),
+        window: (u32, u32),
+    ) -> Placement {
         let (ww, wh) = (f64::from(window.0), f64::from(window.1));
         let x0 = x.max(0.0).round();
         let y0 = y.max(0.0).round();
@@ -263,8 +274,8 @@ impl Zoom {
             y: y0 as u32,
             width: (x1 - x0) as u32,
             height: (y1 - y0) as u32,
-            rotation: fit.rotation,
-            filter: fit.filter,
+            rotation: self.rotation,
+            filter: self.filter,
             crop: Crop {
                 x: ((x0 - x) / w) as f32,
                 y: ((y0 - y) / h) as f32,
@@ -273,9 +284,7 @@ impl Zoom {
             },
         }
     }
-}
 
-impl Placement {
     /// Places a `stream` picture (width, height) in a `window` (width, height).
     ///
     /// When the picture, after rotation, is exactly the window's size it is drawn 1:1 with nearest

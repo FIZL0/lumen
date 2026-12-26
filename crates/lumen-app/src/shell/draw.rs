@@ -6,6 +6,7 @@ use std::time::Instant;
 use winit::window::Theme;
 
 use super::pacing::Pacer;
+use super::stream_input::slide_picture;
 use super::ui::connecting::Answer;
 use super::{
     LumenApp, Screen, field_keys, home_indicator, overlay, pacing, safe_area, screen_time, soft_keys, system_theme, ui,
@@ -213,6 +214,7 @@ impl LumenApp {
         }
         if let Screen::Stream(s) = &mut self.screen {
             s.soft_keys.toolbar = toolbar;
+            slide_picture(&mut s.trackpad, win, toolbar, output.pixels_per_point);
         }
         win.egui
             .handle_platform_output(&win.window, output.platform_output.clone());
