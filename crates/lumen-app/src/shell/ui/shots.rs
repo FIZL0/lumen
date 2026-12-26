@@ -5,6 +5,8 @@ use egui::epaint::MarginF32;
 
 use crate::snapshot::RgbPicture;
 
+use super::look::motion;
+
 /// An iPhone 16-sized screen in portrait (points).
 pub const PHONE: egui::Vec2 = egui::vec2(393.0, 852.0);
 /// Its status bar and Dynamic Island inset, and the home indicator.
@@ -150,6 +152,7 @@ pub fn draw_as(
     mut add: impl FnMut(&mut egui::Ui),
 ) -> RgbPicture {
     let ctx = egui::Context::default();
+    motion::set_reduced(&ctx, false);
     ctx.set_theme(theme);
     let mut output: Option<egui::FullOutput> = None;
     let mut textures = Vec::new();

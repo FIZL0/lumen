@@ -15,8 +15,7 @@ fn override_id() -> egui::Id {
     egui::Id::unique("lumen-reduce-motion")
 }
 
-/// Makes `ctx` answer `reduced` whatever the system says (tests).
-#[cfg(test)]
+/// Makes `ctx` answer `reduced` whatever the system says (tests, and the pictures and runs they are made of).
 pub fn set_reduced(ctx: &egui::Context, reduced: bool) {
     ctx.data_mut(|d| d.insert_temp(override_id(), reduced));
 }
