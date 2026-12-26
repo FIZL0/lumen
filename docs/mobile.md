@@ -219,8 +219,8 @@ blocks), not FFmpeg's `videotoolbox` hwaccel, because iOS has no FFmpeg at all. 
   `UIKeyInput` characters have `PhysicalKey::Unidentified`, so the `shell/keys.rs` mapping cannot use them. lumen
   does not use that path. Hardware keys arrive as text through the same hidden text field as the Soft keyboard:
   during a Stream the field keeps the focus, also with the Soft keyboard hidden, and an empty view stands in for
-  the keyboard (`lumen_set_hardware_keys_hook`). Only text, Return and Backspace arrive. Arrows, Esc, Ctrl/Cmd
-  chords and held keys do not; this is read from the code, not tested. Globe is eaten by iOS.
+  the keyboard (`lumen_set_hardware_keys_hook`). Tested in the Simulator: text, Return and Backspace arrive, and a
+  held letter repeats as presses. Tab, arrows, Esc and Ctrl chords do not arrive (Cmd chords not tested). Globe is eaten by iOS.
 - Mouse/trackpad on iPad: `UIHoverGestureRecognizer`, `UIPointerInteraction`; winit gives `CursorMoved`. Pointer
   lock (`UIPointerLockState`) needs `prefersPointerLocked` on the view controller: this goes in the Swift host.
 

@@ -1,12 +1,9 @@
-# B94 hardware keys from the start of a Stream: in progress, not yet checked in the Simulator
+# B94 hardware keys from the start of a Stream
 
-## Status
+## Result
 
-In progress. The fix is written and builds for the Simulator. The Rust unit test for `want_hardware_keys`
-passes (`crates/lumen-app/tests/soft_keyboard.rs`).
-
-Nothing has been checked in the Simulator yet. Neither the before run on main's code nor the after run. The
-Simulator was held by other tasks, first owl-F4, then T221.
+Fixed. In the Simulator, a hardware keyboard now sends keys to the Host from the start of a Stream, on an iPad and
+on an iPhone. No tap on the Keyboard toolbar is needed first.
 
 ## Bug
 
@@ -23,42 +20,84 @@ mapping in `shell/keys.rs` cannot use them. lumen does not use this path.
 ## Fix
 
 Hardware keys arrive as text through the hidden text field in `ios/Sources/KeyboardBridge.swift`, the same path as
-the Soft keyboard. Since this fix, the field has the focus for the whole Stream. While the Soft keyboard is hidden,
-its `inputView` is an empty view, so no keyboard is drawn.
+the Soft keyboard. The field has the focus for the whole Stream. While the Soft keyboard is hidden, its `inputView`
+is an empty view, so no keyboard is drawn.
 
 `crates/lumen-app/src/soft_keyboard.rs` `want_hardware_keys(bool)`, called each turn from
 `shell/phone_keys.rs` `take_soft_keyboard`, tells Swift through `lumen_set_hardware_keys_hook` when a Stream
 begins and ends. When iOS takes the focus (an iPad's hide key), the bridge reports the Soft keyboard hidden and
 takes the focus back with the empty view.
 
-Limits, by design of this path: only text, Return and Backspace arrive. By reading the code, not by a test:
-arrows, Esc, Ctrl/Cmd chords, and holding a key down do not.
-
-The first Swift build failed with "a C function pointer cannot be formed from a closure that captures context". The
-hook closures used the static properties without naming `KeyboardBridge`. This is fixed in the code now.
+The Rust unit test for `want_hardware_keys` passes (`crates/lumen-app/tests/soft_keyboard.rs`).
 
 This is not a B88 regression.
 
-## Next
+## Before (failing on main)
 
-1. Before run: `target/b94/before/Lumen.app`, built from main's code at fac94ea. Check a hardware keyboard
-   in a Stream.
-2. After run: `target/b94/after/Lumen.app`, the same check.
+Main's code at fac94ea. `keyboard hardware connect` before Connect, then `hello` typed with the Keyboard toolbar
+untouched. Test host on port 55989 with the debug log. Count of `begin keyboard packet` lines.
 
-Both on an iPad Pro 13 Simulator. Run `keyboard hardware connect` before Connect, then type `hello` without
-touching the Keyboard toolbar. Expected: 10 key packets.
+- iPad Pro 13: 0 key packets. After one tap on the toolbar's keyboard button, `b` gave 2.
+- iPhone 18 Pro: 0 key packets.
 
-Then, with the docked and the floating Soft keyboard: 2 packets per letter.
+Picture: `ipad.jpg` (first panel) and `iphone.jpg` (first panel).
 
-Also look at:
+## After
 
-- No keyboard and no bar drawn when no hardware keyboard is connected.
-- The hide key, then a hardware key.
-- Leaving the app and coming back.
-- A Stream end.
+The fix, same steps, `hello` with the Keyboard toolbar untouched.
+
+- iPad Pro 13: 10 key packets.
+- iPhone 18 Pro: 10 key packets.
+
+Picture: `ipad.jpg` (second panel) and `iphone.jpg` (second panel).
+
+iPad Pro 13, hardware keyboard connected in the Stream:
+
+- Hardware keyboard disconnected in the Stream: no keyboard and no bar drawn.
+- One tap on the keyboard button brings up the docked Soft keyboard, with iOS's undo/redo/paste bar: `g` gives 2.
+  Picture: `ipad.jpg` (third panel).
+- Pinched to floating: `h` gives 2. Picture: `ipad.jpg` (fourth panel).
+- Floating hidden by the toolbar button, hardware keyboard connected: `x` gives 2.
+- Docked again: `g` gives 2.
+- Hide key: keyboard gone. One toolbar tap brings it back. Hide key again, then hardware `j`: 2.
+- Home and back into lumen, then `k`: 2.
+- Stream ended: hardware keys on the Host list send nothing, and the Address field takes `abc`.
+
+iPhone 18 Pro:
+
+- Soft keyboard `g`: 2. Picture: `iphone.jpg` (third panel).
+- Turned sideways with the Soft keyboard up: keyboard and toolbar stay up. Turned back, `g`: 2.
+- Hidden with the toolbar button, then hardware `z`: 2.
+
+## Limits
+
+Measured on the iPad Pro 13 Simulator:
+
+- Text, Return and Backspace arrive: Backspace gives 2, Return gives 2.
+- Up, Left, Esc, Ctrl+C and Tab give 0 packets each. They do not reach the Host.
+- A held letter repeats as presses: `a` held 1.5 s gave 24 packets. iOS repeats the letter, each a press and release.
+
+Cmd chords were not tested.
+
+## Fault found and fixed on the way
+
+The first version lost the undo/redo/paste bar on the Soft keyboard for good. Its button groups were first read
+after they had been emptied. They are now saved when the field is created.
+
+## Tried and failed
+
+- The first version, with the undo/redo/paste bar fault above.
+- Once, on the first version, a 150 ms tap on the keyboard button did nothing. 250 ms taps always worked. Short taps
+  getting lost is known (`docs/iphone.md` Gotchas, B10). Not explained for sure.
+- The first Swift build failed with "a C function pointer cannot be formed from a closure that captures context". The
+  hook closures used the static properties without naming `KeyboardBridge`. Fixed.
 
 ## Not verified
 
-- Everything in the Simulator so far. Neither run has been made.
-- A real iPad and a real iPhone.
-</content>
+- A real iPad and a real iPhone with a hardware keyboard. Everything above is in the Simulator.
+- The iPad turned sideways.
+- The split keyboard.
+
+## Left in place
+
+Nothing. The Simulator devices were deleted, the Simulator lock given back, and the Test host and its state removed.
