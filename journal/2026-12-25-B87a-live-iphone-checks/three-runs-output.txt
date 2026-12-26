@@ -1,0 +1,123 @@
+32768	60999
+#### run 1, 20:11:00
+== mba does not answer: building the iOS app here, on Linux
+== built target/iphone-check/Lumen.ipa
+== signed target/iphone-check/Lumen-signed.ipa
+Building lumen-test-host:latest ...
+Waiting for Sunshine on 127.0.0.1:57989 ...
+Test host is up.
+  serverinfo: http://127.0.0.1:57989/serverinfo
+  pair:       scripts/test-host/pin.sh <PIN>  while the client waits for its PIN
+== mba does not answer: not checked that another machine reaches the test host at <LAN address>:57989
+taking over from lumen-B87a
+== installing lumen (a fresh install: no saved Hosts, no pairing)
+installed target/iphone-check/Lumen-signed.ipa
+   shot target/iphone-check/shots/01-hosts.png
+== adding the Host at <LAN address>:57989
+   shot target/iphone-check/shots/_typed.png
+   shot target/iphone-check/shots/02-address-typed.png
+== pairing
+   shot target/iphone-check/shots/03-pin.png
+   shot target/iphone-check/shots/04-paired.png
+== streaming the desktop for 10 s
+   shot target/iphone-check/shots/_find.png
+   shot target/iphone-check/shots/05-stream-start.png
+   shot target/iphone-check/shots/06-stream-10s.png
+   picture spread 77.3, changed area (1055, 961, 1159, 1100)
+== trackpad: drag the pointer, tap to click
+== keyboard toolbar: show the soft keyboard and type "lumen-iphone-201100"
+   shot target/iphone-check/shots/07-keyboard.png
+   shot target/iphone-check/shots/08-typed.png
+== what the Host decoded
+   pointer moves 69, button events 2, text "lumen-iphone-201100"
+== lumen's log: 20778 lines in target/iphone-check/lumen.log (the whole device log: target/iphone-check/device.log)
+== PASS: screenshots in target/iphone-check/shots, the Host's input log in target/iphone-check/host-input.log, lumen's in target/iphone-check/lumen.log
+#### run 1: exit 0, 20:12:53
+#### run 2, 20:12:53
+== mba does not answer: building the iOS app here, on Linux
+== built target/iphone-check/Lumen.ipa
+== signed target/iphone-check/Lumen-signed.ipa
+== the test host is already running; restarting it to publish on <LAN address>
+Building lumen-test-host:latest ...
+Waiting for Sunshine on 127.0.0.1:57989 ...
+Test host is up.
+  serverinfo: http://127.0.0.1:57989/serverinfo
+  pair:       scripts/test-host/pin.sh <PIN>  while the client waits for its PIN
+== mba does not answer: not checked that another machine reaches the test host at <LAN address>:57989
+taking over from lumen-B87a
+== installing lumen (a fresh install: no saved Hosts, no pairing)
+installed target/iphone-check/Lumen-signed.ipa
+   shot target/iphone-check/shots/01-hosts.png
+== adding the Host at <LAN address>:57989
+   shot target/iphone-check/shots/_typed.png
+   shot target/iphone-check/shots/02-address-typed.png
+== pairing
+   shot target/iphone-check/shots/03-pin.png
+   shot target/iphone-check/shots/04-paired.png
+== streaming the desktop for 10 s
+   shot target/iphone-check/shots/_find.png
+   shot target/iphone-check/shots/05-stream-start.png
+   shot target/iphone-check/shots/06-stream-10s.png
+   picture spread 77.3, changed area (24, 961, 1157, 1278)
+== trackpad: drag the pointer, tap to click
+== keyboard toolbar: show the soft keyboard and type "lumen-iphone-201253"
+   shot target/iphone-check/shots/07-keyboard.png
+   shot target/iphone-check/shots/08-typed.png
+== what the Host decoded
+   pointer moves 69, button events 2, text "lumen-iphone-201253"
+== lumen's log: 21607 lines in target/iphone-check/lumen.log (the whole device log: target/iphone-check/device.log)
+== PASS: screenshots in target/iphone-check/shots, the Host's input log in target/iphone-check/host-input.log, lumen's in target/iphone-check/lumen.log
+#### run 2: exit 0, 20:16:09
+#### run 3, 20:16:09
+== mba does not answer: building the iOS app here, on Linux
+== built target/iphone-check/Lumen.ipa
+== signed target/iphone-check/Lumen-signed.ipa
+== the test host is already running; restarting it to publish on <LAN address>
+Building lumen-test-host:latest ...
+Waiting for Sunshine on 127.0.0.1:57989 ...
+Test host is up.
+  serverinfo: http://127.0.0.1:57989/serverinfo
+  pair:       scripts/test-host/pin.sh <PIN>  while the client waits for its PIN
+== mba does not answer: not checked that another machine reaches the test host at <LAN address>:57989
+taking over from lumen-B87a
+== installing lumen (a fresh install: no saved Hosts, no pairing)
+installed target/iphone-check/Lumen-signed.ipa
+   shot target/iphone-check/shots/01-hosts.png
+== adding the Host at <LAN address>:57989
+   shot target/iphone-check/shots/_typed.png
+   shot target/iphone-check/shots/02-address-typed.png
+== pairing
+   shot target/iphone-check/shots/03-pin.png
+   shot target/iphone-check/shots/04-paired.png
+== streaming the desktop for 10 s
+   shot target/iphone-check/shots/_find.png
+   shot target/iphone-check/shots/05-stream-start.png
+   shot target/iphone-check/shots/06-stream-10s.png
+   picture spread 77.3, changed area (1054, 961, 1166, 1093)
+== trackpad: drag the pointer, tap to click
+== keyboard toolbar: show the soft keyboard and type "lumen-iphone-201609"
+   shot target/iphone-check/shots/07-keyboard.png
+   shot target/iphone-check/shots/08-typed.png
+== what the Host decoded
+   pointer moves 68, button events 2, text "lumen-iphone-201609"
+== lumen's log: 22188 lines in target/iphone-check/lumen.log (the whole device log: target/iphone-check/device.log)
+== PASS: screenshots in target/iphone-check/shots, the Host's input log in target/iphone-check/host-input.log, lumen's in target/iphone-check/lumen.log
+#### run 3: exit 0, 20:18:06
+#### back check, 20:18:06
+taking over from lumen-B87a
+   shot target/iphone-check/shots/_find.png
+   shot target/iphone-check/shots/back-1-before.png
+   shot target/iphone-check/shots/back-1-away.png
+   shot target/iphone-check/shots/back-1-1.png
+   shot target/iphone-check/shots/back-1-2.png
+   shots 1.7 s and 3.7 s after the launch: 0.0 off the Stream before, clock moved (67, 96, 82, 144)
+   shot target/iphone-check/shots/back-10-before.png
+   shot target/iphone-check/shots/back-10-away.png
+   shot target/iphone-check/shots/back-10-1.png
+   shot target/iphone-check/shots/back-10-2.png
+   shots 1.9 s and 3.7 s after the launch: 0.0 off the Stream before, clock moved (22, 80, 71, 95)
+== lumen's log: 14003 lines in target/iphone-check/lumen.log (the whole device log: target/iphone-check/device.log)
+PASS
+#### back check: exit 0, 20:19:01
+
+[exited with code 0]

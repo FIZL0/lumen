@@ -6,6 +6,8 @@ Build: this branch. Its app code is main's at 2eaab09. Built on Linux, because t
 
 ## Timeline
 
+The output of the three runs and the back check is in `three-runs-output.txt`.
+
 - 19:45: a single `scripts/iphone-check.sh all` passed (IPHONE_ME=B87a, KEEP_HOST=1, over the LAN), in 2 minutes.
 - 19:49: the next run stopped before it touched the phone: "iPhone 15 UI is locked by R150". Each run gives the phone back at its end, and another task took it while this run was building. The lock worked as meant.
 - So `three-runs.sh` in this folder holds the phone across the three runs and the back check. Between runs, its `unlock` only tidies the phone (closes apps, screen off). It really unlocks at the end.
@@ -26,6 +28,8 @@ B87's own bug (the lock given away) was reproduced in B87's journal, before its 
 ## Not verified
 
 - The lock fix under its original trigger. No iFizBox session was seen to end in the same slot number while these runs held the phone. B87 reproduced that offline with the real iFizBox scripts.
+- The script's own taking and giving back of the lock, more than once. Only the 19:45 run did both by itself. In the
+  three runs in a row, `three-runs.sh` already held the lock, and gave it back at the end.
 - Tailscale. The runs used the LAN only.
 - The phone locked with the side button rather than Home.
 - Away times other than 1 s and 10 s. B71 checked 10 s and 2 min on 2026-12-21.
