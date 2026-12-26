@@ -30,6 +30,7 @@ pub mod background;
 pub mod catch_up;
 pub mod clipboard;
 pub mod config;
+pub mod console;
 pub mod decode_feed;
 pub mod frame_rate;
 pub mod frame_times;
