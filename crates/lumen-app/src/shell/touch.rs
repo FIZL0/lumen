@@ -474,7 +474,7 @@ impl TouchTrackpad {
 
     /// The Stream's size in Host pixels (`None` before the first frame): with it, a zoomed picture follows
     /// the pointer in Trackpad mode. Another size (turning the phone starts the Stream again at one) leaves the
-    /// pointer at the same part of the picture, the best guess there is, as the Picture slide needs it.
+    /// pointer at the same part of the Host's desktop, once [`Self::see_frame`] saw a picture of that size.
     pub fn set_stream_size(&mut self, size: Option<(u32, u32)>) {
         self.stream_size = size.filter(|s| s.0 > 0 && s.1 > 0);
     }
@@ -490,10 +490,35 @@ impl TouchTrackpad {
         if !matches!(self.pad, Recogniser::Trackpad(_)) {
             return;
         }
+        let before = self.bars;
         self.bars.see(frame);
+        if before.size() != (0, 0) && before.size() != self.bars.size() {
+            self.stay_on_desktop(before.share());
+        }
         if let Some(at) = self.cursor {
             self.put_cursor((at.0 + self.past.0, at.1 + self.past.1));
         }
+    }
+
+    /// The Stream came back at another size, where the desktop may have other black bars than `before` (as
+    /// [`BlackBars::share`] tells them): the pointer, and the part of a zoomed or slid picture that shows, stay at
+    /// their place on the desktop, so the Host's pointer does not move and stays in view.
+    fn stay_on_desktop(&mut self, before: (f64, f64)) {
+        let (old, new) = (self.in_window_axes(before), self.in_window_axes(self.bars.share()));
+        let axis = |at: f64, old: f64, new: f64| {
+            let desktop = 1.0 - 2.0 * old;
+            if desktop > 0.0 { new + (at - old) / desktop * (1.0 - 2.0 * new) } else { at }
+        };
+        let moved = |at: (f64, f64)| (axis(at.0, old.0, new.0), axis(at.1, old.1, new.1));
+        self.cursor = self.cursor.map(moved);
+        self.past = (0.0, 0.0);
+        self.zoom = Zoom::new(self.zoom.factor(), moved(self.zoom.centre()));
+        self.slide.centre = moved(self.slide.centre);
+    }
+
+    /// The black bars' shares of the Stream (left and right, top and bottom), as the picture is turned.
+    fn in_window_axes(&self, (x, y): (f64, f64)) -> (f64, f64) {
+        if self.cursor_turn.is_quarter() { (y, x) } else { (x, y) }
     }
 
     /// The Host was asked to put its pointer at `aim`: it is there, or at the desktop's edge.
@@ -505,16 +530,13 @@ impl TouchTrackpad {
 
     /// The point of the drawn picture nearest to `at` (fractions, window axes) that is on the Host's desktop.
     fn on_desktop(&self, at: (f64, f64)) -> (f64, f64) {
-        let (mut bar_x, mut bar_y) = self.bars.share();
-        if self.cursor_turn.is_quarter() {
-            (bar_x, bar_y) = (bar_y, bar_x);
-        }
+        let (bar_x, bar_y) = self.in_window_axes(self.bars.share());
         (at.0.clamp(bar_x, 1.0 - bar_x), at.1.clamp(bar_y, 1.0 - bar_y))
     }
 
     /// Trackpad mode, once the Stream shows: the packet that puts the Host's pointer in the middle of what is
     /// shown, as lumen cannot know where it was. Again when the Stream comes back at another size, where the
-    /// pointer stays at its part of the picture. `None` when there is nothing to do; call it as often as you like,
+    /// pointer stays at its place on the Host's desktop. `None` when there is nothing to do; call it as often as you like,
     /// after [`Self::set_picture`] and [`Self::set_stream_size`].
     pub fn place_pointer(&mut self) -> Option<InputPacket> {
         if self.stream_size.is_none() || self.placed == self.stream_size {

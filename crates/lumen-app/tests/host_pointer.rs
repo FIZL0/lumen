@@ -178,6 +178,20 @@ impl Rig {
         }
     }
 
+    /// Swipes until the Host's pointer is about there (desktop pixels).
+    fn put_pointer(&mut self, to: (f64, f64)) {
+        for _ in 0..200 {
+            let (scale, _) = self.host.fitted();
+            let at = self.host.pointer;
+            let left = ((to.0 - at.0) * scale, (to.1 - at.1) * scale);
+            if left.0.abs() < 12.0 && left.1.abs() < 12.0 {
+                return;
+            }
+            self.swipe((left.0.clamp(-60.0, 60.0) / 5.0, left.1.clamp(-60.0, 60.0) / 5.0), 1);
+        }
+        panic!("the pointer is at {:?}, not {to:?}", self.host.pointer);
+    }
+
     fn zoom_to_2x(&mut self) {
         let (x, y) = (f64::from(self.window.0) / 2.0, f64::from(self.window.1) / 2.0);
         self.time += 1000;
@@ -200,6 +214,26 @@ impl Rig {
             let goes_to = if shows { 209.0 } else { 0.0 };
             self.pad.set_keyboard(209.0 * part as f32 / 20.0, goes_to, area);
         }
+    }
+
+    /// The phone turned: the Stream starts again at another size, and `first` changes its first picture (of a
+    /// desktop of luma `desktop`).
+    fn turn(&mut self, window: (u32, u32), stream: (u32, u32), desktop: u8, first: impl Fn(&mut CpuFrame)) {
+        self.window = window;
+        self.area = window.1 * 534 / 1206;
+        // The window turns first, with the old picture in it.
+        let old = (self.host.stream.0 as u32, self.host.stream.1 as u32);
+        let fit = |stream| Placement::compute(stream, window, ScalingMode::Linear, Rotation::None);
+        self.pad.set_picture(Some(fit(old)), window);
+        self.host.stream = (f64::from(stream.0), f64::from(stream.1));
+        let mut frame = self.host.frame(desktop);
+        first(&mut frame);
+        self.pad.see_frame(&frame);
+        self.fit = fit(stream);
+        self.pad.set_picture(Some(self.fit), window);
+        self.pad.set_stream_size(Some(stream));
+        let packets: Vec<_> = self.pad.place_pointer().into_iter().collect();
+        self.host.take(&packets);
     }
 
     fn assert_guess_is_right(&self, what: &str) {
@@ -369,6 +403,80 @@ fn a_stream_that_comes_back_at_another_size_puts_the_pointer_where_lumen_thinks(
     rig.shows(120);
     assert_eq!(rig.host.mouse_packets, sent + 1);
     rig.assert_guess_is_right("turned");
+}
+
+/// The iPhone of T156: the window and the Stream, upright and sideways.
+const UPRIGHT: ((u32, u32), (u32, u32)) = ((1206, 2622), (2622, 1476));
+const SIDEWAYS: ((u32, u32), (u32, u32)) = ((2622, 1206), (2622, 1206));
+
+#[test]
+fn turning_the_phone_leaves_the_hosts_pointer_where_it_is() {
+    let black = |f: &mut CpuFrame| f.planes[0].data.fill(16);
+    let as_it_is = |_: &mut CpuFrame| {};
+    // T156's desktop (bars left and right), one with bars above and below, one with none sideways only.
+    for desktop in [(1280, 1024), (3200, 900), (2622, 1206)] {
+        for at in [(0.98, 0.01), (0.2, 0.7)] {
+            // The first picture after the turn: as usual, all black, or a dark desktop with only the pointer on it.
+            for (kind, luma) in [("light", 120), ("black", 120), ("dark", 16)] {
+                let what = format!("{desktop:?} {at:?} {kind}");
+                let mut rig = Rig::sideways(desktop);
+                rig.shows(120);
+                // T156's place, near a corner, and one further in.
+                let (w, h) = rig.host.desktop;
+                rig.put_pointer((w * at.0, h * at.1));
+                let before = rig.host.pointer;
+                for (window, stream) in [UPRIGHT, SIDEWAYS, UPRIGHT, SIDEWAYS] {
+                    let sent = rig.host.mouse_packets;
+                    if kind == "black" {
+                        rig.turn(window, stream, luma, black);
+                    } else {
+                        rig.turn(window, stream, luma, as_it_is);
+                    }
+                    assert_eq!(rig.host.mouse_packets, sent + 1, "{what}");
+                    let now = rig.host.pointer;
+                    assert!(
+                        (now.0 - before.0).abs() <= 2.0 && (now.1 - before.1).abs() <= 2.0,
+                        "{what}: turned to {window:?}, the Host's pointer went from {before:?} to {now:?}"
+                    );
+                    rig.assert_guess_is_right(&what);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_zoomed_picture_still_shows_the_pointer_after_a_turn() {
+    for desktop in [(1280, 1024), (3200, 900)] {
+        for way in [WAYS[0], WAYS[3]] {
+            let what = format!("{desktop:?} {way:?}");
+            let mut rig = Rig::sideways(desktop);
+            rig.shows(120);
+            rig.zoom_to_2x();
+            rig.keyboard(true);
+            rig.swipe(way, 9);
+            rig.assert_pointer_in_area(&what);
+            for (window, stream) in [UPRIGHT, SIDEWAYS] {
+                rig.turn(window, stream, 120, |_| {});
+                rig.pad.set_keyboard(209.0, 209.0, rig.area);
+                rig.assert_guess_is_right(&what);
+                rig.assert_pointer_in_area(&what);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_desktop_that_takes_the_streams_shape_on_a_turn_has_no_bars() {
+    // Apollo makes a display of the new size: what the old bars foretell is not there.
+    let mut rig = Rig::sideways((1280, 1024));
+    rig.shows(120);
+    rig.swipe((20.0, 6.0), 12);
+    rig.host.desktop = (2622.0, 1476.0);
+    rig.turn(UPRIGHT.0, UPRIGHT.1, 120, |_| {});
+    rig.swipe((40.0, 0.0), 30);
+    rig.assert_guess_is_right("another desktop");
+    assert!(rig.host.in_stream().0 > 0.99, "{:?}", rig.host.in_stream());
 }
 
 #[test]
