@@ -216,6 +216,10 @@ Commands for `x86sim`:
 - Run a `tools/ui-sim.sh lock lumen-<task id>` call at least every 30 min. Direct x86sim calls do not refresh the lock.
 - A hardware keyboard works from the start of the Stream, with no tap first (since B94). Tab, arrows, Esc and Ctrl
   chords do not reach the Host.
+- Turn the device with `simbox native orientation <device> landscapeLeft` (or `portrait`). Screenshots stay upright, so
+  rotate them -90.
+- `drag` and `long-press` take sideways points. `swipe` of the hide key worked with sideways pixels.
+- On the iPad mini, the undocked keyboard's hide key is at about 704,1032 (points, upright). Its Esc in the toolbar is at about 24,728.
 
 ## Gotchas
 
