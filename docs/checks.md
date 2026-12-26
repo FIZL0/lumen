@@ -49,6 +49,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 ## iPad (a real one; none is attached to any machine here)
 
 - Needs a person: typing on the floating Soft keyboard of a real iPad in a Stream, every letter reaching the Host (B88, T142). Use a version after 0.2.4, since 0.2.4 lacks B88's fix. It needs a person's hands because no iPad is attached to any machine here and an iPhone has no floating keyboard; the iPad Simulator passed (B88). Steps in journal/2026-12-25-T142-real-ipad-floating-keyboard (README.md).
+- Needs a person: a Stream's picture moves smoothly on an iPad with a 120 Hz screen (B39, B41, T148). No iPad is attached to any machine here, and the Simulator cannot show it. The keyboard half passed in the iPad Pro 13 Simulator (T148, 2026-12-26).
 
 ## Android phone (none is attached to this machine yet: the `android` shared tool, run by an agent once one is plugged in)
 
@@ -298,6 +299,7 @@ T91 (2026-12-21) ran these on the iPhone 15 Pro, with the rig's WebDriverAgent w
 - The dark look (F64a, F64b, F64c, F64e): the Host list while it searches and after, Settings, the Frame rate list, Add a computer, the pairing sheet, the connecting box, the Keyboard toolbar and the Edge menu are laid out right and clear of the Dynamic Island.
 - The Keyboard toolbar's key row: a drag that starts on a key sent no key packets to the Host; a tap on Esc sent 2 (F64e, B39).
 - B39's key row with a floating Soft keyboard and with a hardware keyboard on an iPad (T138, 2026-12-25): passed in the iPad Pro 13 Simulator, iPadOS 27.2, not on a real iPad. Journal: journal/2026-12-25-T138-ipad-keyboards-simulator/README.md.
+- B39's Keyboard toolbar row passed again on 2026-12-26 (T148), with B88's change in KeyboardBridge.swift: the keyboard half in the iPad Pro 13 Simulator, iPadOS 27.2. Journal: journal/2026-12-26-T148-ipad-key-row-simulator/README.md.
 - Frame rate at Match this screen: the log says screen_millihertz=120000 (fps=120), and the stats show 120 fps (F62, iPhone part).
 - Reduce Motion: with it on, three screenshots of the searching Host list are pixel-identical where the skeleton rows and the spinner are; with it off they differ (F64a).
 - A three-finger swipe up shows Stats in the first screenshot after it (B38b; Stream frames also redraw, so this does not prove the gesture's own redraw request).
