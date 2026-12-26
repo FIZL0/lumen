@@ -264,7 +264,9 @@ pub fn choose_yuv444(
         VideoCodec::Hevc => SCM_HEVC_REXT8_444,
         VideoCodec::Av1 => SCM_AV1_HIGH8_444,
     };
-    chroma == ChromaChoice::Auto && decoder_takes_444.contains(&codec) && codec_mode_support & bit != 0
+    chroma == ChromaChoice::Auto
+        && decoder_takes_444.contains(&codec)
+        && codec_mode_support & bit != 0
 }
 
 /// The decoder for a Stream: the best there is, 4:4:4 or not. FFmpeg's hardware decoders (VA-API, D3D11) hand
