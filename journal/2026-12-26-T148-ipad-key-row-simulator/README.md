@@ -32,6 +32,9 @@ Sideways (landscapeLeft): hardware keyboard, then floating. In both, the toolbar
 After the turn iPadOS had put lumen in a window a little smaller than the screen, so the bottom is the bottom of the
 window. No key was typed sideways.
 
+The checks took three launches of lumen on one Test host, so its terminal keeps the earlier letters: `ghello` (first),
+`h` (second), `b` (third, the hardware keyboard run under "Found, not fixed", turned sideways afterwards).
+
 `upright.jpg`, left to right: hardware keyboard, floating. `sideways.jpg`, left to right: hardware keyboard, floating.
 
 The Stream's picture moved between screenshots (the xclock hands advance). That says nothing about smoothness.
