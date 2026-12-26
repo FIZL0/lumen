@@ -71,9 +71,9 @@ For a HEVC 4:4:4 Stream, this desktop's VA-API encoder offers no 4:4:4 (ServerCo
 encoder. Start the Test host once with `scripts/test-host/up.sh`, add the line `hevc_mode = 2` to
 `scripts/test-host/state/home/.config/sunshine/sunshine.conf` (git-ignored; it is kept between starts, so remove the line or
 run `down.sh --purge` afterwards), and restart the container. ServerCodecModeSupport is then 786689 (0xC0101): H.264, HEVC
-Main, H.264 4:4:4 and HEVC 4:4:4, the 4:4:4 ones encoded with libx265. Without that line, Sunshine offers H.264 only for the
-software encoder. A lumen live check on Linux got HEVC 4:4:4 at 1920x1080, 60 fps from it (F83, 2026-12-26). It does not
-slow lumen: Host time about 8-12 ms.
+Main, H.264 4:4:4 and HEVC 4:4:4 (HEVC is encoded with libx265). Without that line, Sunshine offers H.264 only for the
+software encoder. A lumen live check on Linux got HEVC 4:4:4 at 1920x1080, 60 fps from it (F83, 2026-12-26). Host time
+was about 8-12 ms.
 
 ## Ports
 
