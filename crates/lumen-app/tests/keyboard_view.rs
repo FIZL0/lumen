@@ -379,6 +379,28 @@ fn a_turn_that_starts_the_stream_again_at_another_size_keeps_the_pointer() {
 }
 
 #[test]
+fn a_picture_turned_another_way_keeps_the_pointer_at_its_place_in_the_stream() {
+    let phone = Phone { stream: (1920, 1080), ..UPRIGHT };
+    let turned = |by| Placement::compute(phone.stream, phone.window, ScalingMode::Linear, by);
+    let mut h = phone.handler(TouchChoice::Trackpad);
+    pointer_down_to(&mut h, phone, 0.9);
+    let (u, v) = h.cursor().unwrap();
+    let near = |h: &TouchTrackpad, want: (f64, f64)| {
+        let got = h.cursor().unwrap();
+        assert!((got.0 - want.0).abs() + (got.1 - want.1).abs() < 1e-9, "{got:?}, want {want:?}");
+    };
+    // Turned clockwise, the Stream's lower edge is the picture's left one.
+    h.set_picture(Some(turned(Rotation::Cw90)), phone.window);
+    near(&h, (1.0 - v, u));
+    h.set_picture(Some(turned(Rotation::Ccw90)), phone.window);
+    near(&h, (v, 1.0 - u));
+    h.set_picture(Some(turned(Rotation::Half)), phone.window);
+    near(&h, (1.0 - u, 1.0 - v));
+    h.set_picture(Some(turned(Rotation::None)), phone.window);
+    near(&h, (u, v));
+}
+
+#[test]
 fn a_passed_through_touch_lands_where_the_slid_picture_is_drawn() {
     let phone = SIDEWAYS;
     let mut h = phone.handler(TouchChoice::Passthrough);

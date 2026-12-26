@@ -30,6 +30,10 @@ Test: a_turn_that_starts_the_stream_again_at_another_size_keeps_the_pointer in
 crates/lumen-app/tests/keyboard_view.rs. keyboard_view (12), keyboard_follow (10) and pinch_zoom (12) pass. The new test
 fails on the old touch.rs.
 
+The spec review found that the pointer is a fraction of the drawn picture, so it went wrong when Portrait mode turns the
+picture another way. set_picture now turns the pointer with it
+(a_picture_turned_another_way_keeps_the_pointer_at_its_place_in_the_stream). This was added after the Simulator run.
+
 ## Check
 
 `upright.jpg`, left to right: fit before, Soft keyboard up, hidden. Then 2x before, up, hidden. These were taken on the
@@ -37,6 +41,8 @@ build before the fix.
 
 `sideways.jpg`, left column at the fit, right column at 2x, top to bottom: before, Soft keyboard up, hidden. These were
 taken on the fixed build, after a turn.
+
+In `sideways.jpg` at 2x the pointer is below the screen before and after: only its place with the keyboard up can be seen.
 
 In each set:
 
@@ -89,6 +95,7 @@ showed the same. T115 passed sideways on the real iPhone 15 Pro.
 
 - A real iPhone, and how the slide feels on one.
 - Upright at the fit on the fixed build. It passed before the fix, and the fix only acts when the Stream's size changes.
+- A picture turned by Portrait mode, in the Simulator. Only the offline test covers it.
 - Direct touch and Touch passthrough in the Simulator.
 
 ## Left in place
