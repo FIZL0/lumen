@@ -462,3 +462,24 @@ How fast Paste as typing hands its keys to the Host: a few at a time, so the Hos
 _Said_: pace the paste
 _In code_: clipboard::TypingPace, TYPING_BATCH, TYPING_EVERY, Session::type_packets
 _Avoid_: rate limit, throttle
+
+**UI lab**:
+lumen's own app window run against Fake Hosts inside lumen, with a switch between the phone and the desktop layout and a Lab window to add Fake Hosts and file what the person sees as a task; desktop builds only
+_Said_: UI lab, lumen --lab
+_On screen_: lumen UI lab
+_In code_: lab.rs, shell/lab_window.rs, lumen --lab
+_Avoid_: sandbox, simulator, demo mode
+
+**Fake Host**:
+A pretend Sunshine or Apollo computer that runs inside lumen in the UI lab: it is found, pairs, lists apps and streams a test pattern like a real one, offline; not the Test host, which is a real Sunshine
+_Said_: fake Host
+_On screen_: Fake Hosts, Add fake Host
+_In code_: lab/host.rs FakeHost
+_Avoid_: mock host, test host, simulated server
+
+**Phone layout**:
+In the UI lab, the app window sized and laid out as an iPhone's screen, with its safe areas, the mouse acting as a finger, and the phone-only parts (keyboard toolbar, Edge menu)
+_Said_: phone layout, phone view
+_On screen_: Layout: Phone / Desktop (Lab window)
+_In code_: lab::Layout::Phone, shell::phone_layout()
+_Avoid_: mobile mode, phone mode

@@ -254,7 +254,9 @@ impl Gpu {
             self.egui
                 .update_buffers(&self.device, &self.queue, &mut encoder, &jobs, &screen);
         self.egui_pass(&mut encoder, &view, stream, &jobs, &screen);
-        let capture = std::mem::take(&mut self.capture_next).then(|| self.capture(&mut encoder, stream, &jobs, &screen));
+        // A surface format with no known pixel layout gives no picture.
+        let capture = (std::mem::take(&mut self.capture_next) && pixel_bytes(self.config.format).is_some())
+            .then(|| self.capture(&mut encoder, stream, &jobs, &screen));
         self.queue
             .submit(extra.into_iter().chain(std::iter::once(encoder.finish())));
         self.queue.present(texture);
@@ -331,7 +333,8 @@ impl Gpu {
             self.presenter.render(encoder, &view, self.config.format, size);
         }
         self.egui_pass(encoder, &view, stream, jobs, screen);
-        let row = (size.0 * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let bytes = pixel_bytes(self.config.format).unwrap_or(4);
+        let row = (size.0 * bytes).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("window picture readback"),
             size: u64::from(row * size.1),
@@ -366,20 +369,52 @@ fn read_picture(
     slice.map_async(wgpu::MapMode::Read, |_| {});
     device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
     let bytes = slice.get_mapped_range().ok()?;
-    let bgra = matches!(format, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb);
+    use wgpu::TextureFormat as F;
+    let size = pixel_bytes(format)?;
     let mut data = Vec::with_capacity((w * h * 3) as usize);
     for y in 0..h {
         for x in 0..w {
-            let o = (y * row + x * 4) as usize;
-            let p = &bytes[o..o + 4];
-            if bgra {
-                data.extend_from_slice(&[p[2], p[1], p[0]]);
-            } else {
-                data.extend_from_slice(&p[..3]);
-            }
+            let o = (y * row + x * size) as usize;
+            let p = &bytes[o..o + size as usize];
+            let rgb = match format {
+                F::Bgra8Unorm | F::Bgra8UnormSrgb => [p[2], p[1], p[0]],
+                F::Rgba8Unorm | F::Rgba8UnormSrgb => [p[0], p[1], p[2]],
+                F::Rgb10a2Unorm => {
+                    let v = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
+                    [(v >> 2) as u8, (v >> 12) as u8, (v >> 22) as u8]
+                }
+                F::Rgba16Float => {
+                    let c = |i: usize| (half_to_f32(u16::from_le_bytes([p[i], p[i + 1]])) * 255.0).round().clamp(0.0, 255.0) as u8;
+                    [c(0), c(2), c(4)]
+                }
+                _ => return None,
+            };
+            data.extend_from_slice(&rgb);
         }
     }
     Some(crate::snapshot::RgbPicture { width: w, height: h, data })
+}
+
+/// Bytes a pixel of the surface formats a window picture can be read from.
+fn pixel_bytes(format: wgpu::TextureFormat) -> Option<u32> {
+    use wgpu::TextureFormat as F;
+    match format {
+        F::Bgra8Unorm | F::Bgra8UnormSrgb | F::Rgba8Unorm | F::Rgba8UnormSrgb | F::Rgb10a2Unorm => Some(4),
+        F::Rgba16Float => Some(8),
+        _ => None,
+    }
+}
+
+/// An IEEE half-precision float.
+fn half_to_f32(h: u16) -> f32 {
+    let sign = if h & 0x8000 != 0 { -1.0 } else { 1.0 };
+    let exp = i32::from((h >> 10) & 0x1f);
+    let frac = f32::from(h & 0x3ff);
+    sign * match exp {
+        0 => frac * 2f32.powi(-24),
+        31 => f32::INFINITY,
+        e => (1.0 + frac / 1024.0) * 2f32.powi(e - 15),
+    }
 }
 
 

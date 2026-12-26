@@ -54,6 +54,8 @@ impl ApplicationHandler<UserEvent> for LumenApp {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        self.lab_resize(event_loop);
         self.on_about_to_wait(event_loop);
     }
 }

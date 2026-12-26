@@ -55,6 +55,8 @@ pub struct LabShell {
     waiting_picture: Option<(TaskKind, String)>,
     /// What filing the last prompt came to.
     filed: Option<mpsc::Receiver<Result<String, String>>>,
+    /// A size the app window took at once on a layout switch, handled as its `Resized` event ([`LumenApp::lab_resize`]).
+    resized: Option<PhysicalSize<u32>>,
     /// The phone layout's finger: where the mouse is, and whether its button holds the finger down.
     cursor: PhysicalPosition<f64>,
     finger_down: bool,
@@ -77,6 +79,7 @@ impl LabShell {
             window: None,
             waiting_picture: None,
             filed: None,
+            resized: None,
             cursor: PhysicalPosition::new(0.0, 0.0),
             finger_down: false,
         })
@@ -99,25 +102,27 @@ impl LabShell {
 
 /// Sizes the app window for `layout`. The phone's is fixed (a tiling window manager floats a window that cannot
 /// be resized); the desktop's can be resized again.
-fn apply_layout(window: &Window, layout: Layout) {
-    match layout {
+/// Returns the new size when the platform applied it at once: then no `Resized` event comes for it.
+fn apply_layout(window: &Window, layout: Layout) -> Option<PhysicalSize<u32>> {
+    let applied = match layout {
         Layout::Phone => {
             window.set_min_inner_size(Some(PHONE_SIZE));
             window.set_max_inner_size(Some(PHONE_SIZE));
-            let _ = window.request_inner_size(PHONE_SIZE);
             window.set_resizable(false);
+            window.request_inner_size(PHONE_SIZE)
         }
         Layout::Desktop => {
             window.set_resizable(true);
             window.set_min_inner_size(None::<LogicalSize<f64>>);
             window.set_max_inner_size(None::<LogicalSize<f64>>);
-            let _ = window.request_inner_size(DESKTOP_SIZE);
+            window.request_inner_size(DESKTOP_SIZE)
         }
-    }
+    };
     window.set_title(match layout {
         Layout::Phone => "lumen (UI lab, phone layout)",
         Layout::Desktop => "lumen (UI lab, desktop layout)",
     });
+    applied
 }
 
 /// The phone layout's safe area insets, for the app window's egui input.
@@ -133,7 +138,7 @@ impl LumenApp {
             return;
         }
         if let Some(w) = &self.win {
-            apply_layout(&w.window, lab.layout());
+            lab.resized = apply_layout(&w.window, lab.layout());
         }
         let attrs = Window::default_attributes()
             .with_title("lumen UI lab")
@@ -197,9 +202,23 @@ impl LumenApp {
         true
     }
 
+    /// Before the event loop waits: a size the app window took at once on a layout switch is handled as winit's
+    /// `Resized` would be (the GPU surface, the Stream's size).
+    pub(super) fn lab_resize(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(size) = self.lab.as_mut().and_then(|l| l.resized.take()) else {
+            return;
+        };
+        self.on_window_event(event_loop, WindowEvent::Resized(size));
+        self.redraw();
+    }
+
     /// A fake Host's state changed, or a prompt was filed.
     pub(super) fn lab_wake(&mut self) {
         let Some(lab) = &mut self.lab else { return };
+        // A fake Host paired or forgot a Client: lab.toml keeps it at once, not only when the lab ends.
+        if let Err(e) = lab.lab.save() {
+            lab.panel.status = Some(e);
+        }
         if let Some(rx) = &lab.filed
             && let Ok(result) = rx.try_recv()
         {
@@ -214,8 +233,6 @@ impl LumenApp {
             });
         }
         lab.redraw();
-        // A pairing that waits, or a Stream that starts, may change the app window too.
-        self.redraw();
     }
 
     fn lab_draw(&mut self) {
@@ -252,7 +269,7 @@ impl LumenApp {
                 lab.lab.config.layout = layout;
                 PHONE_LAYOUT.store(layout == Layout::Phone, Ordering::Relaxed);
                 if let Some(w) = &self.win {
-                    apply_layout(&w.window, layout);
+                    lab.resized = apply_layout(&w.window, layout);
                 }
                 lab.lab.save()
             }

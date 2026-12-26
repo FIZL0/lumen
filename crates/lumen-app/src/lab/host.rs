@@ -37,6 +37,9 @@ pub const SLOW_REPLY: Duration = Duration::from_millis(400);
 pub const SLOW_FPS: u32 = 15;
 /// How long Apollo's one-time PIN lasts (`OTP_EXPIRE_DURATION`).
 pub const ONE_TIME_PIN_LASTS: Duration = Duration::from_secs(180);
+/// Video packets are sent in groups of this many, [`PACE`] apart.
+const PACE_PACKETS: usize = 8;
+const PACE: Duration = Duration::from_micros(400);
 /// How often the server threads look whether their Host was stopped.
 const POLL: Duration = Duration::from_millis(20);
 
@@ -849,9 +852,14 @@ fn send_video(socket: UdpSocket, shared: &Shared) {
             if !(lose && i == 1) {
                 let _ = socket.send_to(packet, to);
             }
+            // Paced, as a Host paces them: a whole frame at once overflows the Client's receive buffer.
+            if i % PACE_PACKETS == PACE_PACKETS - 1 {
+                thread::sleep(PACE);
+            }
         }
         shared.frames_sent.fetch_add(1, Ordering::Relaxed);
-        if frame_index == 1 {
+        // The lab panel's frame count: at the first frame, then once a second or so.
+        if frame_index % 60 == 1 {
             shared.state.lock().unwrap().wake();
         }
     }

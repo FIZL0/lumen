@@ -182,9 +182,12 @@ pub fn picture(frame: u32) -> Yuv {
         u: vec![0; w * h / 4],
         v: vec![0; w * h / 4],
     };
+    // The pattern has two kinds of rows, the bars' and the counter's: each is worked out once.
+    let row = |y: usize| -> Vec<(u8, u8, u8)> { (0..w).map(|x| to_yuv(pixel(frame, x as u32, y as u32))).collect() };
+    let (bars, counter) = (row(0), row(h - 1));
     for y in 0..h {
-        for x in 0..w {
-            let (luma, u, v) = to_yuv(pixel(frame, x as u32, y as u32));
+        let r = if y < h * 3 / 4 { &bars } else { &counter };
+        for (x, &(luma, u, v)) in r.iter().enumerate() {
             out.y[y * w + x] = luma;
             if x % 2 == 0 && y % 2 == 0 {
                 out.u[(y / 2) * (w / 2) + x / 2] = u;

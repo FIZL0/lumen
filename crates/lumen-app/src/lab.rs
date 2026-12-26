@@ -193,6 +193,8 @@ pub struct Lab {
     /// Why a fake Host did not start, by `uniqueid`.
     pub errors: HashMap<String, String>,
     waker: Arc<dyn Fn() + Send + Sync>,
+    /// `lab.toml` as last written.
+    written: Option<LabConfig>,
 }
 
 impl Lab {
@@ -206,6 +208,7 @@ impl Lab {
             running: HashMap::new(),
             errors: HashMap::new(),
             waker,
+            written: None,
         };
         let ids: Vec<String> = lab.config.hosts.iter().filter(|h| h.online).map(|h| h.unique_id.clone()).collect();
         for id in ids {
@@ -254,14 +257,19 @@ impl Lab {
         }
     }
 
-    /// Copies what the running Hosts paired with into `lab.toml`, and saves it.
+    /// Copies what the running Hosts paired with into `lab.toml`, and saves it when that changed anything.
     pub fn save(&mut self) -> Result<(), String> {
         for h in &mut self.config.hosts {
             if let Some(fake) = self.running.get(&h.unique_id) {
                 h.paired_clients = fake.paired_clients().iter().map(|c| hex(c)).collect();
             }
         }
-        self.store.save(&self.config)
+        if self.written.as_ref() == Some(&self.config) {
+            return Ok(());
+        }
+        self.store.save(&self.config)?;
+        self.written = Some(self.config.clone());
+        Ok(())
     }
 
     /// Adds a fake Host. A paired one is also saved in the app's config (`app_store`, `app`), with its certificate,
