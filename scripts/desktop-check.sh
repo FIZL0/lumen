@@ -54,6 +54,8 @@ export TEST_HOST_LOG_LEVEL=debug
 
 # shellcheck source=scripts/desktop-check/session.sh
 . "$here/desktop-check/session.sh"
+# shellcheck source=scripts/desktop-check/xvfb.sh
+. "$here/desktop-check/xvfb.sh"
 need sway grim magick xkbcli uv docker tesseract
 # Arch package $1, of the version the system's package database names, unpacked into a cache folder of this
 # user for a tool that is not installed: no root, and it uses the libraries the installed packages already
@@ -351,11 +353,7 @@ say "X11 Stream (standalone Xvfb)"
 # A whole X server of its own, no Wayland and no window manager: lumen's window is a plain child of the root
 # window. Keys and the mouse go in through XTEST (x11input.py); a passive key grab on the root window stands in
 # for a window manager's Super+T, Alt+Tab and Super+Esc shortcuts.
-"$xvfb" -displayfd 9 -screen 0 1920x1080x24 -nolisten tcp 9>"$run/xvfb-display" >"$out/xvfb.log" 2>&1 &
-xvfb_pid=$!
-for _ in $(seq 1 50); do [ -s "$run/xvfb-display" ] && break; sleep 0.2; done
-xvfb_display=":$(tr -d '\n' <"$run/xvfb-display" 2>/dev/null || true)"
-if [ "$xvfb_display" = ":" ]; then
+if ! start_xvfb; then
   check 0 "Xvfb: the X server started (log: $out/xvfb.log)"
 else
   xin() { env -u WAYLAND_DISPLAY DISPLAY="$xvfb_display" timeout 60 uv run -q --no-project --with python-xlib \
@@ -407,9 +405,11 @@ else
   wait "$lumen_pid" 2>/dev/null || true
   lumen_pid=""
 fi
-kill "$xvfb_pid" 2>/dev/null || true
-wait "$xvfb_pid" 2>/dev/null || true
-xvfb_pid=""
+if [ -n "$xvfb_pid" ]; then
+  kill "$xvfb_pid" 2>/dev/null || true
+  wait "$xvfb_pid" 2>/dev/null || true
+  xvfb_pid=""
+fi
 
 [ "$ok" = 1 ] || fail "some steps failed; screenshots and logs in $out"
 say "desktop-check: OK"
