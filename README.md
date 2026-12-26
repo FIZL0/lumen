@@ -57,6 +57,11 @@ shows it even when `~/.local/bin` is not on PATH.
 
 Windows: `lumen.exe` carries its icon itself.
 
+A release `lumen.exe` opens no console window beside the app. Commands such as `lumen --help` and `lumen live-check`
+still print in the terminal they are run from. Because it is a windowed program, the terminal does not wait for it:
+in cmd use `start /wait lumen.exe live-check ...`, in PowerShell pipe it (`.\lumen.exe live-check ... | Out-Host`)
+to wait. Debug builds keep the console window, for the log.
+
 ## macOS
 
 An unsigned build for Apple Silicon Macs comes from the manual CI workflow (GitHub Actions "CI"). Run it with

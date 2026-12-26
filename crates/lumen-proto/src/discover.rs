@@ -252,8 +252,16 @@ pub async fn read_tailscale_status() -> Result<String, DiscoverError> {
     }
 }
 
+/// Windows' process creation flag for "open no console window".
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 async fn tailscale_cli_status() -> Result<String, String> {
-    let run = tokio::process::Command::new("tailscale")
+    let mut cli = tokio::process::Command::new("tailscale");
+    // lumen has no console of its own on Windows, so the CLI would open a console window at every look.
+    #[cfg(windows)]
+    cli.creation_flags(CREATE_NO_WINDOW);
+    let run = cli
         .args(["status", "--json"])
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())

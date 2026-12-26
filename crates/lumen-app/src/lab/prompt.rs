@@ -95,7 +95,11 @@ pub fn runner() -> PathBuf {
 
 /// Files `filing` and returns what agent-runner said (the new task's id among it), or why it failed.
 pub fn file(filing: &Filing) -> Result<String, String> {
-    let out = Command::new(runner())
+    let mut cmd = Command::new(runner());
+    // As for the tailscale CLI (lumen-proto's discover.rs): no console window of its own.
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000);
+    let out = cmd
         .args(filing.args())
         .current_dir(repo())
         .output()

@@ -5,9 +5,13 @@
 //!   (see `scripts/live-check.sh`).
 //! * `lumen --lab`: the UI lab, the app window against fake Hosts with the Lab window beside it (`lumen_app::lab`).
 
+// Windows: no console window beside the app. Debug builds keep theirs, for the log.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    lumen_app::console::attach_parent();
     // Before any Host connection: lumen-proto needs a rustls crypto provider.
     lumen_app::install_tls_provider();
     let level = match std::env::var("LUMEN_LOG").as_deref() {
