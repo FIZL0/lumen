@@ -449,18 +449,29 @@ fn turning_the_phone_leaves_the_hosts_pointer_where_it_is() {
 fn a_zoomed_picture_still_shows_the_pointer_after_a_turn() {
     for desktop in [(1280, 1024), (3200, 900)] {
         for way in [WAYS[0], WAYS[3]] {
-            let what = format!("{desktop:?} {way:?}");
-            let mut rig = Rig::sideways(desktop);
-            rig.shows(120);
-            rig.zoom_to_2x();
-            rig.keyboard(true);
-            rig.swipe(way, 9);
-            rig.assert_pointer_in_area(&what);
-            for (window, stream) in [UPRIGHT, SIDEWAYS] {
-                rig.turn(window, stream, 120, |_| {});
-                rig.pad.set_keyboard(209.0, 209.0, rig.area);
-                rig.assert_guess_is_right(&what);
+            // With the Soft keyboard up, and without, there with the pointer just short of moving the picture too.
+            for (keyboard, swipes) in [(true, 9), (false, 9), (false, 5)] {
+                let what = format!("{desktop:?} {way:?} keyboard {keyboard}, {swipes} swipes");
+                let mut rig = Rig::sideways(desktop);
+                rig.shows(120);
+                rig.zoom_to_2x();
+                if keyboard {
+                    rig.keyboard(true);
+                } else {
+                    rig.area = rig.window.1;
+                }
+                rig.swipe(way, swipes);
                 rig.assert_pointer_in_area(&what);
+                for (window, stream) in [UPRIGHT, SIDEWAYS] {
+                    rig.turn(window, stream, 120, |_| {});
+                    if keyboard {
+                        rig.pad.set_keyboard(209.0, 209.0, rig.area);
+                    } else {
+                        rig.area = window.1;
+                    }
+                    rig.assert_guess_is_right(&what);
+                    rig.assert_pointer_in_area(&what);
+                }
             }
         }
     }

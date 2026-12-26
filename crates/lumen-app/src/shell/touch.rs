@@ -501,19 +501,23 @@ impl TouchTrackpad {
     }
 
     /// The Stream came back at another size, where the desktop may have other black bars than `before` (as
-    /// [`BlackBars::share`] tells them): the pointer, and the part of a zoomed or slid picture that shows, stay at
-    /// their place on the desktop, so the Host's pointer does not move and stays in view.
+    /// [`BlackBars::share`] tells them): the pointer stays at its place on the desktop, so the Host's does not move.
+    /// The part of a zoomed or slid picture that shows moves with it, so it is in view after if it was before.
     fn stay_on_desktop(&mut self, before: (f64, f64)) {
         let (old, new) = (self.in_window_axes(before), self.in_window_axes(self.bars.share()));
         let axis = |at: f64, old: f64, new: f64| {
             let desktop = 1.0 - 2.0 * old;
             if desktop > 0.0 { new + (at - old) / desktop * (1.0 - 2.0 * new) } else { at }
         };
-        let moved = |at: (f64, f64)| (axis(at.0, old.0, new.0), axis(at.1, old.1, new.1));
-        self.cursor = self.cursor.map(moved);
         self.past = (0.0, 0.0);
-        self.zoom = Zoom::new(self.zoom.factor(), moved(self.zoom.centre()));
-        self.slide.centre = moved(self.slide.centre);
+        let Some(from) = self.cursor else {
+            return;
+        };
+        let to = (axis(from.0, old.0, new.0), axis(from.1, old.1, new.1));
+        self.cursor = Some(to);
+        let along = |at: (f64, f64)| (at.0 + to.0 - from.0, at.1 + to.1 - from.1);
+        self.zoom = Zoom::new(self.zoom.factor(), along(self.zoom.centre()));
+        self.slide.centre = along(self.slide.centre);
     }
 
     /// The black bars' shares of the Stream (left and right, top and bottom), as the picture is turned.
