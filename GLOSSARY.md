@@ -490,3 +490,9 @@ _Said_: focus the mouse in the middle of the new viewport
 _On screen_: the Host's picture moves up with the Soft keyboard, and back when it hides
 _In code_: lumen-render Slide, TouchTrackpad::set_keyboard, stream_input::slide_picture
 _Avoid_: lift, scroll, shift
+
+**Black bars**:
+The black strips a Host puts on two opposite sides of the Stream when its desktop has another shape than the Stream
+_Said_: black bars
+_In code_: black_bars::BlackBars
+_Avoid_: letterbox, borders
