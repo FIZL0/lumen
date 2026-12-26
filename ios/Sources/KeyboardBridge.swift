@@ -259,16 +259,20 @@ enum KeyboardBridge {
         place = view
     }
 
-    /// Finds an undocked or split keyboard again after the iPad turned. iOS then posts an empty frame at the bottom
-    /// edge for it, and its guide keeps the place from before the turn until the keyboard is touched. Loading the
-    /// keyboard again makes iOS say where it is. Once a turn: a floating keyboard's frame is empty at other times too.
+    /// Finds an undocked or split keyboard again after the iPad turned. iOS then posts no true frame for it, and its
+    /// guide keeps the place from before the turn until the keyboard is touched. Loading the keyboard again makes iOS
+    /// say where it is. Once a turn: a floating keyboard's frame is never the docked one either.
     private static func findAfterTurn(_ note: Notification) {
         guard upOnPad(), let window = keyWindow(), window.bounds.size != placedIn,
-            let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue,
-            // While it still turns, the frame has another width or is higher up.
-            end.height == 0, abs(end.width - window.bounds.width) < 1, abs(end.minY - window.bounds.maxY) < 1
+            let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
         else { return }
+        let wide = abs(end.width - window.bounds.width) < 1
+        // The turn ends with an empty frame along the bottom edge (undocked) or the old one moved down (split).
+        // Any other empty frame comes while it still turns, too early to ask.
+        if end.height == 0, !wide || abs(end.minY - window.bounds.maxY) >= 1 { return }
         placedIn = window.bounds.size
+        // Docked: the frame is true.
+        if end.height > 0, wide, abs(end.maxY - window.bounds.maxY) < 1 { return }
         DispatchQueue.main.async {
             if upOnPad() { field?.reloadInputViews() }
         }
