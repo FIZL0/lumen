@@ -15,7 +15,7 @@ use lumen_app::lab::{HostKind, Lab, LabStore, Layout, NewHost, pattern::Pattern}
 use lumen_app::resolution::{self, ResolutionChoice};
 use lumen_app::session::{Session, SessionEvent, SessionSink, StreamRequest};
 use lumen_app::shell::lab_window::{DESKTOP_SIZE, Finger, PHONE_INSETS, PHONE_SIZE};
-use lumen_app::shell::net_runtime::NetRuntime;
+use lumen_app::shell::net_runtime::{NetRuntime, QUIT_LIMIT};
 use lumen_app::shell::phone_shots::HostListRun;
 use lumen_app::shell::touch::TouchTrackpad;
 use lumen_decode::CpuFrame;
@@ -467,7 +467,8 @@ fn quit_returns_within_limit() {
         drop(runtime);
         let _ = quit.send(());
     });
-    let in_time = has_quit.recv_timeout(Duration::from_secs(10));
+    // The margin is for a busy machine.
+    let in_time = has_quit.recv_timeout(QUIT_LIMIT + Duration::from_secs(3));
     // Let the task end either way, so that a failure does not hang the test.
     let_go.store(true, Ordering::Relaxed);
     quitting.join().unwrap();

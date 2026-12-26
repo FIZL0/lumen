@@ -29,6 +29,7 @@ The spin itself is not fixed. It was only ever seen under Wine.
 ## After the fix
 
 - The test passes. All 7 lab tests pass on Linux.
+- After the spec review the test waits for `QUIT_LIMIT` plus 3 s (for a busy machine), not a fixed 10 s.
 - Same Wine steps with this branch's lumen.exe: the same lumen-net spin before closing. The process ended 2.7 s after
   the close click. That includes the 0.3 s the app gives a Stream to stop.
 - One run each.
