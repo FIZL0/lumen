@@ -305,3 +305,48 @@ fn with_the_keyboard_hidden_moves_at_the_fit_stay_relative() {
     let relative = proto_input::mouse_motion_packets(1, 1);
     assert_eq!(got.bytes[..8], relative[0].bytes[..8], "{got:?}");
 }
+
+#[test]
+fn a_smaller_area_keeps_the_pointer_in_it() {
+    // The More keys panel opens over the Soft keyboard: 150 pixels less.
+    for phone in [UPRIGHT, SIDEWAYS] {
+        for zoomed in [false, true] {
+            for way in [20.0, -20.0] {
+                let mut h = phone.handler();
+                if zoomed {
+                    zoom_to_2x(&mut h, phone);
+                }
+                phone.keyboard_up(&mut h);
+                let count = if phone.area > 1000 { 7 } else { 3 };
+                swipe(&mut h, phone, 1_000, (0.0, way), count, "to the edge");
+                let cursor = h.cursor();
+                let less = Phone { area: phone.area - 150, ..phone };
+                less.keyboard_up(&mut h);
+                less.assert_pointer_in_area(&h, &format!("zoomed {zoomed}, way {way}"));
+                less.assert_covers(&h, less.area, "smaller");
+                assert_eq!(h.cursor(), cursor, "the pointer itself stays");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_move_while_the_keyboard_comes_up_ends_in_the_area() {
+    for phone in [UPRIGHT, SIDEWAYS] {
+        for zoomed in [false, true] {
+            let mut h = phone.handler();
+            if zoomed {
+                zoom_to_2x(&mut h, phone);
+            }
+            h.touch_at(&touch(7, TouchPhase::Started, 600.0, 100.0), 1_000);
+            for step in 1..=50u32 {
+                let area = phone.window.1 - (phone.window.1 - phone.area) * step / 50;
+                h.set_keyboard(phone.keyboard * step as f32 / 50.0, phone.keyboard, area);
+                // The finger moves in the first half of the slide only.
+                let y = 100.0 + 16.0 * f64::from(step.min(25));
+                h.touch_at(&touch(7, TouchPhase::Moved, 600.0, y), 1_000 + 8 * u64::from(step));
+            }
+            phone.assert_pointer_in_area(&h, &format!("zoomed {zoomed}, came up"));
+        }
+    }
+}

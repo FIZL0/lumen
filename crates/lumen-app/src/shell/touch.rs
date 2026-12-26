@@ -472,7 +472,7 @@ impl TouchTrackpad {
     }
 
     /// Trackpad mode moved the Host's pointer by `(dx, dy)` Host pixels: follow it, and when it goes past the
-    /// edge of the shown part of a picture that is zoomed or slid above the soft keyboard ([`Self::shown_height`]),
+    /// edge of the shown part of a picture that is zoomed or slid above the soft keyboard,
     /// pan the picture by as much as it went past, so it stays in view (as macOS zoom does). The pan is never more than this move went that way, so the picture glides with the
     /// pointer and never jumps. A pointer a pinch left off the shown part is first brought back to its
     /// nearest edge, so it is on screen again from the next move. True when it panned.
@@ -522,17 +522,6 @@ impl TouchTrackpad {
         Some((at(s, rw), at(t, rh), rw as i16, rh as i16))
     }
 
-    /// The height of the part of the window the pointer is kept in, from its top: down to the Keyboard toolbar
-    /// once the picture is wholly slid above the soft keyboard. While it still slides it is the whole window, so
-    /// a move does not push the pointer ahead of the picture.
-    fn shown_height(&self, window: (u32, u32)) -> f64 {
-        if self.slide.share >= 1.0 {
-            f64::from(self.slide.area.clamp(1, window.1.max(1)))
-        } else {
-            f64::from(window.1)
-        }
-    }
-
     /// [`Self::follow_cursor`] once the picture and the Stream's size are known.
     fn move_cursor(
         &mut self,
@@ -542,10 +531,14 @@ impl TouchTrackpad {
         dx: i32,
         dy: i32,
     ) -> bool {
-        let (x, y, w, h) = self.slide.rect(self.zoom, &fit, window);
-        let (ww, wh) = (f64::from(window.0), self.shown_height(window));
-        // The picture stands still at the fit, unless it is slid above the soft keyboard.
-        let moves = !self.zoom.is_fit() || self.slide.share >= 1.0;
+        // Slid above the soft keyboard, the shown part ends at the Keyboard toolbar. While the picture still
+        // slides, this goes by where it is going, so the pointer ends up in that part and does not jump.
+        let slid = !self.slide.is_none();
+        let (x, y, w, h) = self.wholly_slid().rect(self.zoom, &fit, window);
+        let shown = if slid { self.slide.area.clamp(1, window.1.max(1)) } else { window.1 };
+        let (ww, wh) = (f64::from(window.0), f64::from(shown));
+        // The picture stands still at the fit, unless it is slid.
+        let moves = !self.zoom.is_fit() || slid;
         // The shown part of the picture, in window pixels.
         let (left, right) = (x.max(0.0), (x + w).min(ww));
         let (top, bottom) = (y.max(0.0), (y + h).min(wh));
@@ -662,14 +655,46 @@ impl TouchTrackpad {
             } else {
                 self.slide.centre
             };
-            self.keyboard_window = window;
             slide = Slide {
                 area,
                 centre,
                 share: share.min(1.0),
             };
+            if !self.slide.is_none() && window == self.keyboard_window && area < self.slide.area {
+                slide = self.pointer_held(fit, window, slide);
+            }
+            self.keyboard_window = window;
         }
         self.show(fit, window, self.zoom, slide);
+    }
+
+    /// The slide as it is once the keyboard is wholly up; none without a keyboard.
+    fn wholly_slid(&self) -> Slide {
+        if self.slide.is_none() {
+            return self.slide;
+        }
+        Slide { share: 1.0, ..self.slide }
+    }
+
+    /// `slide`, whose area is smaller than the one now (the keyboard still comes up, or the More keys panel
+    /// opened), moved so that a pointer that was in the area stays in it. One a pinch left outside stays there.
+    fn pointer_held(&self, fit: Placement, window: (u32, u32), slide: Slide) -> Slide {
+        let Some((u, v)) = self.cursor else {
+            return slide;
+        };
+        let (_, y, _, h) = self.wholly_slid().rect(self.zoom, &fit, window);
+        // A pixel of play: at the picture's own edge the sum may come out a hair past the area.
+        if !(-1.0..=f64::from(self.slide.area) + 1.0).contains(&(y + v * h)) {
+            return slide;
+        }
+        let up = Slide { share: 1.0, ..slide };
+        let (x, y, w, h) = up.rect(self.zoom, &fit, window);
+        let (area, at) = (f64::from(slide.area), y + v * h);
+        let held = at.clamp(area * FOLLOW_MARGIN, area * (1.0 - FOLLOW_MARGIN));
+        if held == at {
+            return slide;
+        }
+        slide.anchored((w, h), window, (u, v), (x + u * w, held))
     }
 
     /// How the picture is slid above the soft keyboard, to draw with.
@@ -713,8 +738,7 @@ impl TouchTrackpad {
             return self.slide;
         }
         // Worked out as if the keyboard were wholly up, so a move while it still slides is no jump.
-        let up = Slide { share: 1.0, ..self.slide };
-        let (x, y, w, h) = up.rect(self.zoom, &fit, window);
+        let (x, y, w, h) = self.wholly_slid().rect(self.zoom, &fit, window);
         let (_, _, new_w, new_h) = zoom.rect(&fit, window);
         let at = ((from.0 - x) / w, (from.1 - y) / h);
         self.slide.anchored((new_w, new_h), window, at, to)
