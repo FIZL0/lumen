@@ -138,6 +138,15 @@ host_down() {
 }
 # host_log SINCE: the test host's log from SINCE (seconds since the epoch) on.
 host_log() { docker logs --since "$1" "$host_name" 2>&1; }
+# host_input SINCE: the pointer, button and key packets in it. Sunshine's debug log has "--begin <kind> packet--",
+# the fields one per line, "--end <kind> packet--".
+host_input() {
+  host_log "$1" |
+    sed -n '/--begin \(relative mouse move\|absolute mouse move\|mouse button\|unicode\|keyboard\) packet--/,/--end .* packet--/p'
+}
+# pointer_moves: how many pointer moves are in the host_input lines on stdin. Trackpad mode sends absolute positions
+# (B98), and relative moves only before the Stream's size is known.
+pointer_moves() { grep -c -- '--begin \(relative\|absolute\) mouse move packet--' || true; }
 
 host() {
   local bind="${TEST_HOST_BIND:-$(tailscale ip -4 | head -1)}"
@@ -417,6 +426,9 @@ sys.exit(0 if spread > 10 and changed else 1)
 PY
 
   say "trackpad: drag the pointer, tap to click"
+  # Moves count from here: lumen also sends one position by itself when the Stream shows (B98).
+  local dragged
+  dragged="$(date +%s)"
   u swipe 400 1500 800 1300 0.6
   # A short tap on purpose: the Trackpad mode recogniser takes it (not egui), and a long hold would be a drag.
   u tap 589 1300
@@ -433,12 +445,9 @@ PY
   shot 08-typed
 
   say "what the Host decoded"
-  # Sunshine's debug log: "--begin <kind> packet--", the fields one per line, "--end <kind> packet--".
-  host_log "$since" |
-    sed -n '/--begin \(relative mouse move\|mouse button\|unicode\|keyboard\) packet--/,/--end .* packet--/p' \
-      >"$out/host-input.log" || true
+  host_input "$since" >"$out/host-input.log" || true
   local moves clicks text
-  moves="$(grep -c -- "--begin relative mouse move packet--" "$out/host-input.log" || true)"
+  moves="$(host_input "$dragged" | pointer_moves || true)"
   clicks="$(grep -c -- "--begin mouse button packet--" "$out/host-input.log" || true)"
   # The soft keyboard sends ASCII as US-layout key presses (B11) and only other characters as unicode
   # packets; join both back up in order. A key press is keyAction 3; its keyCode's low byte is the Windows
