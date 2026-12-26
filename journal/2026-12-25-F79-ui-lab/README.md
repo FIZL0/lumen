@@ -39,6 +39,7 @@ Run lumen's own app window without a real Host, so its screens can be tried and 
   - End Stream with its confirm popup, which quits the app on the Fake Host.
   - Settings in the Phone layout (phone-settings.png).
   - File a task, saving a picture of the phone window and running the runner. The runner was set to /bin/echo for this check, so nothing was filed.
+  - Pairing with Apollo's one-time PIN in the Phone layout, over a slow link: Make one-time PIN in the Lab window, then Pair, "Nobody there? Use Apollo's one-time PIN", the PIN and passphrase typed into lumen's own fields (the sheet moves up for the keyboard), and "Paired with apollo-box" with the Host under My computers (phone-paired-one-time-pin.png).
 
 ## Bugs found by the live check, and fixed
 
@@ -52,11 +53,12 @@ Run lumen's own app window without a real Host, so its screens can be tried and 
 
 - Headless sway with the pixman renderer gave wgpu no usable surface. The gles2 renderer works.
 - wlrctl and `swaymsg seat cursor` clicks never reached the app. A new pointer device per call races winit. That is why the throwaway virtual-pointer tool exists.
-- wtype drops the first character of each call, for the same reason. So typing the one-time PIN into the app's own fields in the live check failed. The one-time PIN path is covered by the offline test.
+- wtype drops the first character of each call, for the same reason. The first try at typing the one-time PIN into lumen's fields failed for that; it worked once each call began with a spare first character.
 
 ## Pictures
 
 - desktop-host-list.png: the desktop layout's Host list.
+- phone-paired-one-time-pin.png: apollo-box paired with its one-time PIN in the Phone layout.
 - desktop-pairing.png: the pairing sheet, with the Lab window beside it.
 - desktop-stream.png: the Stream of the test pattern.
 - phone-host-list.png: the Phone layout's Host list.
