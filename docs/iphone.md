@@ -199,6 +199,12 @@ Commands for `x86sim`:
   `drag 703,1103 623,983 --hold 1500 --ms 600` picks Split. The split keyboard's hide key is at 712,1090.
   Its menu has Merge, Dock and Merge, and Floating: `drag 712,1090 632,1021 --hold 1500 --ms 600` picks Floating.
   (Points, upright.) The iPad Pro 13 showed no such menu.
+- Drag an undocked or split keyboard by its hide key: `swipe 1424 2180 1424 1700 800` (pixels; 800 ms or 900 ms: with
+  1500 ms it did not move). Dragging it to the bottom edge docks it. It keeps its place between launches.
+- After a drag, the keyboard notifications still give the old frame. The root view's `keyboardLayoutGuide` with
+  `followsUndockedKeyboard` gives the new one (B93).
+- If the Soft keyboard stops coming up after lumen crashes, `shutdown` and `boot` the device.
+- Right after `install`, lumen can take 20 s or more to answer. Look at a screenshot before tapping.
 - lumen can crash in the Simulator during a Stream, in Apple's Simulator Metal driver. After a check, run
   `app-state com.ryha.lumen` and confirm it says running before believing a missing key packet.
 - `x86sim log show --match TEXT --last 5m` reads the NSLog lines from Swift.

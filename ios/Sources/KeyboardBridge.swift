@@ -114,8 +114,10 @@ enum KeyboardBridge {
         center.addObserver(
             // All an iPad posts when a floating or undocked keyboard comes up or is hidden.
             forName: UIResponder.keyboardDidChangeFrameNotification, object: nil, queue: .main
-        ) { _ in
-            if isPad { lumen_soft_keyboard_visible(upOnPad()) }
+        ) { note in
+            guard isPad else { return }
+            lumen_soft_keyboard_visible(upOnPad())
+            reportHeight(note)
         }
         // Every move of the keyboard: up, down, emoji or suggestions, and the phone turning.
         center.addObserver(
