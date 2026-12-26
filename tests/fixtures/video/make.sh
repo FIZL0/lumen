@@ -12,6 +12,10 @@ pattern() {
 ffmpeg -hide_banner -loglevel error -y -f lavfi -i "$(pattern yuv444p)" -frames:v 1 \
     -c:v libx265 -pix_fmt yuv444p -profile:v main444-8 -x265-params "log-level=error:qp=4" \
     -f hevc quadrants-444.hevc
+# The same at 10 bit (main444-10): every value times 4.
+ffmpeg -hide_banner -loglevel error -y -f lavfi -i "nullsrc=s=64x64:d=1:r=1,format=yuv444p10le,geq=lum='if(lt(X\,W/2)\,160\,800)':cb='if(lt(Y\,H/2)\,360\,640)':cr='if(lt(X\,W/2)\,800\,240)'" \
+    -frames:v 1 -c:v libx265 -pix_fmt yuv444p10le -profile:v main444-10 -x265-params "log-level=error:qp=4" \
+    -f hevc quadrants-444-10.hevc
 # H.264 High, 4:2:0.
 ffmpeg -hide_banner -loglevel error -y -f lavfi -i "$(pattern yuv420p)" -frames:v 1 \
     -c:v libx264 -pix_fmt yuv420p -profile:v high -qp 4 -x264-params log-level=error \

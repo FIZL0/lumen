@@ -1,5 +1,6 @@
 //! VideoToolbox backend for macOS and iOS: a `VTDecompressionSession` that decodes H.264, HEVC
-//! and AV1 into `CVPixelBuffer`s (NV12, or P010 for 10-bit HEVC and AV1).
+//! and AV1 into `CVPixelBuffer`s (NV12, or P010 for 10-bit HEVC and AV1; for 4:4:4 HEVC the same two
+//! planes with full-size chroma).
 //!
 //! The session needs the parameter sets, so [`VideoToolboxDecoder::open`] only checks the codec;
 //! the session is made on the first access unit that carries them, and made again when they
@@ -7,7 +8,7 @@
 //! from Annex B to length-prefixed NAL units ([`crate::avcc`]), wrapped in a `CMSampleBuffer` and
 //! decoded synchronously, so its picture is ready for [`VideoDecoder::receive`] as soon as
 //! [`VideoDecoder::send`] returns. Pictures come out as [`DecodedFrame::Gpu`] holding the
-//! `CVPixelBuffer`; [`HardwareFrame::download`] copies its planes to CPU memory.
+//! `CVPixelBuffer`; [`HardwareFrame::download`] copies its planes to CPU memory (4:4:4 as three planes).
 //!
 //! AV1 is decoded only where `VTIsHardwareDecodeSupported` says the hardware has it (A17 Pro, M3
 //! and later); elsewhere it returns `Unsupported`. Its "parameter set" is the sequence header OBU
@@ -43,7 +44,9 @@ use objc2_core_video::{
     kCVImageBufferYCbCrMatrix_ITU_R_709_2, kCVImageBufferYCbCrMatrix_ITU_R_2020,
     kCVImageBufferYCbCrMatrixKey, kCVPixelBufferMetalCompatibilityKey,
     kCVPixelBufferPixelFormatTypeKey, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
-    kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, kCVReturnSuccess,
+    kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
+    kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange,
+    kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange, kCVReturnSuccess,
 };
 use objc2_video_toolbox::{
     VTDecodeFrameFlags, VTDecodeInfoFlags, VTDecompressionOutputCallbackRecord,
@@ -53,6 +56,8 @@ use objc2_video_toolbox::{
 use crate::annexb::parameter_sets;
 use crate::av1c::Av1Config;
 use crate::avcc::{NAL_LENGTH_SIZE, hevc_is_10_bit, length_prefixed, pack_rows};
+use crate::hevc_sps::HevcSampleFormat;
+use crate::semi_planar::{luma_10_to_low_bits, split_cbcr_8, split_cbcr_10};
 use crate::{
     Acceleration, ChromaFormat, Codec, ColorSpace, CpuFrame, CpuLayout, CpuPlane, DecodeError,
     DecodedFrame, DecoderConfig, EncodedFrame, FrameFormat, GpuFrame, HardwareFrame, RawSurface,
@@ -185,9 +190,27 @@ impl VideoToolboxDecoder {
         }
         // Drop the old session first: it drains its pictures into the queue before going.
         self.session = None;
-        let ten_bit = codec == Codec::Hevc && sets.sps.first().is_some_and(|s| hevc_is_10_bit(s));
+        // VideoToolbox converts to the pixel format it is asked for, so ask for what the stream holds.
+        let sps = sets.sps.first().filter(|_| codec == Codec::Hevc);
+        let sample = sps.and_then(|s| HevcSampleFormat::parse(s));
+        let output = OutputFormat {
+            chroma: if sample.is_some_and(HevcSampleFormat::is_444) {
+                ChromaFormat::Yuv444
+            } else {
+                ChromaFormat::Yuv420
+            },
+            // The Range Extensions profile that carries 4:4:4 does not name a depth, unlike Main 10.
+            ten_bit: sps.is_some_and(|s| hevc_is_10_bit(s))
+                || sample.is_some_and(|s| s.bit_depth > 8),
+        };
         let format = h26x_format(codec, &ordered)?;
-        self.session = Some(create_session(codec, format, &ordered, ten_bit, &self.shared)?);
+        self.session = Some(create_session(
+            codec,
+            format,
+            &ordered,
+            output,
+            &self.shared,
+        )?);
         Ok(true)
     }
 
@@ -215,12 +238,15 @@ impl VideoToolboxDecoder {
         }
         let format = av1_format(&config)?;
         let params: [&[u8]; 1] = [&config.sequence_header];
-        let ten_bit = header.bit_depth == 10;
+        let output = OutputFormat {
+            chroma: ChromaFormat::Yuv420,
+            ten_bit: header.bit_depth == 10,
+        };
         self.session = Some(create_session(
             Codec::Av1,
             format,
             &params,
-            ten_bit,
+            output,
             &self.shared,
         )?);
         Ok(true)
@@ -327,21 +353,52 @@ fn h26x_format(
     }
 }
 
-/// Makes a session for `format` that outputs Metal-compatible NV12 (or P010 when `ten_bit`).
+/// The bi-planar, video range pixel format a session outputs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct OutputFormat {
+    chroma: ChromaFormat,
+    ten_bit: bool,
+}
+
+impl OutputFormat {
+    const ALL: [OutputFormat; 4] = [
+        OutputFormat::new(ChromaFormat::Yuv420, false),
+        OutputFormat::new(ChromaFormat::Yuv420, true),
+        OutputFormat::new(ChromaFormat::Yuv444, false),
+        OutputFormat::new(ChromaFormat::Yuv444, true),
+    ];
+
+    const fn new(chroma: ChromaFormat, ten_bit: bool) -> Self {
+        OutputFormat { chroma, ten_bit }
+    }
+
+    /// CoreVideo's pixel format type for it.
+    fn pixel_format(self) -> u32 {
+        match (self.chroma, self.ten_bit) {
+            (ChromaFormat::Yuv420, false) => kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            (ChromaFormat::Yuv420, true) => kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
+            (ChromaFormat::Yuv444, false) => kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange,
+            (ChromaFormat::Yuv444, true) => kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange,
+        }
+    }
+
+    fn from_pixel_format(pixel_format: u32) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|f| f.pixel_format() == pixel_format)
+    }
+}
+
+/// Makes a session for `format` that outputs Metal-compatible pictures in `output`'s pixel format.
 /// `params` are what the format was made from, kept to spot a change.
 fn create_session(
     codec: Codec,
     format: CFRetained<CMFormatDescription>,
     params: &[&[u8]],
-    ten_bit: bool,
+    output: OutputFormat,
     shared: &Arc<Shared>,
 ) -> Result<Session, DecodeError> {
-    let pixel_format = if ten_bit {
-        kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
-    } else {
-        kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-    };
-    let pixel_format = CFNumber::new_i32(pixel_format as i32);
+    let pixel_format = CFNumber::new_i32(output.pixel_format() as i32);
     // SAFETY: the keys are CoreVideo's constant strings.
     let (format_key, metal_key) = unsafe {
         (
@@ -377,10 +434,7 @@ fn create_session(
         Some(s) if status == 0 => unsafe { CFRetained::from_raw(s) },
         _ => return Err(status_error("VTDecompressionSessionCreate", status)),
     };
-    tracing::debug!(
-        "VideoToolbox session for {codec:?}, {}",
-        if ten_bit { "P010" } else { "NV12" }
-    );
+    tracing::debug!("VideoToolbox session for {codec:?}, {output:?}");
     Ok(Session {
         session,
         format,
@@ -599,11 +653,7 @@ impl VideoDecoder for VideoToolboxDecoder {
 /// The frame format of a decoded `CVPixelBuffer`, from its pixel format type and size.
 fn frame_format(buffer: &CVPixelBuffer) -> Result<FrameFormat, DecodeError> {
     let pixel_format = CVPixelBufferGetPixelFormatType(buffer);
-    let bit_depth = if pixel_format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange {
-        8
-    } else if pixel_format == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange {
-        10
-    } else {
+    let Some(output) = OutputFormat::from_pixel_format(pixel_format) else {
         return Err(DecodeError::Unsupported(format!(
             "VideoToolbox gave pixel format {pixel_format:#010x}"
         )));
@@ -611,8 +661,8 @@ fn frame_format(buffer: &CVPixelBuffer) -> Result<FrameFormat, DecodeError> {
     Ok(FrameFormat {
         width: CVPixelBufferGetWidth(buffer) as u32,
         height: CVPixelBufferGetHeight(buffer) as u32,
-        chroma: ChromaFormat::Yuv420,
-        bit_depth,
+        chroma: output.chroma,
+        bit_depth: if output.ten_bit { 10 } else { 8 },
         color_space: color_space(buffer),
         // Video range is what the session asks for.
         full_range: false,
@@ -662,7 +712,8 @@ impl HardwareFrame for VideoToolboxFrame {
         ))
     }
 
-    /// Locks the buffer read-only and copies its Y and CbCr planes, rows packed tightly.
+    /// Locks the buffer read-only and copies its Y and CbCr planes, rows packed tightly. Full-size CbCr (4:4:4)
+    /// is then split into Cb and Cr, as the renderer draws 4:4:4 from three planes.
     fn download(&self) -> Result<CpuFrame, DecodeError> {
         let buffer: &CVPixelBuffer = &self.buffer.0;
         let layout = if self.format.bit_depth == 10 {
@@ -709,6 +760,18 @@ impl HardwareFrame for VideoToolboxFrame {
                 "VideoToolbox picture has no plane address".into(),
             ));
         }
+        let (layout, planes) = match (self.format.chroma, layout) {
+            (ChromaFormat::Yuv420, _) => (layout, planes),
+            (ChromaFormat::Yuv444, CpuLayout::P010) => {
+                let [cb, cr] = split_cbcr_10(&planes[1]);
+                let y = luma_10_to_low_bits(&planes[0]);
+                (CpuLayout::I444P10, vec![y, cb, cr])
+            }
+            (ChromaFormat::Yuv444, _) => {
+                let [cb, cr] = split_cbcr_8(&planes[1]);
+                (CpuLayout::I444, vec![planes.swap_remove(0), cb, cr])
+            }
+        };
         Ok(CpuFrame {
             format: self.format,
             layout,
