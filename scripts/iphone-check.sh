@@ -435,10 +435,11 @@ PY
   say "what the Host decoded"
   # Sunshine's debug log: "--begin <kind> packet--", the fields one per line, "--end <kind> packet--".
   host_log "$since" |
-    sed -n '/--begin \(relative mouse move\|mouse button\|unicode\|keyboard\) packet--/,/--end .* packet--/p' \
+    sed -n '/--begin \(relative mouse move\|absolute mouse move\|mouse button\|unicode\|keyboard\) packet--/,/--end .* packet--/p' \
       >"$out/host-input.log" || true
   local moves clicks text
-  moves="$(grep -c -- "--begin relative mouse move packet--" "$out/host-input.log" || true)"
+  # Trackpad mode says where the pointer goes with every move (B98), so its moves are absolute.
+  moves="$(grep -c -E -- "--begin (relative|absolute) mouse move packet--" "$out/host-input.log" || true)"
   clicks="$(grep -c -- "--begin mouse button packet--" "$out/host-input.log" || true)"
   # The soft keyboard sends ASCII as US-layout key presses (B11) and only other characters as unicode
   # packets; join both back up in order. A key press is keyAction 3; its keyCode's low byte is the Windows
