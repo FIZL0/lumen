@@ -49,6 +49,9 @@
 #   PipeWire null sink of its own, lumen-app-user-sound, never the speakers, and pw-record records that sink to
 #   target/app-user/sound.wav until stop, which unloads the sink. Check it: scripts/tone-check.py FILE HZ.
 #   Needs pactl and pw-record.
+#                                    APP_USER_X11=1   lumen opens its window on X11, through sway's Xwayland, not on
+#   Wayland. The X display's name is in $XDG_RUNTIME_DIR/lumen-app-user/x11-display. Needs Xwayland.
+#                                    LUMEN_LOG        lumen's log level (default info), for target/app-user/lumen.log
 set -euo pipefail
 
 self="$(readlink -f "${BASH_SOURCE[0]}")"
@@ -90,6 +93,7 @@ start() {
   case "$*" in "" | fresh | apollo) ;; *) fail "start takes nothing, fresh or apollo" ;; esac
   need sway swaymsg grim xkbcli uv docker jq pasta systemd-run
   [ "${APP_USER_SOUND:-}" != 1 ] || need pactl pw-record
+  [ "${APP_USER_X11:-}" != 1 ] || need Xwayland
   ! active || fail "a session is already running; stop it first (scripts/app-user.sh stop)"
   local mode="${1:-test}"
   if [ "$mode" = apollo ]; then
@@ -111,7 +115,8 @@ start() {
     -p StandardOutput="file:$out/service.log" -p StandardError="file:$out/service.log" \
     -p ExecStopPost="\"$self\" _cleanup $mode" \
     --setenv=PATH="$PATH" --setenv=TEST_HOST_PORT="$TEST_HOST_PORT" --setenv=APOLLO_HOST_STATE="$apollo_state" \
-    --setenv=APP_USER_SOUND="${APP_USER_SOUND:-}" "$self" _serve "$@"
+    --setenv=APP_USER_SOUND="${APP_USER_SOUND:-}" --setenv=APP_USER_X11="${APP_USER_X11:-}" \
+    --setenv=LUMEN_LOG="${LUMEN_LOG:-info}" "$self" _serve "$@"
   for _ in $(seq 1 600); do
     if [ -e "$run/ready" ]; then
       say "lumen is open; look with: scripts/app-user.sh shot"
@@ -138,7 +143,17 @@ _serve() {
   else
     export ALSA_CONFIG_PATH=/dev/null
   fi
-  start_sway
+  # How lumen is run: as it is, or with only an X display to open its window on.
+  local on_display=(env)
+  if [ "${APP_USER_X11:-}" = 1 ]; then
+    start_sway "xwayland enable
+exec sh -c 'echo \"\$DISPLAY\" >$run/x11-display'"
+    for _ in $(seq 1 50); do [ -s "$run/x11-display" ] && break; sleep 0.2; done
+    [ -n "$(cat "$run/x11-display" 2>/dev/null)" ] || fail "sway started no Xwayland (log: $out/sway.log)"
+    on_display=(env -u WAYLAND_DISPLAY DISPLAY="$(cat "$run/x11-display")")
+  else
+    start_sway
+  fi
   start_device vpointer warp:960,540
   start_device vkbd -
   local settings="audio = $audio
@@ -149,12 +164,12 @@ discover_tailscale = false"
     touch "$run/apollo"
     pair_apollo "$settings"
     # The desktop's own network: the bridge address is not in a pasta namespace (see the top of this file).
-    LUMEN_LOG=info "$lumen" >"$out/lumen.log" 2>&1 &
+    LUMEN_LOG="${LUMEN_LOG:-info}" "${on_display[@]}" "$lumen" >"$out/lumen.log" 2>&1 &
   else
     start_host
     # fresh: not even a lumen.toml, so every setting is lumen's own default.
     [ "${1:-}" = fresh ] || pair_fresh "$settings"
-    LUMEN_LOG=info pasta -q --splice-only -t none -u none \
+    LUMEN_LOG="${LUMEN_LOG:-info}" "${on_display[@]}" pasta -q --splice-only -t none -u none \
       -T "$((p - 5)),$p,$((p + 21))" -U "$((p + 9))-$((p + 11))" -- "$lumen" >"$out/lumen.log" 2>&1 &
   fi
   app=$!

@@ -389,6 +389,15 @@ app's adaptive playback rate shifts pitch by up to 0.5 %; an exact-bin check los
 1000 Hz tone that came out at 1000 to 1005 Hz. The loudest-frequency rule keeps a 1020 Hz control failing. Verified
 on 2026-12-25 (T133): see journal/2026-12-25-T133-app-sound-tone/README.md.
 
+### lumen on X11 (`APP_USER_X11=1`)
+
+`APP_USER_X11=1 scripts/app-user.sh start apollo` runs lumen on X11: sway starts Xwayland, and lumen runs without
+`WAYLAND_DISPLAY`, so its window is an X11 window. It works with `start`, `start fresh` and `start apollo`, and needs
+Xwayland. The X display's name is in `$XDG_RUNTIME_DIR/lumen-app-user/x11-display`. Read lumen's clipboard there with
+`DISPLAY=<that> xclip -o -selection clipboard`; `clipboard get` reads sway's Wayland clipboard instead. With
+`LUMEN_LOG=debug`, the clipboard requests go to `target/app-user/lumen.log`. Verified on 2026-12-25 (T137) with
+`start` and `start apollo`, not with `start fresh`. See journal/2026-12-25-T137-host-copy-on-x11/README.md.
+
 ## Limits
 
 - No `/dev/uinput` is passed into the container, on purpose. Uinput devices would appear on this machine's real
