@@ -88,6 +88,9 @@ struct State {
     sessions: HashMap<String, PairSession>,
     /// A first pairing step waits for the PIN typed at the Host: its Client's `uniqueid`.
     waiting: Option<String>,
+    /// How many waits for the PIN there have been. A Client that gives up and pairs again has the same `uniqueid`, so
+    /// this tells its new wait from the old one.
+    waits: u64,
     /// The PIN typed for the waiting step.
     typed: Option<String>,
     /// Apollo: the one-time PIN, its passphrase and when it was made.
@@ -656,6 +659,8 @@ fn pair_step<'a>(
                 _ => {
                     // Wait for the person at the Host, as long as they take, or until the Client gives up.
                     st.waiting = Some(uid.clone());
+                    st.waits += 1;
+                    let this_wait = st.waits;
                     st.typed = None;
                     st.wake();
                     loop {
@@ -663,8 +668,8 @@ fn pair_step<'a>(
                             st.waiting = None;
                             return None;
                         }
-                        if st.waiting.as_deref() != Some(uid.as_str()) {
-                            // Cancelled by the Client.
+                        if st.waits != this_wait || st.waiting.is_none() {
+                            // Cancelled by the Client, which may already wait again in a new pairing.
                             return Some(xml(400, "Pairing cancelled", "<paired>0</paired>"));
                         }
                         if let Some(pin) = st.typed.take() {
