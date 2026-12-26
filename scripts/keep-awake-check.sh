@@ -32,6 +32,8 @@ export TEST_HOST_PORT="${TEST_HOST_PORT:-60989}"
 
 # shellcheck source=scripts/desktop-check/session.sh
 . "$here/desktop-check/session.sh"
+# shellcheck source=scripts/desktop-check/xvfb.sh
+. "$here/desktop-check/xvfb.sh"
 need sway grim magick xkbcli uv dbus-daemon docker
 # As in desktop-check.sh: Arch package $1 unpacked into a cache folder, named after the package file. Sets $pkg_dir.
 fetch_package() {
@@ -62,10 +64,11 @@ run="$(mktemp -d -t lumen-keep-awake.XXXXXX)"
 pids=()
 lumen_pid=""
 idle_pid=""
+xvfb_pid=""
 host_up=""
 cleanup() {
   local pid
-  for pid in $lumen_pid $idle_pid "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
+  for pid in $lumen_pid $idle_pid $xvfb_pid "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
   rm -rf -- "$run" || true
   [ -z "$host_up" ] || "$here/test-host/down.sh" >/dev/null 2>&1 || true
 }
@@ -125,7 +128,7 @@ wayland_leave() {
   timeout 60 uv run -q --no-project --with pywayland python -I "$here/desktop-check/vkbd.py" key:ctrl+alt+shift+q
 }
 x11_py() {
-  env -u WAYLAND_DISPLAY DISPLAY="$x11_display" timeout 60 uv run -q --no-project --with python-xlib \
+  env -u WAYLAND_DISPLAY DISPLAY="$xvfb_display" timeout 60 uv run -q --no-project --with python-xlib \
     python -I "$here/desktop-check/$1.py" "${@:2}"
 }
 x11_idles() { idle="$(x11_py x11idle 3 "$1")"; }
@@ -134,11 +137,7 @@ x11_shot() { x11_py x11input shot:"$run/shot.ppm" >/dev/null && magick "$run/sho
 x11_leave() { x11_py x11input focus down:29 down:56 down:42 tap:16 up:42 up:56 up:29 >/dev/null; }
 
 say "starting Xvfb"
-"$xvfb" -displayfd 9 -screen 0 1920x1080x24 -nolisten tcp 9>"$run/xvfb-display" >"$out/xvfb.log" 2>&1 &
-pids+=($!)
-for _ in $(seq 1 50); do [ -s "$run/xvfb-display" ] && break; sleep 0.2; done
-x11_display=":$(tr -d '\n' <"$run/xvfb-display")"
-[ "$x11_display" != ":" ] || fail "Xvfb did not start (log: $out/xvfb.log)"
+start_xvfb || fail "Xvfb did not start (log: $out/xvfb.log)"
 
 for name in wayland x11; do
   "${name}_idles" 5
@@ -177,7 +176,7 @@ awake_part() {
   lumen_pid=""
 }
 awake_part wayland
-awake_part x11 -u WAYLAND_DISPLAY DISPLAY="$x11_display" VK_DRIVER_FILES="$lvp_icd" \
+awake_part x11 -u WAYLAND_DISPLAY DISPLAY="$xvfb_display" VK_DRIVER_FILES="$lvp_icd" \
   LD_LIBRARY_PATH="$lvp_lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
 [ "$ok" = 1 ] || fail "some steps failed; screenshots and logs in $out"
