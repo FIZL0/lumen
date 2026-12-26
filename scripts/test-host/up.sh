@@ -52,7 +52,10 @@ udp_ports=($((port + 9)) $((port + 10)) $((port + 11)))
 # the last Test host's just-closed connections, which do not.
 port_deadline=$((SECONDS + 15))
 port_state() { # port_state TCP|UDP PORT: prints "busy" when Docker could not publish it
-  python3 - "$1" "$2" 127.0.0.1 ${bind:+"$bind"} <<'PY'
+  local addrs=(127.0.0.1)
+  # The web UI (port+1) is published on 127.0.0.1 only.
+  [ -z "$bind" ] || [ "$2" = $((port + 1)) ] || addrs+=("$bind")
+  python3 - "$1" "$2" "${addrs[@]}" <<'PY'
 import errno, socket, sys
 proto, port, *addrs = sys.argv[1:]
 for addr in addrs:
@@ -71,8 +74,10 @@ for addr in addrs:
 PY
 }
 wait_port_free() { # wait_port_free TCP|UDP PORT
-  local said=""
-  while [ "$(port_state "$1" "$2")" = busy ]; do
+  local said="" now
+  while true; do
+    now="$(port_state "$1" "$2")" # not in a condition: set -e stops up.sh when the trial itself fails
+    [ "$now" = busy ] || break
     if [ "$SECONDS" -ge "$port_deadline" ]; then
       echo "$1 port $2 is already in use on this machine; pick another TEST_HOST_PORT." >&2
       exit 1
