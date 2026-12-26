@@ -360,6 +360,25 @@ fn a_rotation_finds_a_pointer_that_moved_with_the_keyboard_up() {
 }
 
 #[test]
+fn a_turn_that_starts_the_stream_again_at_another_size_keeps_the_pointer() {
+    // Follow window asks for a Stream of another shape once the phone is turned, with no frame in between.
+    let wide = Phone { stream: (2556, 1178), ..SIDEWAYS };
+    let tall = Phone { stream: (2556, 1438), ..UPRIGHT };
+    let mut h = tall.handler(TouchChoice::Trackpad);
+    pointer_down_to(&mut h, tall, 0.9);
+    let cursor = h.cursor().unwrap();
+    h.set_picture(None, (0, 0));
+    h.set_stream_size(None);
+    h.set_picture(Some(wide.fit()), wide.window);
+    h.set_stream_size(Some(wide.stream));
+    assert_eq!(h.cursor(), Some(cursor));
+    wide.keyboard_up(&mut h);
+    let area = f64::from(wide.area(wide.keyboard));
+    let (_, y) = wide.drawn(&h, cursor);
+    assert!(y >= 0.0 && y <= area, "{y} is outside 0 to {area}");
+}
+
+#[test]
 fn a_passed_through_touch_lands_where_the_slid_picture_is_drawn() {
     let phone = SIDEWAYS;
     let mut h = phone.handler(TouchChoice::Passthrough);
