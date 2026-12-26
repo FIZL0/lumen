@@ -186,7 +186,8 @@ blocks), not FFmpeg's `videotoolbox` hwaccel, because iOS has no FFmpeg at all. 
   split the Annex B access unit into NAL units, pick SPS/PPS (H.264) or VPS/SPS/PPS (HEVC) and call
   `CMVideoFormatDescriptionCreateFromH264ParameterSets` / `...HEVCParameterSets`, then
   `VTDecompressionSessionCreate` with `kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange` (NV12, or
-  `...420YpCbCr10BiPlanarVideoRange` for P010) and `kCVPixelBufferMetalCompatibilityKey`.
+  `...420YpCbCr10BiPlanarVideoRange` for P010) and `kCVPixelBufferMetalCompatibilityKey`. For a 4:4:4 HEVC
+  stream ask for the `444YpCbCr...` pair: VideoToolbox converts to what it is asked for, without an error (B106).
   A new `lumen-decode` helper `annexb::split_nals` (pure, unit-tested offline) serves both this and MediaCodec.
 - `send`: rewrite start codes to 4-byte AVCC lengths, wrap in a `CMBlockBuffer` and `CMSampleBuffer`,
   `VTDecompressionSessionDecodeFrame` without `kVTDecodeFrame_EnableAsynchronousDecompression`: decoding is

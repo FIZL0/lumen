@@ -349,17 +349,17 @@ impl Av1Config {
 }
 
 /// Reads bits most significant first, as the AV1 `f(n)` descriptor does.
-struct BitReader<'a> {
+pub(crate) struct BitReader<'a> {
     data: &'a [u8],
     pos: usize,
 }
 
 impl<'a> BitReader<'a> {
-    fn new(data: &'a [u8]) -> Self {
+    pub(crate) fn new(data: &'a [u8]) -> Self {
         BitReader { data, pos: 0 }
     }
 
-    fn bits(&mut self, n: u32) -> Result<u32, Av1cError> {
+    pub(crate) fn bits(&mut self, n: u32) -> Result<u32, Av1cError> {
         debug_assert!(n <= 32);
         let mut value = 0u32;
         for _ in 0..n {
@@ -371,11 +371,11 @@ impl<'a> BitReader<'a> {
         Ok(value)
     }
 
-    fn flag(&mut self) -> Result<bool, Av1cError> {
+    pub(crate) fn flag(&mut self) -> Result<bool, Av1cError> {
         Ok(self.bits(1)? == 1)
     }
 
-    fn skip(&mut self, n: u32) -> Result<(), Av1cError> {
+    pub(crate) fn skip(&mut self, n: u32) -> Result<(), Av1cError> {
         let end = self.pos + n as usize;
         if end > self.data.len() * 8 {
             return Err(Av1cError::Truncated);
@@ -384,8 +384,8 @@ impl<'a> BitReader<'a> {
         Ok(())
     }
 
-    /// `uvlc()`: leading zeros, a one, then that many bits.
-    fn uvlc(&mut self) -> Result<u32, Av1cError> {
+    /// `uvlc()`: leading zeros, a one, then that many bits. HEVC's `ue(v)` is the same code.
+    pub(crate) fn uvlc(&mut self) -> Result<u32, Av1cError> {
         let mut zeros = 0;
         while !self.flag()? {
             zeros += 1;
