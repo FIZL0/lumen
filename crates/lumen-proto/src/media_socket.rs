@@ -20,12 +20,17 @@ pub fn unless_refused(result: io::Result<usize>) -> io::Result<Option<usize>> {
     }
 }
 
+/// "Host is down", which macOS and iOS give for a Host on the local network that no longer answers, and which has no
+/// [`ErrorKind`]: its number on macOS and iOS, on Linux and Android, and on Windows. None of the three means a failed
+/// socket on another of these systems.
+const HOST_DOWN: [i32; 3] = [64, 112, 10064];
+
 fn is_refusal(e: &io::Error) -> bool {
     use ErrorKind::*;
     matches!(
         e.kind(),
         ConnectionRefused | ConnectionReset | NetworkUnreachable | HostUnreachable | NetworkDown | AddrNotAvailable
-    )
+    ) || e.raw_os_error().is_some_and(|code| HOST_DOWN.contains(&code))
 }
 
 #[cfg(test)]
@@ -43,6 +48,9 @@ mod tests {
             ErrorKind::AddrNotAvailable,
         ] {
             assert_eq!(unless_refused(Err(kind.into())).unwrap(), None, "{kind:?}");
+        }
+        for code in HOST_DOWN {
+            assert_eq!(unless_refused(Err(io::Error::from_raw_os_error(code))).unwrap(), None, "{code}");
         }
         assert_eq!(unless_refused(Ok(20)).unwrap(), Some(20));
     }
