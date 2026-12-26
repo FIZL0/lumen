@@ -143,6 +143,17 @@ pub fn toolbar_bottom(screen_bottom: f32, safe_bottom: f32, height: f32) -> f32 
     (screen_bottom - height).min(safe_bottom)
 }
 
+/// The room at the bottom of the window that the Keyboard toolbar needs, in points: its row, the More keys row
+/// above it, and the home indicator.
+const TOOLBAR_ROOM: f32 = 44.0 + 44.0 + 20.0;
+
+/// The height that keeps the Keyboard toolbar clear of a soft keyboard whose top is `height` points above the
+/// bottom of the window and whose bottom is `gap` above it. Docked (no gap) or undocked or split close to the
+/// bottom, the toolbar goes on top of it; with room for the toolbar under it, the toolbar stays at the bottom (0).
+pub fn clear_height(height: f32, gap: f32) -> f32 {
+    if gap < TOOLBAR_ROOM { height } else { 0.0 }
+}
+
 /// The platform says its soft keyboard goes to `height` points above the bottom of the window, over `takes`
 /// with `curve`; wakes the shell when that is news.
 pub fn report_height(height: f32, takes: Duration, curve: Curve) {
@@ -261,13 +272,14 @@ pub extern "C" fn lumen_soft_keyboard_visible(shown: bool) {
     report_visible(shown);
 }
 
-/// The Swift host's keyboard goes to `height` points above the bottom of the window (0: hidden or floating)
-/// over `seconds`, with this `UIView.AnimationCurve`: `keyboardWillChangeFrame`.
+/// The Swift host's keyboard goes to `height` points above the bottom of the window (0: hidden or floating),
+/// its bottom `gap` points above it (0: docked), over `seconds`, with this `UIView.AnimationCurve`:
+/// `keyboardWillChangeFrame`, and on an iPad `keyboardDidChangeFrame`.
 #[cfg(target_os = "ios")]
 #[unsafe(no_mangle)]
-pub extern "C" fn lumen_soft_keyboard_height(height: f32, seconds: f32, curve: i32) {
+pub extern "C" fn lumen_soft_keyboard_height(height: f32, gap: f32, seconds: f32, curve: i32) {
     let takes = Duration::try_from_secs_f32(seconds).unwrap_or_default();
-    report_height(height, takes, Curve::from_ios(curve));
+    report_height(clear_height(height, gap), takes, Curve::from_ios(curve));
 }
 
 /// The Swift host's show/hide function (null removes it).

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use lumen_app::soft_keyboard::{self, Curve, HeightSlide, SoftKey};
+use lumen_app::soft_keyboard::{self, Curve, HeightSlide, SoftKey, clear_height};
 
 static SHOWN: AtomicU8 = AtomicU8::new(0);
 
@@ -101,4 +101,17 @@ fn every_curve_starts_at_0_ends_at_1_and_never_goes_back() {
     }
     assert!((Curve::LINEAR.at(0.3) - 0.3).abs() < 0.001);
     assert!(Curve::from_ios(7).at(0.3) > 0.6, "the keyboard starts fast");
+}
+
+#[test]
+fn a_keyboard_off_the_bottom_lifts_the_toolbar_only_when_it_would_cover_it() {
+    // Docked, and an iPad's split keyboard just above the bottom edge.
+    assert_eq!(clear_height(320.0, 0.0), 320.0);
+    assert_eq!(clear_height(320.0, 5.0), 320.0);
+    // Dragged up a little: part of the toolbar or the More keys row would still be under it.
+    assert_eq!(clear_height(400.0, 80.0), 400.0);
+    // Dragged up the screen: both rows and the home indicator fit below it.
+    assert_eq!(clear_height(428.0, 108.0), 0.0);
+    // Hidden or floating.
+    assert_eq!(clear_height(0.0, 0.0), 0.0);
 }

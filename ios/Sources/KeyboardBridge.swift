@@ -80,14 +80,16 @@ enum KeyboardBridge {
         center.addObserver(
             // All an iPad posts when a floating or undocked keyboard comes up or is hidden.
             forName: UIResponder.keyboardDidChangeFrameNotification, object: nil, queue: .main
-        ) { _ in
-            if isPad { lumen_soft_keyboard_visible(upOnPad()) }
+        ) { note in
+            guard isPad else { return }
+            lumen_soft_keyboard_visible(upOnPad())
+            reportHeight(note, settled: true)
         }
         // Every move of the keyboard: up, down, emoji or suggestions, and the phone turning.
         center.addObserver(
             forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main
         ) { note in
-            reportHeight(note)
+            reportHeight(note, settled: false)
         }
     }
 
@@ -100,20 +102,25 @@ enum KeyboardBridge {
 
     private static var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
-    /// How much of the window the keyboard will cover, and how it slides there.
-    private static func reportHeight(_ note: Notification) {
+    /// How much of the window the keyboard will cover, and how it slides there; `settled`: it is there already.
+    private static func reportHeight(_ note: Notification, settled: Bool) {
         guard let info = note.userInfo,
             let end = (info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue,
             let window = keyWindow()
         else { return }
         let frame = window.convert(end, from: window.screen.coordinateSpace)
-        // A floating or split iPad keyboard does not reach the bottom edge, and with a hardware keyboard the
-        // frame lies below the window: neither lifts the row.
-        let docked = frame.maxY >= window.bounds.maxY - 1 && frame.width >= window.bounds.width - 1
-        let height = docked ? max(0, window.bounds.maxY - frame.minY) : 0
+        // A floating keyboard is narrower than the window, and with a hardware keyboard the frame lies below it:
+        // neither lifts the row. An undocked or split one is as wide as the window and ends above its bottom.
+        let wide = frame.width >= window.bounds.width - 1
+        let gap = max(0, window.bounds.maxY - frame.maxY)
+        // Hidden while undocked, it may leave its last frame behind: the focus tells.
+        let there = wide && (gap <= 1 || upOnPad())
+        let height = there ? max(0, window.bounds.maxY - frame.minY) : 0
         let seconds = (info[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.floatValue ?? 0
+        let takes = settled ? 0 : seconds
         let curve = (info[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.int32Value ?? 7
-        lumen_soft_keyboard_height(Float(height), seconds, curve)
+        lumen_soft_keyboard_height(Float(height), Float(gap), takes, curve)
+        NSLog("B93 settled=%d frame=%@ window=%@ focus=%d height=%f gap=%f", settled ? 1 : 0, NSCoder.string(for: frame), NSCoder.string(for: window.bounds), upOnPad() ? 1 : 0, height, gap)
     }
 
     static func setVisible(_ show: Bool) {

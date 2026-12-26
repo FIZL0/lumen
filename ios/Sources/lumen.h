@@ -19,9 +19,10 @@ void lumen_soft_key_backspace(void);
 // keyboard's hide key), so the Stream screen's Keyboard toolbar follows.
 void lumen_soft_keyboard_visible(bool shown);
 
-// The keyboard is about to cover the bottom `height` points of the window (0: hidden or floating), sliding there
-// over `seconds` with this UIView.AnimationCurve raw value, so the Keyboard toolbar moves with it.
-void lumen_soft_keyboard_height(float height, float seconds, int32_t curve);
+// The keyboard's top is about to be `height` points above the bottom of the window (0: hidden or floating) and its
+// bottom `gap` points above it (0: docked; more: undocked or split), sliding there over `seconds` with this
+// UIView.AnimationCurve raw value, so the Keyboard toolbar moves with it.
+void lumen_soft_keyboard_height(float height, float gap, float seconds, int32_t curve);
 
 // The function the app calls to show (true) or hide (false) the soft keyboard. NULL removes it.
 void lumen_set_soft_keyboard_hook(void (*hook)(bool show));
