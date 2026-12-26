@@ -85,7 +85,8 @@ The Lab window says what agent-runner answered, or why filing failed.
 - The fixed-size phone window was checked in sway only. A tiling window manager may still tile it.
 - Windows and macOS: opened in both layouts, and the lab's tests pass, on GitHub's CI machines (T140). Run it again with
   `gh workflow run ci.yml -R FIZL0/lumen --ref main -f lab_only=true`. The Windows build was clicked through under Wine
-  only, where one lab test hangs (B89).
+  only, where one lab test hangs at its end, as the test's own runtime has no time limit. lumen itself quits within
+  about 2 s (B89).
 - File a task has not been run for real. The runner was /bin/echo in the check.
 
 Details and the live check are in journal/2026-12-25-F79-ui-lab/README.md. The Windows and macOS runs are in journal/2026-12-25-T140-lab-windows-macos/README.md.
