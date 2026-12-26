@@ -54,15 +54,17 @@ final class KeyCaptureField: UITextField, UITextFieldDelegate {
     }
 }
 
-/// An invisible view that iOS keeps in the place of an iPad's keyboard, undocked and split ones included, and that
-/// says when it moves.
+/// An invisible view that iOS keeps where an iPad's keyboard is, an undocked or split one included, and that says
+/// when it moves. While the person drags such a keyboard, and after, the keyboard notifications still give the
+/// place it was dragged from.
 final class KeyboardPlaceView: UIView {
     var moved: (() -> Void)?
 
+    /// `root` is the root view controller's view: a window's own keyboard guide stays empty.
     init(in root: UIView) {
         super.init(frame: .zero)
-        isUserInteractionEnabled = false
         isHidden = true
+        isUserInteractionEnabled = false
         translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(self)
         let guide = root.keyboardLayoutGuide
@@ -80,14 +82,14 @@ final class KeyboardPlaceView: UIView {
         fatalError("init(coder:) is not used")
     }
 
-    override var center: CGPoint { didSet { if center != oldValue { moved?() } } }
-    override func layoutSubviews() { super.layoutSubviews(); NSLog("B93 layoutSubviews %@", NSCoder.string(for: frame)) }
-    override var bounds: CGRect { didSet { if bounds != oldValue { moved?() } } }
+    override var center: CGPoint {
+        didSet { if center != oldValue { moved?() } }
+    }
 }
 
 enum KeyboardBridge {
-    private static var place: KeyboardPlaceView?
     private static var field: KeyCaptureField?
+    private static var place: KeyboardPlaceView?
 
     /// Register the show/hide hook with Rust. Call before `lumen_main`.
     static func install() {
@@ -112,16 +114,14 @@ enum KeyboardBridge {
         center.addObserver(
             // All an iPad posts when a floating or undocked keyboard comes up or is hidden.
             forName: UIResponder.keyboardDidChangeFrameNotification, object: nil, queue: .main
-        ) { note in
-            guard isPad else { return }
-            lumen_soft_keyboard_visible(upOnPad())
-            reportHeight(note, settled: true)
+        ) { _ in
+            if isPad { lumen_soft_keyboard_visible(upOnPad()) }
         }
         // Every move of the keyboard: up, down, emoji or suggestions, and the phone turning.
         center.addObserver(
             forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main
         ) { note in
-            reportHeight(note, settled: false)
+            reportHeight(note)
         }
     }
 
@@ -134,28 +134,52 @@ enum KeyboardBridge {
 
     private static var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
-    /// How much of the window the keyboard will cover, and how it slides there; `settled`: it is there already.
-    private static func reportHeight(_ note: Notification, settled: Bool) {
+    /// How much of the window the keyboard will cover, and how it slides there.
+    private static func reportHeight(_ note: Notification) {
         guard let info = note.userInfo,
             let end = (info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue,
             let window = keyWindow()
         else { return }
-        let frame = window.convert(end, from: window.screen.coordinateSpace)
-        // A floating keyboard is narrower than the window, and with a hardware keyboard the frame lies below it:
-        // neither lifts the row. An undocked or split one is as wide as the window and ends above its bottom.
-        let wide = frame.width >= window.bounds.width - 1
-        let gap = max(0, window.bounds.maxY - frame.maxY)
-        // Hidden while undocked, it may leave its last frame behind: the focus tells.
-        let there = wide && (gap <= 1 || upOnPad())
-        let height = there ? max(0, window.bounds.maxY - frame.minY) : 0
-        let seconds = (info[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.floatValue ?? 0
-        let takes = settled ? 0 : seconds
+        var frame = window.convert(end, from: window.screen.coordinateSpace)
+        if isUndocked(frame, in: window), let now = undockedPlace(in: window) {
+            frame = now
+        }
+        let seconds = (info[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.doubleValue ?? 0
         let curve = (info[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.int32Value ?? 7
-        lumen_soft_keyboard_height(Float(height), Float(gap), takes, curve)
-        let g = { NSCoder.string(for: window.rootViewController!.view.keyboardLayoutGuide.layoutFrame) + " view " + NSCoder.string(for: place?.frame ?? .null) }
-        NSLog("B93 guide now %@", g())
-        for t in [0.1, 0.5, 1.0] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { NSLog("B93 guide +%f %@", t, g()) } }
-        NSLog("B93 settled=%d frame=%@ window=%@ focus=%d height=%f gap=%f", settled ? 1 : 0, NSCoder.string(for: frame), NSCoder.string(for: window.bounds), upOnPad() ? 1 : 0, height, gap)
+        report(frame, in: window, seconds: seconds, curve: curve)
+    }
+
+    private static func report(_ frame: CGRect, in window: UIWindow, seconds: Double, curve: Int32) {
+        // A floating keyboard is narrower than the window, and with a hardware keyboard the frame lies below the
+        // window: neither lifts the row. A docked, undocked or split one is as wide as the window.
+        let wide = frame.width >= window.bounds.width - 1
+        let height = wide ? max(0, window.bounds.maxY - frame.minY) : 0
+        let gap = max(0, window.bounds.maxY - frame.maxY)
+        lumen_soft_keyboard_height(Float(height), Float(gap), Float(seconds), curve)
+    }
+
+    /// Whether this is the frame of an undocked or split keyboard: as wide as the window, above its bottom edge.
+    private static func isUndocked(_ frame: CGRect, in window: UIWindow) -> Bool {
+        isPad && frame.width >= window.bounds.width - 1 && frame.maxY < window.bounds.maxY - 1
+    }
+
+    /// Where the undocked or split keyboard is now; nil with any other keyboard, or none.
+    private static func undockedPlace(in window: UIWindow) -> CGRect? {
+        guard let place, let root = place.superview else { return nil }
+        let frame = window.convert(place.frame, from: root)
+        return isUndocked(frame, in: window) ? frame : nil
+    }
+
+    /// Follows an iPad's undocked or split keyboard in this window, also while the person drags it.
+    private static func followUndocked(in window: UIWindow) {
+        guard isPad, let root = window.rootViewController?.view, place?.superview !== root else { return }
+        place?.removeFromSuperview()
+        let view = KeyboardPlaceView(in: root)
+        view.moved = { [weak window] in
+            guard let window, let frame = undockedPlace(in: window) else { return }
+            report(frame, in: window, seconds: UIView.inheritedAnimationDuration, curve: 7)
+        }
+        place = view
     }
 
     static func setVisible(_ show: Bool) {
@@ -167,14 +191,7 @@ enum KeyboardBridge {
                 window.addSubview(field)
             }
             self.field = field
-            if isPad, let root = window.rootViewController?.view, place?.superview !== root {
-                place?.removeFromSuperview()
-                let place = KeyboardPlaceView(in: root)
-                place.moved = { [weak place] in
-                    NSLog("B93 place frame=%@ focus=%d", NSCoder.string(for: place?.frame ?? .null), upOnPad() ? 1 : 0)
-                }
-                self.place = place
-            }
+            followUndocked(in: window)
             // The person hid the keyboard while the field kept focus: becomeFirstResponder alone does nothing.
             if field.isFirstResponder {
                 field.resignFirstResponder()

@@ -107,11 +107,11 @@ fn every_curve_starts_at_0_ends_at_1_and_never_goes_back() {
 fn a_keyboard_off_the_bottom_lifts_the_toolbar_only_when_it_would_cover_it() {
     // Docked, and an iPad's split keyboard just above the bottom edge.
     assert_eq!(clear_height(320.0, 0.0), 320.0);
-    assert_eq!(clear_height(320.0, 5.0), 320.0);
+    assert_eq!(clear_height(347.0, 11.0), 347.0);
     // Dragged up a little: part of the toolbar or the More keys row would still be under it.
     assert_eq!(clear_height(400.0, 80.0), 400.0);
     // Dragged up the screen: both rows and the home indicator fit below it.
-    assert_eq!(clear_height(428.0, 108.0), 0.0);
+    assert_eq!(clear_height(449.0, 113.0), 0.0);
     // Hidden or floating.
     assert_eq!(clear_height(0.0, 0.0), 0.0);
 }

@@ -145,7 +145,7 @@ pub fn toolbar_bottom(screen_bottom: f32, safe_bottom: f32, height: f32) -> f32 
 
 /// The room at the bottom of the window that the Keyboard toolbar needs, in points: its row, the More keys row
 /// above it, and the home indicator.
-const TOOLBAR_ROOM: f32 = 44.0 + 44.0 + 20.0;
+const TOOLBAR_ROOM: f32 = 44.0 + 44.0 + 25.0;
 
 /// The height that keeps the Keyboard toolbar clear of a soft keyboard whose top is `height` points above the
 /// bottom of the window and whose bottom is `gap` above it. Docked (no gap) or undocked or split close to the
@@ -274,7 +274,7 @@ pub extern "C" fn lumen_soft_keyboard_visible(shown: bool) {
 
 /// The Swift host's keyboard goes to `height` points above the bottom of the window (0: hidden or floating),
 /// its bottom `gap` points above it (0: docked), over `seconds`, with this `UIView.AnimationCurve`:
-/// `keyboardWillChangeFrame`, and on an iPad `keyboardDidChangeFrame`.
+/// `keyboardWillChangeFrame`, and an iPad's undocked keyboard being dragged.
 #[cfg(target_os = "ios")]
 #[unsafe(no_mangle)]
 pub extern "C" fn lumen_soft_keyboard_height(height: f32, gap: f32, seconds: f32, curve: i32) {
