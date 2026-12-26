@@ -17,6 +17,9 @@ pub struct Gpu {
     config: wgpu::SurfaceConfiguration,
     pub presenter: Presenter,
     egui: egui_wgpu::Renderer,
+    /// Take a picture of the next frame drawn, for [`Gpu::take_picture`] (the UI lab's prompt box files it).
+    pub capture_next: bool,
+    picture: Option<crate::snapshot::RgbPicture>,
 }
 
 impl Gpu {
@@ -86,7 +89,15 @@ impl Gpu {
             config,
             presenter,
             egui,
+            capture_next: false,
+            picture: None,
         })
+    }
+
+    /// The picture of the frame drawn after [`Gpu::capture_next`] was set, once it is there.
+    #[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
+    pub fn take_picture(&mut self) -> Option<crate::snapshot::RgbPicture> {
+        self.picture.take()
     }
 
     /// Lets the surface go with the window it was made for (Android takes the native window away in the
@@ -243,41 +254,175 @@ impl Gpu {
         let extra =
             self.egui
                 .update_buffers(&self.device, &self.queue, &mut encoder, &jobs, &screen);
-        {
-            let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("egui"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: if stream {
-                            wgpu::LoadOp::Load
-                        } else {
-                            wgpu::LoadOp::Clear(wgpu::Color {
-                                r: 0.07,
-                                g: 0.07,
-                                b: 0.08,
-                                a: 1.0,
-                            })
-                        },
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            let mut pass = pass.forget_lifetime();
-            self.egui.render(&mut pass, &jobs, &screen);
-        }
+        self.egui_pass(&mut encoder, &view, stream, &jobs, &screen);
+        // A surface format with no known pixel layout gives no picture.
+        let capture = (std::mem::take(&mut self.capture_next) && pixel_bytes(self.config.format).is_some())
+            .then(|| self.capture(&mut encoder, stream, &jobs, &screen));
         self.queue
             .submit(extra.into_iter().chain(std::iter::once(encoder.finish())));
         self.queue.present(texture);
+        if let Some((buffer, row)) = capture {
+            self.picture = read_picture(&self.device, &buffer, row, size, self.config.format);
+        }
         true
     }
+
+    /// egui's shapes over what `view` holds (the Stream picture when `stream`, else it is cleared first).
+    fn egui_pass(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        view: &wgpu::TextureView,
+        stream: bool,
+        jobs: &[egui::ClippedPrimitive],
+        screen: &egui_wgpu::ScreenDescriptor,
+    ) {
+        let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("egui"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: if stream {
+                        wgpu::LoadOp::Load
+                    } else {
+                        wgpu::LoadOp::Clear(wgpu::Color {
+                            r: 0.07,
+                            g: 0.07,
+                            b: 0.08,
+                            a: 1.0,
+                        })
+                    },
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        let mut pass = pass.forget_lifetime();
+        self.egui.render(&mut pass, jobs, screen);
+    }
+
+    /// Draws the same frame again into a texture of its own and copies it to a buffer to read: (buffer, bytes a row).
+    fn capture(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        stream: bool,
+        jobs: &[egui::ClippedPrimitive],
+        screen: &egui_wgpu::ScreenDescriptor,
+    ) -> (wgpu::Buffer, u32) {
+        let size = self.size();
+        let extent = wgpu::Extent3d {
+            width: size.0,
+            height: size.1,
+            depth_or_array_layers: 1,
+        };
+        let target = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("window picture"),
+            size: extent,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.config.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = target.create_view(&wgpu::TextureViewDescriptor::default());
+        if stream {
+            self.presenter.render(encoder, &view, self.config.format, size);
+        }
+        self.egui_pass(encoder, &view, stream, jobs, screen);
+        let bytes = pixel_bytes(self.config.format).unwrap_or(4);
+        let row = (size.0 * bytes).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("window picture readback"),
+            size: u64::from(row * size.1),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        encoder.copy_texture_to_buffer(
+            target.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(row),
+                    rows_per_image: None,
+                },
+            },
+            extent,
+        );
+        (buffer, row)
+    }
 }
+
+/// The captured frame in `buffer` as RGB, the channel order taken from the surface format (BGRA or RGBA).
+fn read_picture(
+    device: &wgpu::Device,
+    buffer: &wgpu::Buffer,
+    row: u32,
+    (w, h): (u32, u32),
+    format: wgpu::TextureFormat,
+) -> Option<crate::snapshot::RgbPicture> {
+    let slice = buffer.slice(..);
+    slice.map_async(wgpu::MapMode::Read, |_| {});
+    device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
+    let bytes = slice.get_mapped_range().ok()?;
+    use wgpu::TextureFormat as F;
+    let size = pixel_bytes(format)?;
+    let mut data = Vec::with_capacity((w * h * 3) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let o = (y * row + x * size) as usize;
+            let p = &bytes[o..o + size as usize];
+            let rgb = match format {
+                F::Bgra8Unorm | F::Bgra8UnormSrgb => [p[2], p[1], p[0]],
+                F::Rgba8Unorm | F::Rgba8UnormSrgb => [p[0], p[1], p[2]],
+                F::Rgb10a2Unorm => {
+                    let v = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
+                    [(v >> 2) as u8, (v >> 12) as u8, (v >> 22) as u8]
+                }
+                F::Rgba16Float => {
+                    // The presenter and egui write encoded (sRGB) values into every target (Gpu::new), a half-float
+                    // one too, so they only need scaling.
+                    let c = |i: usize| {
+                        let v = half_to_f32(u16::from_le_bytes([p[i], p[i + 1]]));
+                        (v * 255.0).round().clamp(0.0, 255.0) as u8
+                    };
+                    [c(0), c(2), c(4)]
+                }
+                _ => return None,
+            };
+            data.extend_from_slice(&rgb);
+        }
+    }
+    Some(crate::snapshot::RgbPicture { width: w, height: h, data })
+}
+
+/// Bytes a pixel of the surface formats a window picture can be read from.
+fn pixel_bytes(format: wgpu::TextureFormat) -> Option<u32> {
+    use wgpu::TextureFormat as F;
+    match format {
+        F::Bgra8Unorm | F::Bgra8UnormSrgb | F::Rgba8Unorm | F::Rgba8UnormSrgb | F::Rgb10a2Unorm => Some(4),
+        F::Rgba16Float => Some(8),
+        _ => None,
+    }
+}
+
+/// An IEEE half-precision float.
+fn half_to_f32(h: u16) -> f32 {
+    let sign = if h & 0x8000 != 0 { -1.0 } else { 1.0 };
+    let exp = i32::from((h >> 10) & 0x1f);
+    let frac = f32::from(h & 0x3ff);
+    sign * match exp {
+        0 => frac * 2f32.powi(-24),
+        31 => f32::INFINITY,
+        e => (1.0 + frac / 1024.0) * 2f32.powi(e - 15),
+    }
+}
+
 
 /// How many frames may be on their way to the screen. With Fifo one is not enough: on an iPhone each redraw then
 /// waited about 29 ms for the frame before it to leave the screen, so a 60 fps Stream showed 30 (B38b). Mailbox

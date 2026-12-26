@@ -7,7 +7,7 @@ use lumen_input::{Key, Modifier};
 
 use super::look::{self, Icon, ios5};
 use crate::host_combos::{HostCombo, MODIFIERS, key_label};
-use crate::shell::soft_keys::PHONE;
+use crate::shell::phone_layout;
 
 /// The most characters in a name: a button's worth.
 const NAME_LENGTH: usize = 24;
@@ -112,7 +112,7 @@ pub fn list(ui: &mut egui::Ui, combos: &[HostCombo]) {
             edit(&ctx, Draft::default());
         }
     });
-    look::note(ui, if PHONE { PHONE_NOTE } else { DESKTOP_NOTE });
+    look::note(ui, if phone_layout() { PHONE_NOTE } else { DESKTOP_NOTE });
 }
 
 /// The nav bar's Save on the [`Page::Edit`] page, grey until a key is chosen.

@@ -31,9 +31,17 @@ impl LumenApp {
     pub(super) fn refresh(&mut self) {
         self.hosts_screen.searching = true;
         let config = self.config.clone();
+        // The UI lab looks for its fake Hosts only.
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        let lab = self.lab.as_ref().map(|l| l.lab().discover_config(&config));
+        #[cfg(any(target_os = "ios", target_os = "android"))]
+        let lab: Option<lumen_proto::discover::DiscoverConfig> = None;
         let proxy = self.proxy.clone();
         self.runtime.spawn(async move {
-            let found = hosts::discover_hosts(&config).await;
+            let found = match lab {
+                Some(lab) => lumen_proto::discover::discover(&lab).await,
+                None => hosts::discover_hosts(&config).await,
+            };
             let _ = proxy.send_event(UserEvent::Discovered(found));
         });
     }

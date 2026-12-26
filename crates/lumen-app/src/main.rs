@@ -3,6 +3,7 @@
 //! * `lumen`: the app window (Linux, Windows, macOS).
 //! * `lumen live-check <host[:port]> [--seconds N] …`: stream without a window and print fps and latency
 //!   (see `scripts/live-check.sh`).
+//! * `lumen --lab`: the UI lab, the app window against fake Hosts with the Lab window beside it (`lumen_app::lab`).
 
 use std::process::ExitCode;
 
@@ -30,13 +31,14 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Some("--lab") => lab(),
         Some("--version") => {
             println!("lumen {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
         Some("--help" | "-h") => {
             println!(
-                "lumen {}\n\nusage: lumen\n       {}",
+                "lumen {}\n\nusage: lumen\n       lumen --lab   (the UI lab: fake Hosts, phone and desktop layout)\n       {}",
                 env!("CARGO_PKG_VERSION"),
                 lumen_app::live_check::USAGE
             );
@@ -89,6 +91,23 @@ fn window(connect: Option<String>) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+fn lab() -> ExitCode {
+    match lumen_app::shell::run_lab() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("lumen --lab: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(any(target_os = "ios", target_os = "android"))]
+fn lab() -> ExitCode {
+    eprintln!("lumen: the UI lab runs on desktop builds only");
+    ExitCode::FAILURE
 }
 
 #[cfg(any(target_os = "ios", target_os = "android"))]

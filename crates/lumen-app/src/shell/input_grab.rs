@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use winit::window::CursorGrabMode;
 
-use super::{LumenApp, Screen, UserEvent, soft_keys, stream_focus, x11_motion};
+use super::{LumenApp, Screen, UserEvent, stream_focus, x11_motion};
 use crate::grab::{self, SystemKeyGrab};
 
 impl LumenApp {
@@ -45,7 +45,7 @@ impl LumenApp {
     /// that is (or is about to be) `fullscreen`: at the start of a Stream and after the fullscreen Key combo.
     /// Off leaves it to the Key combo, which toggles it in between either way.
     pub(super) fn apply_grab_choice(&mut self, fullscreen: bool) {
-        if soft_keys::PHONE {
+        if super::phone_layout() {
             return;
         }
         let Screen::Stream(s) = &mut self.screen else {

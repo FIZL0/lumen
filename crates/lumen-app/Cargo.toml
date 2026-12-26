@@ -50,6 +50,10 @@ version = "0.38"
 [target.'cfg(not(target_os = "ios"))'.dependencies]
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
+# The UI lab (`lumen --lab`, `src/lab.rs`), desktop only: its fake Hosts' control stream.
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+rusty_enet = "0.4"
+
 [target.'cfg(target_os = "ios")'.dependencies]
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
 # The Objective-C runtime, for `shell/screen_time.rs`.

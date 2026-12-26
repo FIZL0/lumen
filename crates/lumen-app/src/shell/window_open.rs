@@ -82,6 +82,8 @@ impl LumenApp {
                 let _ = proxy.send_event(UserEvent::SoftKeys);
             });
         }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        self.lab_resumed(event_loop);
         if let Some(target) = self.connect_on_start.take() {
             match find_saved(&self.config, &target) {
                 Some(key) => self.start_connect(key),

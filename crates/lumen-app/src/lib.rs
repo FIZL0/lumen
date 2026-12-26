@@ -38,6 +38,8 @@ pub mod host_combos;
 pub mod host_stop;
 pub mod hosts;
 pub mod keymap;
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+pub mod lab;
 pub mod launch_or_resume;
 pub mod live_check;
 pub mod mobile_keys;
