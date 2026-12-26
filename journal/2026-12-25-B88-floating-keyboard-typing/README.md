@@ -67,6 +67,14 @@ iPad mini:
 The final code has no logging. It builds for the Simulator and as the phone IPA. The Simulator runs used the same code
 plus the logging.
 
+## Swipe down and a hardware keyboard
+
+- Swipe down: two swipes down over the docked Soft keyboard (iPad Pro 13 Simulator, in the Add a computer sheet) did
+  not hide it. lumen has no scroll view that would add that gesture. So there is no swipe that hides it to report.
+  On an iPhone every didHide still counts as hidden, as before.
+- Hardware keyboard connected while the Soft keyboard is up: on main's code iOS posts didShow for it, with the focus
+  kept. lumen already took that as shown, so nothing changes.
+
 ## No new unit test
 
 A Rust test of the same reports would pass on the old code too. So it would prove nothing.
@@ -82,7 +90,7 @@ A Rust test of the same reports would pass on the old code too. So it would prov
 
 ## Not verified
 
-- A real iPad.
+- A real iPad, and swipe down on one.
 - The split keyboard (Split in the iPad mini's hide-key menu). Not tried.
 - An iPhone run. The iPhone code path is unchanged; it was only built.
 - How the Keyboard toolbar's latched keys behave across floating. Not tried.
