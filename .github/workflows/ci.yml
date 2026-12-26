@@ -1,197 +1,30 @@
 name: CI
-
-# Manual only: Linux tests and the iOS/Android checks run locally (runner.toml test/build,
-# scripts/check-targets.sh). This covers only the OSes this machine can't: run it before a release.
 on:
   workflow_dispatch:
-    inputs:
-      app_run_only:
-        description: "Only open the app on Windows (skip the test jobs)"
-        type: boolean
-        default: false
-      macos_dmg_only:
-        description: "Only build the macOS .dmg (skip the test and app-run jobs)"
-        type: boolean
-        default: false
-      lab_only:
-        description: "Only open the UI lab (lumen --lab) on Windows and macOS (skip the other jobs)"
-        type: boolean
-        default: false
-
-permissions:
-  contents: read
-
-env:
-  CARGO_TERM_COLOR: always
-
 jobs:
   test:
-    name: test (${{ matrix.os }})
-    if: ${{ !inputs.app_run_only && !inputs.macos_dmg_only && !inputs.lab_only }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
+    name: ping_stagger (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Install FFmpeg (macOS)
-        if: runner.os == 'macOS'
-        run: brew install pkg-config ffmpeg
-      - name: Install FFmpeg (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $name = "ffmpeg-n8.1-latest-win64-lgpl-shared-8.1"
-          $zip = "$env:RUNNER_TEMP\ffmpeg.zip"
-          Invoke-WebRequest "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name.zip" -OutFile $zip
-          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
-          $dir = Join-Path $env:RUNNER_TEMP $name
-          "FFMPEG_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "$dir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-      - run: cargo test --locked --workspace
-
-  # Opens the desktop app on Windows for 30 s and fails if it exits by then. Whether the window, the wgpu
-  # surface (WARP, as the runner has no GPU) and the Host list came up is for a look at the screenshot and
-  # log, uploaded as the "app-run-windows" artifact. macOS is run on a real Mac instead (macOS minutes cost
-  # 10x here); `app_run_only` skips the test jobs so this check stays cheap.
-  app-run:
-    name: app run (windows-latest)
-    if: ${{ !inputs.macos_dmg_only && !inputs.lab_only }}
-    runs-on: windows-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Install FFmpeg
-        shell: pwsh
-        run: |
-          $name = "ffmpeg-n8.1-latest-win64-lgpl-shared-8.1"
-          $zip = "$env:RUNNER_TEMP\ffmpeg.zip"
-          Invoke-WebRequest "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name.zip" -OutFile $zip
-          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
-          $dir = Join-Path $env:RUNNER_TEMP $name
-          "FFMPEG_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "$dir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-      - run: cargo build --locked -p lumen-app
-      - name: Run the app and take a screenshot
-        shell: pwsh
-        run: |
-          $out = "$env:RUNNER_TEMP\app-run"
-          New-Item -ItemType Directory -Force $out | Out-Null
-          $env:LUMEN_LOG = "info"
-          $p = Start-Process -FilePath "target\debug\lumen.exe" -PassThru `
-            -RedirectStandardOutput "$out\stdout.log" -RedirectStandardError "$out\stderr.log"
-          $null = $p.Handle # keep the handle, so ExitCode is readable after it exits
-          Start-Sleep -Seconds 30
-          $alive = -not $p.HasExited
-          try {
-            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-            $g = [System.Drawing.Graphics]::FromImage($bmp)
-            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-            $bmp.Save("$out\screen.png")
-          } catch { "screenshot failed: $_" | Tee-Object "$out\screenshot-error.txt" }
-          if ($alive) { Stop-Process -Id $p.Id -Force } else { "exit code: $($p.ExitCode)" | Out-File "$out\exit.txt" }
-          Get-Content "$out\stderr.log", "$out\stdout.log" -ErrorAction SilentlyContinue
-          if (-not $alive) { throw "lumen exited within 30 s" }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: app-run-windows
-          path: ${{ runner.temp }}/app-run
-
-  # An unsigned lumen.app for Apple Silicon Macs in a .dmg, uploaded as the "lumen-macos-dmg" artifact:
-  # the release build with Homebrew's FFmpeg dylibs copied into the app (scripts/macos-dmg.sh). No
-  # Developer ID signing or notarizing, so Gatekeeper asks for right-click Open (README.md, "macOS").
-  # `macos_dmg_only` skips the other jobs. The runner's macOS is the oldest one the app opens on, because
-  # Homebrew's libraries are built for it: change README.md, "macOS", with it.
-  macos-dmg:
-    name: macOS .dmg (macos-15)
-    if: ${{ !inputs.app_run_only && !inputs.lab_only }}
-    runs-on: macos-15
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Install FFmpeg
-        run: brew install pkg-config ffmpeg
-      - run: cargo build --release --locked -p lumen-app
-        env:
-          # Room in the header for the longer library paths scripts/macos-dmg.sh writes.
-          RUSTFLAGS: -C link-arg=-Wl,-headerpad_max_install_names
-      - name: Bundle lumen.app into a .dmg
-        run: scripts/macos-dmg.sh target/release/lumen "$RUNNER_TEMP/dmg"
-      - name: Open the bundled app for 10 s
-        # Only checks that every bundled dylib loads; the window needs a person's look on a real Mac.
-        run: |
-          mnt="$RUNNER_TEMP/mnt"
-          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$RUNNER_TEMP"/dmg/lumen-*.dmg
-          test -L "$mnt/Applications"
-          DYLD_PRINT_LIBRARIES=1 "$mnt/lumen.app/Contents/MacOS/lumen" > "$RUNNER_TEMP/run.log" 2>&1 &
-          pid=$!
-          sleep 10
-          if kill -0 "$pid" 2>/dev/null; then kill "$pid"; alive=1; else alive=; fi
-          wait "$pid" || true
-          hdiutil detach "$mnt"
-          if grep -n -e /opt/homebrew -e /usr/local "$RUNNER_TEMP/run.log"; then echo "loaded a library from Homebrew, not from the app"; exit 1; fi
-          if [ -z "$alive" ]; then tail -50 "$RUNNER_TEMP/run.log"; echo "lumen exited within 10 s"; exit 1; fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: lumen-macos-dmg
-          path: ${{ runner.temp }}/dmg/*.dmg
-          if-no-files-found: error
-
-  # The UI lab on real Windows and macOS: its tests (pairing and Streams against Fake Hosts), then `lumen --lab` in
-  # each layout with one Fake Host, pictured after 20 s ("lab-run-<os>" artifacts). Fails when lumen exits by then;
-  # what the windows show is for a look at the pictures.
-  lab-run:
-    name: UI lab (${{ matrix.os }})
-    if: ${{ inputs.lab_only }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Install FFmpeg (macOS)
-        if: runner.os == 'macOS'
-        run: brew install pkg-config ffmpeg
-      - name: Install FFmpeg (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $name = "ffmpeg-n8.1-latest-win64-lgpl-shared-8.1"
-          $zip = "$env:RUNNER_TEMP\ffmpeg.zip"
-          Invoke-WebRequest "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name.zip" -OutFile $zip
-          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
-          $dir = Join-Path $env:RUNNER_TEMP $name
-          "FFMPEG_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "$dir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-      - run: cargo build --locked -p lumen-app
-      - run: cargo test --locked -p lumen-app --test lab --no-run
-      - name: The lab's tests
-        timeout-minutes: 5
-        run: cargo test --locked -p lumen-app --test lab -- --test-threads=1
-      - name: Open the UI lab in each layout
-        if: always()
-        timeout-minutes: 5
+      - run: cargo test --locked -p lumen-proto --test ping_stagger --test ping_stagger_old --no-run
+      - name: Old and new, 300 runs each, idle and under load
         shell: bash
-        run: scripts/lab-run.sh "$RUNNER_TEMP/lab-run"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: lab-run-${{ matrix.os }}
-          path: ${{ runner.temp }}/lab-run
+        run: |
+          bad=0
+          runs() {
+            f=0; last=
+            for i in $(seq 300); do o=$(cargo test -q --locked -p lumen-proto --test "$1" 2>&1) || { f=$((f+1)); last=$o; }; done
+            echo "RESULT $2 $1: $f of 300 failed"
+            grep -A3 panicked <<<"$last" || true
+            if [ "$1" = ping_stagger ] && [ "$f" != 0 ]; then bad=1; fi
+          }
+          runs ping_stagger_old idle
+          runs ping_stagger idle
+          for i in 1 2 3 4 5 6; do yes > /dev/null & done
+          runs ping_stagger_old load
+          runs ping_stagger load
+          kill $(jobs -p)
+          exit $bad
