@@ -28,6 +28,7 @@
 
 pub mod app_choice;
 pub mod background;
+pub mod black_bars;
 pub mod catch_up;
 pub mod clipboard;
 pub mod config;

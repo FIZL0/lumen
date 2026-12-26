@@ -6,7 +6,7 @@ use std::time::Instant;
 use winit::window::Theme;
 
 use super::pacing::Pacer;
-use super::stream_input::slide_picture;
+use super::stream_input::{TOUCH_AS_TRACKPAD, slide_picture};
 use super::ui::connecting::Answer;
 use super::{
     LumenApp, Screen, field_keys, home_indicator, overlay, pacing, safe_area, screen_time, soft_keys, system_theme, ui,
@@ -42,6 +42,11 @@ impl LumenApp {
         if let Some((_, frame, times)) = frame.filter(|f| Some(f.0) == generation) {
             match win.gpu.upload(&frame) {
                 Ok(()) => {
+                    if let Screen::Stream(s) = &mut self.screen
+                        && (TOUCH_AS_TRACKPAD || super::phone_layout())
+                    {
+                        s.trackpad.see_frame(&frame);
+                    }
                     first_picture = self.connect.as_mut().is_some_and(|c| c.first_picture());
                     let new = (times, taken, Instant::now());
                     let old = self.slot.unshown.lock().unwrap().replace(new);

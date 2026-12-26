@@ -5,7 +5,7 @@ use std::time::Instant;
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
 
 use super::pacing::Pacer;
-use super::stream_input::set_picture;
+use super::stream_input::{TOUCH_AS_TRACKPAD, set_picture};
 use super::{LumenApp, Screen, overlay, screen_time};
 use crate::stats::StatusNotice;
 
@@ -68,6 +68,11 @@ impl LumenApp {
         // A finger held still on the Stream: once it has been long enough, Trackpad mode starts a drag.
         if let Screen::Stream(s) = &mut self.screen {
             set_picture(&mut s.trackpad, self.win.as_ref());
+            let placed = if s.started && (TOUCH_AS_TRACKPAD || super::phone_layout()) {
+                s.trackpad.place_pointer()
+            } else {
+                None
+            };
             let result = s.trackpad.tick(now);
             if let Some(at) = s.trackpad.deadline() {
                 deadline = Some(deadline.map_or(at, |d| d.min(at)));
@@ -81,7 +86,7 @@ impl LumenApp {
                 }
                 self.redraw();
             }
-            self.send(result.packets);
+            self.send(placed.into_iter().chain(result.packets));
         }
         event_loop.set_control_flow(match deadline {
             Some(d) => ControlFlow::WaitUntil(d),
