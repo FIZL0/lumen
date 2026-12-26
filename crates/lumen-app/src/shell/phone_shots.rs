@@ -15,10 +15,19 @@ use crate::stats::StatsLevel;
 
 use super::overlay::{combo_sheet, edge_menu, extra_keys, stats};
 use super::ui::hosts::HostsScreen;
+use super::ui::look::motion;
 use super::ui::shots::{Gpu, draw_as, draw_in, input_with};
 
 /// Three frames with no input, so the layout has settled.
 const SETTLE: [Vec<egui::Event>; 3] = [vec![], vec![], vec![]];
+
+/// A context on which things move, also on a machine whose system asks for less motion (GitHub's Macs do), so a
+/// check of what moves gives the same answer everywhere.
+pub fn moving_context() -> egui::Context {
+    let ctx = egui::Context::default();
+    motion::set_reduced(&ctx, false);
+    ctx
+}
 
 /// The Host list with `rows`, on a `size` screen (points, drawn one pixel a point) whose safe area leaves
 /// `insets` free.
@@ -89,7 +98,7 @@ pub struct HostListRun {
 
 impl HostListRun {
     pub fn new(size: egui::Vec2, insets: MarginF32) -> Self {
-        let ctx = egui::Context::default();
+        let ctx = moving_context();
         ctx.enable_accesskit();
         Self {
             ctx,
@@ -219,7 +228,7 @@ pub fn edge_menu_with(
 
 /// The action the Edge menu runs for a tap on its button called `label`, without a GPU.
 pub fn edge_menu_action(size: egui::Vec2, label: &str) -> Option<lumen_input::Action> {
-    let ctx = egui::Context::default();
+    let ctx = moving_context();
     let frame = |time: f64, events| {
         let mut tap = None;
         let mut out = ctx.run_ui(input_with(size, None, time, events), |ui| {
@@ -289,7 +298,7 @@ pub struct EdgeMenuRun {
 impl EdgeMenuRun {
     pub fn new(size: egui::Vec2, insets: MarginF32) -> Self {
         Self {
-            ctx: egui::Context::default(),
+            ctx: moving_context(),
             size,
             insets,
         }
@@ -376,7 +385,7 @@ pub fn refused(
 
 /// Every text `part` paints, without a GPU.
 pub fn refused_texts(size: egui::Vec2, part: RefusedPart, refused: &Refused) -> Vec<String> {
-    let ctx = egui::Context::default();
+    let ctx = moving_context();
     let mut texts = Vec::new();
     for i in 0..SETTLE.len() {
         let raw = input_with(size, None, i as f64, vec![]);

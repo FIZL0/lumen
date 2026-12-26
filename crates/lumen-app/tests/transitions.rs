@@ -5,7 +5,9 @@
 use egui::epaint::MarginF32;
 use lumen_app::hosts::HostRow;
 use lumen_app::shell::connecting::{Answer, Connect};
-use lumen_app::shell::phone_shots::{EdgeMenuFrame, EdgeMenuRun, HostListFrame, HostListRun, painted};
+use lumen_app::shell::phone_shots::{
+    EdgeMenuFrame, EdgeMenuRun, HostListFrame, HostListRun, moving_context, painted,
+};
 use lumen_app::shell::transition::{self, MOVE, Motion, ease, pop_scale};
 
 /// An upright phone, in points.
@@ -407,7 +409,7 @@ impl Frame {
 impl Connecting {
     fn new() -> Connecting {
         Connecting {
-            ctx: egui::Context::default(),
+            ctx: moving_context(),
             connect: Connect::new("id-studio".into(), "studio".into()),
             time: 0.0,
         }
