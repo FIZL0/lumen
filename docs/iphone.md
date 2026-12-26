@@ -221,6 +221,9 @@ Commands for `x86sim`:
   rotate them -90.
 - `drag` and `long-press` take sideways points. `swipe` of the hide key worked with sideways pixels.
 - On the iPad mini, the undocked keyboard's hide key is at about 704,1032 (points, upright). Its Esc in the toolbar is at about 24,728.
+- After a turn, iOS gives no true frame for an undocked or split keyboard, and keeps the guide's old width, until the keyboard is touched or `reloadInputViews()` is called (B97).
+- From the undocked keyboard, `drag 704,1032 624,925 --hold 1500 --ms 600` (points, upright) picks Split. `drag 703,1103 623,933 --hold 1500 --ms 600` on a split keyboard at the bottom edge gave a docked one.
+- If a Host's row says Offline, check that the Test host still runs (`docker ps -a`): Sunshine can crash when lumen is killed in mid-Stream.
 
 ## Gotchas
 
