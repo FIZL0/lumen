@@ -186,6 +186,9 @@ sleep "$((calm - 1))"
 busy_start=""
 busy_end=""
 if [ "$busy" -gt 0 ]; then
+  # Taken before lumen's threads are moved and pinned, so a short gap from that setup falls inside the busy
+  # stretch, not at the end of the 'before' window (T135).
+  busy_start="$(now)"
   cpu=$(($(nproc) - 1))
   all="0-$cpu"
   # Pins every thread of lumen to the CPUs $1. Not `taskset -a`: it stops at the first thread that ends while it
@@ -219,7 +222,6 @@ if [ "$busy" -gt 0 ]; then
     echo 1 >"$cg/audio/cpu.weight"
     say "CPU-busy stretch: ${busy} s, lumen's audio threads ($(echo $tids | wc -w)) on CPU $cpu with CPU weight 1 beside 20 busy loops"
   fi
-  busy_start="$(now)"
   # The loops are stopped with their scope, which ends every process in it.
   systemd-run --user --scope -q --unit="$tag-busy" -p CPUWeight=10000 \
     taskset -c "$cpu" sh -c 'for i in $(seq 1 20); do (while :; do :; done) & done; wait' &
