@@ -216,6 +216,10 @@ Commands for `x86sim`:
 - Run a `tools/ui-sim.sh lock lumen-<task id>` call at least every 30 min. Direct x86sim calls do not refresh the lock.
 - To test a hardware keyboard, tap the Keyboard toolbar's keyboard button once first. Keys do not reach the Host before
   that (B94).
+- Turn the device with `simbox native orientation <device> landscapeLeft` (or `portrait`). Screenshots stay upright, so
+  rotate them -90.
+- `drag` and `long-press` take sideways points. `swipe` of the hide key worked with sideways pixels.
+- The undocked keyboard's hide key is at about 704,1032 (points, upright). Its Esc in the toolbar is at about 24,728.
 
 ## Gotchas
 
