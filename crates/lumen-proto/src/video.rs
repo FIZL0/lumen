@@ -25,6 +25,7 @@ use aes_gcm::{Aes128Gcm, Nonce, Tag};
 use lumen_crypto::AesKey;
 
 use crate::fec::ReedSolomon;
+use crate::media_socket::unless_refused;
 use crate::rtsp::gcm;
 
 /// Bytes in front of each encrypted video packet: the 12-byte IV, the frame number (u32 LE, in clear) and the
@@ -616,7 +617,7 @@ pub fn ping_packet(payload: Option<&[u8; 16]>, count: u32) -> Vec<u8> {
 
 /// Receives the video stream on `socket` (connected to the Host's video port), pinging the Host every
 /// [`PING_INTERVAL`], and sends what the depacketizer emits to `events`. Returns when `events` is closed or
-/// the socket fails.
+/// the socket fails; a datagram the network refuses is only lost ([`unless_refused`]).
 pub async fn receive_video(
     socket: UdpSocket,
     config: VideoConfig,
@@ -647,14 +648,16 @@ pub async fn receive_video_with_key(
         tokio::select! {
             _ = ping.tick() => {
                 count = count.wrapping_add(1);
-                socket.send(&ping_packet(ping_payload.as_ref(), count)).await?;
+                unless_refused(socket.send(&ping_packet(ping_payload.as_ref(), count)).await)?;
             }
             _ = tokio::time::sleep_until(last_packet + FRAME_TIMEOUT), if depacketizer.has_pending() => {
                 depacketizer.expire(&mut out);
             }
             n = socket.recv(&mut buf) => {
-                last_packet = tokio::time::Instant::now();
-                depacketizer.push_at(&buf[..n?], Instant::now(), &mut out);
+                if let Some(n) = unless_refused(n)? {
+                    last_packet = tokio::time::Instant::now();
+                    depacketizer.push_at(&buf[..n], Instant::now(), &mut out);
+                }
             }
         }
         for event in out.drain(..) {

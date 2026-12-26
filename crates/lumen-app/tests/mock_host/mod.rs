@@ -1,6 +1,8 @@
 //! A mock Host for one whole Stream setup on 127.0.0.1: serverinfo, `/launch` and `/resume` over pinned HTTPS,
 //! plain RTSP, and the ENet control stream. It sends no video, which a Stream does not need to start.
 
+mod media;
+
 use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
@@ -14,6 +16,8 @@ use lumen_crypto::ClientIdentity;
 use lumen_proto::http::{HostClient, ServerInfo, UniqueId};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use rusty_enet::{Host, HostSettings};
+
+pub use media::MediaPort;
 
 const SERVER_INFO: &str =
     include_str!("../../../lumen-proto/tests/fixtures/sunshine-serverinfo-https.xml");
@@ -47,6 +51,11 @@ pub struct MockHost {
     state: Arc<Mutex<State>>,
     stop: Arc<AtomicBool>,
     pub connected: Connected,
+    // Not every test closes these ports.
+    #[allow(dead_code)]
+    pub video: MediaPort,
+    #[allow(dead_code)]
+    pub audio: MediaPort,
 }
 
 impl MockHost {
@@ -61,7 +70,8 @@ impl MockHost {
             paths: Vec::new(),
         }));
         let control_port = serve_control(stop.clone());
-        let rtsp_port = serve_rtsp(control_port);
+        let (video, audio) = (MediaPort::open(), MediaPort::open());
+        let rtsp_port = serve_rtsp(control_port, video.port(), audio.port());
 
         let (client_identity, host_identity) = identities();
         let tls = Arc::new(server_tls(host_identity));
@@ -87,6 +97,8 @@ impl MockHost {
                 info: ServerInfo::parse(SERVER_INFO).unwrap(),
                 ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
             },
+            video,
+            audio,
         }
     }
 
@@ -189,14 +201,10 @@ fn serve_https(tcp: TcpStream, tls: Arc<rustls::ServerConfig>, state: &Mutex<Sta
 }
 
 /// Plain RTSP, one request per connection, as Sunshine does. Returns its port.
-fn serve_rtsp(control_port: u16) -> u16 {
+fn serve_rtsp(control_port: u16, video_port: u16, audio_port: u16) -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    // Nothing reads the media pings, but their port must be open.
-    let media = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let media_port = media.local_addr().unwrap().port();
     thread::spawn(move || {
-        let _media = media;
         for stream in listener.incoming() {
             let mut stream = stream.unwrap();
             let Some(head) = read_head(&mut stream) else {
@@ -212,8 +220,10 @@ fn serve_rtsp(control_port: u16) -> u16 {
             stream.read_exact(&mut vec![0; length]).unwrap();
             let port = if head.contains("streamid=control") {
                 control_port
+            } else if head.contains("streamid=audio") {
+                audio_port
             } else {
-                media_port
+                video_port
             };
             let (extra, body) = match head.split(' ').next().unwrap() {
                 "DESCRIBE" => (String::new(), DESCRIBE),
