@@ -48,13 +48,23 @@ pub const SCM_HEVC_REXT8_444: u32 = 0x8_0000;
 /// `ServerCodecModeSupport` bit for AV1 High 4:4:4 8-bit.
 pub const SCM_AV1_HIGH8_444: u32 = 0x20_0000;
 
-/// This platform's decoder takes 4:4:4 pictures: FFmpeg (Linux, Windows) does, in hardware where the device
-/// can and in software otherwise (see [`decoder_acceleration`]). VideoToolbox (macOS, iOS) and MediaCodec (Android) are set up for 4:2:0 only.
-pub const DECODER_TAKES_444: bool = cfg!(not(any(
-    target_os = "macos",
-    target_os = "ios",
-    target_os = "android"
-)));
+/// The codecs FFmpeg (Linux, Windows) decodes in 4:4:4: in hardware where the device can, in software otherwise
+/// (see [`decoder_acceleration`]).
+pub const FFMPEG_TAKES_444: &[VideoCodec] = &[VideoCodec::H264, VideoCodec::Hevc, VideoCodec::Av1];
+/// The codecs VideoToolbox (macOS, iOS) decodes in 4:4:4. It refuses H.264 4:4:4 (OSStatus -8969), and
+/// lumen-decode's AV1 path for it takes 4:2:0 only.
+pub const VIDEOTOOLBOX_TAKES_444: &[VideoCodec] = &[VideoCodec::Hevc];
+/// The codecs MediaCodec (Android) decodes in 4:4:4: it is set up for 4:2:0 only.
+pub const MEDIACODEC_TAKES_444: &[VideoCodec] = &[];
+
+/// The codecs this platform's decoder takes 4:4:4 pictures in.
+pub const DECODER_TAKES_444: &[VideoCodec] = if cfg!(any(target_os = "macos", target_os = "ios")) {
+    VIDEOTOOLBOX_TAKES_444
+} else if cfg!(target_os = "android") {
+    MEDIACODEC_TAKES_444
+} else {
+    FFMPEG_TAKES_444
+};
 
 /// Encoded frames waiting for the decoder; more than this and the decoder is behind.
 const DECODE_QUEUE: usize = 4;
@@ -242,19 +252,19 @@ pub fn choose_codec(choice: CodecChoice, codec_mode_support: u32) -> VideoCodec 
 }
 
 /// Whether to ask for 4:4:4 (`StreamConfig::yuv444`): for Auto, when the Host's `ServerCodecModeSupport` lists
-/// 4:4:4 for `codec` and `decoder_takes_444`; 4:2:0 otherwise, and always for the 4:2:0 choice.
+/// 4:4:4 for `codec` and `decoder_takes_444` has it; 4:2:0 otherwise, and always for the 4:2:0 choice.
 pub fn choose_yuv444(
     chroma: ChromaChoice,
     codec: VideoCodec,
     codec_mode_support: u32,
-    decoder_takes_444: bool,
+    decoder_takes_444: &[VideoCodec],
 ) -> bool {
     let bit = match codec {
         VideoCodec::H264 => SCM_H264_HIGH8_444,
         VideoCodec::Hevc => SCM_HEVC_REXT8_444,
         VideoCodec::Av1 => SCM_AV1_HIGH8_444,
     };
-    chroma == ChromaChoice::Auto && decoder_takes_444 && codec_mode_support & bit != 0
+    chroma == ChromaChoice::Auto && decoder_takes_444.contains(&codec) && codec_mode_support & bit != 0
 }
 
 /// The decoder for a Stream: the best there is, 4:4:4 or not. FFmpeg's hardware decoders (VA-API, D3D11) hand
