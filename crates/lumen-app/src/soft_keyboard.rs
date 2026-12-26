@@ -161,6 +161,11 @@ pub fn height(now: Instant) -> (f32, bool) {
     HEIGHT.lock().unwrap_or_else(|e| e.into_inner()).at(now)
 }
 
+/// The height the soft keyboard is sliding to, or where it is when it stands still, in points.
+pub fn going_to() -> f32 {
+    HEIGHT.lock().unwrap_or_else(|e| e.into_inner()).to
+}
+
 /// Whether a new height was reported since the last call.
 pub fn take_height_changed() -> bool {
     std::mem::take(&mut HEIGHT.lock().unwrap_or_else(|e| e.into_inner()).changed)
