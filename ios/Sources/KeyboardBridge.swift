@@ -95,6 +95,8 @@ enum KeyboardBridge {
         lumen_set_hardware_keys_hook { wanted in
             DispatchQueue.main.async {
                 KeyboardBridge.hardwareKeys = wanted
+                // The Stream's Soft keyboard ends with it. Rust does not ask when iOS had hidden it and left the focus.
+                if !wanted { KeyboardBridge.softKeyboard = false }
                 // A Soft keyboard that is up takes them already.
                 if !KeyboardBridge.softKeyboard { KeyboardBridge.updateFocus() }
             }

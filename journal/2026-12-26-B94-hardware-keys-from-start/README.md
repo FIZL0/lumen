@@ -84,6 +84,12 @@ Cmd chords were not tested.
 The first version lost the undo/redo/paste bar on the Soft keyboard for good. Its button groups were first read
 after they had been emptied. They are now saved when the field is created.
 
+The spec review found a second one, seen on the iPhone 18 Pro Simulator: Soft keyboard up, hardware keyboard connected
+(iOS hides the Soft keyboard and leaves the focus), Stream ended, hardware keyboard disconnected. The Soft keyboard came
+up on the Host list. Now the end of the Stream always takes the focus away: the same steps show no keyboard. That final
+code was run on the iPhone only: `hello` 10 packets, Soft keyboard `g` 2, hardware `j` 2. The iPad runs above are from
+the build before that one line.
+
 ## Tried and failed
 
 - The first version, with the undo/redo/paste bar fault above.
@@ -97,6 +103,7 @@ after they had been emptied. They are now saved when the field is created.
 - A real iPad and a real iPhone with a hardware keyboard. Everything above is in the Simulator.
 - The iPad turned sideways.
 - The split keyboard.
+- Cmd+V on a hardware keyboard. It may type the iPad's clipboard into the Host, as the hidden field is a text field.
 
 ## Left in place
 
