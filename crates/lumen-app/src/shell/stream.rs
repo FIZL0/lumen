@@ -13,6 +13,7 @@ use super::portrait_mode::explain_portrait;
 use super::{LumenApp, Screen, Streaming, overlay, soft_keys, touch};
 use crate::background::{OnEnd, SessionNow};
 use crate::clipboard::{ClipboardMode, ClipboardSync};
+use crate::config::AppConfig;
 use crate::hosts::{self, Connected};
 use crate::keymap::HostKeyboard;
 use crate::more_settings;
@@ -347,9 +348,8 @@ impl LumenApp {
                 if let Some(notice) = &mut s.notice {
                     notice.picture_back(Instant::now());
                 }
-                // The first Stream ever names the Key combo prefix once. Phones skip it: their Streams are
-                // driven by touch, and the prefix needs a hardware keyboard.
-                if !soft_keys::PHONE && self.config.take_prefix_hint() {
+                // The first Stream ever names the Key combo prefix once.
+                if take_hint(&mut self.config, super::phone_layout()) {
                     s.hint_until = Some(Instant::now() + overlay::hint::SHOW_FOR);
                     if let Err(e) = self.store.save(&self.config) {
                         tracing::warn!("could not remember the prefix hint: {e}");
@@ -507,5 +507,24 @@ impl LumenApp {
             None => self.restart_stream(base),
         }
         self.redraw();
+    }
+}
+
+/// Whether this Stream names the Key combo prefix: the first one ever, and only then is the hint used up. Never
+/// in the Phone layout or on a phone: those Streams are driven by touch, and the prefix needs a hardware keyboard.
+fn take_hint(config: &mut AppConfig, phone_layout: bool) -> bool {
+    !phone_layout && config.take_prefix_hint()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_phone_layout_neither_shows_the_prefix_hint_nor_uses_it_up() {
+        let mut config = AppConfig::default();
+        assert!(!take_hint(&mut config, true));
+        assert!(take_hint(&mut config, false), "a later desktop Stream still shows it");
+        assert!(!take_hint(&mut config, false));
     }
 }
