@@ -52,11 +52,14 @@ typed="lumen-iphone-$(date +%H%M%S)"
 say() { echo "== $*"; }
 fail() {
   echo "FAIL: $*" >&2
+  lock_note
+  exit 1
+}
+lock_note() {
   # Its lock given back under it, the phone was driven by someone else: Home, lumen closed, the screen off (B87).
   if [ -n "$phone_locked" ] && [ "$("$ui" state 2>/dev/null | head -n 1)" != "$me" ]; then
     echo "  $me no longer holds the phone's lock: another session took the phone during the run" >&2
   fi
-  exit 1
 }
 phone_locked=
 # phone_lock: take the phone's lock, with no runner slot on it. iFizBox's runner gives back every lock marked with the
@@ -172,7 +175,12 @@ host() {
 # ---- the phone: coordinates are screenshot pixels, 1179x2556 upright (ui-15.sh divides by 3) ----
 rig="${IFIZBOX_15_RIG:-$HOME/.local/share/ifizbox-rig}"
 udid="${IFIZBOX_15_UDID:-00008130-0018450C3661001C}"
-u() { "$ui" "$me" "$@"; }
+u() {
+  "$ui" "$me" "$@" && return 0
+  local r=$?
+  lock_note
+  return "$r"
+}
 # Screenshots straight into lumen's folder (ui-15.sh's own `shot` writes into iFizBox's tree). go-ios reads
 # its pairing identity from the folder it runs in, hence the cd.
 shot() {

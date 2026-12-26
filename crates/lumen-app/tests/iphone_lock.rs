@@ -45,3 +45,10 @@ fn a_failure_says_when_the_phone_was_taken_away() {
     let held = with_driver("echo lumen-T1; exit 75", "phone_locked=1; fail 'the Stream is black'");
     assert!(!held.contains("no longer holds"), "{held}");
 }
+
+#[test]
+fn a_refused_phone_command_says_so_too() {
+    let lost = with_driver("echo free; exit 1", "phone_locked=1; u home; echo status $?");
+    assert!(lost.contains("no longer holds the phone's lock"), "{lost}");
+    assert!(lost.contains("status 1"), "{lost}");
+}

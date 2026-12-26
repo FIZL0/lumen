@@ -197,10 +197,10 @@ Found on the phone:
   Full-size digits were misread (7469 as 7409).
 - "WebDriverAgent didn't answer" from `ui-15.sh`: the session that started WebDriverAgent may have ended and left its
   app stuck on the phone. `ui-15.sh up` sees it in the process list and starts no new one. With the phone's lock held,
-  run `ios --udid=<UDID> kill com.ryha.wda.xctrunner` in the rig folder, then `ui-15.sh <task id> up` (seen in B63a).
+  run `ios --udid=<UDID> kill com.ryha.wda.xctrunner` in the rig folder, then `ui-15.sh lumen-<task id> up` (seen in B63a).
 - lumen went to the background in mid-Stream, the app switcher showed, and later screenshots were all black (B87):
   that was iFizBox's cleanup, not lumen. Its runner gives back every phone lock marked with the slot number of a
   session that ended (`tools/ui-release.sh`), and lumen's slots have the same numbers. The cleanup goes Home, swipes
   every app away and turns the screen off. `phone_lock` takes the lock with no slot number, so this cannot happen. The
   device log tells: `Received request to open "com.apple.springboard" from testmanagerd`, then `killed from app
-  switcher`. When a run fails and its lock is gone, `FAIL` says so.
+  switcher`. When a run fails and its lock is gone, it says so.
