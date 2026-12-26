@@ -101,7 +101,8 @@ To drive the phone by hand with the same helpers (`tap`, `shot`, `ocr`, `wait_wo
 set `IPHONE_ME` to your task id, source the script in bash (`. scripts/iphone-check.sh`), and take the lock with
 `phone_lock`. Give it back with `"$ui" unlock "$me"`. Sourced, it runs no step and leaves the lock alone. Do not take the lock with `ui-15.sh lock` from a
 runner session: that marks it with the slot number (see Gotchas). T56 ran the iPhone group of
-`docs/checks.md` this way.
+`docs/checks.md` this way. A two-finger pinch works too, through WebDriverAgent with two W3C pointers: see `pinch` in
+`journal/2026-12-26-T156-pointer-in-view-phone/pointer-check.sh`.
 
 ## Settings
 
@@ -227,6 +228,7 @@ Commands for `x86sim`:
 - After a turn, iOS gives no true frame for an undocked or split keyboard, and keeps the guide's old width, until the keyboard is touched or `reloadInputViews()` is called (B97).
 - From the undocked keyboard, `drag 704,1032 624,925 --hold 1500 --ms 600` (points, upright) picks Split. `drag 703,1103 623,933 --hold 1500 --ms 600` on a split keyboard at the bottom edge gave a docked one.
 - If a Host's row says Offline, check that the Test host still runs (`docker ps -a`): Sunshine can crash when lumen is killed in mid-Stream.
+- On the iPhone 18 Pro, `swipe` and `pinch` take upright pixels even when the device is turned (T156). Keep pinch fingers off the Keyboard toolbar or the pinch is lost.
 
 ## Gotchas
 
