@@ -161,6 +161,7 @@ enum UserEvent {
     /// X11, while grabbed: a relative mouse move read by [`x11_motion::RawMotion`].
     RawMotion(i32, i32),
     /// The UI lab: a fake Host's state changed, or a prompt was filed; the Lab window draws again.
+    #[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
     Lab,
 }
 

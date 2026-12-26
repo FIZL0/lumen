@@ -95,6 +95,7 @@ impl Gpu {
     }
 
     /// The picture of the frame drawn after [`Gpu::capture_next`] was set, once it is there.
+    #[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
     pub fn take_picture(&mut self) -> Option<crate::snapshot::RgbPicture> {
         self.picture.take()
     }
