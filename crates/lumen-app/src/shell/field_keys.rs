@@ -82,6 +82,8 @@ pub fn egui_events(key: &SoftKey) -> Vec<egui::Event> {
     };
     match key {
         SoftKey::Backspace => press(egui::Key::Backspace).to_vec(),
+        // Only during a Stream.
+        SoftKey::Key { .. } => Vec::new(),
         SoftKey::Text(text) => {
             let mut out = Vec::new();
             let mut run = String::new();

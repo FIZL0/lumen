@@ -1,26 +1,42 @@
 //! Phones: the soft keyboard, the keyboard toolbar and the Edge menu.
 
 use winit::event_loop::ActiveEventLoop;
+use winit::keyboard::{KeyCode, ModifiersState};
 
+use super::stream_input::modifier_state;
 use super::{LumenApp, Screen, overlay, soft_keys};
 use crate::server_commands;
+use crate::soft_keyboard::SoftKey;
 
 impl LumenApp {
     /// What the phone's soft keyboard typed, to the Host through the extra-keys row's latches.
-    pub(super) fn soft_key_typed(&mut self, typed: Vec<crate::soft_keyboard::SoftKey>) {
+    pub(super) fn soft_key_typed(&mut self, typed: Vec<SoftKey>) {
         if typed.is_empty() {
             return;
         }
-        let Screen::Stream(s) = &mut self.screen else {
-            return;
-        };
-        let mut packets = Vec::new();
         for t in typed {
-            packets.extend(s.soft_keys.typed(t, &mut s.keyboard));
+            if let SoftKey::Key { code, pressed } = t {
+                self.hardware_key(code, pressed);
+                continue;
+            }
+            let Screen::Stream(s) = &mut self.screen else {
+                return;
+            };
+            let packets = s.soft_keys.typed(t, &mut s.keyboard);
+            self.send(packets);
         }
-        self.send(packets);
         // A latch the text used up: draw the row without it.
         self.redraw();
+    }
+
+    /// A key of an iPad's or iPhone's hardware keyboard that is no text, handled as a computer's key is. winit
+    /// hears nothing of these keys, so the modifier state (the prefix hold) is kept here.
+    fn hardware_key(&mut self, code: KeyCode, pressed: bool) {
+        if let Some(m) = modifier_state(code) {
+            self.modifiers.set(m, pressed);
+            self.update_prefix();
+        }
+        self.stream_key(code, pressed);
     }
 
     /// A tap on the phone's keyboard toolbar.
@@ -119,7 +135,12 @@ impl LumenApp {
         // The system hid the soft keyboard by itself (Android's back key, iOS's swipe down): the toolbar follows.
         // Reports from outside a Stream (lumen's own text fields) are drained and dropped.
         if soft_keys::PHONE {
-            crate::soft_keyboard::want_hardware_keys(matches!(self.screen, Screen::Stream(_)));
+            let streaming = matches!(self.screen, Screen::Stream(_));
+            crate::soft_keyboard::want_hardware_keys(streaming);
+            if cfg!(target_os = "ios") && !streaming {
+                // The releases at a Stream's end are dropped below: the next Stream starts with none held.
+                self.modifiers = ModifiersState::empty();
+            }
             if let Some(w) = &self.win {
                 soft_keys::follow_height(&w.window);
             }

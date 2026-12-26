@@ -6,19 +6,24 @@
 //! [`set_visible`], which calls the hook the platform registered with [`set_visibility_hook`].
 //!
 //! On iOS a hardware keyboard's keys come through the same text field, so it must have the focus for the whole
-//! Stream, also with the soft keyboard hidden: [`want_hardware_keys`] tells the platform when.
+//! Stream, also with the soft keyboard hidden: [`want_hardware_keys`] tells the platform when. Keys that are no
+//! text (Tab, the arrows, Ctrl+C) go past the field: it asks [`hardware_key`] about each key first.
 //!
 //! The platform also says how high its keyboard is and how it slides there ([`report_height`]: iOS's
 //! `keyboardWillChangeFrame`, Android's IME window insets), so the Keyboard toolbar can sit on its top edge
 //! and move with it ([`height`]).
 //!
 //! On iOS the C functions `lumen_soft_key_text`, `lumen_soft_key_backspace`,
-//! `lumen_soft_keyboard_height`, `lumen_set_soft_keyboard_hook` and `lumen_set_hardware_keys_hook` (declared in
-//! `ios/Sources/lumen.h`) wrap these.
+//! `lumen_soft_keyboard_height`, `lumen_set_soft_keyboard_hook`, `lumen_set_hardware_keys_hook`,
+//! `lumen_hardware_key` and `lumen_hardware_keys_lost` (declared in `ios/Sources/lumen.h`) wrap these.
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+
+use winit::keyboard::KeyCode;
+
+use crate::hardware_keys::{self, KeyChange};
 
 /// One thing typed on the soft keyboard.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,6 +32,8 @@ pub enum SoftKey {
     Text(String),
     /// The delete key (delete backwards).
     Backspace,
+    /// A hardware keyboard's key that is no text, pressed or released ([`hardware_key`]).
+    Key { code: KeyCode, pressed: bool },
 }
 
 /// The platform's show/hide function: called with true to show the keyboard, false to hide it.
@@ -37,16 +44,18 @@ static HOOK: Mutex<Option<VisibilityHook>> = Mutex::new(None);
 static HARDWARE_KEYS: Mutex<HardwareKeys> = Mutex::new(HardwareKeys {
     hook: None,
     wanted: false,
+    held: hardware_keys::HardwareKeys::NONE,
 });
 static VISIBILITY: Mutex<Vec<bool>> = Mutex::new(Vec::new());
 #[allow(clippy::type_complexity)]
 static WAKER: Mutex<Option<Box<dyn Fn() + Send>>> = Mutex::new(None);
 static HEIGHT: Mutex<HeightSlide> = Mutex::new(HeightSlide::HIDDEN);
 
-/// The platform's function for [`want_hardware_keys`], and what it was last told.
+/// The platform's function for [`want_hardware_keys`], what it was last told, and the keys held since.
 struct HardwareKeys {
     hook: Option<VisibilityHook>,
     wanted: bool,
+    held: hardware_keys::HardwareKeys,
 }
 
 /// How a slide of the soft keyboard speeds up and slows down: the two control points of a cubic Bezier from
@@ -270,15 +279,58 @@ pub fn set_hardware_keys_hook(hook: Option<VisibilityHook>) {
 /// Whether what a hardware keyboard types is wanted now (a Stream is up), also with the soft keyboard hidden.
 /// Tells the platform when that changed, so it can be called every turn of the event loop.
 pub fn want_hardware_keys(wanted: bool) {
+    let mut changes = Vec::new();
     let hook = {
         let mut keys = HARDWARE_KEYS.lock().unwrap_or_else(|e| e.into_inner());
         if std::mem::replace(&mut keys.wanted, wanted) == wanted {
             return;
         }
+        keys.held.release_all(&mut changes);
         keys.hook
     };
+    push_changes(changes);
     if let Some(hook) = hook {
         hook(wanted);
+    }
+}
+
+/// A hardware keyboard's key went down or up (`usage`: its number on the USB HID keyboard page). True when it
+/// goes to the Host as a key press: the platform must not turn it into text as well. Always false with no Stream.
+pub fn hardware_key(usage: u16, pressed: bool) -> bool {
+    let Some(code) = hardware_keys::from_hid(usage) else {
+        return false;
+    };
+    let mut changes = Vec::new();
+    let taken = {
+        let mut keys = HARDWARE_KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        if !keys.wanted {
+            return false;
+        }
+        if pressed {
+            keys.held.press(code, &mut changes)
+        } else {
+            keys.held.release(code, &mut changes)
+        }
+    };
+    push_changes(changes);
+    taken
+}
+
+/// The platform may not hear of the hardware keyboard's releases any more (the focus went, or another app is in
+/// front): lets go of every key held.
+pub fn hardware_keys_lost() {
+    let mut changes = Vec::new();
+    HARDWARE_KEYS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .held
+        .release_all(&mut changes);
+    push_changes(changes);
+}
+
+fn push_changes(changes: Vec<KeyChange>) {
+    for (code, pressed) in changes {
+        push(SoftKey::Key { code, pressed });
     }
 }
 
@@ -302,6 +354,20 @@ pub unsafe extern "C" fn lumen_soft_key_text(text: *const u8, len: usize) {
 #[unsafe(no_mangle)]
 pub extern "C" fn lumen_soft_key_backspace() {
     push(SoftKey::Backspace);
+}
+
+/// A hardware keyboard's key from the Swift host: [`hardware_key`] with `UIKey.keyCode`.
+#[cfg(target_os = "ios")]
+#[unsafe(no_mangle)]
+pub extern "C" fn lumen_hardware_key(usage: u16, pressed: bool) -> bool {
+    hardware_key(usage, pressed)
+}
+
+/// The Swift host's hidden field lost the focus, or lumen is no longer in front: [`hardware_keys_lost`].
+#[cfg(target_os = "ios")]
+#[unsafe(no_mangle)]
+pub extern "C" fn lumen_hardware_keys_lost() {
+    hardware_keys_lost();
 }
 
 /// The Swift host saw its keyboard shown (true) or hidden (false): `keyboardDidShow` / `keyboardDidHide`.
