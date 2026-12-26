@@ -89,7 +89,9 @@ Measured on this desktop on 2026-12-14 (T47), Test host Sunshine 2026.1210, lume
   energy at 1000 Hz. In that run the sound came back about 6.5 s after the busy stretch, not within 2 s, and
   video also stalled during the stretch. This was seen once in four runs and is noted on B18.
 - `BUSY_TARGET=all` (all of lumen starved for 6 s): failed twice. The whole Stream died, with video at 0 fps and no
-  sound for the rest of the Stream. Filed as B18. Use it to check B18's fix.
+  sound for the rest of the Stream. Filed as B18. Use it to check B18's fix. Since F54, lumen starts the Stream
+  again, and the script waits 8 s for it. On 2026-12-25 (T139) it passed three times in a row, with no gap before or
+  after.
 
 ## Why these choices
 
