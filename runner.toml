@@ -20,6 +20,15 @@ label = "iPhone 15 Pro"
 connect = "Plug the iPhone 15 Pro into the desktop's USB and wake it"
 description = "Test phone on this desktop's USB, driven by go-ios and WebDriverAgent through iFizBox's tools/ui-15.sh. Run the iPhone checks in docs/checks.md with scripts/iphone-check.sh (how, and its settings: docs/iphone.md)."
 
+# The iOS Simulator on this desktop, iFizBox's: a task takes it with `--needs simulator`, and one that finds it busy
+# or missing runs `agent-runner wait-for simulator`. Its lock is iFizBox's (tools/ui-sim.sh), so lumen's and iFizBox's
+# tasks never drive it at once. Check: 0 free, 75 busy (line 1 = holder), 69 missing (line 1 = why).
+[run.tools.simulator]
+check = 'ui="$HOME/repos/iFizBox/tools/ui-sim.sh"; [ -x "$ui" ] || { echo "no Simulator driver at $ui (iFizBox)"; exit 69; }; "$ui" state'
+label = "iOS Simulator"
+connect = "Nothing to plug in: set up the Simulator on this desktop again, as iFizBox's docs/simulator.md says"
+description = "iOS 27.2 Simulator on this desktop (simbox over x86sim), iFizBox's: drive it only through its tools/ui-sim.sh, with the lock taken as lumen-<task id> and a device of your own. For layout, Soft keyboard and hardware keyboard checks on iPhone and iPad. How: docs/iphone.md, 'iPad and iPhone Simulator on this desktop'."
+
 # An Android phone on this desktop's USB with USB debugging on, driven with adb from ~/Android/Sdk. A task takes it
 # with `--needs android`; missing until a person plugs one in. Check: 0 free, 69 missing (line 1 = why).
 [run.tools.android]
