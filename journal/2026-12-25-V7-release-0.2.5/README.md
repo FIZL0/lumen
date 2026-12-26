@@ -28,6 +28,6 @@
 - The upload itself: this journal is committed by `done`, before the real run. The session's `finish` line says
   how it went, and `gh release view v0.2.5` shows it.
 - The 0.2.5 IPA was not installed on an iPhone or iPad. B88 was checked in the iPad Simulator only, not on a real
-  iPad; that check is T142, and it goes to a person.
+  iPad: T142 found no machine here can drive one, and wrote the steps for a person.
 - The tag points at the task/V7 commit, not a merge commit on main; the runner merges after this session ends,
   as for V2-V6.
