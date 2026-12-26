@@ -11,8 +11,8 @@ android {
         // 29: AMediaCodec and AHardwareBuffer import (docs/mobile.md).
         minSdk = 29
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.3.0"
+        versionCode = 9
+        versionName = "0.4.0"
         // The ABIs scripts/build-android.sh builds: phones and the x86_64 emulator.
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
