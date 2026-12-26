@@ -302,6 +302,7 @@ T91 (2026-12-21) ran these on the iPhone 15 Pro, with the rig's WebDriverAgent w
 - The Keyboard toolbar's key row: a drag that starts on a key sent no key packets to the Host; a tap on Esc sent 2 (F64e, B39).
 - B39's key row with a floating Soft keyboard and with a hardware keyboard on an iPad (T138, 2026-12-25): passed in the iPad Pro 13 Simulator, iPadOS 27.2, not on a real iPad. Journal: journal/2026-12-25-T138-ipad-keyboards-simulator/README.md.
 - B39's Keyboard toolbar row passed again on 2026-12-26 (T148), with B88's change in KeyboardBridge.swift: the keyboard half in the iPad Pro 13 Simulator, iPadOS 27.2 (sideways, at the bottom of lumen's window, which iPadOS had made smaller than the screen). Journal: journal/2026-12-26-T148-ipad-key-row-simulator/README.md.
+- Picture slide (F81a, F81a1, 2026-12-26) passed in the iPhone 18 Pro Simulator, iOS 27.2, upright and sideways, at the fit and at 2x, after a fix for a turned phone. A real iPhone is not checked. Journal: journal/2026-12-26-F81a1-picture-slide-simulator/README.md.
 - Frame rate at Match this screen: the log says screen_millihertz=120000 (fps=120), and the stats show 120 fps (F62, iPhone part).
 - Reduce Motion: with it on, three screenshots of the searching Host list are pixel-identical where the skeleton rows and the spinner are; with it off they differ (F64a).
 - A three-finger swipe up shows Stats in the first screenshot after it (B38b; Stream frames also redraw, so this does not prove the gesture's own redraw request).
