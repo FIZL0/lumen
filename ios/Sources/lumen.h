@@ -15,6 +15,13 @@ void lumen_soft_key_text(const uint8_t *text, size_t len);
 // The soft keyboard's delete key.
 void lumen_soft_key_backspace(void);
 
+// A hardware keyboard's key went down (true) or up (false); `usage` is UIKey.keyCode's raw value. True when lumen sends
+// it to the Host as a key press (Tab, arrows, Ctrl+C): then the text field must not get it. False: it is text, or iOS's.
+bool lumen_hardware_key(uint16_t usage, bool pressed);
+
+// The hidden field lost the focus, or lumen is no longer in front, so releases may not come: lets go of every key held.
+void lumen_hardware_keys_lost(void);
+
 // The keyboard was shown (true) or hidden (false), also when the person hid it themselves (swipe down, the
 // keyboard's hide key), so the Stream screen's Keyboard toolbar follows.
 void lumen_soft_keyboard_visible(bool shown);

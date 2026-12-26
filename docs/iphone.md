@@ -214,8 +214,9 @@ Commands for `x86sim`:
 - A key count: count `begin keyboard packet` in the Test host's `docker logs` after each tap; 2 per letter. It needs
   the debug log (`docs/test-host.md`, "Checking input packets").
 - Run a `tools/ui-sim.sh lock lumen-<task id>` call at least every 30 min. Direct x86sim calls do not refresh the lock.
-- A hardware keyboard works from the start of the Stream, with no tap first (since B94). Tab, arrows, Esc and Ctrl
-  chords do not reach the Host.
+- A hardware keyboard works from the start of the Stream, with no tap first (since B94). Since F82, Tab, arrows, Esc
+  and Ctrl chords reach the Host too. To hold a key, run `key 224 --down`, then `key 224 --up`. Use HID usage numbers:
+  224 Ctrl, 225 Shift, 62 F5. The names shift, ctrl and f5 alone are unknown. Chords go as `key ctrl+c`.
 - Turn the device with `simbox native orientation <device> landscapeLeft` (or `portrait`). Screenshots stay upright, so
   rotate them -90.
 - `drag` and `long-press` take sideways points. `swipe` of the hide key worked with sideways pixels.
