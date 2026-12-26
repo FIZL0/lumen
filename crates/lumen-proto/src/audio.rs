@@ -18,6 +18,7 @@ use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 
 use crate::fec::{AUDIO_DATA_SHARDS, AUDIO_PARITY_SHARDS, ReedSolomon};
+use crate::media_socket::unless_refused;
 use crate::video::{PING_INTERVAL, RTP_HEADER_LEN, ping_packet};
 
 /// How long after the Stream starts the first audio ping leaves: half a [`PING_INTERVAL`], so it lands
@@ -292,7 +293,7 @@ fn decrypt(key: &AudioKey, sequence: u16, data: &[u8]) -> Option<Vec<u8>> {
 
 /// Receives the audio stream on `socket` (connected to the Host's audio port), pinging the Host every
 /// [`PING_INTERVAL`] from [`AUDIO_PING_DELAY`] on, and sends the depacketizer's events to `events`. Returns
-/// when `events` is closed or the socket fails.
+/// when `events` is closed or the socket fails; a datagram the network refuses is only lost ([`unless_refused`]).
 pub async fn receive_audio(
     socket: UdpSocket,
     key: Option<AudioKey>,
@@ -308,10 +309,11 @@ pub async fn receive_audio(
         tokio::select! {
             _ = ping.tick() => {
                 count = count.wrapping_add(1);
-                socket.send(&ping_packet(ping_payload.as_ref(), count)).await?;
+                unless_refused(socket.send(&ping_packet(ping_payload.as_ref(), count)).await)?;
             }
             n = socket.recv(&mut buf) => {
-                depacketizer.push(&buf[..n?], &mut out);
+                let Some(n) = unless_refused(n)? else { continue };
+                depacketizer.push(&buf[..n], &mut out);
                 for event in out.drain(..) {
                     if events.send(event).await.is_err() {
                         return Ok(());

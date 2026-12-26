@@ -20,6 +20,7 @@ pub mod fec;
 pub mod http;
 pub mod input;
 pub mod link_watch;
+pub mod media_socket;
 pub mod pair;
 pub mod pair_otp;
 pub mod rtsp;

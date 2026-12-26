@@ -17,6 +17,7 @@ use lumen_proto::control::{ControlConfig, ControlEvent, ControlStream, Terminati
 use lumen_proto::displays::HostDisplay;
 use lumen_proto::http::{App, HostClient, HostError, HostKind, LaunchRequest};
 use lumen_proto::input::InputPacket;
+use lumen_proto::media_socket::unless_refused;
 use lumen_proto::rtsp::{
     EncryptionFlags, RtspError, StreamConfig, StreamSetup, VideoCodec, setup_stream,
 };
@@ -865,12 +866,21 @@ fn start_audio(
                 }
                 _ = ping.tick() => {
                     count = count.wrapping_add(1);
-                    if socket.send(&lumen_proto::video::ping_packet(ping_payload.as_ref(), count)).await.is_err() {
+                    let sent = socket.send(&lumen_proto::video::ping_packet(ping_payload.as_ref(), count)).await;
+                    if let Err(e) = unless_refused(sent) {
+                        tracing::warn!("audio socket: {e}; no audio");
                         return;
                     }
                 }
                 n = socket.recv(&mut buf) => {
-                    let Ok(n) = n else { return };
+                    let n = match unless_refused(n) {
+                        Ok(Some(n)) => n,
+                        Ok(None) => continue,
+                        Err(e) => {
+                            tracing::warn!("audio socket: {e}; no audio");
+                            return;
+                        }
+                    };
                     let arrived = Instant::now();
                     if received.fetch_add(1, Ordering::Relaxed) == 0 {
                         tracing::info!("first audio packet from the Host");
