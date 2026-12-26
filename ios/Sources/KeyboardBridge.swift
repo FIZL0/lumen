@@ -21,6 +21,8 @@ final class KeyCaptureField: UITextField, UITextFieldDelegate {
         smartInsertDeleteType = .no
         keyboardType = .default
         returnKeyType = .default
+        leadingGroups = inputAssistantItem.leadingBarButtonGroups
+        trailingGroups = inputAssistantItem.trailingBarButtonGroups
     }
 
     @available(*, unavailable)
@@ -37,8 +39,9 @@ final class KeyCaptureField: UITextField, UITextFieldDelegate {
             inputAssistantItem.trailingBarButtonGroups = showsKeyboard ? trailingGroups : []
         }
     }
-    private lazy var leadingGroups = inputAssistantItem.leadingBarButtonGroups
-    private lazy var trailingGroups = inputAssistantItem.trailingBarButtonGroups
+    /// iOS's own buttons of that bar, for when the keyboard shows again.
+    private var leadingGroups: [UIBarButtonItemGroup] = []
+    private var trailingGroups: [UIBarButtonItemGroup] = []
 
     override func deleteBackward() {
         lumen_soft_key_backspace()
