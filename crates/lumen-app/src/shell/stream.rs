@@ -286,7 +286,12 @@ impl LumenApp {
         }
     }
 
+    /// Back to the Host list. Every end of a Stream comes through here, the person's own too: its Host may be off by
+    /// now, and its row shows when it is back.
     pub(super) fn end_stream(&mut self, message: Option<String>) {
+        if let Screen::Stream(s) = &self.screen {
+            self.look_again.on_stream_end(&s.connected.info.unique_id);
+        }
         self.keep_awake_for_stream(false);
         self.set_grab(false);
         if let Some(w) = &self.win {
@@ -405,10 +410,6 @@ impl LumenApp {
                             self.end_stream(message);
                             self.host_forgot_us(&unique_id);
                             return;
-                        }
-                        // It ended with an error: its Host may be off, and its row shows when it is back.
-                        if why.is_some() {
-                            self.look_again.on_stream_lost(&s.connected.info.unique_id);
                         }
                         if self.connecting() {
                             self.end_stream(None);
