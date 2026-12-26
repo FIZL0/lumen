@@ -39,20 +39,51 @@ if docker container inspect "$name" >/dev/null 2>&1; then
   exit 1
 fi
 
+# Before the port check, so no port can be taken while the image builds.
+echo "Building $image ..."
+docker build -q -t "$image" "$here" >/dev/null
+
+bind="${TEST_HOST_BIND:-}"
 tcp_ports=($((port - 5)) "$port" $((port + 1)) $((port + 21)))
 udp_ports=($((port + 9)) $((port + 10)) $((port + 11)))
-for p in "${tcp_ports[@]}"; do
-  if ss -Htln "sport = :$p" | grep -q .; then
-    echo "TCP port $p is already in use on this machine; pick another TEST_HOST_PORT." >&2
-    exit 1
-  fi
-done
-for p in "${udp_ports[@]}"; do
-  if ss -Hunl "sport = :$p" | grep -q .; then
-    echo "UDP port $p is already in use on this machine; pick another TEST_HOST_PORT." >&2
-    exit 1
-  fi
-done
+# The default ports lie in Linux's usual range for outgoing sockets (32768-60999), so any program can
+# hold one for a moment: wait up to 15 s, for all ports together, before giving up. A trial bind, as
+# Docker does it: ss -l misses outgoing connections, which block Docker too, and plain ss also shows
+# the last Test host's just-closed connections, which do not.
+port_deadline=$((SECONDS + 15))
+port_state() { # port_state TCP|UDP PORT: prints "busy" when Docker could not publish it
+  python3 - "$1" "$2" 127.0.0.1 ${bind:+"$bind"} <<'PY'
+import errno, socket, sys
+proto, port, *addrs = sys.argv[1:]
+for addr in addrs:
+    addr = addr.strip("[]")
+    family = socket.AF_INET6 if ":" in addr else socket.AF_INET
+    with socket.socket(family, socket.SOCK_STREAM if proto == "TCP" else socket.SOCK_DGRAM) as s:
+        if proto == "TCP":
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind((addr, int(port)))
+        except OSError as e:
+            if e.errno != errno.EADDRINUSE:
+                raise
+            print("busy")
+            break
+PY
+}
+wait_port_free() { # wait_port_free TCP|UDP PORT
+  local said=""
+  while [ "$(port_state "$1" "$2")" = busy ]; do
+    if [ "$SECONDS" -ge "$port_deadline" ]; then
+      echo "$1 port $2 is already in use on this machine; pick another TEST_HOST_PORT." >&2
+      exit 1
+    fi
+    [ -n "$said" ] || echo "$1 port $2 is in use; waiting for it to come free ..."
+    said=1
+    sleep 0.5
+  done
+}
+for p in "${tcp_ports[@]}"; do wait_port_free TCP "$p"; done
+for p in "${udp_ports[@]}"; do wait_port_free UDP "$p"; done
 
 mkdir -p "$state/home"
 chmod 700 "$state"
@@ -73,11 +104,7 @@ fi
   echo "TEST_HOST_ADDR=127.0.0.1"
 } >"$state/host.env"
 
-echo "Building $image ..."
-docker build -q -t "$image" "$here" >/dev/null
-
 publish=()
-bind="${TEST_HOST_BIND:-}"
 if [ -n "$bind" ]; then
   # Every client port but the web UI (port+1), which keeps its credentials to this machine. These go
   # before the 127.0.0.1 ones: Docker 29 fails with "address already in use" on a TCP port published

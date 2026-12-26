@@ -20,8 +20,9 @@ scripts/test-host/down.sh                  # remove the container
 ```
 
 `up.sh` builds the image on first use, which takes a few minutes because it runs `apt install`. It starts the
-container `lumen-test-host`, waits up to 60 s for serverinfo, and prints the URLs. It refuses to start if one of
-the ports below is already in use on this machine.
+container `lumen-test-host`, waits up to 60 s for serverinfo, and prints the URLs. If one of the
+ports below is already in use on this machine, it prints which port it waits for, checks every 0.5 s, and waits
+up to 15 s for all the ports together before it refuses to start.
 
 `down.sh --purge` also deletes the state folder (see below).
 
