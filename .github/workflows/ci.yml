@@ -110,11 +110,12 @@ jobs:
   # An unsigned lumen.app for Apple Silicon Macs in a .dmg, uploaded as the "lumen-macos-dmg" artifact:
   # the release build with Homebrew's FFmpeg dylibs copied into the app (scripts/macos-dmg.sh). No
   # Developer ID signing or notarizing, so Gatekeeper asks for right-click Open (README.md, "macOS").
-  # `macos_dmg_only` skips the other jobs.
+  # `macos_dmg_only` skips the other jobs. The runner's macOS is the oldest one the app opens on, because
+  # Homebrew's libraries are built for it: change README.md, "macOS", with it.
   macos-dmg:
-    name: macOS .dmg (macos-latest)
+    name: macOS .dmg (macos-15)
     if: ${{ !inputs.app_run_only && !inputs.lab_only }}
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4

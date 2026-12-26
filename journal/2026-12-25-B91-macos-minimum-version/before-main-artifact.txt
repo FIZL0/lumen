@@ -1,0 +1,19 @@
+11.0 lumen
+26.0 libavcodec.63.dylib
+26.0 libavformat.63.dylib
+26.0 libavutil.61.dylib
+26.0 libcrypto.4.dylib
+26.0 libdav1d.7.dylib
+26.0 liblzma.5.dylib
+26.0 libmp3lame.0.dylib
+26.0 libmpg123.0.dylib
+26.0 libopus.0.dylib
+26.0 libssl.4.dylib
+26.0 libSvtAv1Enc.4.dylib
+26.0 libswresample.7.dylib
+26.0 libvpx.12.dylib
+26.0 libx264.165.dylib
+26.0 libx265.224.dylib
+the files need macOS 26.0; Info.plist says nothing
+Info.plist has no LSMinimumSystemVersion
+exit 1

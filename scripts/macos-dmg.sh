@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Packs a built lumen binary into an unsigned macOS disk image: lumen.app (Info.plist, the binary, and every
 # non-system dylib it loads, such as Homebrew's FFmpeg) beside an /Applications link to drag it onto.
-# The manual CI workflow (.github/workflows/ci.yml, job "macos-dmg") runs it on macos-latest; it also runs
+# The manual CI workflow (.github/workflows/ci.yml, job "macos-dmg") runs it on macos-15; it also runs
 # on any Mac with Xcode's command line tools. macOS only: it needs otool, install_name_tool, codesign and
 # hdiutil.
 #
@@ -38,30 +38,6 @@ cp "$bin" "$app/Contents/MacOS/lumen"
 chmod 755 "$app/Contents/MacOS/lumen"
 # The app icon: committed, made on Linux by scripts/icons.sh. In before the signing below, which seals it.
 cp "$root/assets/icon/lumen.icns" "$app/Contents/Resources/lumen.icns"
-
-cat > "$app/Contents/Info.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleName</key><string>lumen</string>
-  <key>CFBundleDisplayName</key><string>lumen</string>
-  <key>CFBundleIdentifier</key><string>dev.lumen.desktop</string>
-  <key>CFBundleExecutable</key><string>lumen</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleIconFile</key><string>lumen</string>
-  <key>CFBundleShortVersionString</key><string>${version}</string>
-  <key>CFBundleVersion</key><string>${version}</string>
-  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-  <key>NSHighResolutionCapable</key><true/>
-  <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
-  <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
-  <key>NSLocalNetworkUsageDescription</key>
-  <string>lumen connects to the computers you stream from on your network.</string>
-</dict>
-</plist>
-PLIST
-plutil -lint "$app/Contents/Info.plist"
 
 frameworks="$app/Contents/Frameworks"
 
@@ -125,6 +101,35 @@ while [ "${#queue[@]}" -gt 0 ]; do
   fixed+=("$file")
 done
 rm -f "$frameworks"/*.src
+
+# The bundled libraries set the oldest macOS the app runs on; Info.plist says it, so an older one tells the
+# user why it will not open lumen.
+min_macos="$("$here/macos-min-version.sh" needed "$app")"
+cat > "$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>lumen</string>
+  <key>CFBundleDisplayName</key><string>lumen</string>
+  <key>CFBundleIdentifier</key><string>dev.lumen.desktop</string>
+  <key>CFBundleExecutable</key><string>lumen</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleIconFile</key><string>lumen</string>
+  <key>CFBundleShortVersionString</key><string>${version}</string>
+  <key>CFBundleVersion</key><string>${version}</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>LSMinimumSystemVersion</key><string>${min_macos}</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+  <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>lumen connects to the computers you stream from on your network.</string>
+</dict>
+</plist>
+PLIST
+plutil -lint "$app/Contents/Info.plist"
+"$here/macos-min-version.sh" check "$app"
 
 # install_name_tool breaks the signatures it touches; sign the libraries first, then the app around them.
 for f in "${fixed[@]}"; do
