@@ -53,7 +53,7 @@ The entrypoint has two fixes for state folders that are kept between starts:
 
 Sunshine's config is generated on first start:
 
-- capture is `x11`, encoder is `software` (libx264). Only H.264 is offered; serverinfo shows no HEVC or AV1. The software encoder does offer H.264 High 4:4:4 (ServerCodecModeSupport 262145 = 0x40001, the 0x40000 bit being 4:4:4), so a 4:4:4 Stream can be checked here.
+- capture is `x11`, encoder is `software` (libx264). Only H.264 is offered (unless `hevc_mode = 2`, see below); serverinfo shows no HEVC or AV1. The software encoder does offer H.264 High 4:4:4 (ServerCodecModeSupport 262145 = 0x40001, the 0x40000 bit being 4:4:4), so a 4:4:4 Stream can be checked here.
 - the app list is only `Desktop`.
 
 ## HEVC and AV1: the GPU encoder
@@ -66,6 +66,14 @@ default stays the software encoder, which needs no GPU. Only the render node is 
 
 `scripts/iphone-check.sh host` and `scripts/live-check.sh --test-host` pass `TEST_HOST_ENCODER` through, so
 `TEST_HOST_ENCODER=vaapi scripts/iphone-check.sh host` starts the phone's Test host with AV1.
+
+For a HEVC 4:4:4 Stream, this desktop's VA-API encoder offers no 4:4:4 (ServerCodecModeSupport 197377), so use the software
+encoder. Start the Test host once with `scripts/test-host/up.sh`, add the line `hevc_mode = 2` to
+`scripts/test-host/state/home/.config/sunshine/sunshine.conf` (git-ignored; it is kept between starts, so remove the line or
+run `down.sh --purge` afterwards), and restart the container. ServerCodecModeSupport is then 786689 (0xC0101): H.264, HEVC
+Main, H.264 4:4:4 and HEVC 4:4:4, the 4:4:4 ones encoded with libx265. Without that line, Sunshine offers H.264 only for the
+software encoder. A lumen live check on Linux got HEVC 4:4:4 at 1920x1080, 60 fps from it (F83, 2026-12-26). It does not
+slow lumen: Host time about 8-12 ms.
 
 ## Ports
 
