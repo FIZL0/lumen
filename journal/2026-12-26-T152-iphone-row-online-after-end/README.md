@@ -32,7 +32,13 @@ In both cases the row was still online 8 s later, with no Wake button. The pictu
 
 ## Other causes ruled out
 
-iOS's own looks after launch do not explain it. They run only while no Host is found on the LAN, and two were found.
+iOS's own looks after launch do not explain it. They run only while no Host is found on the LAN, and two were found: the full screenshots show them under Found nearby in both cases (not committed, as they are the
+person's own computers).
+
+## Changed after the run
+
+The spec review saw that the restart case could pass on a row that never said Offline. `end-check.sh` now fails then.
+This run did see Offline in both cases (`run-output.txt`), so its result stands. The script was not run again.
 
 ## Earlier tries that failed
 

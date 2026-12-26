@@ -7,7 +7,7 @@
 #   hang     the Test host freezes as the Stream ends, dies 10 s later and is back about 20 s after that (as in B95's report)
 # After End the script only takes screenshots: it never touches the phone. Pictures and times: target/iphone-check/t152/.
 # SKIP_SETUP=1: lumen is installed and paired already, and the Test host is up.
-# Exit 0 when the row was Offline and then online in the hang case, and online at the end of the restart case.
+# Exit 0 when the row was Offline and then online in both cases.
 set -u
 cd "$(dirname "$0")/../.." || exit 1
 real="${IPHONE_UI:-$HOME/repos/iFizBox/tools/ui-15.sh}"
@@ -100,8 +100,8 @@ case_run() {
   sleep 8
   state="$(row "$name-5-end")"
   echo "   $(now) row at the end: $state (Offline seen: $seen_offline)"
-  [ "$state" = online ] || return 1
-  [ "$name" = restart ] || [ "$seen_offline" = 1 ]
+  # A row that never said Offline proves nothing: that is a fail too.
+  [ "$state" = online ] && [ "$seen_offline" = 1 ]
 }
 
 u wake
