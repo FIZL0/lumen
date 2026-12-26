@@ -10,7 +10,8 @@ use egui::epaint::MarginF32;
 use lumen_app::config::{AppConfig, ChromaChoice, CodecChoice, ConfigStore};
 use lumen_app::frame_times::FrameTimes;
 use lumen_app::hosts::{self, HostRow};
-use lumen_app::lab::{HostKind, Lab, LabStore, Layout, NewHost, pattern};
+use lumen_app::lab::{HostKind, Lab, LabStore, Layout, NewHost, pattern::Pattern};
+use lumen_app::resolution::{self, ResolutionChoice};
 use lumen_app::session::{Session, SessionEvent, SessionSink, StreamRequest};
 use lumen_app::shell::lab_window::{DESKTOP_SIZE, Finger, PHONE_INSETS, PHONE_SIZE};
 use lumen_app::shell::phone_shots::HostListRun;
@@ -141,8 +142,15 @@ impl SessionSink for Frames {
     }
 }
 
-/// Connects to the paired Host `unique_id` as Connect does, Streams it, and checks the decoded test pattern.
-async fn connect_and_stream(t: &TestLab, unique_id: &str) {
+/// Connects to the paired Host `unique_id` as Connect does, Streams it at the size lumen asks for in `layout`'s
+/// window, and checks that the decoded test pattern has that size.
+async fn connect_and_stream(t: &TestLab, unique_id: &str, layout: Layout) {
+    let window = screen(layout).0;
+    let (width, height) = resolution::stream_size(
+        ResolutionChoice::FollowWindow,
+        (window.x as u32, window.y as u32),
+        resolution::Limits::DEFAULT,
+    );
     let saved = t.app.host(unique_id).expect("the paired Host is saved").clone();
     let connected = hosts::connect(&t.app_store, &t.app, &saved).await.expect("connects");
     assert!(connected.info.paired);
@@ -155,8 +163,8 @@ async fn connect_and_stream(t: &TestLab, unique_id: &str) {
     let request = StreamRequest {
         connected,
         app,
-        width: 1280,
-        height: 720,
+        width,
+        height,
         fps: 30,
         bitrate_kbps: 10_000,
         codec: CodecChoice::Auto,
@@ -173,16 +181,32 @@ async fn connect_and_stream(t: &TestLab, unique_id: &str) {
     .await;
     let events = sink.events.lock().unwrap().clone();
     assert!(
-        events.iter().any(|e| matches!(e, SessionEvent::Started { width: 1280, height: 720, .. })),
+        events
+            .iter()
+            .any(|e| matches!(e, SessionEvent::Started { width: w, height: h, .. } if (*w, *h) == (width, height))),
         "the Stream started: {events:?}"
     );
     assert_eq!(t.lab.fake(unique_id).unwrap().running_app(), Some(1));
     let frame = sink.frames.lock().unwrap()[0].clone();
     let picture = lumen_app::snapshot::to_rgb(&frame);
-    assert_eq!((picture.width, picture.height), (pattern::WIDTH, pattern::HEIGHT));
-    // The last colour bar, at the right, is blue (the sweeping bar is still at the left in the first frames).
-    let [r, g, b] = picture.pixel(pattern::WIDTH - 20, 40);
-    assert!(r < 30 && g < 30 && b > 160, "blue bar, got {:?}", [r, g, b]);
+    // The size asked for, in whole macroblocks.
+    let size = (width.next_multiple_of(16), height.next_multiple_of(16));
+    assert_eq!((picture.width, picture.height), size);
+    if layout == Layout::Phone {
+        assert_eq!(size, (400, 864), "portrait, as the 393x852-point phone window");
+    }
+    // The last colour bar, at the right, is blue from the top to the counter (the sweeping bar is still at the left
+    // in the first frames), and the counter below it is grey down to the last row.
+    let counter = Pattern::new(width, height, 30).counter_top();
+    for y in [0, 40, counter / 2, counter - 1] {
+        let [r, g, b] = picture.pixel(size.0 - 20, y);
+        assert!(r < 30 && g < 30 && b > 160, "blue bar at {y}, got {:?}", [r, g, b]);
+    }
+    let block = picture.pixel(size.0 - 8, counter);
+    assert!(block[0].abs_diff(block[2]) < 20, "the counter, got {block:?}");
+    for y in [counter + 16, counter + 40, size.1 - 1] {
+        assert_eq!(picture.pixel(size.0 - 8, y), block, "the counter at {y}");
+    }
     drop(session);
 }
 
@@ -253,8 +277,8 @@ async fn pair_connect_and_stream(layout: Layout) {
     assert_listed(layout, &rows, "studio-pc", "My computers");
     assert_listed(layout, &rows, "apollo-box", "My computers");
 
-    connect_and_stream(&t, &sunshine).await;
-    connect_and_stream(&t, &apollo).await;
+    connect_and_stream(&t, &sunshine, layout).await;
+    connect_and_stream(&t, &apollo, layout).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -291,7 +315,7 @@ async fn a_host_added_paired_connects_straight_away_and_is_kept_in_the_labs_own_
     let rows = t.rows().await;
     let r = row(&rows, &id);
     assert!(r.online && r.saved && r.paired, "{r:?}");
-    connect_and_stream(&t, &id).await;
+    connect_and_stream(&t, &id, Layout::Desktop).await;
 
     // lab.toml keeps the Host and its pairing; the app's own config is in the lab's dir.
     t.lab.save().unwrap();
@@ -309,7 +333,7 @@ async fn a_host_added_paired_connects_straight_away_and_is_kept_in_the_labs_own_
     let rows = t.rows().await;
     let r = row(&rows, &id);
     assert!(r.online && r.paired, "{r:?}");
-    connect_and_stream(&t, &id).await;
+    connect_and_stream(&t, &id, Layout::Desktop).await;
 
     // Removed: gone from the lab and from the app's saved Hosts.
     t.lab.remove(&id, &t.app_store, &mut t.app).unwrap();
@@ -398,7 +422,7 @@ fn in_the_phone_layout_the_mouse_is_a_finger_that_opens_the_edge_menu() {
 
 #[test]
 fn the_test_pattern_survives_packetizing() {
-    let frame = pattern::frame(7);
+    let frame = Pattern::new(1280, 800, 60).frame(7);
     let mut sequence = 0;
     let packets = lumen_app::lab::host::packetize(&frame, 1, &mut sequence, 1024);
     let mut depacketizer = lumen_proto::video::VideoDepacketizer::new(lumen_proto::video::VideoConfig {

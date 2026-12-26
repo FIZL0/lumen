@@ -6,7 +6,8 @@
 //! * Pairing waits, as a real Host does, until the person types the PIN: in the lab panel ([`FakeHost::type_pin`]).
 //!   An Apollo Host also takes a one-time PIN made beforehand ([`FakeHost::one_time_pin`]).
 //! * The Stream: plain RTSP, the ENet control stream (taken and acknowledged, nothing read), an open audio port
-//!   and video: the test pattern of [`super::pattern`], one IDR frame after another, without FEC parity.
+//!   and video: the test pattern of [`super::pattern`], one IDR frame after another, without FEC parity,
+//!   at the size and frame rate the Client asks for in `launch` or `resume` and then in RTSP ANNOUNCE.
 //! * A slow link: every reply waits [`SLOW_REPLY`], video runs at [`SLOW_FPS`] at most and loses one frame in 4.
 
 use std::collections::HashMap;
@@ -29,7 +30,7 @@ use rustls::server::danger::{ClientCertVerified, ClientCertVerifier};
 use rustls::{DigitallySignedStruct, DistinguishedName, SignatureScheme};
 use serde::{Deserialize, Serialize};
 
-use super::pattern;
+use super::pattern::Pattern;
 
 /// How long each reply of a Host on a slow link waits.
 pub const SLOW_REPLY: Duration = Duration::from_millis(400);
@@ -93,14 +94,25 @@ struct State {
     one_time: Option<(String, String, Instant)>,
     /// The app that runs (its id), if any.
     running: Option<u32>,
-    /// The announced video packet size and frame rate of the Stream set up last.
+    /// The announced video packet size of the Stream set up last.
     packet_size: usize,
+    /// The size and frame rate asked for last, in `launch`, `resume` or ANNOUNCE.
+    width: u32,
+    height: u32,
     fps: u32,
     /// Called when something the lab panel shows changes (a pairing starts waiting, a Stream starts).
     waker: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl State {
+    /// Takes the size and frame rate of a `launch` or `resume` `mode` (`1280x720x60`); a bad one changes nothing.
+    fn take_mode(&mut self, mode: Option<&String>) {
+        let numbers: Option<Vec<u32>> = mode.and_then(|m| m.split('x').map(|v| v.parse().ok()).collect());
+        if let Some([width, height, fps]) = numbers.as_deref() {
+            (self.width, self.height, self.fps) = (*width, *height, *fps);
+        }
+    }
+
     fn wake(&self) {
         if let Some(w) = &self.waker {
             w();
@@ -171,6 +183,8 @@ impl FakeHost {
             state: Mutex::new(State {
                 paired,
                 packet_size: 1024,
+                width: 1280,
+                height: 720,
                 fps: 60,
                 ..State::default()
             }),
@@ -503,12 +517,16 @@ fn answer(shared: &Shared, head: &str, https: bool, peer: Option<Vec<u8>>) -> Op
                     })
                     .unwrap_or(1);
                 st.running = Some(id);
+                st.take_mode(query.get("mode"));
                 st.wake();
                 started(shared, "gamesession")
             }
         }
         "/resume" => match st.running {
-            Some(_) => started(shared, "resume"),
+            Some(_) => {
+                st.take_mode(query.get("mode"));
+                started(shared, "resume")
+            }
             None => xml(503, "No running app to resume", "<resume>0</resume>"),
         },
         "/cancel" => {
@@ -783,13 +801,15 @@ fn serve_rtsp(mut tcp: TcpStream, shared: &Shared) {
         }
         "ANNOUNCE" => {
             let sdp = String::from_utf8_lossy(&body);
-            let attr = |name: &str| {
+            let attr = |name: &str| -> Option<u32> {
                 sdp.lines()
                     .find_map(|l| l.trim().strip_prefix("a=")?.strip_prefix(name)?.strip_prefix(':')?.trim().parse().ok())
             };
             let mut st = shared.state.lock().unwrap();
-            st.packet_size = attr("x-nv-video[0].packetSize").unwrap_or(1024).clamp(64, 4096);
-            st.fps = attr("x-nv-video[0].maxFPS").unwrap_or(60).clamp(1, 240) as u32;
+            st.packet_size = attr("x-nv-video[0].packetSize").unwrap_or(1024).clamp(64, 4096) as usize;
+            st.width = attr("x-nv-video[0].clientViewportWd").unwrap_or(st.width);
+            st.height = attr("x-nv-video[0].clientViewportHt").unwrap_or(st.height);
+            st.fps = attr("x-nv-video[0].maxFPS").unwrap_or(st.fps);
             (String::new(), "")
         }
         _ => (String::new(), ""),
@@ -816,8 +836,8 @@ fn serve_control(socket: UdpSocket, shared: &Shared) {
     }
 }
 
-/// The video stream: once the Client's pings arrive and an app runs, the test pattern at the announced frame rate
-/// to where the pings come from; it stops when they do.
+/// The video stream: once the Client's pings arrive and an app runs, the test pattern at the size and frame
+/// rate asked for, to where the pings come from; it stops when they do.
 fn send_video(socket: UdpSocket, shared: &Shared) {
     let _ = socket.set_read_timeout(Some(Duration::from_millis(5)));
     let mut peer: Option<SocketAddr> = None;
@@ -831,11 +851,11 @@ fn send_video(socket: UdpSocket, shared: &Shared) {
             peer = Some(from);
             last_ping = Instant::now();
         }
-        let (running, packet_size, fps) = {
+        let (running, packet_size, (width, height, fps)) = {
             let st = shared.state.lock().unwrap();
-            (st.running.is_some(), st.packet_size, st.fps)
+            (st.running.is_some(), st.packet_size, (st.width, st.height, st.fps))
         };
-        let fps = if shared.spec.slow { fps.min(SLOW_FPS) } else { fps };
+        let fps = fps.clamp(1, if shared.spec.slow { SLOW_FPS } else { 240 });
         let Some(to) = peer.filter(|_| running && last_ping.elapsed() < Duration::from_secs(3)) else {
             frame_index = 0;
             continue;
@@ -843,9 +863,9 @@ fn send_video(socket: UdpSocket, shared: &Shared) {
         if Instant::now() < next_frame {
             continue;
         }
-        next_frame = Instant::now().max(next_frame) + Duration::from_secs(1) / fps.max(1);
+        next_frame = Instant::now().max(next_frame) + Duration::from_secs(1) / fps;
         frame_index += 1;
-        let data = pattern::frame(frame_index);
+        let data = Pattern::new(width, height, fps).frame(frame_index);
         // A slow link loses a packet of every 4th frame (no FEC here, so the frame is lost).
         let lose = shared.spec.slow && frame_index % 4 == 0;
         for (i, packet) in packetize(&data, frame_index, &mut sequence, packet_size).iter().enumerate() {
