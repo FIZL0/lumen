@@ -35,6 +35,9 @@ impl Gpu {
             apply_limit_buckets: false,
         }))
         .map_err(|e| format!("no GPU adapter: {e}"))?;
+        // Says which GPU, or software renderer such as WARP, lumen draws with.
+        let info = adapter.get_info();
+        tracing::info!("GPU adapter: {} ({:?}, {:?})", info.name, info.backend, info.device_type);
         // wgpu's default limits, lowered to what the adapter has: some GPUs (the iOS Simulator's Metal, older
         // phones) fall short of a default (e.g. 15 inter-stage shader variables, not 16), and the presenter
         // and egui need far less.
