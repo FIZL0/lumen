@@ -4,7 +4,7 @@ Question: does lumen freeze on an iPhone when the Host goes away during a Stream
 
 ## Result
 
-No freeze in the Simulator. lumen ran on in every run. The bug from T156 was not reproduced, its cause is still unknown, and no bug is filed.
+No freeze in 16 completed runs in the Simulator, only 3 of them in T156's own state. 2 further runs crashed (see "Not the freeze"); the second says nothing either way about the freeze. The bug from T156 was not reproduced, its cause is still unknown, and no bug is filed.
 
 ## Setup
 
