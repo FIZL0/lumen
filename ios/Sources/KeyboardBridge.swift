@@ -75,7 +75,13 @@ enum KeyboardBridge {
             // Did, not Will: a rotation or an undocked iPad keyboard can send a WillHide for a keyboard that stays.
             forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main
         ) { _ in
-            lumen_soft_keyboard_visible(false)
+            lumen_soft_keyboard_visible(upOnPad())
+        }
+        center.addObserver(
+            // All an iPad posts when a floating or undocked keyboard comes up or is hidden.
+            forName: UIResponder.keyboardDidChangeFrameNotification, object: nil, queue: .main
+        ) { _ in
+            if isPad { lumen_soft_keyboard_visible(upOnPad()) }
         }
         // Every move of the keyboard: up, down, emoji or suggestions, and the phone turning.
         center.addObserver(
@@ -84,6 +90,15 @@ enum KeyboardBridge {
             reportHeight(note)
         }
     }
+
+    /// Whether an iPad's keyboard is up, by the field's focus. When a docked keyboard starts to float or is
+    /// undocked, iOS posts DidHide and no DidShow, with the focus kept; the hide key takes the focus away. The
+    /// notification's frame cannot tell: some of those DidHides put a floating keyboard below the screen.
+    private static func upOnPad() -> Bool {
+        isPad && field?.isFirstResponder == true
+    }
+
+    private static var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
     /// How much of the window the keyboard will cover, and how it slides there.
     private static func reportHeight(_ note: Notification) {
