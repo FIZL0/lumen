@@ -19,6 +19,9 @@ On Linux the lab keeps everything in `~/.config/lumen-lab`:
 - `hosts/<uniqueid>/`: each Fake Host's certificate.
 - `pictures/`: window pictures saved by File a task.
 
+On Windows the same four entries are in `%APPDATA%\lumen-lab\config`, on macOS in
+`~/Library/Application Support/lumen-lab`.
+
 The lab never reads or writes the person's lumen.toml. Its saved Hosts are its own, in `app/`.
 
 ## The Lab window
@@ -51,7 +54,8 @@ To skip pairing, tick Paired already when you add the Fake Host.
 - The phone-only parts are on: touch as trackpad, the keyboard toolbar and the Edge menu.
 - Drag in from the left edge with the mouse to open the Edge menu.
 - The one-time Prefix hint, which names the Key combo prefix, does not show, and is not used up.
-- A Stream takes the window's shape, as on a phone held upright.
+- An Apollo Fake Host's Stream takes the window's shape, as on a phone held upright. A Sunshine Fake Host's Stream is
+  asked for at 852 x 480 and is not turned upright: only Apollo with a Virtual display makes a tall desktop.
 
 ## Slow link
 
@@ -74,12 +78,14 @@ The Lab window says what agent-runner answered, or why filing failed.
 ## Limits
 
 - The Fake Host sends no sound. It answers no Apollo Host commands and no clipboard requests.
-- The test pattern is sent at the size and frame rate lumen asks for. Each side is rounded up to a multiple of 16 pixels, so a Stream can still show a thin letterbox edge. In the Phone layout lumen asks for 392 x 852 and gets 400 x 864.
+- The test pattern is sent at the size and frame rate lumen asks for. Each side is rounded up to a multiple of 16 pixels, so a Stream can still show a thin letterbox edge. For an Apollo Fake Host with a Virtual display in the Phone layout, lumen asks for 392 x 852 and gets 400 x 864.
 - Only platform behaviour still asks the build, not the layout, whether it is a phone (keep awake, the platform soft
   keyboard, the system theme). In the Phone layout it acts as on the desktop.
 - Discovery probes only the saved and Fake Host addresses. There is no mDNS and no Tailscale.
 - The fixed-size phone window was checked in sway only. A tiling window manager may still tile it.
-- Not run on Windows or macOS. Both compile in scripts/check-targets.sh.
+- Windows and macOS: opened in both layouts, and the lab's tests pass, on GitHub's CI machines (T140). Run it again with
+  `gh workflow run ci.yml -R FIZL0/lumen --ref main -f lab_only=true`. The Windows build was clicked through under Wine
+  only, where one lab test hangs (B89).
 - File a task has not been run for real. The runner was /bin/echo in the check.
 
-Details and the live check are in journal/2026-12-25-F79-ui-lab/README.md.
+Details and the live check are in journal/2026-12-25-F79-ui-lab/README.md. The Windows and macOS runs are in journal/2026-12-25-T140-lab-windows-macos/README.md.
