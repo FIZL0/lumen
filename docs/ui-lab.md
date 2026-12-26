@@ -74,7 +74,7 @@ The Lab window says what agent-runner answered, or why filing failed.
 ## Limits
 
 - The Fake Host sends no sound. It answers no Apollo Host commands and no clipboard requests.
-- The test pattern is always 512 x 288. In portrait it is letterboxed.
+- The test pattern is sent at the size and frame rate lumen asks for. Each side is rounded up to a multiple of 16 pixels, so a Stream can still show a thin letterbox edge. In the Phone layout lumen asks for 392 x 852 and gets 400 x 864.
 - Only platform behaviour still asks the build, not the layout, whether it is a phone (keep awake, the platform soft
   keyboard, the system theme). In the Phone layout it acts as on the desktop.
 - Discovery probes only the saved and Fake Host addresses. There is no mDNS and no Tailscale.
