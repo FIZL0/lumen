@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [macos-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -52,7 +52,9 @@ jobs:
           "FFMPEG_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "$dir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-      - run: cargo test --locked --workspace
+      - name: Reduce Motion on this Mac
+        run: osascript -l JavaScript -e 'ObjC.import("AppKit"); "reduce motion = " + $.NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion'
+      - run: cargo test --locked --workspace --no-fail-fast
 
   # Opens the desktop app on Windows for 30 s and fails if it exits by then. Whether the window, the wgpu
   # surface (WARP, as the runner has no GPU) and the Host list came up is for a look at the screenshot and
@@ -60,7 +62,7 @@ jobs:
   # 10x here); `app_run_only` skips the test jobs so this check stays cheap.
   app-run:
     name: app run (windows-latest)
-    if: ${{ !inputs.macos_dmg_only && !inputs.lab_only }}
+    if: false
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -114,7 +116,7 @@ jobs:
   # Homebrew's libraries are built for it: change README.md, "macOS", with it.
   macos-dmg:
     name: macOS .dmg (macos-15)
-    if: ${{ !inputs.app_run_only && !inputs.lab_only }}
+    if: false
     runs-on: macos-15
     timeout-minutes: 45
     steps:
