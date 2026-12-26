@@ -87,6 +87,6 @@ The Lab window says what agent-runner answered, or why filing failed.
   `gh workflow run ci.yml -R FIZL0/lumen --ref main -f lab_only=true`. The Windows build was clicked through under Wine
   only, where one lab test hangs at its end, as the test's own runtime has no time limit. lumen itself quits within
   about 2 s (B89).
-- File a task has not been run for real. The runner was /bin/echo in the check.
+- File a task was run for real once (T155), into a throwaway project with `LUMEN_LAB_REPO`.
 
 Details and the live check are in journal/2026-12-25-F79-ui-lab/README.md. The Windows and macOS runs are in journal/2026-12-25-T140-lab-windows-macos/README.md.
