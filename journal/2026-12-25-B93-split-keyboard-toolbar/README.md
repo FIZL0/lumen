@@ -68,6 +68,9 @@ both builds. Shutdown and boot fixed it. Those runs, and a run where the Simulat
 
 ## Not verified
 
+- PENDING (Simulator busy): the last change, reportHeight at didChangeFrame too, from the review. Everything above ran
+  on the build before it. To run, on `target/b93/after2.app` (or a new build): low split straight to Floating, and low
+  split hidden, then back: the toolbar must not stay in mid-screen. Then Split and Esc once more: 2 key packets.
 - A real iPad.
 - Landscape.
 - Undock without split. It is the same code path, and its frame is also as wide as the window.
