@@ -3,7 +3,8 @@
 //! two opposite sides only.
 //!
 //! A desktop that is black at its own edges looks the same. So the bars found are the widest the pictures so far
-//! allow, and they shrink for good once anything (a window, the pointer) shows in them.
+//! allow: they shrink at once when anything (a window, the pointer) shows in them, and grow only after
+//! [`GROW_AFTER`] pictures that all allow it (the Host's desktop took another shape).
 
 use lumen_decode::CpuFrame;
 
@@ -13,6 +14,8 @@ const BLACK_PLAY: u16 = 10;
 const MIN_BAR: u32 = 4;
 /// Every how many pixels along a bar are looked at: far fewer than the pointer is large.
 const ALONG: usize = 4;
+/// How many pictures in a row must allow wider bars before they are believed: a second or two.
+const GROW_AFTER: u32 = 120;
 
 /// Reads the black bars from the pictures of one Stream.
 #[derive(Clone, Copy, Debug, Default)]
@@ -21,6 +24,9 @@ pub struct BlackBars {
     /// The widest bars (left and right, top and bottom) the pictures so far allow; `None` before one that is not
     /// all black.
     widest: Option<(u32, u32)>,
+    /// The same over the last `counted` pictures only.
+    recent: Option<(u32, u32)>,
+    counted: u32,
 }
 
 impl BlackBars {
@@ -28,13 +34,10 @@ impl BlackBars {
     pub fn see(&mut self, frame: &CpuFrame) {
         let (w, h) = (frame.format.width, frame.format.height);
         if self.size != (w, h) {
-            *self = BlackBars { size: (w, h), widest: None };
+            *self = BlackBars { size: (w, h), ..BlackBars::default() };
         }
         let whole = (w / 2, h / 2);
-        let (mut x_bar, mut y_bar) = self.widest.unwrap_or(whole);
-        if x_bar <= MIN_BAR && y_bar <= MIN_BAR {
-            return;
-        }
+        let (mut x_bar, mut y_bar) = whole;
         let black = if frame.format.full_range { 0 } else { 16 };
         let limit = (black + BLACK_PLAY) << frame.format.bit_depth.saturating_sub(8);
         let light = |x: u32, y: u32| frame.sample(0, x, y) > limit;
@@ -48,8 +51,19 @@ impl BlackBars {
         }) {
             y_bar = y;
         }
-        if (x_bar, y_bar) != whole {
-            self.widest = Some((x_bar, y_bar));
+        if (x_bar, y_bar) == whole {
+            return;
+        }
+        let narrower = |bars: Option<(u32, u32)>| {
+            let (x, y) = bars.unwrap_or(whole);
+            Some((x.min(x_bar), y.min(y_bar)))
+        };
+        self.widest = narrower(self.widest);
+        self.recent = narrower(self.recent);
+        self.counted += 1;
+        if self.counted >= GROW_AFTER {
+            self.widest = self.recent.take();
+            self.counted = 0;
         }
     }
 

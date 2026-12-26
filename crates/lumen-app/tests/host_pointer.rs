@@ -317,6 +317,41 @@ fn a_dark_edge_of_the_desktop_is_no_wall() {
 }
 
 #[test]
+fn a_pointer_nobody_sees_still_gets_to_a_dark_edge() {
+    // As above, but no picture shows the pointer (hidden, or as dark as the desktop) until it is at the edge.
+    let mut rig = Rig::sideways((2622, 1206));
+    let mut frame = rig.host.frame(16);
+    for (i, v) in frame.planes[0].data.iter_mut().enumerate() {
+        *v = if (600..2022).contains(&(i % 2622)) { 120 } else { 16 };
+    }
+    rig.pad.see_frame(&frame);
+    rig.host.take(&rig.pad.place_pointer().into_iter().collect::<Vec<_>>());
+    for _ in 0..20 {
+        rig.swipe((20.0, 0.0), 1);
+        rig.pad.see_frame(&frame);
+    }
+    assert!(rig.host.in_stream().0 > 0.99, "{:?}", rig.host.in_stream());
+    // One picture that shows it puts the guess right, with no move.
+    rig.pad.see_frame(&rig.host.frame(16));
+    rig.assert_guess_is_right("seen at last");
+}
+
+#[test]
+fn bars_that_come_while_the_stream_shows_are_found() {
+    let mut rig = Rig::sideways((2622, 1206));
+    rig.shows(120);
+    // The Host's desktop takes another shape.
+    rig.host.desktop = (1920.0, 1080.0);
+    rig.host.pointer = (960.0, 540.0);
+    let frame = rig.host.frame(120);
+    for _ in 0..240 {
+        rig.pad.see_frame(&frame);
+    }
+    rig.swipe((20.0, 6.0), 30);
+    rig.assert_guess_is_right("another shape");
+}
+
+#[test]
 fn a_stream_that_comes_back_at_another_size_puts_the_pointer_where_lumen_thinks() {
     let mut rig = Rig::sideways((1920, 1080));
     rig.shows(120);

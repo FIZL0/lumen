@@ -366,10 +366,10 @@ pub struct TouchTrackpad {
     /// Where the Host's pointer is thought to be, as fractions of the drawn picture's width and height (window
     /// axes); `None` until lumen first puts it somewhere. Held to the Host's desktop, as the Host holds it.
     cursor: Option<(f64, f64)>,
-    /// Where the move just made asks the Host to put its pointer: [`Self::cursor`], or past it, in what looks like
-    /// a black bar. The Host holds a pointer out of a real bar; in a dark edge of its desktop the pointer goes on,
-    /// and shows that it is no bar.
-    aim: Option<(f64, f64)>,
+    /// How far past [`Self::cursor`] the moves asked the Host's pointer to go, into what looks like a black bar. The
+    /// Host holds a pointer out of a real bar, so a move back starts at the desktop's edge. In a dark edge of the
+    /// desktop the pointer goes on, and shows that it is no bar.
+    past: (f64, f64),
     /// The black bars around the Host's desktop in the Stream (Trackpad mode).
     bars: BlackBars,
     /// The Stream's size when [`Self::place_pointer`] last put the pointer somewhere.
@@ -465,7 +465,7 @@ impl TouchTrackpad {
             fit: None,
             stream_size: None,
             cursor: None,
-            aim: None,
+            past: (0.0, 0.0),
             bars: BlackBars::default(),
             placed: None,
             cursor_turn: Rotation::None,
@@ -491,7 +491,16 @@ impl TouchTrackpad {
             return;
         }
         self.bars.see(frame);
-        self.cursor = self.cursor.map(|at| self.on_desktop(at));
+        if let Some(at) = self.cursor {
+            self.put_cursor((at.0 + self.past.0, at.1 + self.past.1));
+        }
+    }
+
+    /// The Host was asked to put its pointer at `aim`: it is there, or at the desktop's edge.
+    fn put_cursor(&mut self, aim: (f64, f64)) {
+        let at = self.on_desktop(aim);
+        self.past = (aim.0 - at.0, aim.1 - at.1);
+        self.cursor = Some(at);
     }
 
     /// The point of the drawn picture nearest to `at` (fractions, window axes) that is on the Host's desktop.
@@ -609,13 +618,12 @@ impl TouchTrackpad {
             Rotation::Half => (-a, -b),
             Rotation::Ccw90 => (b, -a),
         };
-        let aim = (
-            (before.0 + du).clamp(0.0, 1.0),
-            (before.1 + dv).clamp(0.0, 1.0),
-        );
-        let after = self.on_desktop(aim);
-        self.aim = Some(aim);
-        self.cursor = Some(after);
+        // Pushed on past the desktop's edge, it goes on from there; pulled back, from the edge.
+        let axis = |from: f64, past: f64, by: f64| {
+            (if past * by >= 0.0 { from + past + by } else { from + by }).clamp(0.0, 1.0)
+        };
+        self.put_cursor((axis(before.0, self.past.0, du), axis(before.1, self.past.1, dv)));
+        let after = self.cursor.unwrap_or(before);
         if !moves {
             return false;
         }
@@ -655,6 +663,7 @@ impl TouchTrackpad {
                 self.cursor = self
                     .cursor
                     .map(|at| from_stream_axes(fit.rotation, to_stream_axes(self.cursor_turn, at)));
+                self.past = (0.0, 0.0);
                 self.cursor_turn = fit.rotation;
             }
             self.view = Some(StreamView::from(self.slide.apply(self.zoom, fit, window)));
@@ -1058,7 +1067,10 @@ impl TouchTrackpad {
             match output {
                 TrackpadOutput::MouseMove { dx, dy } => {
                     result.zoomed |= self.follow_cursor(dx, dy);
-                    match self.aim.take().and_then(|at| self.cursor_position(at)) {
+                    match self
+                        .cursor
+                        .and_then(|(u, v)| self.cursor_position((u + self.past.0, v + self.past.1)))
+                    {
                         Some((x, y, w, h)) => result
                             .packets
                             .push(proto_input::mouse_position_packet(x, y, w, h)),

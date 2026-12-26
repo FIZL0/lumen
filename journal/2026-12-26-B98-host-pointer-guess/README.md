@@ -33,8 +33,10 @@ F81a's tests missed this because their Host desktop always had the Stream's size
 3. The new module crates/lumen-app/src/black_bars.rs reads the bars from the luma of each decoded frame. It only accepts
    equal bars on two opposite sides. shell/draw.rs feeds it through TouchTrackpad::see_frame.
 
-A dark desktop edge can look like a bar. So the move is sent past it. When the pointer or anything else shows there, the
-bars shrink for good.
+A dark desktop edge can look like a bar. So the moves are sent on past it: a real bar stops the Host's
+pointer, a dark edge does not. When the pointer or anything else shows there, the bars shrink. They grow again only after
+120 pictures that all allow it, for a Host that changes its desktop's shape. The spec review asked for both: at first a
+pointer that could not be seen stopped at a dark edge, and new bars were never found. This was added after the live check.
 
 Why the bars are needed: with absolute positions alone, a finger that overshoots into a bar would have to travel back
 through the bar before the pointer moved.
@@ -61,13 +63,14 @@ lock was also held by B97. So the UI lab was used instead.
 
 ## Limits
 
-- If the Host changes its desktop to one with wider bars mid-Stream, the bars found stay the narrower ones until the
-  Stream restarts at another size.
+- Over a dark edge, a pointer that no picture shows is guessed at the supposed bar's edge until something shows there.
+- Programs on the Host that need relative moves (3D views) get positions at the fit too, as they already did zoomed in.
 - In Trackpad mode the Host's pointer speed no longer matters.
 - The pointer cannot leave the streamed screen.
 
 ## Not verified
 
+- The two changes after the review, against the Test host. The offline tests cover them.
 - An iPhone or Android device, and the Simulator (reason above).
 - The Picture slide with a real Soft keyboard. The UI lab shows none. The offline tests cover it.
 - An Apollo or Windows Host. Sunshine has the same position code, but it was not run.
