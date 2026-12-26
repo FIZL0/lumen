@@ -168,8 +168,8 @@ The check passed over Tailscale on 2026-12-14 (T4a).
 
 ## What the Host shows
 
-The Test host has no `/dev/uinput`, on purpose. Input from the phone would otherwise reach this desktop. So typed
-text does not appear in the Host's xterm. The proof is Sunshine's debug log. Since B11, the Soft keyboard sends
+The Test host has no `/dev/uinput`, on purpose. Input from the phone would otherwise reach this desktop. Typed
+text may still show in the Host's xterm (it did in T145), but the proof is Sunshine's debug log. Since B11, the Soft keyboard sends
 ASCII characters as US-layout key presses (keyboard packets), and only characters with no key as unicode packets.
 The check decodes both, in order: key-down packets go through the US layout, Shift included, and unicode packets
 are taken as they are. Together they give back the typed string.

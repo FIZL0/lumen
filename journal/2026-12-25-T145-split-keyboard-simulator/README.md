@@ -40,6 +40,21 @@ iPad Pro 13-inch:
 - The hide key hid it. One tap on the Keyboard toolbar's keyboard button brought it back.
 - `g`: 2 packets.
 
+The key packets in the Test host's debug log (times in UTC, 2026-12-26; action 3 is press, 4 is release). There were
+no others in the 3 s after each tap:
+
+| Tap | keyCode | Action 3 | Action 4 |
+| --- | --- | --- | --- |
+| mini, `g` docked | 8047 | 03:50:29.276 | 03:50:29.278 |
+| mini, `h` split, right half | 8048 | 03:50:58.839 | 03:50:58.839 |
+| mini, `g` split, left half | 8047 | 03:51:02.408 | 03:51:02.408 |
+| mini, `h` split, after hide and back | 8048 | 03:51:17.937 | 03:51:17.937 |
+| mini, `h` floating | 8048 | 03:51:46.736 | 03:51:46.736 |
+| Pro 13, `g` docked | 8047 | 03:54:20.274 | 03:54:20.274 |
+| Pro 13, `h` floating | 8048 | 03:54:35.407 | 03:54:35.407 |
+| Pro 13, `g` docked again | 8047 | 03:54:45.755 | 03:54:45.755 |
+| Pro 13, `g` after hide and back | 8047 | 03:54:56.889 | 03:54:56.889 |
+
 `ipad-mini.jpg`, left to right: `g` docked, `h` and `g` on the split keyboard, the split keyboard back after hiding,
 `h` floating.
 
@@ -48,7 +63,7 @@ iPad Pro 13-inch:
 ## Found, not fixed
 
 On the iPad mini, the split keyboard comes up near the bottom of the screen. It covers most of the Keyboard toolbar,
-which sits at the bottom of the window. Only two arrow buttons show between the halves (seen in `ipad-mini.jpg`).
+which sits at the bottom of the window. Only one or two arrow buttons show between the halves (seen in `ipad-mini.jpg`).
 Esc, Tab, Ctrl and the keyboard button are out of reach until the keyboard is moved or hidden. This is out of scope
 for T145. It is filed as B93. Whether dragging the split keyboard up uncovers the toolbar was not tried.
 
