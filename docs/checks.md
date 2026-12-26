@@ -105,6 +105,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - With Reduce Motion on, the Host list's spinner stands still (F64a; T75a).
 - Keep awake during a Stream (F67; T75a): leave a Stream untouched past the Mac's screen timeout and the screen stays on; leave the Stream and it sleeps.
 - The build and host steps of `scripts/iphone-check.sh`, with the Mac answering (T97; T75a).
+- `lumen --lab` opens both windows on the Mac, switches Phone/Desktop, pairs a Fake Host and shows its Stream (F79, T140; T75a).
 
 ## Windows computer (a real one with a GPU; not the windows-vm, and not CI's runner, which has no GPU)
 
@@ -115,6 +116,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Discovery on Windows: a Host on the same LAN shows in the Host list (F14).
 - Match this screen asks for the monitor's rate (F62), Animation effects off stops the spinner (F64a), and a 4:4:4 Stream the GPU cannot decode names the software decoder in the Stats overlay (B33).
 - Keep awake during a Stream (F67): leave a Stream untouched past the Windows screen timeout and the screen stays on; leave the Stream and it sleeps.
+- `lumen --lab` on real Windows, with the same short check as the Mac line (it passed under Wine on this desktop, T140).
 
 ## This desktop, at the keyboard (Linux)
 
