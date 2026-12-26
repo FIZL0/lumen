@@ -2,6 +2,11 @@
 
 Passed on the real iPhone 15 Pro and in the iPhone 18 Pro Simulator. No bug in B98; lumen's code was not changed.
 
+What "in view" covers: with the Soft keyboard up, and after any move. Between the pinch and the keyboard the corner can be
+off screen (iphone.jpg, third picture; also sideways): a pinch at the middle of the screen zooms there and does not follow the pointer. B83
+and F81b chose that, so a person can look at another part of the picture; opening the keyboard or moving brings the
+pointer back, as seen here.
+
 ## Real iPhone 15 Pro
 
 Run on the rig (WebDriverAgent), with the same build. The Test host ran at 1280x1024 on the LAN address. `pointer-check.sh` ran in one hold of the phone. It first runs `scripts/iphone-check.sh phone`, which passed: 70 pointer moves, 2 button events, and the typed text was right.
@@ -58,7 +63,8 @@ It counted only relative mouse packets. B98 made them absolute, so it would have
 - Real iPhone sideways, its other three corners, and the 3200x900 desktop on it. (The Simulator passed upright and sideways for 1280x1024, and upright for 3200x900.)
 - 3200x900 sideways, anywhere.
 - An Android phone (none on adb).
-- An Apollo or Windows Host.
+- An Apollo or Windows Host: not tried. The task's steps are about the phone, and the Host here was Sunshine on Linux.
+- pointer-check.sh does not judge the last steps itself: it prints the Host's pointer and saves pictures to look at.
 
 ## Left in place
 
