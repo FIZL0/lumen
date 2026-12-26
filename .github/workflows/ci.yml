@@ -53,6 +53,11 @@ jobs:
           "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "$dir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
       - run: cargo test --locked --workspace
+      # A test that skips itself still passes, and cargo hides what a passing test prints. This shows whether
+      # VideoToolbox decoded the 4:4:4 samples ("decoded by videotoolbox", no "SKIP" line).
+      - name: Show which decoder the 4:4:4 tests used (macOS)
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: cargo test --locked -p lumen-decode --test decode_sample --test videotoolbox_444 -- --nocapture
 
   # Opens the desktop app on Windows for 30 s and fails if it exits by then. Whether the window, the wgpu
   # surface (WARP, as the runner has no GPU) and the Host list came up is for a look at the screenshot and
