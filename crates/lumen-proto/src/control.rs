@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 use aes_gcm::aead::AeadInPlace;
 use aes_gcm::{Aes128Gcm, Nonce, Tag};
 use lumen_crypto::AesKey;
-use rusty_enet::{Event, Host, HostSettings, Packet};
+use rusty_enet::{Event, Host, HostSettings, Packet, Socket};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::link_watch::{HOST_MAY_DROP, HOST_SILENT, LinkState, LinkWatch};
@@ -421,9 +421,15 @@ fn packet(data: Vec<u8>, reliable: bool) -> Packet {
     if reliable { Packet::reliable(data) } else { Packet::unreliable_unsequenced(data) }
 }
 
+/// Whether a socket error says that the Host's port did not take a datagram, not that the socket itself failed.
+/// Windows reports a closed port this way on a later receive, where other systems say nothing (B101).
+fn is_link_error(e: &std::io::Error) -> bool {
+    e.kind() == std::io::ErrorKind::ConnectionReset
+}
+
 /// The ENet thread: connect, start, then serve commands and events until the Stream ends.
-fn run(
-    socket: UdpSocket,
+fn run<S: Socket<Address = SocketAddr, Error = std::io::Error>>(
+    socket: S,
     config: ControlConfig,
     commands: std_mpsc::Receiver<Command>,
     events: mpsc::UnboundedSender<ControlEvent>,
@@ -585,6 +591,11 @@ fn run(
                     }
                 }
                 Ok(None) => break,
+                // The datagram is lost, as on a silent link: `watch` says when the Host has been gone too long.
+                Err(e) if is_link_error(&e) => {
+                    tracing::debug!(error = %e, "the Host's port refused a control datagram");
+                    break;
+                }
                 Err(e) => {
                     tracing::warn!(error = %e, "control stream socket failed");
                     let _ = events.send(ControlEvent::Disconnected);
@@ -617,6 +628,10 @@ fn run(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "control_refused_port_tests.rs"]
+mod refused_port_tests;
 
 #[cfg(test)]
 mod tests {
