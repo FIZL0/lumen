@@ -343,6 +343,47 @@ fn a_rotation_works_the_area_out_again() {
 }
 
 #[test]
+fn a_rotation_finds_a_pointer_that_moved_with_the_keyboard_up() {
+    let wide = SIDEWAYS;
+    let tall = Phone {
+        stream: wide.stream,
+        ..UPRIGHT
+    };
+    let mut h = tall.handler(TouchChoice::Trackpad);
+    tall.keyboard_up(&mut h);
+    pointer_down_to(&mut h, tall, 0.6);
+    h.set_picture(Some(wide.fit()), wide.window);
+    wide.keyboard_up(&mut h);
+    let (_, y) = wide.drawn(&h, h.cursor().unwrap());
+    let middle = f64::from(wide.area(wide.keyboard)) / 2.0;
+    assert!((y - middle).abs() < 1.0, "{y}, want {middle}");
+}
+
+#[test]
+fn a_passed_through_touch_lands_where_the_slid_picture_is_drawn() {
+    let phone = SIDEWAYS;
+    let mut h = phone.handler(TouchChoice::Passthrough);
+    phone.keyboard_up(&mut h);
+    let finger = (1500.0, 300.0);
+    let (x, y, w, hh) = phone.rect(&h);
+    let out = feed(&mut h, &[(0, touch(3, TouchPhase::Started, finger.0, finger.1))]);
+    let want = proto_input::touch_packet(&proto_input::TouchEvent {
+        phase: proto_input::TouchPhase::Down,
+        pointer_id: 0,
+        x: ((finger.0 - x) / w) as f32,
+        y: ((finger.1 - y.round()) / hh) as f32,
+        pressure_or_distance: 0.0,
+        contact_area_major: 0.0,
+        contact_area_minor: 0.0,
+        rotation: proto_input::ROTATION_UNKNOWN,
+    });
+    // Big enough a slide to tell the slid picture from the one in the full window.
+    assert!(y < -100.0, "{y}");
+    assert_eq!(out.packets.len(), 1);
+    assert_eq!(out.packets[0].bytes, want.bytes);
+}
+
+#[test]
 fn panning_with_the_keyboard_up_still_moves_the_picture() {
     let phone = SIDEWAYS;
     let mut h = phone.handler(TouchChoice::Trackpad);

@@ -350,6 +350,8 @@ pub struct TouchTrackpad {
     slide: Slide,
     /// How high the soft keyboard is once it is wholly up, for how far a hiding one has gone.
     keyboard_full: f32,
+    /// The window's size the slide was worked out for: in another one (a rotation) the pointer is looked up again.
+    keyboard_window: (u32, u32),
     /// The picture's fit in the window and the window's size, once known: what [`Self::zoom`] is over.
     fit: Option<(Placement, (u32, u32))>,
     /// The Stream's size in Host pixels (its own axes), once known: how far a relative move takes the
@@ -444,6 +446,7 @@ impl TouchTrackpad {
             zoom: Zoom::FIT,
             slide: Slide::NONE,
             keyboard_full: 0.0,
+            keyboard_window: (0, 0),
             fit: None,
             stream_size: None,
             cursor: None,
@@ -615,7 +618,8 @@ impl TouchTrackpad {
     /// `area` pixels of the window free above the Keyboard toolbar. The picture slides along with it, from its
     /// place in the full window until the Host's pointer is in the middle of that area, as far as the
     /// picture's edges allow; where the pointer is not known, the middle of what was shown goes there. The
-    /// pointer is looked up when the keyboard comes up, so the picture does not run after it. Height 0 (hidden,
+    /// pointer is looked up when the keyboard comes up and when the window turns, so the picture does not run
+    /// after it. Height 0 (hidden,
     /// floating, or a hardware keyboard) is the earlier view. Call it after [`Self::set_picture`].
     pub fn set_keyboard(&mut self, height: f32, goes_to: f32, area: u32) {
         let Some((fit, window)) = self.fit.filter(|(f, _)| f.width > 0 && f.height > 0) else {
@@ -639,9 +643,12 @@ impl TouchTrackpad {
                     let (ww, wh) = (f64::from(window.0), f64::from(window.1));
                     ((ww / 2.0 - x) / w, (wh / 2.0 - y) / h)
                 })
+            } else if window != self.keyboard_window {
+                self.cursor.unwrap_or(self.slide.centre)
             } else {
                 self.slide.centre
             };
+            self.keyboard_window = window;
             slide = Slide {
                 area,
                 centre,
