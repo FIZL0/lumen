@@ -57,7 +57,6 @@ look() {
   echo "$1: Host $(docker exec -e DISPLAY=:99 "$host_name" xdotool getmouselocation 2>/dev/null), mouse packets $(
     host_log 0 | grep -c -E -- '--begin (absolute|relative) mouse move packet--')"
 }
-tapk() { tap "$1" "$2"; }
 u wake
 launch_logged
 sleep 6
@@ -71,7 +70,7 @@ for i in 1 2 3 4 5 6 7 8; do u swipe 300 700 1000 1400 0.3; done
 look 1-corner
 pinch 589 1278 200 400
 look 2-zoom
-tapk 1113 2388
+tap 1113 2388
 sleep 2
 look 3-keyboard
 u swipe 600 700 560 680 0.4
