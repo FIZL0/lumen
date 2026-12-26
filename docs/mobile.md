@@ -212,15 +212,19 @@ blocks), not FFmpeg's `videotoolbox` hwaccel, because iOS has no FFmpeg at all. 
   `deleteBackward` to Rust as callbacks. Built in `ios/Sources/KeyboardBridge.swift`: `lumen_soft_key_text(ptr,
   len)`, `lumen_soft_key_backspace()`, `lumen_soft_keyboard_height` (reports `keyboardWillChangeFrame` with its duration
   and curve, so the toolbar slides with the keyboard; B39), `lumen_set_soft_keyboard_hook` for Rust's
-  show/hide request, and `lumen_set_hardware_keys_hook` for the hardware keyboard request (both in
+  show/hide request, `lumen_set_hardware_keys_hook` for the hardware keyboard request, `lumen_hardware_key` for each
+  hardware key press, and `lumen_hardware_keys_lost` to let go of held keys (all in
   `crates/lumen-app/src/soft_keyboard.rs`).
   Same extra-keys row as Android: the egui Keyboard toolbar, one full-width row on top of the soft keyboard at the bottom of the Stream screen (B39), not an `inputAccessoryView`.
 - Hardware keyboards: winit 0.30's iOS view has no `pressesBegan`, so `UIPress` never reaches Rust, and its
   `UIKeyInput` characters have `PhysicalKey::Unidentified`, so the `shell/keys.rs` mapping cannot use them. lumen
   does not use that path. Hardware keys arrive as text through the same hidden text field as the Soft keyboard:
   during a Stream the field keeps the focus, also with the Soft keyboard hidden, and an empty view stands in for
-  the keyboard (`lumen_set_hardware_keys_hook`). Tested in the Simulator: text, Return and Backspace arrive, and a
-  held letter repeats as presses. Tab, arrows, Esc and Ctrl chords do not arrive (Cmd chords not tested). Globe is eaten by iOS.
+  the keyboard (`lumen_set_hardware_keys_hook`). First, the hidden field offers each key to Rust (`lumen_hardware_key`,
+  from `pressesBegan` and `pressesEnded`; rules in `crates/lumen-app/src/hardware_keys.rs`). Keys that type nothing
+  (Tab, arrows, Esc, F keys) and Ctrl chords go as key presses with releases, so Key combos work too. Letters stay text
+  in the person's layout, also with Shift or Option. Command stays with iOS. Globe is eaten by iOS.
+  Tested in the Simulator: text, Return and Backspace arrive, and a held letter repeats as presses.
 - Mouse/trackpad on iPad: `UIHoverGestureRecognizer`, `UIPointerInteraction`; winit gives `CursorMoved`. Pointer
   lock (`UIPointerLockState`) needs `prefersPointerLocked` on the view controller: this goes in the Swift host.
 

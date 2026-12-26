@@ -76,6 +76,8 @@ impl SoftKeys {
         match typed {
             SoftKey::Text(t) => self.keys.commit_text(&t, kb),
             SoftKey::Backspace => self.keys.key(Key::Backspace, kb),
+            // The shell's own key handling has it (`LumenApp::soft_key_typed`).
+            SoftKey::Key { .. } => Vec::new(),
         }
     }
 

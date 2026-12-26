@@ -3,6 +3,7 @@
 // (lumen_soft_key_text, lumen_soft_key_backspace). The Rust shell asks for it through the hook registered
 // in `install`. winit's view takes no hardware keys either, so during a Stream the field keeps the focus while the
 // keyboard is hidden, with an empty view in the keyboard's place, and what a hardware keyboard types comes the same way.
+// Its keys that are no text (Tab, arrows, Ctrl+C) are offered to Rust first (lumen_hardware_key).
 
 import UIKit
 
@@ -47,6 +48,31 @@ final class KeyCaptureField: UITextField, UITextFieldDelegate {
         lumen_soft_key_backspace()
     }
 
+    // A hardware keyboard's keys come here before they become text. What Rust takes (Tab, arrows, Ctrl+C) goes no
+    // further, so it is not typed as well.
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let rest = KeyCaptureField.notTaken(presses, pressed: true)
+        if !rest.isEmpty { super.pressesBegan(rest, with: event) }
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let rest = KeyCaptureField.notTaken(presses, pressed: false)
+        if !rest.isEmpty { super.pressesEnded(rest, with: event) }
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let rest = KeyCaptureField.notTaken(presses, pressed: false)
+        if !rest.isEmpty { super.pressesCancelled(rest, with: event) }
+    }
+
+    /// Offers the keys to Rust and gives back the presses it did not take.
+    private static func notTaken(_ presses: Set<UIPress>, pressed: Bool) -> Set<UIPress> {
+        presses.filter { press in
+            guard let key = press.key else { return true }
+            return !lumen_hardware_key(UInt16(truncatingIfNeeded: key.keyCode.rawValue), pressed)
+        }
+    }
+
     func textField(
         _ textField: UITextField,
         shouldChangeCharactersIn range: NSRange,
@@ -62,6 +88,7 @@ final class KeyCaptureField: UITextField, UITextFieldDelegate {
     }
 
     func textFieldDidEndEditing(_ textField: UITextField) {
+        lumen_hardware_keys_lost()
         KeyboardBridge.focusLost()
     }
 
@@ -143,6 +170,12 @@ enum KeyboardBridge {
         ) { _ in
             // iOS may post it for the empty view too.
             if softKeyboard { lumen_soft_keyboard_visible(true) }
+        }
+        center.addObserver(
+            // Cmd+Tab and Home: the keys held then are let go in another app.
+            forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
+        ) { _ in
+            lumen_hardware_keys_lost()
         }
         center.addObserver(
             // Did, not Will: a rotation or an undocked iPad keyboard can send a WillHide for a keyboard that stays.
