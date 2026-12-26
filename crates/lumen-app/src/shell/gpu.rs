@@ -385,7 +385,12 @@ fn read_picture(
                     [(v >> 2) as u8, (v >> 12) as u8, (v >> 22) as u8]
                 }
                 F::Rgba16Float => {
-                    let c = |i: usize| (half_to_f32(u16::from_le_bytes([p[i], p[i + 1]])) * 255.0).round().clamp(0.0, 255.0) as u8;
+                    // The presenter and egui write encoded (sRGB) values into every target (Gpu::new), a half-float
+                    // one too, so they only need scaling.
+                    let c = |i: usize| {
+                        let v = half_to_f32(u16::from_le_bytes([p[i], p[i + 1]]));
+                        (v * 255.0).round().clamp(0.0, 255.0) as u8
+                    };
                     [c(0), c(2), c(4)]
                 }
                 _ => return None,

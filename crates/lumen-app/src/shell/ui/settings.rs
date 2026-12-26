@@ -7,7 +7,7 @@ use crate::frame_rate::FrameRateChoice;
 use crate::more_settings::{GrabChoice, PrefixChoice, ScalingChoice, TouchChoice};
 use crate::portrait::PortraitChoice;
 use crate::resolution::ResolutionChoice;
-use crate::shell::soft_keys::PHONE;
+use crate::shell::phone_layout;
 
 use super::{host_combos, look, transition};
 
@@ -25,7 +25,7 @@ const FIXED_SIZES: [(u32, u32); 4] = [(1280, 720), (1920, 1080), (2560, 1440), (
 /// The words for a Resolution choice.
 fn resolution_text(r: ResolutionChoice) -> String {
     match r {
-        ResolutionChoice::FollowWindow if PHONE => "Fit this screen".to_string(),
+        ResolutionChoice::FollowWindow if phone_layout() => "Fit this screen".to_string(),
         ResolutionChoice::FollowWindow => "Fit the window".to_string(),
         ResolutionChoice::Fixed { width, height } => format!("{width}x{height}"),
     }
@@ -381,7 +381,7 @@ fn groups(ui: &mut egui::Ui, s: &mut Settings) {
     look::group(ui, |g| {
         list_row(g, ChoiceList::Touch, s);
         // Phones have no Input grab: the keyboard and touch already go to the Stream.
-        if !PHONE {
+        if !phone_layout() {
             let all = GrabChoice::ALL.map(|c| (c, c.label()));
             segments_row(g, "Input grab", &mut s.input_grab, &all);
         }

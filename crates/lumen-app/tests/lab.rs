@@ -12,23 +12,23 @@ use lumen_app::frame_times::FrameTimes;
 use lumen_app::hosts::{self, HostRow};
 use lumen_app::lab::{HostKind, Lab, LabStore, Layout, NewHost, pattern};
 use lumen_app::session::{Session, SessionEvent, SessionSink, StreamRequest};
+use lumen_app::shell::lab_window::{DESKTOP_SIZE, Finger, PHONE_INSETS, PHONE_SIZE};
 use lumen_app::shell::phone_shots::HostListRun;
+use lumen_app::shell::touch::TouchTrackpad;
 use lumen_decode::CpuFrame;
+use lumen_input::{GestureMap, TrackpadConfig};
+use winit::dpi::PhysicalPosition;
+use winit::event::{DeviceId, ElementState, MouseButton, TouchPhase, WindowEvent};
 
-/// An iPhone 16 in portrait, with its status bar and home indicator, as the lab's phone layout.
-const PHONE: egui::Vec2 = egui::vec2(393.0, 852.0);
-const PHONE_INSETS: MarginF32 = MarginF32 {
-    top: 59.0,
-    left: 0.0,
-    right: 0.0,
-    bottom: 34.0,
-};
-const DESKTOP: egui::Vec2 = egui::vec2(1280.0, 800.0);
-
+/// The app window's size in each layout, in points, and the safe areas the lab gives it: an iPhone 16 in portrait
+/// with its status bar and home indicator, or a desktop window.
 fn screen(layout: Layout) -> (egui::Vec2, MarginF32) {
     match layout {
-        Layout::Phone => (PHONE, PHONE_INSETS),
-        Layout::Desktop => (DESKTOP, MarginF32::ZERO),
+        Layout::Phone => (egui::vec2(PHONE_SIZE.width as f32, PHONE_SIZE.height as f32), PHONE_INSETS),
+        Layout::Desktop => (
+            egui::vec2(DESKTOP_SIZE.width as f32, DESKTOP_SIZE.height as f32),
+            MarginF32::ZERO,
+        ),
     }
 }
 
@@ -316,6 +316,84 @@ async fn a_host_added_paired_connects_straight_away_and_is_kept_in_the_labs_own_
     assert!(t.lab.hosts().is_empty());
     assert!(t.app.host(&id).is_none());
     assert!(t.app_store.load().unwrap().host(&id).is_none());
+}
+
+fn mouse_moved(x: f64, y: f64) -> WindowEvent {
+    WindowEvent::CursorMoved {
+        device_id: DeviceId::dummy(),
+        position: PhysicalPosition::new(x, y),
+    }
+}
+
+fn left_button(state: ElementState) -> WindowEvent {
+    WindowEvent::MouseInput {
+        device_id: DeviceId::dummy(),
+        state,
+        button: MouseButton::Left,
+    }
+}
+
+/// In the phone layout the mouse is one finger: a press, a drag and a release become a touch that starts, moves and
+/// ends, a move with the button up is nothing (no pointer hovers on a phone), and that touch, dragged in from the left
+/// edge, opens the Edge menu as a finger on a phone does.
+#[test]
+fn in_the_phone_layout_the_mouse_is_a_finger_that_opens_the_edge_menu() {
+    let mut finger = Finger::default();
+    let mut feed = |events: Vec<WindowEvent>| -> Vec<winit::event::Touch> {
+        let mut touches = Vec::new();
+        for event in events {
+            for out in finger.event(event) {
+                match out {
+                    WindowEvent::Touch(t) => touches.push(t),
+                    other => panic!("a mouse event came out as {other:?}"),
+                }
+            }
+        }
+        touches
+    };
+    let hover = feed(vec![
+        mouse_moved(200.0, 400.0),
+        WindowEvent::CursorEntered {
+            device_id: DeviceId::dummy(),
+        },
+        mouse_moved(4.0, 400.0),
+    ]);
+    assert!(hover.is_empty(), "a mouse with no button down touched");
+    let mut drag = vec![left_button(ElementState::Pressed)];
+    drag.extend((10..=200).step_by(10).map(|x| mouse_moved(f64::from(x), 402.0)));
+    drag.push(left_button(ElementState::Released));
+    drag.push(mouse_moved(300.0, 300.0));
+    let touches = feed(drag);
+
+    let phases: Vec<TouchPhase> = touches.iter().map(|t| t.phase).collect();
+    assert_eq!(phases.first(), Some(&TouchPhase::Started));
+    assert_eq!(phases.last(), Some(&TouchPhase::Ended));
+    assert_eq!(phases.len(), 22, "{phases:?}");
+    assert!(touches.iter().all(|t| t.id == touches[0].id), "one finger only");
+    assert_eq!(touches[0].location, PhysicalPosition::new(4.0, 400.0));
+
+    let config = TrackpadConfig {
+        sensitivity: 1.0,
+        ..TrackpadConfig::default()
+    };
+    let mut pad = TouchTrackpad::with_config(config, GestureMap::default(), 1.0);
+    let opened = touches
+        .iter()
+        .enumerate()
+        .any(|(i, t)| pad.touch_at(t, i as u64 * 16).open_edge_menu);
+    assert!(opened, "the drag in from the left edge did not open the Edge menu");
+
+    // The mouse leaving the window with the button down lifts the finger, as a touch the system takes away.
+    let mut finger = Finger::default();
+    finger.event(mouse_moved(100.0, 100.0));
+    finger.event(left_button(ElementState::Pressed));
+    let out = finger.event(WindowEvent::CursorLeft {
+        device_id: DeviceId::dummy(),
+    });
+    assert!(matches!(out.as_slice(), [WindowEvent::Touch(t)] if t.phase == TouchPhase::Cancelled));
+    // Other events pass on unchanged.
+    let out = finger.event(WindowEvent::Focused(true));
+    assert!(matches!(out.as_slice(), [WindowEvent::Focused(true)]));
 }
 
 #[test]

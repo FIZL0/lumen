@@ -27,7 +27,7 @@ mod host_list;
 mod input_grab;
 /// The UI lab's side of the shell (`lumen --lab`, [`run_lab`]).
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
-mod lab_window;
+pub mod lab_window;
 /// Public for tests/keep_awake.rs only.
 #[doc(hidden)]
 pub mod keep_awake;

@@ -17,7 +17,7 @@ Run lumen's own app window without a real Host, so its screens can be tried and 
 
 ## Checks run
 
-- `cargo test -p lumen-app --test lab`: 5 tests, all pass. In the Phone layout and in the desktop layout, each:
+- `cargo test -p lumen-app --test lab`: 6 tests, all pass. The lab tests now take the phone size, safe areas and desktop size from the lab's own constants rather than copies. In the Phone layout and in the desktop layout, each (except the sixth, below):
   - Fake Hosts are found: two under Found nearby, and a paired one that is off under My computers, offline.
   - The Host list shows them inside the safe area, under the right group.
   - A Sunshine Fake Host pairs by the PIN typed into the Lab window. A cancelled pairing stops the Fake Host's wait.
@@ -26,6 +26,9 @@ Run lumen's own app window without a real Host, so its screens can be tried and 
   - A wrong one-time PIN fails as a wrong PIN.
   - A Host added paired connects straight away. It survives off and on at the same address, is kept in lab.toml with its slow link, and Remove takes it out of the app's saved Hosts too.
   - The test pattern survives packetizing.
+- `in_the_phone_layout_the_mouse_is_a_finger_that_opens_the_edge_menu`: runs the Phone layout's own mouse-as-finger code (`shell::lab_window::Finger`). A press, drag and release become one finger's touch that starts, moves and ends. A move with the button up is nothing. The mouse leaving with the button down cancels the touch. That touch, dragged in from the left edge, opens the Edge menu through the real touch code (`TouchTrackpad`).
+- `scripts/check-targets.sh` passed (iOS, Android, Windows and macOS cross-checks).
+- The whole `cargo test -p lumen-app` passed.
 - Live check: `lumen --lab` ran inside a headless sway (`WLR_BACKENDS=headless`, gles2 renderer), with its own `XDG_RUNTIME_DIR` and a temporary `XDG_CONFIG_HOME`. So nothing opened on the person's screen and nothing in their config changed. A throwaway wlr virtual-pointer tool and wtype drove it, and grim took the pictures. Seen working:
   - The desktop layout's Host list (desktop-host-list.png).
   - The pairing sheet, with the Lab window's "Pairing waits" and Type lumen's PIN (desktop-pairing.png).
@@ -60,11 +63,36 @@ Run lumen's own app window without a real Host, so its screens can be tried and 
 - phone-edge-menu.png: the Edge menu, opened from the left edge.
 - phone-settings.png: Settings in the Phone layout.
 
+## Decisions
+
+- The Fake Host is new code in `src/lab/host.rs`, not `tests/mock_host` reused as the task said. Code under `tests/` cannot be built into the `lumen` binary, and `--lab` needs it in the binary. It follows mock_host's shape (serverinfo, applist, pairing, launch) and adds what mock_host lacks: Apollo's one-time PIN, RTSP, ENet control and video. tests/mock_host was left alone, so other tasks' tests do not change.
+- The desktop layout is lumen's normal desktop window (the layout concept K4 chose), opened at 1280x800. Nothing in it is lab-only.
+- Kept beyond the task's words, as parts of what it asked:
+  - Unpair all on each Fake Host, to pair the same Host again.
+  - Frames sent, to see the Stream is live.
+  - Bug, Feature and Tidy-up, because `agent-runner plan add` needs a kind.
+  - The `LUMEN_LAB_REPO` and `LUMEN_LAB_AGENT_RUNNER` overrides, so checks file nothing real.
+  - The window picture in `shell/gpu.rs`, the picture the prompt sends.
+  - The `rusty_enet` dependency, for the Fake Host's control stream.
+- Accepted as they are:
+  - A Fake Host added while off keeps its port without holding it, so another program could take it. Then turning it on fails, and the Lab window shows the error.
+  - Removing a Fake Host in use ends the Stream or pairing, as a real Host switched off would.
+
+## Spec review
+
+A fresh reviewer read the diff and the brief. It also said a half-float window picture would come out dark for want of a
+linear-to-sRGB step; that is not so: lumen writes encoded sRGB values into every surface format it picks, a half-float one
+too, and the headless sway surface here was half-float (the 8-byte rows that crashed the first picture), whose picture
+matched the screen. Fixed from it:
+
+- A test now runs the Phone layout's own code (see above).
+- Settings and the Host key combos page now ask `phone_layout()` instead of the build. So in the lab's Phone layout they show "Fit this screen", no Input grab row, and the phone note for Host key combos.
+
 ## Not verified
 
 - Real filing into this repo's plan. That would file a real task. The runner was /bin/echo. The argument building is unit-tested.
 - Windows and macOS runs of `lumen --lab`. No such machine was used. The code compiles for them in scripts/check-targets.sh.
 - Hyprland on the person's desktop floating the fixed-size phone window. Checked in sway only. A tiling manager may still tile it.
-- Phone-only text that depends on the build, not the layout, stays desktop in the lab's Phone layout: Settings shows "Fit the window", the Host combos note, and light and dark following the phone.
+- Other spots that still ask the build, not the layout, whether it is a phone (keep awake, the first window's size, the More keys row's place, the key combo prefix hint): in the lab's Phone layout they act as on the desktop. Not looked at one by one.
 - The Fake Host sends no sound. It answers no Apollo Host commands and no clipboard requests.
 - The test pattern is always 512x288. In portrait it is letterboxed.

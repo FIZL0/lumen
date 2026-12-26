@@ -33,7 +33,7 @@ pub const PHONE_INSETS: MarginF32 = MarginF32 {
     bottom: 34.0,
 };
 /// The desktop layout's window, as the app opens it.
-const DESKTOP_SIZE: PhysicalSize<u32> = PhysicalSize::new(1280, 800);
+pub const DESKTOP_SIZE: PhysicalSize<u32> = PhysicalSize::new(1280, 800);
 /// The finger the mouse plays in the phone layout.
 const FINGER: u64 = 1;
 
@@ -46,7 +46,7 @@ struct LabWindow {
 }
 
 /// The lab's state in the shell.
-pub struct LabShell {
+pub(super) struct LabShell {
     lab: Lab,
     panel: Panel,
     proxy: EventLoopProxy<UserEvent>,
@@ -57,13 +57,66 @@ pub struct LabShell {
     filed: Option<mpsc::Receiver<Result<String, String>>>,
     /// A size the app window took at once on a layout switch, handled as its `Resized` event ([`LumenApp::lab_resize`]).
     resized: Option<PhysicalSize<u32>>,
-    /// The phone layout's finger: where the mouse is, and whether its button holds the finger down.
+    /// The phone layout's finger, played by the mouse.
+    finger: Finger,
+}
+
+/// The phone layout's finger: the mouse's left button holds it down and moving the mouse drags it, so the app gets
+/// the same touches a phone sends.
+#[derive(Debug, Default)]
+pub struct Finger {
     cursor: PhysicalPosition<f64>,
-    finger_down: bool,
+    down: bool,
+}
+
+impl Finger {
+    /// The touches a window event of the mouse makes; other events pass through as they are.
+    pub fn event(&mut self, event: WindowEvent) -> Vec<WindowEvent> {
+        let touch = |device_id: DeviceId, phase: TouchPhase, location: PhysicalPosition<f64>| {
+            WindowEvent::Touch(Touch {
+                device_id,
+                phase,
+                location,
+                force: None,
+                id: FINGER,
+            })
+        };
+        match event {
+            WindowEvent::CursorMoved { device_id, position } => {
+                self.cursor = position;
+                if self.down {
+                    vec![touch(device_id, TouchPhase::Moved, position)]
+                } else {
+                    Vec::new()
+                }
+            }
+            WindowEvent::MouseInput {
+                device_id,
+                state,
+                button: MouseButton::Left,
+            } => {
+                let down = state == ElementState::Pressed;
+                if down == self.down {
+                    return Vec::new();
+                }
+                self.down = down;
+                let phase = if down { TouchPhase::Started } else { TouchPhase::Ended };
+                vec![touch(device_id, phase, self.cursor)]
+            }
+            WindowEvent::CursorLeft { device_id } if self.down => {
+                self.down = false;
+                vec![touch(device_id, TouchPhase::Cancelled, self.cursor)]
+            }
+            WindowEvent::MouseInput { .. } | WindowEvent::CursorEntered { .. } | WindowEvent::CursorLeft { .. } => {
+                Vec::new()
+            }
+            other => vec![other],
+        }
+    }
 }
 
 impl LabShell {
-    pub fn open(store: LabStore, proxy: EventLoopProxy<UserEvent>) -> Result<LabShell, String> {
+    pub(super) fn open(store: LabStore, proxy: EventLoopProxy<UserEvent>) -> Result<LabShell, String> {
         let wake = proxy.clone();
         let lab = Lab::open(
             store,
@@ -80,12 +133,11 @@ impl LabShell {
             waiting_picture: None,
             filed: None,
             resized: None,
-            cursor: PhysicalPosition::new(0.0, 0.0),
-            finger_down: false,
+            finger: Finger::default(),
         })
     }
 
-    pub fn lab(&self) -> &Lab {
+    pub(super) fn lab(&self) -> &Lab {
         &self.lab
     }
 
@@ -387,45 +439,6 @@ impl LumenApp {
         if lab.layout() != Layout::Phone {
             return vec![event];
         }
-        let touch = |device_id: DeviceId, phase: TouchPhase, location: PhysicalPosition<f64>| {
-            WindowEvent::Touch(Touch {
-                device_id,
-                phase,
-                location,
-                force: None,
-                id: FINGER,
-            })
-        };
-        match event {
-            WindowEvent::CursorMoved { device_id, position } => {
-                lab.cursor = position;
-                if lab.finger_down {
-                    vec![touch(device_id, TouchPhase::Moved, position)]
-                } else {
-                    Vec::new()
-                }
-            }
-            WindowEvent::MouseInput {
-                device_id,
-                state,
-                button: MouseButton::Left,
-            } => {
-                let down = state == ElementState::Pressed;
-                if down == lab.finger_down {
-                    return Vec::new();
-                }
-                lab.finger_down = down;
-                let phase = if down { TouchPhase::Started } else { TouchPhase::Ended };
-                vec![touch(device_id, phase, lab.cursor)]
-            }
-            WindowEvent::CursorLeft { device_id } if lab.finger_down => {
-                lab.finger_down = false;
-                vec![touch(device_id, TouchPhase::Cancelled, lab.cursor)]
-            }
-            WindowEvent::MouseInput { .. } | WindowEvent::CursorEntered { .. } | WindowEvent::CursorLeft { .. } => {
-                Vec::new()
-            }
-            other => vec![other],
-        }
+        lab.finger.event(event)
     }
 }

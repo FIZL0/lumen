@@ -73,8 +73,8 @@ The Lab window says what agent-runner answered, or why filing failed.
 
 - The Fake Host sends no sound. It answers no Apollo Host commands and no clipboard requests.
 - The test pattern is always 512 x 288. In portrait it is letterboxed.
-- Phone-only text that depends on the build stays desktop in the Phone layout. That includes Settings' "Fit the window",
-  the Host combos note, and light and dark following the phone.
+- A few things still ask the build, not the layout, whether it is a phone (keep awake, the key combo prefix hint): in the
+  Phone layout they act as on the desktop.
 - Discovery probes only the saved and Fake Host addresses. There is no mDNS and no Tailscale.
 - The fixed-size phone window was checked in sway only. A tiling window manager may still tile it.
 - Not run on Windows or macOS. Both compile in scripts/check-targets.sh.
