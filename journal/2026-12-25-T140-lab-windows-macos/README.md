@@ -1,14 +1,24 @@
 # T140: lumen --lab on Windows and macOS
 
-Outcome: the Windows build of `lumen --lab` works under Wine 11.23 on this desktop. Both windows open, and a Fake Host
-is added, paired, streams, switches layout, files a task and survives a restart. This is not a real Windows check.
-macOS was not run: the MacBook Air did not answer ssh in any of four tries. The Mac check now waits in T75a, which
-got a note with the lab steps.
+Outcome: `lumen --lab` works on real Windows and real macOS. On GitHub's CI machines (Windows Server 2025, and macOS 26
+on Apple Silicon) both windows open in the Desktop and the Phone layout, the Fake Host shows on the Host list, and all
+6 lab tests pass (pairing and Streams). Under Wine on this desktop every part of the Windows build was also clicked
+through. The MacBook Air did not answer ssh in any try, so a hands-on pass on it is a note on T75a.
 
-Follow-ups: B89 (quitting waits forever on a network task that never yields), B90 (a console window opens beside
-the app on Windows), and the note on T75a.
+Follow-ups: B89 (quitting waits forever on a network task that never yields, seen under Wine only), B90 (a console
+window opens beside the app on Windows), T37 reopened (GitHub starts CI jobs again), and the note on T75a.
 
-## What was done
+## On real Windows and macOS (GitHub CI)
+
+- New: the CI workflow's `lab_only` input and its "UI lab" job, with scripts/lab-run.sh. It runs the lab's tests, then
+  opens `lumen --lab` in each layout with one Fake Host in lab.toml and pictures the screen after 20 s.
+- Start it: `gh workflow run ci.yml -R FIZL0/lumen --ref main -f lab_only=true`. Pictures: the lab-run-* artifacts.
+- Run 51880378707, 2026-12-26 UTC: both jobs green. 6 of 6 tests on each, the one that hangs under Wine too.
+- GitHub had refused every job over billing (T37, last tried 2026-12-18). It starts them now; the repo is public.
+- Pictures: ci-windows-desktop.png, ci-windows-phone.png, ci-macos-both-layouts.png. The CI screen is only 1024 x 768,
+  so the windows overlap and the Phone window is cut off at the bottom.
+
+## Under Wine
 
 Built lumen.exe for x86_64-pc-windows-gnu, as a debug build, cross-compiled and linked on this desktop. First with
 `--no-default-features`, which opens fine. Then with FFmpeg: FFMPEG_DIR pointed at a folder made from BtbN's
@@ -61,7 +71,7 @@ so all its own checks can pass; the hang comes after them.
   runtime waits for these tasks after the test body is done, so the test hangs.
 - The app shows the same under Wine. After a Fake Host was turned off during a Stream, lumen was closed. The window went
   away, but lumen.exe was still running over 20 s later.
-- Real Windows most likely does not do this. That is not tested.
+- Real Windows did not do this: the same test passed there, in the one CI run.
 - A console window opens beside the app (B90). lumen.exe is a console program: PE subsystem 3, and crates/lumen-app
   has no windows_subsystem.
 - The Phone layout's Stream size for a Sunshine Fake Host is 852 x 480, not upright. This is by design: crate::portrait
@@ -78,11 +88,13 @@ so all its own checks can pass; the hang comes after them.
 
 ## Decisions
 
-- Wine, not the windows-vm. AGENTS.md allows the windows-vm only as the Apollo test host, so it was not used. This
-  desktop's GPU through Wine's Vulkan was the closest run available. The only Windows computer on the tailnet is a work
+- Wine, not the windows-vm. AGENTS.md allows the windows-vm only as the Apollo test host, so it was not used. Wine
+  allows clicking through the lab here; CI then covered real Windows. The only Windows computer on the tailnet is a work
   laptop; it is offline and not for testing.
-- Not waiting for the Mac here. T75a already waits for it, so the lab steps went into T75a as a note, not a new task.
-- The hang is filed as B89 and not fixed here. This task changed no code.
+- Not waiting for the MacBook Air. CI covered macOS, and T75a already waits for that Mac, so clicking through the lab
+  there went into T75a as a note.
+- The CI job stays in the repo, as these are the two systems this machine cannot run. It starts only by hand.
+- The hang is filed as B89 and not fixed here. This task changed no app code.
 
 ## Pictures
 
@@ -104,7 +116,8 @@ Named as they are in this folder:
 
 ## Not verified
 
-- macOS at all.
-- Real Windows: its own window manager, D3D12 and D3D11VA, and high-DPI scaling.
-- Whether real Windows shows the receive spin behind B89.
+- Clicking through the lab on real Windows or macOS: layout switch by hand, the PIN box, Edge menu, File a task. The
+  tests cover pairing, Streams and the Edge menu's touch there; Wine covers the clicks for the Windows build.
+- A real GPU on Windows (CI has none), D3D11VA, and high-DPI scaling on either.
+- That real Windows never shows the receive spin behind B89: one passing run only.
 - A Slow link under Windows by hand. Only the test that hangs at its end Streams over one.
