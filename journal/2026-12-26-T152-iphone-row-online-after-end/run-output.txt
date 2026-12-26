@@ -1,0 +1,23 @@
+== case restart: Connect
+   02:47:04 End tapped; the phone is not touched from here on
+   02:47:06 the Test host is started again
+   02:47:07 row: offline
+   02:47:08 it answers serverinfo
+   02:47:08 row: offline
+   02:47:10 row: offline
+   02:47:12 row: offline
+   02:47:15 row: online
+   02:47:25 row at the end: online (Offline seen: 1)
+PASS restart
+== case hang: Connect
+   02:47:44 End tapped; the phone is not touched from here on
+   02:47:55 the Test host is dead
+   02:48:01 row: offline
+   02:48:06 row: offline
+   02:48:11 row: offline
+   02:48:16 the Test host is started again
+   02:48:17 row: offline
+   02:48:18 it answers serverinfo
+   02:48:20 row: online
+   02:48:30 row at the end: online (Offline seen: 1)
+PASS hang

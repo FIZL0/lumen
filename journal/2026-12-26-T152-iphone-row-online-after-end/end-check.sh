@@ -4,7 +4,7 @@
 # (scripts/iphone-check.sh build, then sign), IPHONE_ME and, for the LAN, TEST_HOST_BIND, as scripts/iphone-check.sh.
 # One hold of the phone: `iphone-check.sh host` and `phone` (install, add, pair, Stream), then two cases:
 #   restart  End, then the Test host is killed and started again at once
-#   hang     the Test host freezes as the Stream ends, dies 10 s later and is back 25 s after that (B95's report)
+#   hang     the Test host freezes as the Stream ends, dies 10 s later and is back about 20 s after that (as in B95's report)
 # After End the script only takes screenshots: it never touches the phone. Pictures and times: target/iphone-check/t152/.
 # SKIP_SETUP=1: lumen is installed and paired already, and the Test host is up.
 # Exit 0 when the row was Offline and then online in the hang case, and online at the end of the restart case.
