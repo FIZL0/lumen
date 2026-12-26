@@ -9,7 +9,7 @@ use lumen_proto::http::App;
 use winit::event::WindowEvent;
 
 use super::frames::Sink;
-use super::portrait_mode::explain_portrait;
+use super::portrait_mode::{explain_portrait, follows_device};
 use super::{LumenApp, Screen, Streaming, overlay, soft_keys, touch};
 use crate::background::{OnEnd, SessionNow};
 use crate::clipboard::{ClipboardMode, ClipboardSync};
@@ -49,7 +49,7 @@ impl LumenApp {
         let plan = s.portrait.plan(
             base,
             self.window_size(),
-            portrait::follows_device(),
+            follows_device(),
             strategy,
         );
         let size = plan.size;

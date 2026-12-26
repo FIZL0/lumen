@@ -51,6 +51,7 @@ To skip pairing, tick Paired already when you add the Fake Host.
 - The phone-only parts are on: touch as trackpad, the keyboard toolbar and the Edge menu.
 - Drag in from the left edge with the mouse to open the Edge menu.
 - The one-time Prefix hint, which names the Key combo prefix, does not show, and is not used up.
+- A Stream takes the window's shape, as on a phone held upright.
 
 ## Slow link
 

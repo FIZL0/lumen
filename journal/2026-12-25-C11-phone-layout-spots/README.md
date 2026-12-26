@@ -11,6 +11,13 @@ acts as a phone where the Phone layout is meant to.
   `take_hint` function. A unit test in stream.rs checks that the Phone layout neither shows the hint nor uses it up.
   `cargo test -p lumen-app --lib phone_layout_neither` passed.
 
+After the spec review:
+
+- `shell/draw.rs` also asks `phone_layout()` before drawing the hint, so switching to the Phone layout while the hint is
+  up hides it.
+- `shell/stream.rs` and `shell/portrait_mode.rs`: the Stream takes the window's shape in the Phone layout too, not only
+  on phone builds (`portrait_mode::follows_device`). `portrait_mode.rs` was not on the task's file list.
+
 ## Looked at and left
 
 These are OS behaviour, so they stay on the build:
