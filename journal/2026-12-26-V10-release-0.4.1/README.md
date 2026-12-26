@@ -10,7 +10,7 @@
     lost, so link_watch decides and the Stream reconnects. B101's symptom was seen on Windows.
   - B103: video and audio: the same, a closed Host port no longer ends the Stream or its sound.
   - B106 is in the code but changes nothing for a person today: VideoToolbox keeps 4:4:4 HEVC as 4:4:4, and
-    lumen does not ask for 4:4:4 on Apple devices (see Chroma).
+    lumen does not ask for 4:4:4 on Apple devices.
   The rest is tests, the Fake Host and checks: B102, B105, B107, T156, T158, T158a, R65.
 - No CHANGELOG.md and no release workflow (ci.yml is manual and only tests), so the task's "move Unreleased
   entries" and "release workflow passed" checks do not apply as written. The release is
@@ -26,9 +26,10 @@
   says 0.4.1, build 10, io.github.fizl0.lumen.
 - CI (`ci.yml`) run 51942376266 on main c44dc6a, the same code without the version bump: test on Windows, test on
   macOS, and the app run on Windows and the macOS .dmg all passed; the UI lab job is skipped by design. On macOS
-  the tests that failed in earlier runs passed: hevc_444_decodes_with_the_best_decoder and both
-  videotoolbox_444 tests (what T160 asks), and first_audio_ping_leaves_well_after_first_video_ping (what R66
-  asks).
+  the tests that failed in earlier runs no longer fail: hevc_444_decodes_with_the_best_decoder and both
+  videotoolbox_444 tests reported ok, and first_audio_ping_leaves_well_after_first_video_ping passed (what R66
+  asks). The videotoolbox_444 tests also report ok when they skip, and cargo hides the SKIP line of a passing
+  test, so whether they really decoded there stays open for T160.
 
 ## Not verified
 
