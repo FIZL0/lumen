@@ -11,7 +11,8 @@
 # Settings (environment):
 #   SWIFT_TOOLCHAIN  a swift.org toolchain for Linux (default: the newest under ~/.local/share/swift)
 #   IOS_SDK          an iPhoneOS SDK folder (default: the newest under ~/.local/share/ios-sdk); with --simulator an
-#                    iPhoneSimulator SDK folder (default: the newest under ~/.local/share/ios-sdk)
+#                    iPhoneSimulator SDK folder (default: the newest under ~/.local/share/ios-sim-sdk; not in ios-sdk,
+#                    where scripts/check-targets.sh takes the last SDK by name for the phone's and the Mac's checks)
 #   IOS_BUNDLE_ID    the app's bundle id (default com.ryha.lumen, which the ad hoc profile covers)
 #
 # Exit status: 0 built; 69 when a tool it needs is missing (it names which); anything else is a failed build.
@@ -22,11 +23,13 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # platform name and the platform number that `#available` asks about.
 if [ "${1:-}" = --simulator ]; then
   shift
-  sim=1 work="$root/target/ios-linux-sim" sdk_name=iPhoneSimulator triple_end=-simulator
+  sim=1 work="$root/target/ios-linux-sim" sdk_name=iPhoneSimulator sdk_dir=ios-sim-sdk triple_end=-simulator
   rust_target=aarch64-apple-ios-sim link_platform=ios-simulator platform_number=7
   out="$(readlink -m "${1:-$work/Lumen.app}")"
+  # The build replaces this folder, so it must be an app's.
+  case "$out" in *.app) ;; *) echo "build-ios-linux.sh: OUT_APP must end in .app: $out" >&2; exit 2 ;; esac
 else
-  sim='' work="$root/target/ios-linux" sdk_name=iPhoneOS triple_end=''
+  sim='' work="$root/target/ios-linux" sdk_name=iPhoneOS sdk_dir=ios-sdk triple_end=''
   rust_target=aarch64-apple-ios link_platform=ios platform_number=2
   out="$(readlink -m "${1:-$work/Lumen.ipa}")"
 fi
@@ -38,8 +41,8 @@ newest() { local d; for d in "$@"; do if [ -d "$d" ]; then echo "$d"; fi; done |
 
 tc="${SWIFT_TOOLCHAIN:-$(newest "$HOME"/.local/share/swift/swift-*)}"
 [ -x "$tc/usr/bin/swiftc" ] || missing "no Swift toolchain (swift.org, for Linux) in ~/.local/share/swift; or set SWIFT_TOOLCHAIN"
-sdk="${IOS_SDK:-$(newest "$HOME"/.local/share/ios-sdk/"$sdk_name"*.sdk)}"
-[ -f "$sdk/SDKSettings.json" ] || missing "no $sdk_name SDK in ~/.local/share/ios-sdk; or set IOS_SDK"
+sdk="${IOS_SDK:-$(newest "$HOME"/.local/share/"$sdk_dir/$sdk_name"*.sdk)}"
+[ -f "$sdk/SDKSettings.json" ] || missing "no $sdk_name SDK in ~/.local/share/$sdk_dir; or set IOS_SDK"
 for tool in cargo clang llvm-ar ld64.lld zip python3; do
   command -v "$tool" >/dev/null || missing "$tool is not on PATH"
 done
@@ -128,7 +131,7 @@ clang -target "$target" -isysroot "$sdk" -fuse-ld=lld --ld-path="$(command -v ld
 printf 'APPL????' >"$app/PkgInfo"
 cp assets/icon/ios/AppIcon60x60@2x.png assets/icon/ios/AppIcon60x60@3x.png "$app/"
 if [ -n "$sim" ]; then
-  mkdir -p "$out"
+  rm -rf -- "$out"
   cp -rT "$app" "$out"
   echo "built $out (iOS Simulator SDK $sdk_version, on Linux)"
   exit 0

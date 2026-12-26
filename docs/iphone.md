@@ -112,7 +112,7 @@ Set these in the environment:
 - `LUMEN_MAC_DIR`: the build folder on the Mac (default `lumen-iphone-check`).
 - `SWIFT_TOOLCHAIN`: the swift.org toolchain for Linux that `build-ios-linux.sh` uses (default: the newest under
   `~/.local/share/swift`).
-- `IOS_SDK`: the iPhoneOS SDK folder that `build-ios-linux.sh` uses (default: the newest under `~/.local/share/ios-sdk`). With `--simulator` it is an iPhoneSimulator SDK folder.
+- `IOS_SDK`: the iPhoneOS SDK folder that `build-ios-linux.sh` uses (default: the newest under `~/.local/share/ios-sdk`). With `--simulator` it is an iPhoneSimulator SDK folder (default: the newest under `~/.local/share/ios-sim-sdk`).
 - `IOS_BUNDLE_ID`: the bundle id that `build-ios-linux.sh` uses (default `com.ryha.lumen`).
 - `LUMEN_LOG`: lumen's log level on the phone (`error`, `warn`, `info`, `debug`, `trace`; default `debug`).
 - `IPHONE_UI`: the phone driver, iFizBox's `tools/ui-15.sh` (default `~/repos/iFizBox/tools/ui-15.sh`).
