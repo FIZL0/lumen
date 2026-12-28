@@ -12,6 +12,8 @@ use std::time::{Duration, Instant};
 use lumen_proto::http::{App, HostKind};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::launch_or_resume::HostApp;
+
 /// How long the window must keep one size before the Stream follows it.
 pub const SETTLE: Duration = Duration::from_millis(750);
 
@@ -139,12 +141,14 @@ pub enum SizeChange {
 
 impl SizeChange {
     /// For a Host with lumen's Virtual display setting on or off, `app` being the one the Stream asked for and
-    /// `running` the id of the one that runs. An app that is not `app` runs since before the Stream, or is another
-    /// Client's: it is kept too, whatever it is. Apollo makes a Virtual display for its built-in Virtual Display
-    /// app even with the setting off.
-    pub fn choose(host: HostKind, virtual_display: bool, app: &App, running: Option<u32>) -> SizeChange {
-        let app_runs = running == Some(app.id);
-        let virtual_display = virtual_display || (app_runs && is_virtual_display_app(app));
+    /// `running` the one that runs. An app that is not `app` runs since before the Stream, or is another Client's:
+    /// it is kept too, whatever it is. Apollo makes a Virtual display for its built-in Virtual Display app even
+    /// with the setting off.
+    pub fn choose(host: HostKind, virtual_display: bool, app: &App, running: Option<&HostApp>) -> SizeChange {
+        let app_runs = running.is_some_and(|r| r.id == app.id);
+        let virtual_display = virtual_display
+            || (app_runs && is_virtual_display_app(app))
+            || running.is_some_and(|r| is_virtual_display_uuid(r.uuid.as_deref()));
         if !restart_needs_relaunch(host, virtual_display) {
             SizeChange::Resume
         } else if app_runs && is_desktop(app) {
@@ -174,7 +178,11 @@ fn is_desktop(app: &App) -> bool {
 
 /// Apollo's built-in Virtual Display app. It is known by its UUID, as an app of the person's may have the same name.
 fn is_virtual_display_app(app: &App) -> bool {
-    app.uuid.as_deref().is_some_and(|u| u.eq_ignore_ascii_case(APOLLO_VIRTUAL_DISPLAY_UUID))
+    is_virtual_display_uuid(app.uuid.as_deref())
+}
+
+fn is_virtual_display_uuid(uuid: Option<&str>) -> bool {
+    uuid.is_some_and(|u| u.eq_ignore_ascii_case(APOLLO_VIRTUAL_DISPLAY_UUID))
 }
 
 /// A bitrate for a Stream of this size and rate when the person left it on Auto: 20 Mbps for 1080p at 60 fps,

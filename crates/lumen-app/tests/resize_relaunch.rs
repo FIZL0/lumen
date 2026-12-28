@@ -1,6 +1,7 @@
 //! A resize or a turned phone on an Apollo Host with the Virtual display: Desktop and Apollo's built-in Virtual
 //! Display app are relaunched at the new size (B113), any other app stays open (B110).
 
+use lumen_app::launch_or_resume::HostApp;
 use lumen_app::resolution::SizeChange;
 use lumen_proto::http::{APOLLO_PERMISSION_DENIED_APP_ID, App, HostKind};
 
@@ -14,8 +15,14 @@ fn app(id: u32, title: &str) -> App {
     }
 }
 
+/// `SizeChange::choose` with an app running of which only the id is known.
+fn choose(host: HostKind, virtual_display: bool, app: &App, running: Option<u32>) -> SizeChange {
+    let running = running.map(|id| HostApp { id, uuid: None });
+    SizeChange::choose(host, virtual_display, app, running.as_ref())
+}
+
 fn on_apollo(app: &App, running: Option<u32>) -> SizeChange {
-    SizeChange::choose(HostKind::Apollo, true, app, running)
+    choose(HostKind::Apollo, true, app, running)
 }
 
 #[test]
@@ -87,7 +94,7 @@ fn hosts_that_take_the_size_on_resume_keep_every_app_and_say_nothing() {
         (HostKind::Apollo, false),
     ] {
         for a in [app(1, "Desktop"), app(42, "Notepad")] {
-            let change = SizeChange::choose(host, virtual_display, &a, Some(a.id));
+            let change = choose(host, virtual_display, &a, Some(a.id));
             assert_eq!(change, SizeChange::Resume);
             assert_eq!(change.notice(&a, Some(a.id)), None);
         }
@@ -100,20 +107,45 @@ fn hosts_that_take_the_size_on_resume_keep_every_app_and_say_nothing() {
 fn apollos_virtual_display_app_relaunches_with_the_setting_off_too() {
     let mut built_in = app(9, "Virtual Display");
     built_in.uuid = Some("8902CB19-674A-403D-A587-41B092E900BA".into());
-    let change = SizeChange::choose(HostKind::Apollo, false, &built_in, Some(9));
+    let change = choose(HostKind::Apollo, false, &built_in, Some(9));
     assert_eq!(change, SizeChange::Relaunch);
     assert_eq!(change.notice(&built_in, Some(9)), None);
 
     // Another app runs, so what the Stream asked for says nothing about the display.
     for running in [Some(42), None] {
-        let change = SizeChange::choose(HostKind::Apollo, false, &built_in, running);
+        let change = choose(HostKind::Apollo, false, &built_in, running);
         assert_eq!(change, SizeChange::Resume, "{running:?}");
     }
     let desktop = app(1, "Desktop");
-    let change = SizeChange::choose(HostKind::Apollo, false, &desktop, Some(1));
+    let change = choose(HostKind::Apollo, false, &desktop, Some(1));
     assert_eq!(change, SizeChange::Resume);
     // An app of the person's with the same name is not the built-in one.
     let same_name = app(10, "Virtual Display");
-    let change = SizeChange::choose(HostKind::Apollo, false, &same_name, Some(10));
+    let change = choose(HostKind::Apollo, false, &same_name, Some(10));
+    assert_eq!(change, SizeChange::Resume);
+}
+
+/// Desktop is asked for with the setting off, but Apollo's built-in Virtual Display app already runs (B115): its
+/// Virtual display keeps its shape on `/resume`, so the line says how to get the new one.
+#[test]
+fn desktop_asked_for_while_apollos_virtual_display_app_runs_shows_the_line() {
+    let desktop = app(1, "Desktop");
+    let while_running = |uuid: &str| {
+        let running = HostApp { id: 9, uuid: Some(uuid.into()) };
+        SizeChange::choose(HostKind::Apollo, false, &desktop, Some(&running))
+    };
+    for uuid in [
+        "8902CB19-674A-403D-A587-41B092E900BA",
+        "8902cb19-674a-403d-a587-41b092e900ba",
+    ] {
+        let change = while_running(uuid);
+        assert_eq!(change, SizeChange::KeepApp, "{uuid}");
+        assert_eq!(
+            change.notice(&desktop, Some(9)).as_deref(),
+            Some("To get the new shape, close the app and open it again.")
+        );
+    }
+    // Nothing says that another app has a Virtual display.
+    let change = while_running("11111111-2222-3333-4444-555555555555");
     assert_eq!(change, SizeChange::Resume);
 }

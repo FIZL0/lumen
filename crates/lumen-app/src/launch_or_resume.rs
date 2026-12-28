@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use lumen_proto::http::{HostClient, HostError, LaunchReply, LaunchRequest};
+use lumen_proto::http::{App, HostClient, HostError, LaunchReply, LaunchRequest, ServerInfo};
 use tokio::time::{Instant, sleep};
 
 use crate::host_stop::BACK_WITHIN;
@@ -12,13 +12,36 @@ use crate::host_stop::BACK_WITHIN;
 /// Time between a failed serverinfo request and the next one.
 const ASK_AGAIN_AFTER: Duration = Duration::from_millis(250);
 
-/// Asks the Host which app runs (its id), if any. A Host that does not answer (frozen, or its network is away)
-/// is asked again for [`BACK_WITHIN`]; one that refuses the question is not.
-pub async fn running_app(client: &HostClient) -> Result<Option<u32>, String> {
+/// The app that runs on a Host.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostApp {
+    pub id: u32,
+    /// Apollo's UUID for it; `None` on Sunshine.
+    pub uuid: Option<String>,
+}
+
+impl HostApp {
+    /// The one that runs by this serverinfo, if any.
+    pub fn running(info: &ServerInfo) -> Option<HostApp> {
+        let id = info.running_app()?;
+        Some(HostApp { id, uuid: info.current_game_uuid.clone() })
+    }
+}
+
+/// `app`, once the Host launched it.
+impl From<&App> for HostApp {
+    fn from(app: &App) -> HostApp {
+        HostApp { id: app.id, uuid: app.uuid.clone() }
+    }
+}
+
+/// Asks the Host which app runs, if any. A Host that does not answer (frozen, or its network is away) is asked
+/// again for [`BACK_WITHIN`]; one that refuses the question is not.
+pub async fn running_app(client: &HostClient) -> Result<Option<HostApp>, String> {
     let since = Instant::now();
     loop {
         let error = match client.server_info().await {
-            Ok(info) => return Ok(info.running_app()),
+            Ok(info) => return Ok(HostApp::running(&info)),
             Err(e) => e,
         };
         let refused = matches!(
