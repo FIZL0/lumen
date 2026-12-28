@@ -111,7 +111,7 @@ call goes to WebDriverAgent at `127.0.0.1:8100` in its session. `journal/2026-12
 has each one, and its header lists the steps.
 
 - Pinch: POST `/actions` with two touch pointers side by side. Two fingers from the fit pinched the Stream to 2x.
-- Turn: POST `/orientation` with `{"orientation":"LANDSCAPE"}`. The picture follows, and the Host's pointer does not move.
+- Turn: POST `/orientation` with `{"orientation":"LANDSCAPE"}`. The picture follows. The Host's pointer stays, or moves by 1 px.
 - Hardware keys: POST `/wda/performIoHidEvent` with `{"page":7,"usage":N,"duration":0.05}`. It works right after the
   Stream starts, with no tap first. Each of a (4), Tab (43), Esc (41), Right (79), Left (80), Down (81), Up (82) and left
   Ctrl (224) gave one key down and one key up on the Host.

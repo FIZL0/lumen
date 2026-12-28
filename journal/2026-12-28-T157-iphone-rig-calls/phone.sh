@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # T157 on the iPhone 15 Pro: which WebDriverAgent calls work for a pinch, a turn, hardware keys and the Home swipe.
-# Usage: bash phone.sh setup|connect|keys|chord|pointer|home|home-quick|home-keyboard|unlock   (in that order; each keeps the phone's lock but unlock)
+# Usage: bash phone.sh setup|connect|keys|chord|pointer|home|home-quick|home-keyboard|unlock   (in that order, with connect again before each home step; each keeps the phone's lock but unlock)
 # Needs lumen's signed IPA (scripts/iphone-check.sh build, sign), a Test host started by its host step with
 # TEST_HOST_RES=1280x1024 and xdotool installed in it, and IPHONE_ME, TEST_HOST_NAME, TEST_HOST_PORT, TEST_HOST_BIND
 # as scripts/iphone-check.sh. Pictures, for looking at: target/iphone-check/t157/.

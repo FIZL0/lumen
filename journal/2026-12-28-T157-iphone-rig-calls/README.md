@@ -14,7 +14,7 @@ B99's fix on the phone.
 
 ## The three checks
 
-1. Pinch and turn (F81a1, B98): pass. Two touch pointers pinched the Stream to 2x from the fit. The turn sent the
+1. Pinch and turn (F81a1, B98): pass, in Trackpad mode (a fresh install's default). Two touch pointers pinched the Stream to 2x from the fit. The turn sent the
    phone sideways and back. The Host's pointer at the bottom right corner (1279,1023) stayed in view at 2x, with the
    Soft keyboard up above the Keyboard toolbar, upright and sideways. Each turn sent one mouse packet and no keyboard
    packet. An earlier run at a higher zoom moved the pointer by 1 px per turn; it still passed.
@@ -86,12 +86,16 @@ bash journal/2026-12-28-T157-iphone-rig-calls/phone.sh connect
 bash journal/2026-12-28-T157-iphone-rig-calls/phone.sh keys
 bash journal/2026-12-28-T157-iphone-rig-calls/phone.sh chord
 bash journal/2026-12-28-T157-iphone-rig-calls/phone.sh pointer
+bash journal/2026-12-28-T157-iphone-rig-calls/phone.sh connect
 bash journal/2026-12-28-T157-iphone-rig-calls/phone.sh home
-bash journal/2026-12-28-T157-iphone-rig-calls/phone.sh home-quick
+bash journal/2026-12-28-T157-iphone-rig-calls/phone.sh connect
 bash journal/2026-12-28-T157-iphone-rig-calls/phone.sh home-keyboard
+bash journal/2026-12-28-T157-iphone-rig-calls/phone.sh connect
+bash journal/2026-12-28-T157-iphone-rig-calls/phone.sh home-quick
 bash journal/2026-12-28-T157-iphone-rig-calls/phone.sh unlock
 ```
 
+`connect` starts a fresh Stream, not zoomed and with the Soft keyboard hidden: run it before each swipe step.
 Pictures go to `target/iphone-check/t157/`. Always end with `unlock`, which gives the phone's lock back. For the Home
 swipe, after the first swipe activeAppInfo should say com.ryha.lumen, and after two quick ones com.apple.springboard.
 Until B118 is fixed, the first swipe fails.
