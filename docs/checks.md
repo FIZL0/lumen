@@ -11,7 +11,7 @@ every one of the 77 is accounted for.
 
 T55 (2026-12-15) added the checks that landed since (F35 and F39 to F54a, T49, T53, B20) to these groups. The
 runner's own Try these by hand list now holds the checks under **On the runner's list** at the end (the newest
-count is the T155 paragraph there); everything else is here, and a task that unlocks a group (an iPhone rig, an Apollo Host) runs the group from this file.
+count is the T180 paragraph there); everything else is here, and a task that unlocks a group (an iPhone rig, an Apollo Host) runs the group from this file.
 
 Three queued tasks will let agents run whole groups without a person:
 
