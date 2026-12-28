@@ -198,4 +198,4 @@ Still to build, with the follow-up task ids filed for them:
 
 - One-time hint at the first Stream that names the Key combo prefix. F41
 - Hardware decoding of 4:4:4 Streams (F51). Colour (chroma) asks for 4:4:4 when the Host can, but on
-  Linux and Windows most devices decode it in software. macOS and iOS decode 4:4:4 HEVC with VideoToolbox (F83). F47
+  Linux and Windows most devices decode it in software. macOS and iOS decode 4:4:4 HEVC with VideoToolbox (F83; tried on the iPhone 15 Pro only). F47
