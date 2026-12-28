@@ -209,6 +209,8 @@ within 90 row_says offline lost-offline && r=1 || r=0
 check "$r" "the row says Offline"
 sleep "$sleep_seconds"
 wake lost
+connect && r=1 || r=0
+check "$r" "a Stream starts from the computer that woke"
 
 [ "$ok" = 1 ] || fail "see above (screenshots and logs: $out)"
 say "all passed (screenshots and logs: $out)"
