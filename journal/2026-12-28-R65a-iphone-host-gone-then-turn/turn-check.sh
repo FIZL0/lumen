@@ -19,7 +19,8 @@ AGENT_SLOT='' "$real" lock "$owner" || exit 75
 trap '"$real" unlock "$owner"' EXIT
 export IPHONE_UI="$wrap"
 if [ "${SKIP_SETUP:-0}" != 1 ]; then
-  scripts/iphone-check.sh phone || exit 1
+  # A later step of it can fail once Pairing is done (the late Local Network prompt): the runs need only that.
+  scripts/iphone-check.sh phone || echo "setup stopped early: going on, the runs fail if the Host is not saved"
 fi
 
 runs="${*:-a b c d e}"
