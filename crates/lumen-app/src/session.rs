@@ -19,7 +19,8 @@ use lumen_proto::http::{App, HostClient, HostError, HostKind, LaunchRequest};
 use lumen_proto::input::InputPacket;
 use lumen_proto::media_socket::unless_refused;
 use lumen_proto::rtsp::{
-    EncryptionFlags, RtspError, StreamConfig, StreamSetup, VideoCodec, setup_stream,
+    EncryptionFlags, RtspError, RtspSealer, StreamConfig, StreamSetup, VideoCodec,
+    setup_stream_with,
 };
 use lumen_proto::video::{FrameKind, VideoConfig, VideoEvent, receive_video_with_key};
 use rand_core::{OsRng, RngCore};
@@ -471,6 +472,8 @@ async fn launch(
     // Cleared when the Host listed 4:4:4 but refused to set it up: the next try asks for 4:2:0.
     let mut chroma = request.chroma;
     let mut held = HeldSession::default();
+    // One for all tries: they share the key.
+    let mut sealer = RtspSealer::new(key.clone());
     loop {
         let config = stream_config(request, codec, chroma);
         if !held.waiting() {
@@ -480,7 +483,7 @@ async fn launch(
                 "asking the Host for the video"
             );
         }
-        let error = match setup_stream(*ip, &reply.session_url, &key, &config).await {
+        let error = match setup_stream_with(*ip, &reply.session_url, &mut sealer, &config).await {
             Ok(setup) => {
                 tracing::info!(
                     remote = config.remote,

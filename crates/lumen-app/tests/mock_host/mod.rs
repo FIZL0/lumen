@@ -53,6 +53,10 @@ struct State {
     pending: Option<PendingSession>,
     /// The body of each ANNOUNCE, in order.
     announced: Vec<String>,
+    /// How many more ANNOUNCEs it refuses.
+    announces_refused: usize,
+    /// The sequence number and contents of each encrypted RTSP message, in order.
+    sealed: Vec<(u32, Vec<u8>)>,
 }
 
 pub struct MockHost {
@@ -79,6 +83,8 @@ impl MockHost {
             paths: Vec::new(),
             pending: None,
             announced: Vec::new(),
+            announces_refused: 0,
+            sealed: Vec::new(),
         }));
         let control_port = serve_control(stop.clone());
         let (video, audio) = (MediaPort::open(), MediaPort::open());
@@ -137,6 +143,18 @@ impl MockHost {
     #[allow(dead_code)]
     pub fn announced(&self) -> Vec<String> {
         self.state.lock().unwrap().announced.clone()
+    }
+
+    /// Refuses the next `times` ANNOUNCEs, as a Host whose encoder cannot do what they ask.
+    #[allow(dead_code)]
+    pub fn refuse_announces(&self, times: usize) {
+        self.state.lock().unwrap().announces_refused = times;
+    }
+
+    /// The encrypted RTSP messages so far: the sequence number and contents of each.
+    #[allow(dead_code)]
+    pub fn sealed(&self) -> Vec<(u32, Vec<u8>)> {
+        self.state.lock().unwrap().sealed.clone()
     }
 
     /// The requests so far, such as `/serverinfo`, in order.
@@ -270,7 +288,10 @@ fn serve_rtsp(state: Arc<Mutex<State>>, control_port: u16, video_port: u16, audi
             let sealed = match &key {
                 None => None,
                 Some(key) => match read_sealed(&mut stream, key) {
-                    Some(message) => Some(message),
+                    Some((seq, message)) => {
+                        state.lock().unwrap().sealed.push((seq, message.clone()));
+                        Some(message)
+                    }
                     None => {
                         if let Some(pending) = &mut state.lock().unwrap().pending {
                             pending.send(&mut stream, b"RTSP/1.0 400 BAD REQUEST\r\nCSeq: 0\r\n\r\n");
@@ -300,8 +321,14 @@ fn serve_rtsp(state: Arc<Mutex<State>>, control_port: u16, video_port: u16, audi
                 None => stream.read_exact(&mut body).unwrap(),
             }
             let method = head.split(' ').next().unwrap();
+            let mut status = "200 OK";
             if method == "ANNOUNCE" {
-                state.lock().unwrap().announced.push(String::from_utf8(body).unwrap());
+                let mut state = state.lock().unwrap();
+                state.announced.push(String::from_utf8(body).unwrap());
+                if state.announces_refused > 0 {
+                    state.announces_refused -= 1;
+                    status = "400 BAD REQUEST";
+                }
             }
             let port = if head.contains("streamid=control") {
                 control_port
@@ -319,7 +346,7 @@ fn serve_rtsp(state: Arc<Mutex<State>>, control_port: u16, video_port: u16, audi
                 _ => (String::new(), ""),
             };
             let cseq = header("CSeq").unwrap();
-            let reply = format!("RTSP/1.0 200 OK\r\nCSeq: {cseq}\r\n{extra}\r\n{body}");
+            let reply = format!("RTSP/1.0 {status}\r\nCSeq: {cseq}\r\n{extra}\r\n{body}");
             match &mut state.lock().unwrap().pending {
                 Some(pending) => {
                     pending.send(&mut stream, reply.as_bytes());

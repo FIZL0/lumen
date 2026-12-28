@@ -70,12 +70,12 @@ impl PendingSession {
     }
 }
 
-/// Reads one sealed message; `None` when it was sealed with another key.
-pub fn read_sealed(stream: &mut TcpStream, key: &AesKey) -> Option<Vec<u8>> {
+/// Reads one sealed message and its sequence number; `None` when it was sealed with another key.
+pub fn read_sealed(stream: &mut TcpStream, key: &AesKey) -> Option<(u32, Vec<u8>)> {
     let mut frame = vec![0; SEALED_HEADER_LEN];
     stream.read_exact(&mut frame).ok()?;
     let length = u32::from_be_bytes(frame[..4].try_into().unwrap()) & 0x7fff_ffff;
     frame.resize(SEALED_HEADER_LEN + length as usize, 0);
     stream.read_exact(&mut frame[SEALED_HEADER_LEN..]).ok()?;
-    open_rtsp(key, Origin::Client, &frame).ok().map(|(_, plain)| plain)
+    open_rtsp(key, Origin::Client, &frame).ok()
 }
