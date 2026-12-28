@@ -79,7 +79,7 @@ Run `scripts/iphone-check.sh [build|sign|host|phone|all]`. The default is `all`.
   this worktree). A Test host another worktree started is left running, and the step fails, naming that folder. It
   used to remove any such Test host: on 2026-12-21 it removed the one another task was using.
 - `phone`: takes the phone's lock through iFizBox's `tools/ui-15.sh` (read only; it starts go-ios's tunnel, the disk
-  image and WebDriverAgent). It uninstalls and installs lumen fresh, and accepts the Local Network prompt. Before it launches lumen, it starts
+  image and WebDriverAgent). It uninstalls and installs lumen fresh, and accepts the Local Network prompt, and again before the tap that connects if it came late. Before it launches lumen, it starts
   streaming the phone's device log over USB (`ios syslog`, go-ios). It launches lumen through WebDriverAgent's app
   launch, with `LUMEN_LOG` in lumen's environment (default `debug`). A tap on the icon cannot give that. If
   WebDriverAgent refuses, it launches lumen plainly, and lumen logs at warn. When the step ends, pass or fail, it keeps
