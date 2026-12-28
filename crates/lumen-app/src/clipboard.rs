@@ -5,7 +5,8 @@
 //! the Host, as the person may have copied something here; the window losing focus fetches the Host's text, as
 //! the person may have copied something there and is going to paste it here. A copy or cut key combo sent to the
 //! Host fetches too, a moment later, while the window still has focus: Wayland lets only the focused window set
-//! the clipboard, so there the fetch on focus loss comes too late. No polling.
+//! the clipboard, so there the fetch on focus loss comes too late. A text fetched too late is put here when the
+//! window gains focus again, unless the person copied something here meanwhile. No polling.
 //!
 //! * [`ClipboardSync`] decides what to send and what to take, with no IO, so the tests drive it with a fake
 //!   [`Clipboard`]. It never echoes a text back to the side it came from, skips texts over [`MAX_SYNC_BYTES`],
@@ -108,6 +109,13 @@ pub struct ClipboardSync {
     can_fetch: bool,
     /// The Host lets this Client set its clipboard (its permissions say so, until it answers 401).
     can_send: bool,
+    /// The local clipboard's text as last known: read when the window gained focus, or put there since.
+    last_local: Option<String>,
+    /// A Host text put on the local clipboard while the window had no focus, and not seen there since: Wayland
+    /// drops it. [`ClipboardSync::focus_gained`] puts it there again.
+    unplaced: Option<String>,
+    /// The window has focus, as far as this was told.
+    focused: bool,
     /// When the last copy or cut key combo asked for a fetch ([`ClipboardSync::key_sent`]).
     copy_fetch_at: Option<Instant>,
 }
@@ -119,6 +127,9 @@ impl ClipboardSync {
             last_synced: None,
             can_fetch: true,
             can_send: true,
+            last_local: None,
+            unplaced: None,
+            focused: false,
             copy_fetch_at: None,
         }
     }
@@ -144,15 +155,27 @@ impl ClipboardSync {
         self.mode == ClipboardMode::Sync && self.can_send
     }
 
-    /// The Stream started, or the window gained focus: send the local text unless the Host has it already.
+    /// The Stream started, or the window gained focus: send the local text unless the Host has it already. When
+    /// it is still the old text because the Host's newer one was dropped here, put the Host's here instead.
     pub fn focus_gained(&mut self, local: &mut dyn Clipboard) -> Option<HostRequest> {
+        self.focused = true;
         if !self.can_send() {
             return None;
         }
         let text = local.text().filter(|t| !t.is_empty())?;
-        if self.last_synced.as_deref() == Some(text.as_str()) {
+        let unplaced = self.unplaced.take();
+        if same_text(self.last_synced.as_deref(), &text) {
+            self.last_local = Some(text);
             return None;
         }
+        if let Some(host_text) = unplaced
+            && same_text(self.last_local.as_deref(), &text)
+        {
+            local.set_text(&host_text);
+            self.last_local = Some(host_text);
+            return None;
+        }
+        self.last_local = Some(text.clone());
         if text.len() > MAX_SYNC_BYTES {
             tracing::info!(
                 bytes = text.len(),
@@ -165,6 +188,7 @@ impl ClipboardSync {
 
     /// The window lost focus: fetch the Host's text.
     pub fn focus_lost(&mut self) -> Option<HostRequest> {
+        self.focused = false;
         self.can_fetch().then_some(HostRequest::Fetch)
     }
 
@@ -222,6 +246,14 @@ impl ClipboardSync {
         if local.text().as_deref() != Some(text.as_str()) {
             local.set_text(&text);
         }
+        // Without focus, only reading the same text back tells that it landed: Wayland may let such a window read
+        // the clipboard while it drops what that window sets.
+        if self.focused || same_text(local.text().as_deref(), &text) {
+            self.last_local = Some(text.clone());
+            self.unplaced = None;
+        } else {
+            self.unplaced = Some(text.clone());
+        }
         self.last_synced = Some(text);
     }
 
@@ -233,6 +265,12 @@ impl ClipboardSync {
             HostError::ClipboardRefused(ClipboardRefusal::NoPermission)
         )
     }
+}
+
+/// Whether `known` is `text`, line ends aside: a Windows Host's text has CRLF, and the Wayland clipboard reads it
+/// back with LF.
+fn same_text(known: Option<&str>, text: &str) -> bool {
+    known.is_some_and(|k| k == text || k.replace("\r\n", "\n") == text.replace("\r\n", "\n"))
 }
 
 /// Why Paste as typing typed nothing.
