@@ -260,6 +260,10 @@ Commands for `x86sim`:
 - `key 'shift+;'` leaves Shift stuck for later digits until lumen is restarted. Type the colon and the port on the Soft
   keyboard's number page.
 - Under heavy load, wait for the Host list before tapping. Check the state 10 s or more after a turn.
+- `launch --console --terminate-running-process --env LUMEN_LOG=info com.ryha.lumen` starts lumen with its log on
+  stdout. Send it to a file, and filter out `winit`.
+- A colon typed as `key 225 --down`, `key 51`, `key 225 --up` leaves later digits right (B120).
+- VideoToolbox in the Simulator refuses H.264 4:4:4 (OSStatus -8969). The real iPhone 15 Pro decodes it (B120).
 
 ## Gotchas
 

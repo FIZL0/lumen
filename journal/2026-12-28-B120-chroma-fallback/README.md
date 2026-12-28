@@ -6,7 +6,7 @@ stays open on the Host (/resume). The person does not have to do anything.
 ## Cause
 
 On a refusal, `crates/lumen-app/src/decode_feed.rs` only reset the decoder, made a new one, and asked the Host for
-IDR frames. Nothing told the Stream's session that this decoder can never decode this Stream. So it went on for
+IDR frames. Nothing told the Stream that this decoder can never decode this Stream. So it went on for
 ever with no picture. An `Unsupported` error from send did not even get a new decoder, only resets.
 
 Why B33's check missed it: B33 fixed the decoder name in the Stats overlay when FFmpeg falls back to software. Its
@@ -19,8 +19,8 @@ comes. No check had a decoder that refuses 4:4:4 with no fallback of its own. An
 - `crates/lumen-app/src/decode_feed.rs`: new `Fed::refused`. It is set when the decoder failed again after its
   reset and no picture ever came out since the Stream started.
 - `crates/lumen-app/src/session.rs`: the decode thread asks the session for 4:2:0 (enum `DecoderAsk`).
-  `run_with_fallback` takes the Stream down, remembers the codec in the new `Refused444` and runs the Stream
-  again. `stream_config` then asks for 4:2:0 for that codec. A 4:2:0 Stream never does this, so there is no loop.
+  On a refusal, `run_with_fallback` first waits until the first audio ping has left plus 150 ms (`PING_ARRIVES`).
+  Then it takes the Stream down, remembers the codec in the new `Refused444` and runs the Stream again. `stream_config` then asks for 4:2:0 for that codec. A 4:2:0 Stream never does this, so there is no loop.
   A decoder that showed a picture and then died still gets a new decoder at 4:4:4, as B20 made it.
   `Session::start_with_decoder` takes a function that makes the decoder, for tests. Ending the Stream and its app
   while it falls back now closes the app: `asked_to_stop` knows the app the first run started.
@@ -55,12 +55,32 @@ VideoToolbox is not asked for in 4:4:4.
   logged, as before.
 - The person's Colour setting is not changed. It still says 4:4:4 when able.
 
-## Live check on the iPhone 15 Pro
+## Live checks (2026-12-28)
 
-(pending)
+Three Live checks. Each used a temporary build that is not committed.
+
+- iPhone 15 Pro, temporary build that also asks for H.264 4:4:4, against the Test host with its software encoder.
+  `iphone-check` passed, but nothing was refused. The Host's log says "profile High 4:4:4 Predictive", and the phone
+  showed the right picture. So a real iPhone 15 Pro takes H.264 4:4:4. Its output is 4:2:0 (NV12), so nothing is
+  gained. The refusal (-8969) in B106's journal was seen in the Simulator only. The comment in `session.rs` is about
+  VideoToolbox in general, and is left as it is.
+- Linux, temporary build that treats every 4:4:4 Stream as refused, against the Test host (Sunshine). The fallback
+  worked, but the /resume took 10 s. Cause: lumen sends the first audio ping 250 ms after the start
+  (`AUDIO_PING_DELAY`, B80), and left before it. Sunshine waits for that ping until its "Initial Ping Timeout"
+  (10 s), and answers no /resume before that. Fix in `session.rs`: see "What changed". After the fix, the second
+  request came 2.4 s after the first. The fake Host has no such wait, so no unit test shows this.
+- iOS Simulator (iPhone 18 Pro, iOS 27.2), the same temporary H.264 4:4:4 build: a real refusal. The log has
+  "VideoToolbox decode failed: OSStatus -8969 again after a reset", then "starting it again at 4:2:0", and the
+  desktop appeared. 2.4 s from the first request to the second. `simulator.log` (lumen's lines) and
+  `simulator-420.png` are in this folder.
+
+State put back: the Simulator device is deleted, and the Test host is removed.
+
+Left over: the iPhone 15 Pro keeps the temporary H.264 4:4:4 build, because other tasks held the phone. It streams
+normally, and the next `scripts/iphone-check.sh` installs lumen fresh.
 
 ## Not verified
 
 - A Mac: mba does not answer ssh.
-- Older iPhones and iPads that refuse HEVC 4:4:4.
-- The fallback on a real Apollo or Sunshine Host other than the Test host.
+- An older iPhone or iPad that refuses HEVC 4:4:4. The refusal was tested with H.264 in the Simulator.
+- An Apollo Host.

@@ -1,0 +1,11 @@
+2026-12-28T11:59:44.816130Z  INFO lumen_app::shell::stream: setting up the Stream width=2622 height=1476 fps=60 screen_millihertz=60000 rotation=None
+2026-12-28T11:59:44.901987Z  INFO lumen_app::session: asking the Host for the video codec=H.264 chroma="4:4:4"
+2026-12-28T11:59:44.914941Z  INFO lumen_app::session: video packets remote=false packet_size=1392
+2026-12-28T11:59:45.063526Z  WARN lumen_app::decode_feed: decode: decoder error: VideoToolbox decode failed: OSStatus -8969 again after a reset; making a new decoder
+2026-12-28T11:59:45.066223Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-28T11:59:45.350351Z  INFO lumen_app::session: Stream ended frames_decoded=0 audio_packets=0
+2026-12-28T11:59:45.351243Z  WARN lumen_app::session: this device's decoder cannot decode the 4:4:4 Stream; starting it again at 4:2:0 codec=H.264
+2026-12-28T11:59:47.299491Z  INFO lumen_app::session: asking the Host for the video codec=H.264 chroma="4:2:0"
+2026-12-28T11:59:47.301602Z  INFO lumen_app::session: video packets remote=false packet_size=1392
+2026-12-28T11:59:47.304546Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-28T11:59:49.560273Z  INFO lumen_app::session: first audio packet from the Host

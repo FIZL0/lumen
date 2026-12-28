@@ -519,6 +519,9 @@ async fn cancel_once(client: &HostClient) {
     let _ = tokio::time::timeout(Duration::from_secs(1), client.cancel()).await;
 }
 
+/// Time for the first audio ping to leave and reach the Host, before a Stream the decoder refused is taken down.
+const PING_ARRIVES: Duration = Duration::from_millis(150);
+
 /// What the decode thread asks of the session.
 enum DecoderAsk {
     /// The decoder lost its reference frames: an IDR frame.
@@ -643,6 +646,7 @@ async fn run(
     let audio = udp_to((ip, setup.audio_port).into())
         .await
         .map_err(|e| format!("audio socket: {e}"))?;
+    let audio_started = tokio::time::Instant::now();
     let audio = start_audio(
         audio,
         audio_key,
@@ -772,6 +776,10 @@ async fn run(
                 }
                 DecoderAsk::Yuv420 => {
                     refused_444 = true;
+                    // Sunshine waits 10 s for a session's first audio ping even when the Client has left, and
+                    // answers no `/resume` until then: leave only after that ping.
+                    let pinged = lumen_proto::audio::AUDIO_PING_DELAY + PING_ARRIVES;
+                    tokio::time::sleep_until(audio_started + pinged).await;
                     break Ok(());
                 }
             },
