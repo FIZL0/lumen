@@ -310,7 +310,7 @@ impl LumenApp {
         let proxy = self.proxy.clone();
         self.runtime.spawn(async move {
             let result = hosts::wake_host(&row).await;
-            let _ = proxy.send_event(UserEvent::Woke(row.name, result));
+            let _ = proxy.send_event(UserEvent::Woke(row.unique_id, row.name, result));
         });
     }
 
@@ -422,14 +422,17 @@ impl LumenApp {
         self.redraw();
     }
 
-    /// Wake was sent, or could not be.
-    pub(super) fn on_woke(&mut self, name: String, result: Result<usize, String>) {
-        let row = self.rows.iter().find(|r| r.name == name);
-        let then = self
-            .look_again
-            .after_wake(row.map_or("", |r| r.unique_id.as_str()));
+    /// Wake was sent, or could not be. Once sent, lumen looks for the Host until it answers.
+    pub(super) fn on_woke(&mut self, unique_id: &str, name: String, result: Result<usize, String>) {
         self.hosts_screen.message = Some(match result {
-            Ok(_) => format!("Wake sent to {name} ({}). {then}", hosts::WAKE_LAN_ONLY),
+            Ok(_) => {
+                let next = self.look_again.on_wake_sent(unique_id);
+                self.look_next(next);
+                format!(
+                    "Wake sent to {name} ({}). It shows as on here once it has started.",
+                    hosts::WAKE_LAN_ONLY
+                )
+            }
             Err(e) => format!("Could not wake {name}: {e}"),
         });
         self.redraw();

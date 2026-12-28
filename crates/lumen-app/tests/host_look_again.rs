@@ -115,8 +115,6 @@ async fn a_host_lost_during_a_stream_and_back_again_shows_online_by_itself() {
     for _ in 0..10 {
         let (row, next) = look(&config, &mut look_again).await;
         assert!(row.offers_wake(), "the Host is off");
-        let after_wake = look_again.after_wake(&row.unique_id);
-        assert!(!after_wake.contains("Look again"), "{after_wake}");
         assert_eq!(next, Next::Later, "lumen stopped looking for the lost Host");
         assert_eq!(look_again.on_wait_ended(true, false), Next::Now);
     }
@@ -147,6 +145,32 @@ async fn a_host_gone_after_the_person_ended_the_stream_shows_online_by_itself_on
     let _host = MockHost::start(port).await;
     let (row, next) = look(&config, &mut look_again).await;
     assert!(row.online, "the Host is back and its row says Offline");
+    assert_eq!(next, Next::Stop, "nothing is left to look for");
+}
+
+/// T161: the Host was off when lumen opened, so no Stream was lost, and the person pressed Wake.
+#[tokio::test]
+async fn a_woken_host_shows_online_by_itself_once_started() {
+    let host = MockHost::start(0).await;
+    let config = paired_with(host.port);
+    let port = host.stop().await;
+    let mut look_again = desktop();
+    let (row, next) = look(&config, &mut look_again).await;
+    assert!(row.offers_wake(), "the Host is off");
+    assert_eq!(next, Next::Stop);
+
+    assert_eq!(look_again.on_wake_sent(&row.unique_id), Next::Later);
+    for _ in 0..10 {
+        assert_eq!(look_again.on_wait_ended(true, false), Next::Now);
+        let (row, next) = look(&config, &mut look_again).await;
+        assert!(row.offers_wake(), "the Host still starts");
+        assert_eq!(next, Next::Later, "lumen stopped looking for the Host");
+    }
+
+    let _host = MockHost::start(port).await;
+    assert_eq!(look_again.on_wait_ended(true, false), Next::Now);
+    let (row, next) = look(&config, &mut look_again).await;
+    assert!(row.online, "the Host started and its row says Offline");
     assert_eq!(next, Next::Stop, "nothing is left to look for");
 }
 

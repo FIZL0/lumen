@@ -399,6 +399,15 @@ Xwayland. The X display's name is in `$XDG_RUNTIME_DIR/lumen-app-user/x11-displa
 `LUMEN_LOG=debug`, the clipboard requests go to `target/app-user/lumen.log`. Verified on 2026-12-25 (T137) with
 `start` and `start apollo`, not with `start fresh`. See journal/2026-12-25-T137-host-copy-on-x11/README.md.
 
+### Wake with a simulated sleeping computer (`scripts/wake-check.sh`)
+
+`scripts/wake-check.sh` (T161, 2026-12-26) starts lumen with `scripts/app-user.sh` and gives its network namespace a
+virtual LAN: a veth pair whose far end is a sleeping computer's network card, with the saved MAC and no IP address
+(`scripts/wake-check/sleeping_nic.py`). The Test host starts only after that card got the magic packet, and after
+`BOOT_SECONDS` (default 20). It checks a Wake from an offline row, a restart during a Stream, and a Wake after a lost
+Stream: the row must turn online with nothing pressed. Output goes to `target/wake-check/`. Not covered: a real network
+card, firmware and an operating system that sleep and wake. With T161's fix all three cases pass; on main before it, the Wake case failed (the row stayed Offline until Look again).
+
 ## Limits
 
 - No `/dev/uinput` is passed into the container, on purpose. Uinput devices would appear on this machine's real
