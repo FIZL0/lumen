@@ -127,6 +127,12 @@ impl MockHost {
         self.state.lock().unwrap().pending = Some(PendingSession::new(hold));
     }
 
+    /// Lets go of the held session just after ignoring the next `/launch` or `/resume`.
+    #[allow(dead_code)]
+    pub fn let_go_at_next_request(&self) {
+        self.state.lock().unwrap().pending.as_mut().unwrap().lets_go_at_next = true;
+    }
+
     /// The Streams the Client set up so far: the body of each ANNOUNCE.
     #[allow(dead_code)]
     pub fn announced(&self) -> Vec<String> {

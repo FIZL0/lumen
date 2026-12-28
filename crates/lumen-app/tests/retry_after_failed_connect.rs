@@ -90,6 +90,17 @@ async fn a_second_try_works_once_the_host_lets_go_of_the_first() {
     assert_eq!(asked[4..], ["/serverinfo", "/launch", "/resume"]);
 }
 
+/// Between the ignored `/launch` and the first RTSP message.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_try_works_when_the_host_lets_go_at_once() {
+    let host = host_after_a_failed_connect(Duration::from_secs(60)).await;
+    host.let_go_at_next_request();
+    let (_session, mut events) = start(&host, CodecChoice::H264, ChromaChoice::Yuv420);
+    let event = next(&mut events).await;
+    assert!(matches!(event, SessionEvent::Started { .. }), "got {event:?}");
+    assert_eq!(host.paths()[4..], ["/serverinfo", "/launch", "/resume"]);
+}
+
 /// The held session is no refusal of 4:4:4.
 #[cfg(not(target_os = "macos"))]
 #[tokio::test(flavor = "multi_thread")]

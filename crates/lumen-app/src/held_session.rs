@@ -25,6 +25,8 @@ pub enum Again {
 pub struct HeldSession {
     /// When the Host was first found to hold an earlier session.
     since: Option<Instant>,
+    /// The Host closed the first connection unread, and was sent a `/resume` for it.
+    resumed_at_once: bool,
 }
 
 impl HeldSession {
@@ -35,6 +37,11 @@ impl HeldSession {
 
     /// What to do about this error; `None` when it has nothing to do with a held session, or the wait is over.
     pub fn after(&mut self, error: &RtspError, now: Instant) -> Option<Again> {
+        if self.since.is_none() && !self.resumed_at_once && closed_unread(error) {
+            // It let go just after it ignored this connect's `/launch`. Once only: another cause stays an error.
+            self.resumed_at_once = true;
+            return Some(Again::Resume);
+        }
         let again = match error {
             RtspError::Decrypt => Again::Rtsp,
             // Without a session the Host closes the connection unread.
@@ -47,6 +54,13 @@ impl HeldSession {
         });
         (now.duration_since(since) < LETS_GO_WITHIN).then_some(again)
     }
+}
+
+/// The Host closed the connection of the first RTSP message without an answer.
+fn closed_unread(error: &RtspError) -> bool {
+    use std::io::ErrorKind::{BrokenPipe, ConnectionReset, UnexpectedEof};
+    matches!(error, RtspError::Io { step: "OPTIONS", source }
+        if matches!(source.kind(), BrokenPipe | ConnectionReset | UnexpectedEof))
 }
 
 #[cfg(test)]
@@ -67,6 +81,13 @@ mod tests {
     }
 
     #[test]
+    fn a_session_let_go_before_the_first_message_is_resumed_once() {
+        let (mut held, now) = (HeldSession::default(), Instant::now());
+        assert_eq!(held.after(&closed(), now), Some(Again::Resume));
+        assert_eq!(held.after(&closed(), now), None);
+    }
+
+    #[test]
     fn the_wait_ends() {
         let (mut held, start) = (HeldSession::default(), Instant::now());
         held.after(&RtspError::Decrypt, start);
@@ -77,7 +98,8 @@ mod tests {
     #[test]
     fn other_errors_are_not_waited_for() {
         let mut held = HeldSession::default();
-        assert_eq!(held.after(&closed(), Instant::now()), None);
+        let away = RtspError::Io { step: "OPTIONS", source: std::io::ErrorKind::ConnectionRefused.into() };
+        assert_eq!(held.after(&away, Instant::now()), None);
         let refused = RtspError::Status { step: "ANNOUNCE", code: 503 };
         assert_eq!(held.after(&refused, Instant::now()), None);
     }

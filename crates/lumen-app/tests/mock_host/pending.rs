@@ -22,16 +22,21 @@ struct Session {
 pub struct PendingSession {
     hold: Duration,
     session: Option<Session>,
+    /// The Host lets go of its session right after it ignored the next request.
+    pub lets_go_at_next: bool,
 }
 
 impl PendingSession {
     pub fn new(hold: Duration) -> Self {
-        PendingSession { hold, session: None }
+        PendingSession { hold, session: None, lets_go_at_next: false }
     }
 
     /// The Host took a `/launch` or `/resume` with this query.
     pub fn raise(&mut self, target: &str) {
         if self.current().is_some() {
+            if std::mem::take(&mut self.lets_go_at_next) {
+                self.session = None;
+            }
             return;
         }
         let hex = target.split(['?', '&']).find_map(|p| p.strip_prefix("rikey=")).unwrap();

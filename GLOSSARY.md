@@ -516,3 +516,10 @@ _Said_: remember the window size
 _On screen_: (none)
 _In code_: window_state, WindowState, WindowMemory, window.toml
 _Avoid_: window geometry, session restore
+
+**Held session**:
+The session of a connect that never became a Stream, which the Host keeps for about 10 s; it takes no new one meanwhile, so the next connect waits
+_Said_: the Host keeps the first try's session
+_On screen_: (none)
+_In code_: held_session, HeldSession
+_Avoid_: stale session, zombie session
