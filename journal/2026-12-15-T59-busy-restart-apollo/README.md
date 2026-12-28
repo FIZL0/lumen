@@ -87,7 +87,7 @@ Picture: `busy-restart.png` (left to right, top to bottom: before, frozen, messa
 
 ### Check 2: App row (F77)
 
-Host details' App drop-down listed Desktop (default), Steam Big Picture and Virtual Display (`app-list.png`). Apollo's `apps.json` holds Desktop and Steam Big Picture; Virtual Display is Apollo's built-in app. Steam Big Picture was chosen and Connect pressed. Apollo's log says `Spawning [steam://open/bigpicture]` and `Session resuming for app [Steam Big Picture]`, where the earlier Streams said `app [Desktop]`. The Stream's picture came.
+Host details' App drop-down listed Desktop (default), Steam Big Picture and Virtual Display (`app-list.png`). Apollo's `apps.json` holds Desktop and Steam Big Picture; Virtual Display is Apollo's built-in app. Steam Big Picture was chosen and Connect pressed. Apollo's log says `Spawning [steam://open/bigpicture]` and `Session resuming for app [Steam Big Picture]`, where the earlier Streams said `app [Desktop]`. The Stream's picture came. The log lines of the whole session are in `apollo-log.txt` (the VM's clock is 8 hours behind UTC, but for the first three lines).
 
 ### Afterwards
 
