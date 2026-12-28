@@ -554,7 +554,7 @@ Disable-PnpDevice -InstanceId 'ROOT\DISPLAY\0000' -Confirm:$false
 Start-Service ApolloService
 ```
 
-Check it with serverinfo over HTTPS (port 27984) as a paired Client, with the Client's certificate and key, and `?uniqueid=` set to any id. `VirtualDisplayDriverReady` should say false after about 12 s. The Client needs action permissions, or Apollo always says true. Put it back with `Enable-PnpDevice` in place of `Disable-PnpDevice`, restart ApolloService, and check that it says true again. The device must be put back before `scripts/apollo-host/down.sh`.
+Check it with serverinfo over HTTPS (port 27984) as a paired Client, with the Client's certificate and key, and `?uniqueid=` set to any id. `VirtualDisplayDriverReady` should say false after about 12 s. The Client needs action permissions: without them Apollo always says true (read in its source, not tried). Put it back with `Enable-PnpDevice` in place of `Disable-PnpDevice`, restart ApolloService, and check that it says true again. Do this before `scripts/apollo-host/down.sh`: the VM's disk is kept, so the next task would find the driver still disabled.
 
 ## Optional: Apollo in the `windows-vm` container (verified for pairing, clipboard and a decoded Stream only)
 

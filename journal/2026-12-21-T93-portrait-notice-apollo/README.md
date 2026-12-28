@@ -19,7 +19,7 @@ is not ready. Check it in Apollo."
   said true.
 - serverinfo was asked as a paired Client over HTTPS (port 27984) with the Client's certificate and key
   (cfg/lumen/identity under $XDG_RUNTIME_DIR/lumen-app-user while app-user runs), and `?uniqueid=0123456789ABCDEF`.
-  The Client had Permission 119480064 (all). Apollo always says true to a Client with no action permission.
+  The Client had Permission 119480064 (all). By its source, Apollo always says true to a Client with no action permission (not tried).
 
 ## Results
 
@@ -35,7 +35,8 @@ Times are UTC. Screenshots were about 0.33 s apart, so the times are that exact.
 | Control | Driver enabled again. Same as case 4 | Asked for 608x1080, a tall desktop. No new notice line in the log. PASS |
 
 journal/2026-12-21-T93-portrait-notice-apollo/lumen.log has the session's set-up, notice, start, end, /launch
-and /cancel lines; the rest of the log is left out.
+and /cancel lines; the rest of the log is left out. The notice's place in every screenshot of cases 1 and 2 is
+in case-1-timeline.jpg and case-2-timeline.jpg, in the same folder.
 
 ## What went wrong
 
