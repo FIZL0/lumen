@@ -11,7 +11,7 @@ B110 checked the resize path on the desktop. T177 runs the same check on a real 
 - iPhone 15 Pro, app built from this branch.
 - Apollo test host: Apollo 0.4.6 in `windows-vm`, Virtual display Default (on).
 - Streaming app "T177 Notepad" (`C:\Windows\System32\notepad.exe`), added through Apollo's web API, picked in Host details' App row.
-- Stream over the desktop's LAN address (`APOLLO_HOST_BIND`). First Stream from a phone over a LAN address: Pairing and video work.
+- Stream over the desktop's LAN address (`APOLLO_HOST_BIND`). First Stream from the Apollo test host to a phone over that address: Pairing and video work.
 
 ## Result
 
@@ -44,4 +44,3 @@ Someone had put memory and CPU limits on `windows-vm`. `up.sh` refused to recrea
 - Starting sideways and turning upright.
 - Unsaved text in the app: only that the process stayed.
 - Sound over the LAN address.
-</content>
