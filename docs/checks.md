@@ -95,7 +95,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Clipboard sync on the iPhone (UIPasteboard) during a Stream, both ways (F12; needs the iPhone rig as well as Apollo. Sunshine has no clipboard, so T56 could not run it).
 - Touch passthrough from the iPhone: the Host gets touch packets, not mouse packets (F49; needs the iPhone rig as well as a Host that takes touch. The Test host takes none, so T56 saw it fall back to Direct touch).
 - One-time PIN pairing from the iPhone: T56 checked the form with the Soft keyboard; the pairing itself needs Apollo. Against Sunshine, the form waits with no end (F46).
-- Pair with Apollo's one-time PIN (T52 queued, after T46).
+- Pair with Apollo's one-time PIN: Done (T52, 2026-12-28). Journal: journal/2026-12-14-T52-apollo-otp-live-check/README.md; the PIN came from scripts/apollo-host/otp.sh.
 - A Host's own Virtual display setting (F48).
 - The busy-computer restart against Apollo: the "too busy" message shows long enough to read and the Stream comes back (B21; the Test host run is T57's, see below).
 - A Host command from the cheat sheet and the Edge menu: the Host's commands are listed and choosing one runs it (F59; T58, which needs the server command permission on the Client, set in Apollo's web page).
