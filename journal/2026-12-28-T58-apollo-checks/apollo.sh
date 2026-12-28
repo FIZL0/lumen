@@ -28,7 +28,10 @@ case "$1" in
     shift
     vm 'type C:\lumen-t58\sunshine.conf' | tr -d '\r' >"$tmp/sunshine.conf"
     printf '\n' >>"$tmp/sunshine.conf"
-    for l in "$@"; do printf '%s\n' "$l" >>"$tmp/sunshine.conf"; done
+    for l in "$@"; do # in place of the line with the same key
+      grep -v "^${l%% *} = " "$tmp/sunshine.conf" >"$tmp/kept" || true
+      { cat "$tmp/kept"; printf '%s\n' "$l"; } >"$tmp/sunshine.conf"
+    done
     put "$tmp/sunshine.conf" C:/lumen-t58/new.conf
     vm "copy /y C:\\lumen-t58\\new.conf \"$conf\"" >/dev/null
     restart ;;
