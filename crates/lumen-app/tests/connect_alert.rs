@@ -1,10 +1,17 @@
 //! B122: the alert of a failed connect says in plain words what is wrong and what to do; the log keeps the technical
 //! reason (`connect_failed` in src/shell/host_list.rs).
+#![cfg(not(any(target_os = "ios", target_os = "android")))]
 
+// Only the mock's refusals are used here.
+#[allow(dead_code)]
+mod mock_host;
+
+use lumen_app::launch_or_resume::launch_or_resume;
 use lumen_app::shell::connecting::Connect;
 use lumen_app::shell::phone_shots::{moving_context, painted};
-use lumen_proto::http::{HostClient, HostError, UniqueId};
+use lumen_proto::http::{HostClient, HostError, LaunchRequest, UniqueId};
 use lumen_proto::rtsp::{RtspError, VideoCodec};
+use mock_host::{Info, MockHost};
 
 /// Every text of the alert for a connect that failed with `why`.
 fn alert(why: &str) -> Vec<String> {
@@ -67,6 +74,41 @@ fn a_codec_the_computer_lacks_is_one_to_change_in_settings() {
             &format!("RTSP: {}", RtspError::CodecUnsupported(codec)),
             &format!("The computer does not offer {name}. Set Codec to Auto in Settings."),
         );
+    }
+}
+
+/// Why a start of the Stream fails on a mock Host that refuses it with this; `running`: the app that runs there.
+async fn refused_start(code: u32, message: &'static str, running: Option<u32>) -> String {
+    let host = MockHost::start(&[Info::Free], running.is_some());
+    host.refuse_start(code, message);
+    let request = LaunchRequest::new(1, 640, 480, 30, lumen_crypto::AesKey::from_bytes([7; 16]), 1);
+    launch_or_resume(&host.connected.client, &request, running).await.unwrap_err()
+}
+
+/// F88: Apollo lets a newly paired Client that is not its first one only list apps and view.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_that_may_not_start_a_stream_is_one_to_allow_on_apollos_web_page() {
+    for (running, request) in [(None, "launch: "), (Some(1), "resume: ")] {
+        let why = refused_start(403, "Permission denied", running).await;
+        assert!(why.starts_with(request), "{why}");
+        assert_says(
+            &why,
+            "The computer has not allowed this device to start a Stream. On Apollo's web page, open PIN, edit this \
+             device, turn on Launch Apps and save.",
+        );
+    }
+}
+
+/// Launch Apps would not help with these, Apollo's other 403 among them.
+#[tokio::test(flavor = "multi_thread")]
+async fn other_refusals_keep_their_words() {
+    for (code, message) in [
+        (403, "Encryption is mandatory for this host but unsupported by the client"),
+        (503, "Failed to start the specified application"),
+    ] {
+        let why = refused_start(code, message, None).await;
+        assert_eq!(why, format!("launch: the Host refused the request: {code} {message}"));
+        assert!(alert(&why).contains(&why));
     }
 }
 

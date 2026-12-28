@@ -47,6 +47,8 @@ struct State {
     app_running: bool,
     /// How many more `/cancel` requests it refuses.
     cancels_refused: usize,
+    /// Set: the code and message it refuses every `/launch` and `/resume` with.
+    start_refused: Option<(u32, &'static str)>,
     /// The path of each request, in order.
     paths: Vec<String>,
     /// Set: RTSP is encrypted, and only for the pending session.
@@ -80,6 +82,7 @@ impl MockHost {
             info: info.iter().copied().collect(),
             app_running,
             cancels_refused: 0,
+            start_refused: None,
             paths: Vec::new(),
             pending: None,
             announced: Vec::new(),
@@ -125,6 +128,12 @@ impl MockHost {
     #[allow(dead_code)]
     pub fn refuse_cancels(&self, times: usize) {
         self.state.lock().unwrap().cancels_refused = times;
+    }
+
+    /// Refuses every `/launch` and `/resume` from now on, as Apollo does for a Client that may not start a Stream.
+    #[allow(dead_code)]
+    pub fn refuse_start(&self, code: u32, message: &'static str) {
+        self.state.lock().unwrap().start_refused = Some((code, message));
     }
 
     /// Encrypts RTSP, and keeps a session whose Stream never came for `hold`, ignoring later ones meanwhile.
@@ -211,7 +220,7 @@ fn serve_https(tcp: TcpStream, tls: Arc<rustls::ServerConfig>, state: &Mutex<Sta
     };
     let target = head.split(' ').nth(1).unwrap();
     let path = target.split('?').next().unwrap().to_string();
-    let (info, app_running, cancel_refused, scheme) = {
+    let (info, app_running, cancel_refused, start_refused, scheme) = {
         let mut state = state.lock().unwrap();
         state.paths.push(path.clone());
         let info = match path.as_str() {
@@ -220,18 +229,20 @@ fn serve_https(tcp: TcpStream, tls: Arc<rustls::ServerConfig>, state: &Mutex<Sta
         };
         let app_running = state.app_running;
         let cancel_refused = path == "/cancel" && state.cancels_refused > 0;
+        let start_refused = state.start_refused.filter(|_| path == "/launch" || path == "/resume");
         match path.as_str() {
-            "/launch" => state.app_running = true,
+            "/launch" if start_refused.is_none() => state.app_running = true,
             "/cancel" if cancel_refused => state.cancels_refused -= 1,
             "/cancel" => state.app_running = false,
             _ => {}
         }
-        let taken = path == "/launch" && !app_running || path == "/resume" && app_running;
+        let fits = path == "/launch" && !app_running || path == "/resume" && app_running;
+        let taken = fits && start_refused.is_none();
         if let (true, Some(pending)) = (taken, &mut state.pending) {
             pending.raise(target);
         }
         let scheme = if state.pending.is_some() { "rtspenc" } else { "rtsp" };
-        (info.unwrap(), app_running, cancel_refused, scheme)
+        (info.unwrap(), app_running, cancel_refused, start_refused, scheme)
     };
     let refused = |code: u32, why: &str| {
         format!(r#"<root status_code="{code}" status_message="{why}"><resume>0</resume></root>"#)
@@ -242,6 +253,7 @@ fn serve_https(tcp: TcpStream, tls: Arc<rustls::ServerConfig>, state: &Mutex<Sta
         )
     };
     let xml = match (path.as_str(), info) {
+        _ if start_refused.is_some() => start_refused.map(|(code, why)| refused(code, why)).unwrap(),
         ("/serverinfo", Info::Silent) => {
             // Until the Client gives up and closes the connection.
             let _ = stream.read(&mut [0]);
