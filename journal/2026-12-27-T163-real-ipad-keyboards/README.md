@@ -3,7 +3,7 @@
 ## Result
 
 No real iPad was checked: none was within reach, so the real check is asked of a person (CONFIRM). In the iPad mini
-Simulator (0.4.1), the whole check ran again. Everything passed except one new bug: with the Soft keyboard undocked and
+Simulator (0.4.1), the whole check ran again. Everything passed, with Undock's 2 s not measured, except one new bug: with the Soft keyboard undocked and
 lumen's window smaller than the screen, the Keyboard toolbar stays behind the keyboard (B111). B112 is a squashed picture
 after a corner resize, seen twice in the Simulator.
 
@@ -11,7 +11,8 @@ after a corner resize, seen twice in the Simulator.
 
 - This desktop's USB and go-ios: only the iPhone 15 Pro.
 - The other desktop (ssh works) and the NAS (ssh works): no Apple USB device.
-- The Mac and the T490: ssh timed out, so they were not looked at.
+- The Mac and the T490: ssh timed out, again at the end, so they were not looked at.
+- The Windows VM is only for Apollo checks (AGENTS.md), so it was not started.
 - The tailnet: iPhones, no iPad.
 - mDNS now shows only two Apple TVs and no iPad (T153 and T154 saw one).
 - The iPhone 15 Pro was held by another project. A hardware keyboard on it is T157's.
@@ -69,6 +70,7 @@ Use 0.4.1 or later, with lumen full screen, and a terminal open on the computer.
 
 - Everything on a real iPad.
 - Undock's 2 s at normal load.
+- Split turned sideways with lumen full screen in this run (B97 passed it).
 - Esc tapped with the keyboard undocked in this run.
 - The cause of B111 is not proven by a fix.
 - Whether B112 happens on a real iPad.
