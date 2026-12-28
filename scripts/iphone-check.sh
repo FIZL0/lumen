@@ -291,6 +291,17 @@ alert_accept() {
   wda -X POST -H 'Content-Type: application/json' -d '{"name":"Allow"}' \
     "http://127.0.0.1:8100/session/$sid/alert/accept" >/dev/null || true
 }
+# local_network_accept: accept iOS's Local Network prompt if it is up; fails when it is not. It comes seconds after
+# the launch, or only later (T182). Any other alert is left up, for the screenshots to show.
+local_network_accept() {
+  local sid
+  sid="$(wda_sid)" || return 1
+  [ -n "$sid" ] || return 1
+  wda "http://127.0.0.1:8100/session/$sid/alert/text" | grep -qi 'local network' || return 1
+  say "accepting the Local Network prompt"
+  alert_accept
+  sleep 1  # it fades out
+}
 # launch_logged: start lumen with LUMEN_LOG (default debug) in its environment, which a tap on its icon
 # cannot give, through WebDriverAgent's app launch; ui-15.sh's own launch only brings the app forward.
 launch_logged() {
@@ -403,7 +414,11 @@ phone() {
   wait_word Paired >/dev/null  # "Paired with lumen-test-host"
   # The new Host's row is online right after Pairing, under My computers: a tap on its name connects.
   # The second "lumen-test-host": the first is in the "Paired with lumen-test-host" message above the list.
+  # A late Local Network prompt covers the list and would take the tap: accept it before looking, and again if it
+  # came while looking.
+  local_network_accept || true
   xy="$(wait_word lumen-test-host 2)"
+  if local_network_accept; then xy="$(wait_word lumen-test-host 2)"; fi
   shot 04-paired
 
   say "streaming the desktop for 10 s"
