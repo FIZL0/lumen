@@ -93,3 +93,27 @@ fn hosts_that_take_the_size_on_resume_keep_every_app_and_say_nothing() {
         }
     }
 }
+
+/// Apollo makes a Virtual display for its built-in app whatever lumen's own setting says (B114). Desktop with the
+/// setting off is on the Host's own display, which takes the size on `/resume`.
+#[test]
+fn apollos_virtual_display_app_relaunches_with_the_setting_off_too() {
+    let mut built_in = app(9, "Virtual Display");
+    built_in.uuid = Some("8902CB19-674A-403D-A587-41B092E900BA".into());
+    let change = SizeChange::choose(HostKind::Apollo, false, &built_in, Some(9));
+    assert_eq!(change, SizeChange::Relaunch);
+    assert_eq!(change.notice(&built_in, Some(9)), None);
+
+    // Another app runs, so what the Stream asked for says nothing about the display.
+    for running in [Some(42), None] {
+        let change = SizeChange::choose(HostKind::Apollo, false, &built_in, running);
+        assert_eq!(change, SizeChange::Resume, "{running:?}");
+    }
+    let desktop = app(1, "Desktop");
+    let change = SizeChange::choose(HostKind::Apollo, false, &desktop, Some(1));
+    assert_eq!(change, SizeChange::Resume);
+    // An app of the person's with the same name is not the built-in one.
+    let same_name = app(10, "Virtual Display");
+    let change = SizeChange::choose(HostKind::Apollo, false, &same_name, Some(10));
+    assert_eq!(change, SizeChange::Resume);
+}
