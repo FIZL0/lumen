@@ -49,7 +49,7 @@ description = "The MacBook Air (M3, ssh mba, over Tailscale), driven over ssh wi
 # The Apollo test host: Apollo in this desktop's windows-vm (the person lifted the windows-vm ban for it, T116),
 # started by scripts/apollo-host/up.sh and stopped by down.sh. A task takes it with `--needs apollo`. A stopped VM
 # counts as free: the task runs up.sh itself, and down.sh when it is done.
-# Check: 0 free (line 1 says when it is stopped), 69 missing (line 1 = why: never set up, no container, no answer).
+# Check: 0 free (line 1 says when it is stopped), 69 missing (line 1 = why: never set up, no container, paused, no answer).
 [run.tools.apollo]
 check = "scripts/apollo-host/tool.sh"
 label = "Apollo test host"

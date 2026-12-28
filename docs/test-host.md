@@ -510,7 +510,7 @@ examples wait up to 10 s for the grant after a fresh Pairing and retry the launc
 Shared tool: `[run.tools.apollo]` in `runner.toml`. `scripts/apollo-host/tool.sh` exits 0 (free) when serverinfo
 answers, and also when the test host is set up but `windows-vm` is stopped: its first line is then
 `free (stopped: run scripts/apollo-host/up.sh)`. It exits 69 (missing), with the reason on its first line, when the
-test host was never set up, the `windows-vm` container is gone, or the container runs but Apollo does not answer.
+test host was never set up, the `windows-vm` container is gone or paused, or it runs but Apollo does not answer.
 It only reads and never starts the VM. A task takes it with `--needs apollo`, runs `up.sh` itself, and `down.sh`
 when it is done.
 
