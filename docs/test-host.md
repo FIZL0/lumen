@@ -421,7 +421,9 @@ refuses the sends, and brings it back: 2 s (the same Stream goes on), 8 s with t
 notice, then the Stream again), and 6 s back with another address (the Stream comes back). After each one the Host's
 desktop colour must show in lumen's window. Output goes to `target/network-drop-check/`. Not covered: a real network
 card and driver, other systems than Linux, and an outage longer than about 34 s. Exit status 2 means the
-Test host crashed or hung, which voids the run: run it again. Passed 2026-12-28 (T165), 8 runs in a row.
+Test host crashed or hung, or did not answer the first connect, which voids the run: run it again. When no first Stream
+starts, the script prints lumen's logged reason and keeps that run's logs and a screenshot in
+`target/network-drop-check/no-stream-DATE-TIME/` (B117). Passed 2026-12-28 (T165), 8 runs in a row.
 
 ## Limits
 
