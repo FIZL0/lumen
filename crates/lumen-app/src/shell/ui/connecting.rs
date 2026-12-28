@@ -272,7 +272,7 @@ mod shot {
                         connect.fail("The Host did not answer in time.".into());
                     }
                     let picture = draw_as(&gpu, size, insets, theme, 2.0, &vec![vec![]; 4], |ui| {
-                        list.show_behind(ui, &rows);
+                        list.show_behind(ui, &rows, &Settings::default());
                         connect.show(ui);
                         transition::end_frame(ui.ctx());
                     });

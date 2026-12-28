@@ -14,6 +14,7 @@ use egui::epaint::ClippedShape;
 use egui::layers::ShapeIdx;
 use egui::{Color32, Context, Id, LayerId, Order, Rect, Sense, Ui, UiBuilder, vec2};
 
+use super::look::mac2012::TOOLBAR;
 use super::look::motion;
 
 /// How long a push and a sheet's slide take, in seconds.
@@ -214,6 +215,8 @@ pub fn shield(ui: &Ui, id: Id) {
 pub enum Enter {
     /// A sheet: up from below the screen, and down again.
     Slide,
+    /// A sheet in the desktop's look: down from under the toolbar, and up again.
+    Drop,
     /// The Edge menu: in from beyond the screen's left edge, and out again.
     FromLeft,
     /// An alert: it grows a little too large, a little too small, and settles. It fades out.
@@ -226,19 +229,19 @@ impl Enter {
     fn secs(self) -> f64 {
         match self {
             Enter::Pop => POP,
-            Enter::Slide | Enter::FromLeft | Enter::Fade => MOVE,
+            Enter::Slide | Enter::Drop | Enter::FromLeft | Enter::Fade => MOVE,
         }
     }
 
     /// It only moves: it never fades, nor changes size.
     fn slides(self) -> bool {
-        matches!(self, Enter::Slide | Enter::FromLeft)
+        matches!(self, Enter::Slide | Enter::Drop | Enter::FromLeft)
     }
 
     /// How much of it shows, 0 to 1, on its way in.
     fn opacity(self, progress: f32) -> f32 {
         match self {
-            Enter::Slide | Enter::FromLeft => 1.0,
+            Enter::Slide | Enter::Drop | Enter::FromLeft => 1.0,
             Enter::Pop => (progress * 4.0).min(1.0),
             Enter::Fade => ease(progress),
         }
@@ -251,6 +254,9 @@ impl Enter {
             Enter::Slide => {
                 let below = (screen.bottom() - rect.top()).max(0.0);
                 TSTransform::from_translation(vec2(0.0, (1.0 - ease(progress)) * below))
+            }
+            Enter::Drop => {
+                TSTransform::from_translation(vec2(0.0, (ease(progress) - 1.0) * rect.height()))
             }
             Enter::FromLeft => {
                 let beyond = (rect.right() - screen.left()).max(0.0);
@@ -361,6 +367,16 @@ pub(super) fn opacity(ctx: &Context, id: Id, enter: Enter) -> f32 {
     }
 }
 
+/// What of the dropping sheet `id`, `height` points high, is out from under the toolbar in this frame, before
+/// [`place`] moves it.
+pub(super) fn below_toolbar(ctx: &Context, id: Id, height: f32) -> Rect {
+    let (progress, _) = coming_in(ctx, id, Enter::Drop);
+    let mut clip = ctx.viewport_rect();
+    clip.min.y += TOOLBAR + (1.0 - ease(progress)) * height;
+    clip.max.y += height;
+    clip
+}
+
 /// The alpha of the black behind `id` in this frame, `dim` once it is there.
 pub(super) fn dim(ctx: &Context, id: Id, enter: Enter, dim: u8) -> u8 {
     let (progress, _) = coming_in(ctx, id, enter);
@@ -403,7 +419,7 @@ pub fn end_frame(ctx: &Context) {
         let dim = (f32::from(over.dim) * ease(progress)) as u8;
         painter.rect_filled(screen, 0.0, Color32::from_black_alpha(dim));
         let (place, opacity) = match over.enter {
-            Enter::Slide | Enter::FromLeft => {
+            Enter::Slide | Enter::Drop | Enter::FromLeft => {
                 (over.enter.place(progress, over.rect, screen), 1.0)
             }
             // An alert fades at the size it had.
@@ -415,7 +431,11 @@ pub fn end_frame(ctx: &Context) {
         };
         painter.set_opacity(opacity);
         for shape in &over.shapes {
-            painter.set_clip_rect(place * shape.clip_rect);
+            let mut clip = place * shape.clip_rect;
+            if over.enter == Enter::Drop {
+                clip.min.y = clip.min.y.max(screen.top() + TOOLBAR);
+            }
+            painter.set_clip_rect(clip);
             let mut moved = shape.shape.clone();
             moved.transform(place);
             painter.add(moved);

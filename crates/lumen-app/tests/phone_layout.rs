@@ -538,6 +538,11 @@ const LIST_SCREENS: [(&str, egui::Vec2, MarginF32); 2] = [
     ("1280x800", egui::vec2(1280.0, 800.0), MarginF32::ZERO),
 ];
 
+/// The screens with the phone's list: a phone, and a desktop window too narrow for the source list (whose own
+/// check is `shell/ui/hosts/desktop_tests.rs`).
+const PHONE_LISTS: [(&str, egui::Vec2, MarginF32); 2] =
+    [LIST_SCREENS[0], ("640x800", egui::vec2(640.0, 800.0), MarginF32::ZERO)];
+
 const NOTHING_FOUND: &str =
     "No computers found nearby. Check that yours is on and runs Sunshine or Apollo.";
 
@@ -569,7 +574,7 @@ fn search_states() -> [(&'static str, bool, Vec<HostRow>); 3] {
 
 #[test]
 fn the_host_list_keeps_its_places_while_searching_found_and_nothing_found() {
-    for (name, size, insets) in LIST_SCREENS {
+    for (name, size, insets) in PHONE_LISTS {
         let [searching, found, nothing] = search_states();
         // Every order an answer can come in, on one screen: a search, its answer, Look again, the other answer.
         for states in [

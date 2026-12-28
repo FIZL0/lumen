@@ -1,10 +1,12 @@
 //! The look of lumen's own screens (the Host list, the pairing sheet, the Settings screen): iOS 5's, after iFizBox's
 //! Theme > Style > iOS 5. A nav bar over a pinstripe ground, grouped tables, glossy buttons, 44-point touch
 //! targets, and sheets that slide over a screen. Light and dark follow the device. The colours and the drawing are
-//! in [`ios5`]; [`motion`] says when nothing should move.
+//! in [`ios5`]; [`motion`] says when nothing should move. A computer's window has a look of its own, [`mac2012`]:
+//! a [`sheet`] takes it by itself.
 
 pub mod icons;
 pub mod ios5;
+pub mod mac2012;
 pub mod motion;
 
 use egui::{
@@ -39,7 +41,7 @@ pub fn apply(ui: &mut Ui) {
 }
 
 /// [`apply`] without the ground, for what lies over a screen.
-fn style(ui: &mut Ui) {
+pub(super) fn style(ui: &mut Ui) {
     ios5::install_font(ui.ctx());
     let regular = |size| ios5::font(ui.ctx(), size, false);
     let styles = [
@@ -681,6 +683,12 @@ pub(super) fn over<R>(
         .show(ctx, |ui| {
             style(ui);
             ui.multiply_opacity(transition::opacity(ctx, id, enter));
+            if enter == Enter::Drop {
+                // Its part still under the toolbar does not show.
+                let size: Vec2 = ctx.data(|d| d.get_temp(id.with("size"))).unwrap_or_default();
+                let clip = transition::below_toolbar(ctx, id, size.y);
+                ui.set_clip_rect(clip);
+            }
             body(ui)
         });
     transition::place(ctx, id, enter, shown.response.layer_id, shown.response.rect);
@@ -721,17 +729,23 @@ pub fn sheet_bar(ui: &mut Ui, title: &str) -> bool {
 
 /// Draws a sheet over the screen: the screen behind is dimmed, and the sheet hangs from the bottom of the safe
 /// area on a phone (or from its top while a text field in it has the keyboard, which would cover the bottom),
-/// or sits in the middle of a wide window. `safe` is the safe area. `body` draws the sheet's content.
+/// or sits in the middle of a wide window. In the desktop's look ([`mac2012::fits`]) it drops from the toolbar.
+/// `safe` is the safe area. `body` draws the sheet's content.
 pub fn sheet<R>(ui: &Ui, id: Id, safe: Rect, body: impl FnOnce(&mut Ui) -> R) -> (R, Dismiss) {
     let ctx = ui.ctx().clone();
-    let tapped = veil(&ctx, id, Enter::Slide, safe, 125);
+    let mac = mac2012::fits(&ctx);
+    let (enter, dark) = if mac { (Enter::Drop, 60) } else { (Enter::Slide, 125) };
+    let tapped = veil(&ctx, id, enter, safe, dark);
     let dismiss = if tapped || back_pressed(&ctx) {
         Dismiss::Outside
     } else {
         Dismiss::No
     };
     let narrow = safe.width() < NARROW_WIDTH;
-    let at = if !narrow {
+    let at = if mac {
+        let top = ctx.viewport_rect().top() + mac2012::TOOLBAR;
+        (Align2::CENTER_TOP, pos2(safe.center().x, top))
+    } else if !narrow {
         (Align2::CENTER_CENTER, safe.center())
     } else if ctx.egui_wants_keyboard_input() {
         (Align2::CENTER_TOP, safe.center_top() + vec2(0.0, 8.0))
@@ -741,7 +755,10 @@ pub fn sheet<R>(ui: &Ui, id: Id, safe: Rect, body: impl FnOnce(&mut Ui) -> R) ->
     let width = (safe.width() - 16.0).min(SHEET);
     // The sheet's content is kept short enough for a phone screen: no scroll area, which would shrink to the
     // size the sheet had last frame.
-    let out = over(&ctx, id, Enter::Slide, safe, at, |ui| {
+    let out = over(&ctx, id, enter, safe, at, |ui| {
+        if mac {
+            mac2012::style(ui);
+        }
         let under = ui.painter().add(Shape::Noop);
         let shown = egui::Frame::new()
             .inner_margin(egui::Margin::same(SHEET_PAD as i8))
@@ -750,6 +767,11 @@ pub fn sheet<R>(ui: &Ui, id: Id, safe: Rect, body: impl FnOnce(&mut Ui) -> R) ->
                 body(ui)
             });
         let rect = shown.response.rect;
+        if mac {
+            let ground = mac2012::sheet_ground(ui, rect);
+            ui.painter().set(under, ground);
+            return shown.inner;
+        }
         let outline = ios5::rounded(rect.shrink(0.5), 9.5);
         let shadow = egui::Shadow {
             offset: [0, 4],
