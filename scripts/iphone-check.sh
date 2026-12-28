@@ -414,12 +414,16 @@ phone() {
   wait_word Paired >/dev/null  # "Paired with lumen-test-host"
   # The new Host's row is online right after Pairing, under My computers: a tap on its name connects.
   # The second "lumen-test-host": the first is in the "Paired with lumen-test-host" message above the list.
-  # A late Local Network prompt covers the list and would take the tap: accept it before looking, and again if it
-  # came while looking.
-  local_network_accept || true
-  xy="$(wait_word lumen-test-host 2)"
-  if local_network_accept; then xy="$(wait_word lumen-test-host 2)"; fi
-  shot 04-paired
+  # A late Local Network prompt covers the list and would take the tap: after each look, accept it if it is up and
+  # look again, so the tap comes only right after a look with no prompt.
+  for i in $(seq 1 10); do
+    shot 04-paired
+    xy="$(ocr "$shots/04-paired.png" find lumen-test-host 2)"
+    if local_network_accept; then xy=; continue; fi
+    [ -z "$xy" ] || break
+    sleep 2
+  done
+  [ -n "$xy" ] || fail "the new Host's row never showed under My computers ($shots/04-paired.png)"
 
   say "streaming the desktop for 10 s"
   tap ${xy% *} ${xy#* }
