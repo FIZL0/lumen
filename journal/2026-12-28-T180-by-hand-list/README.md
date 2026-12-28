@@ -34,6 +34,7 @@ bundle id (com.ryha.lumen), as a fresh install. The Test host ran at 1280x1024 o
 
 - The iPhone 15 Pro was held by another project's R156 at first. This session gave up its slot, and went on when it was free.
 - The T490's ssh timed out, so T165's real Wi-Fi drop (T181) did not run.
+- The `android` tool has no phone on adb (`scripts/android-tool.sh` exits 69), so B109 could not run today.
 
 ## Left for a person
 
@@ -41,7 +42,8 @@ bundle id (com.ryha.lumen), as a fresh install. The Test host ran at 1280x1024 o
 - T56: the person's own iPhone, by feel.
 - T106: the person's own iPhone over Tailscale and mobile data. The test iPhone has neither.
 - T162: a real Windows computer with a graphics card. None is reachable.
-- B111a: a real iPad mini with lumen in a small window. Not a duplicate of T163, whose steps keep lumen full screen.
+- B111a: a real iPad mini with lumen in a small window. It overlaps T163, but the steps T163's
+  open question gives the person keep lumen full screen, so only this line asks for the small window.
 
 ## Not verified
 

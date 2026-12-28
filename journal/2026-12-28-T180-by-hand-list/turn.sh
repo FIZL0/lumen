@@ -40,6 +40,8 @@ upright="$at"
 near "$start" "$upright" && { echo "FAIL: the swipe did not move the pointer"; exit 1; }
 turn LANDSCAPE
 look 2-sideways
+python3 -c 'import sys; from PIL import Image; w, h = Image.open(sys.argv[1]).size; sys.exit(w <= h)' "$pics/2-sideways.png" ||
+  { echo "FAIL: the phone did not turn"; exit 1; }
 sideways="$at"
 turn PORTRAIT
 look 3-upright-again
