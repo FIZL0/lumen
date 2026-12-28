@@ -12,7 +12,7 @@ No. Five runs on the real phone, on 2026-12-28, showed no freeze. No bug is file
 
 - lumen was built from this branch on the Mac and signed.
 - The Test host ran on this desktop, reached over the LAN. Each run removed it with `docker rm -f`, and `up.sh` started it again afterwards.
-- The script is [turn-check.sh](turn-check.sh), in this folder. It is R65's script, fixed: the pinch now lands on the sideways screen, each run writes its own device log, lumen is terminated before each launch, the Keyboard toolbar button is where T157 put it, it taps after each run, and it accepts a late Local Network prompt.
+- The script is [turn-check.sh](turn-check.sh), in this folder. It is R65's script, fixed: the pinch now lands on the sideways screen, each run writes its own device log, lumen is terminated before each launch, the Keyboard toolbar button is where T157 put it, it taps after each run, and it accepts a late Local Network prompt. It can also run chosen runs only, skip the setup (`SKIP_SETUP=1`), go on when a late setup step fails, and log the Test host at debug level.
 
 ## Runs
 
@@ -26,9 +26,10 @@ No. Five runs on the real phone, on 2026-12-28, showed no freeze. No bug is file
 
 ## What the phone showed
 
-- **a and b:** a few seconds after removal, upright, with the last picture fitted (not stretched) under the Reconnect notice: "The Host stopped answering (it restarted, or the network changed): reconnecting…". At that first picture they were on neither of the two screens the task names ("Setting up" or My computers), though the picture was not stretched.
+- **Timing:** the first picture after removal was 6 to 8 s after the removal began, and the second about 47 s. In a it was 21 s and 62 s: `docker rm` took longer to return.
+- **a and b:** at the first picture, upright, with the last picture fitted (not stretched) under the Reconnect notice: "The Host stopped answering (it restarted, or the network changed): reconnecting…". At that first picture they were on neither of the two screens the task names ("Setting up" or My computers), though the picture was not stretched.
 - **c, d and e:** upright, with "Setting up 2556x1438…" over the zoomed last picture and the Soft keyboard still up.
-- **All five:** about 45 s after removal, My computers showed "Stream with lumen-test-host ended: serverinfo: the Host did not answer within 5s". The Host row was Offline. After `up.sh` the row was online again. Tapping Add by address afterwards opened the sheet, so lumen was still answering. lumen's log had no panic and no SIGSEGV.
+- **All five:** by the second picture, My computers showed "Stream with lumen-test-host ended: serverinfo: the Host did not answer within 5s". The Host row was Offline. After `up.sh` the row was online again. Tapping Add by address afterwards opened the sheet, so lumen was still answering. lumen's log had no panic and no SIGSEGV.
 - This differs from R65's Simulator runs. There the Host refused the connection. Here it did not answer within 5 s.
 
 ![Run c: sideways before the removal, upright "Setting up" after it, then My computers (cropped above Found nearby)](iphone-keyboard-run.jpg)
