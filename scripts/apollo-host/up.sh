@@ -109,7 +109,6 @@ if [ -n "$missing_ports" ] || [ -n "$stale_ports" ]; then
   extra="$(jq -r '.[0] | [
       (if .HostConfig.Privileged then "privileged" else empty end),
       (if (.HostConfig.Sysctls // {}) != {} then "sysctls" else empty end),
-      (if (.HostConfig.Memory // 0) != 0 or (.HostConfig.NanoCpus // 0) != 0 then "resource limits" else empty end),
       (if .HostConfig.NetworkMode != "bridge" and .HostConfig.NetworkMode != "default" then "network \(.HostConfig.NetworkMode)" else empty end),
       (if ((.NetworkSettings.Networks // {}) | keys) != ["bridge"] then "other networks" else empty end),
       (if (.HostConfig.Mounts // []) != [] then "mounts" else empty end)
@@ -136,6 +135,10 @@ if [ -n "$missing_ports" ] || [ -n "$stale_ports" ]; then
   while IFS= read -r d; do args+=(--device "$d"); done < <(jq -r '.[0].HostConfig.Devices // [] | .[] | .PathOnHost' <<<"$info")
   while IFS= read -r c; do args+=(--cap-add "${c#CAP_}"); done < <(jq -r '.[0].HostConfig.CapAdd // [] | .[]' <<<"$info")
   args+=(--stop-timeout "$stop_t" --restart "$restart")
+  # Its memory and CPU limits (someone may have set them with `docker update`), in bytes and in CPUs.
+  while IFS= read -r l; do args+=("$l"); done < <(jq -r '.[0].HostConfig |
+    (if (.Memory // 0) != 0 then "--memory=\(.Memory)", "--memory-swap=\(.MemorySwap)" else empty end),
+    (if (.NanoCpus // 0) != 0 then "--cpus=\(.NanoCpus / 1000000000)" else empty end)' <<<"$info")
   while IFS= read -r k; do [ -n "$k" ] && args+=(-p "$k"); done <<<"$keep"
   while IFS= read -r w; do
     ip="${w%%:*}"; rest="${w#*:}"; p="${rest%/*}"; proto="${rest#*/}"

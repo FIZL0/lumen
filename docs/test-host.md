@@ -465,7 +465,7 @@ Docker cannot add ports to a container, so the first `up.sh` recreates `windows-
 same image, settings, bind mounts (the VM's disk and its `oem` folder), devices and stop timeout, and the same
 bindings as before (ssh on 127.0.0.1:2222, the screen on 127.0.0.1:8006), plus Apollo's ports. The old container is
 kept under the name `windows-vm-before-apollo` until the new one boots and answers ssh. `up.sh` refuses to recreate a
-container with settings it does not copy (privileged, sysctls, resource limits, other networks or another command).
+container with settings it does not copy (privileged, sysctls, other networks or another command). It copies the memory and CPU limits too (`--memory`, `--memory-swap`, `--cpus`).
 Then `up.sh` starts the VM, waits for its ssh, installs Apollo if `C:\Program Files\Apollo\sunshine.exe` is missing, and waits for serverinfo on 127.0.0.1.
 A later run only starts the VM: it took about 10 s in the test.
 
@@ -536,9 +536,8 @@ with Apollo's XML. The web UI login answered 200 on 127.0.0.1:27990. `pair_live`
 `lumen live-check` with a fresh identity paired through `pin.sh`, got every permission, and decoded 77 frames of the
 VM's desktop in 8 s (1280x720, 9.5 fps, software H.264, `--no-audio`) from the bridge address. The Stream's sound was
 verified by T119 with `audio_tone_live` (see its section below). T129 (2026-12-25) tried `APOLLO_HOST_BIND` with a LAN
-address: the Apollo ports were published there, and serverinfo answered from this desktop. Not verified: a Stream
-(pairing, video, sound) over that address, a client on another machine on the LAN, a tailnet address, and this
-desktop's firewall towards other LAN machines. See journal/2026-12-25-T129-apollo-lan-bind/README.md.
+address: the Apollo ports were published there, and serverinfo answered from this desktop. T177 (2026-12-28) streamed from an iPhone 15 Pro over that LAN address: pairing and video worked. Not verified: sound over
+that address, and a tailnet address. See journal/2026-12-25-T129-apollo-lan-bind/README.md.
 
 ## Optional: Apollo in the `windows-vm` container (verified for pairing, clipboard and a decoded Stream only)
 
