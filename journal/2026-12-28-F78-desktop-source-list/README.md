@@ -56,9 +56,12 @@ GLOSSARY.md as Source list.
   click on a Host started a Stream.
 - `scripts/wake-check.sh` passed whole.
 - `scripts/wake-vm-check.sh` passed whole.
-- check-targets: PENDING
+- `scripts/check-targets.sh`: lumen compiles for every other platform it checks.
 
 ## Not verified
 
-- The look in a real window on Windows and macOS. Only Linux was run.
+- The look in a real window on macOS. The MacBook did not answer ssh (`scripts/mac-tool.sh`: asleep, or off the
+  network). `scripts/mac-check.sh` takes a picture of the Host list once it does.
+- Real Windows. A release `lumen.exe` was run under Wine in a headless sway: the source list and the Stream settings
+  opened by a click and look as on Linux.
 - A real person's judgment of the look.

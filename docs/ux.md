@@ -99,7 +99,7 @@ Built:
   Clipboard and Finding computers. Add a computer, Forget and Pairing are sheets that drop from under the toolbar; the
   Connecting HUD, the connect alert and the Stream are as on phones. Phones, iPads, the UI lab's Phone layout and
   smaller windows keep the iOS 5 kit. Light and dark follow the system. Checked by pictures and a live run on Linux
-  (journal/2026-12-28-F78-desktop-source-list); not yet on Windows or macOS.
+  (journal/2026-12-28-F78-desktop-source-list); the Windows build under Wine; not yet on real Windows or macOS.
 - Host list on phones and small windows, with discovery over LAN (mDNS), Tailscale and added addresses (F55, concept K3 option B): a grouped
   list of My computers, Found nearby and Add by address, with Add a computer behind + (it offers Pair, Pair with Apollo's one-time PIN, and Save without pairing). Each row has its name and
   one plain line. ⋯ or a long press opens Host details (on a computer, the Host's pane in the source list): Found by, the addresses, the Host's own Virtual display
