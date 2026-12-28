@@ -96,6 +96,7 @@ impl MockHost {
                 client,
                 info: ServerInfo::parse(SERVER_INFO).unwrap(),
                 ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
+                refused_444: Default::default(),
             },
             video,
             audio,

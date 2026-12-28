@@ -69,6 +69,21 @@ pub const DECODER_TAKES_444: &[VideoCodec] = if cfg!(any(target_os = "macos", ta
 /// Encoded frames waiting for the decoder; more than this and the decoder is behind.
 const DECODE_QUEUE: usize = 4;
 
+/// The codecs whose 4:4:4 this device's decoder refused. Clones share it, so a Stream started again (a new window
+/// size, a dropped network) asks for 4:2:0 at once.
+#[derive(Clone, Debug, Default)]
+pub struct Refused444(Arc<Mutex<Vec<VideoCodec>>>);
+
+impl Refused444 {
+    fn remember(&self, codec: VideoCodec) {
+        self.0.lock().unwrap().push(codec);
+    }
+
+    fn has(&self, codec: VideoCodec) -> bool {
+        self.0.lock().unwrap().contains(&codec)
+    }
+}
+
 /// What to stream and how.
 #[derive(Clone)]
 pub struct StreamRequest {
@@ -422,7 +437,8 @@ pub fn stream_config(
     config.encrypt_media = true;
     config.remote = is_remote(request.connected.ip);
     let support = request.connected.info.codec_mode_support;
-    config.yuv444 = choose_yuv444(chroma, codec, support, DECODER_TAKES_444);
+    config.yuv444 = choose_yuv444(chroma, codec, support, DECODER_TAKES_444)
+        && !request.connected.refused_444.has(codec);
     config
 }
 
@@ -435,7 +451,7 @@ async fn launch(
     app_runs: Option<HostApp>,
     started: &RunningApp,
 ) -> Result<Launched, String> {
-    let Connected { client, info, ip } = &request.connected;
+    let Connected { client, info, ip, .. } = &request.connected;
     let (key, key_id) = random_key();
     let launch = launch_request(request, key.clone(), key_id);
     let running_id = app_runs.as_ref().map(|a| a.id);
@@ -477,13 +493,21 @@ async fn launch(
     }
 }
 
+/// Whether the app with this id is known to run on the Host.
+fn is_running(started: &RunningApp, id: u32) -> bool {
+    matches!(started.get(), Some(Some(app)) if app.id == id)
+}
+
 /// Waits until the person ends the Stream; other commands have no Stream to go to. `true` to end the app too.
-async fn asked_to_stop(commands: &mut mpsc::UnboundedReceiver<Command>) -> bool {
+async fn asked_to_stop(
+    commands: &mut mpsc::UnboundedReceiver<Command>,
+    started: &RunningApp,
+) -> bool {
     while let Some(command) = commands.recv().await {
         match command {
             Command::Stop { quit_app } => return quit_app,
-            // No Stream runs, so it is not known which app does.
-            Command::StopApp(_) => return false,
+            // Before the first Stream it is not known which app runs.
+            Command::StopApp(id) => return is_running(started, id),
             _ => {}
         }
     }
@@ -508,13 +532,13 @@ enum RunEnd {
     /// The Stream is over, as this event says.
     Over(SessionEvent),
     /// This device's decoder refused the 4:4:4 Stream, and it was taken down.
-    Refused444,
+    Refused444(VideoCodec),
 }
 
 /// Runs the Stream to its end, and gives the event that says how it ended (`Err`: it never got going). When this
 /// device's decoder refuses 4:4:4, the Stream is set up again at 4:2:0 (a `/resume`: the app stays open).
 async fn run_with_fallback(
-    mut request: StreamRequest,
+    request: StreamRequest,
     sink: Arc<dyn SessionSink>,
     mut commands: mpsc::UnboundedReceiver<Command>,
     started: RunningApp,
@@ -523,9 +547,9 @@ async fn run_with_fallback(
     loop {
         match run(&request, sink.clone(), &mut commands, &started, &open_decoder).await? {
             RunEnd::Over(event) => return Ok(event),
-            RunEnd::Refused444 => {
-                tracing::warn!("this device's decoder cannot decode the 4:4:4 Stream; starting it again at 4:2:0");
-                request.chroma = ChromaChoice::Yuv420;
+            RunEnd::Refused444(codec) => {
+                tracing::warn!(%codec, "this device's decoder cannot decode the 4:4:4 Stream; starting it again at 4:2:0");
+                request.connected.refused_444.remember(codec);
             }
         }
     }
@@ -543,7 +567,7 @@ async fn run(
     let client = &request.connected.client;
     let app_runs = tokio::select! {
         biased;
-        quit_app = asked_to_stop(commands) => {
+        quit_app = asked_to_stop(commands, started) => {
             if quit_app {
                 cancel_once(client).await;
             }
@@ -690,7 +714,7 @@ async fn run(
                 }
                 Some(Command::Stop { quit_app: q }) => { quit_app = q; break Ok(()); }
                 Some(Command::StopApp(id)) => {
-                    quit_app = matches!(started.get(), Some(Some(app)) if app.id == id);
+                    quit_app = is_running(started, id);
                     break Ok(());
                 }
                 None => break Ok(()),
@@ -775,7 +799,7 @@ async fn run(
     drop(decode_tx);
     let _ = decode_thread.join();
     if refused_444 {
-        return Ok(RunEnd::Refused444);
+        return Ok(RunEnd::Refused444(codec));
     }
     if quit_app {
         // Sunshine answers /cancel once the session is gone; a few tries cover its shutdown.
@@ -795,7 +819,8 @@ async fn run(
             },
         );
         let quit = async {
-            if asked_to_stop(commands).await {
+            // Another app may run by the time the Host is back, so none counts as known here.
+            if asked_to_stop(commands, &RunningApp::default()).await {
                 cancel_once(client).await;
             }
         };

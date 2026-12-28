@@ -77,6 +77,7 @@ fn launch_request_asks_for_the_next_display() {
         client: HostClient::new("127.0.0.1", 47989, UniqueId::random()).unwrap(),
         info,
         ip: [127, 0, 0, 1].into(),
+        refused_444: Default::default(),
     };
     let app = App {
         id: 1,

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use lumen_app::config::{AppConfig, ChromaChoice, CodecChoice, ConfigStore};
 use lumen_app::frame_times::FrameTimes;
-use lumen_app::hosts;
+use lumen_app::hosts::{self, Connected};
 use lumen_app::lab::{Lab, LabStore, NewHost};
 use lumen_app::session::{
     OpenDecoder, SCM_H264_HIGH8_444, Session, SessionEvent, SessionSink, StreamRequest,
@@ -154,11 +154,24 @@ impl Bench {
         self.lab.fake(&self.host).unwrap().asked_444()
     }
 
-    /// Starts a Stream from a Host that lists H.264 4:4:4.
-    async fn stream(&self, chroma: ChromaChoice, open: OpenDecoder) -> (Session, Arc<Events>) {
+    /// Connects to the Host, which lists H.264 4:4:4.
+    async fn connect(&self) -> Connected {
         let saved = self.app.host(&self.host).unwrap().clone();
         let mut connected = hosts::connect(&self.store, &self.app, &saved).await.expect("connects");
         connected.info.codec_mode_support |= SCM_H264_HIGH8_444;
+        connected
+    }
+
+    async fn stream(&self, chroma: ChromaChoice, open: OpenDecoder) -> (Session, Arc<Events>) {
+        self.stream_on(self.connect().await, chroma, open).await
+    }
+
+    async fn stream_on(
+        &self,
+        connected: Connected,
+        chroma: ChromaChoice,
+        open: OpenDecoder,
+    ) -> (Session, Arc<Events>) {
         let apps = connected.client.app_list().await.expect("lists its apps");
         let request = StreamRequest {
             connected,
@@ -214,6 +227,42 @@ async fn a_decoder_that_does_not_support_444_gets_420() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_decoder_whose_444_pictures_come_out_as_errors_gets_420() {
     assert_falls_back(Refuses::AtReceive).await;
+}
+
+/// A resize or a dropped network starts the Stream again on the same connection: 4:2:0 at once, not 4:4:4 first.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stream_started_again_after_the_fallback_asks_for_420_at_once() {
+    let b = Arc::new(Bench::new());
+    let host = b.clone();
+    let open = opens(move || host.asked_444().last() == Some(&false), Refuses::AtSend);
+    let connected = b.connect().await;
+    for asked in [&[true, false][..], &[true, false, false]] {
+        let (session, events) = b.stream_on(connected.clone(), ChromaChoice::Auto, open.clone()).await;
+        wait_until("a picture", || events.frames() > 0).await;
+        assert_eq!(b.asked_444(), asked);
+        session.stop(false);
+        wait_until("the Stream to end", || events.end().is_some()).await;
+    }
+}
+
+/// Ending the Stream and its app while it falls back closes the app, whichever step the Stream is at.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_app_closes_when_asked_during_the_fallback() {
+    let b = Bench::new();
+    let tried = Arc::new(AtomicUsize::new(0));
+    let count = tried.clone();
+    let open = opens(
+        move || {
+            count.fetch_add(1, Ordering::Relaxed);
+            false
+        },
+        Refuses::AtSend,
+    );
+    let (session, events) = b.stream(ChromaChoice::Auto, open).await;
+    wait_until("the second refusal", || tried.load(Ordering::Relaxed) >= 2).await;
+    session.stop_app(DESKTOP);
+    wait_until("the Stream to end", || events.end().is_some()).await;
+    assert_eq!(b.lab.fake(&b.host).unwrap().running_app(), None);
 }
 
 /// A decoder that dies after it showed a 4:4:4 picture can decode 4:4:4: a new decoder does, not 4:2:0.
