@@ -302,6 +302,23 @@ fn a_text_copied_here_while_away_still_wins_on_wayland() {
 }
 
 #[test]
+fn the_old_text_copied_here_again_wins_where_the_host_text_landed() {
+    // Not Wayland: a window without focus can set the clipboard.
+    let mut sync = apollo();
+    let mut local = FakeClipboard::with("A");
+    assert!(sync.focus_gained(&mut local).is_some());
+    sync.sent("A".into(), Ok(()));
+    sync.focus_lost();
+    sync.fetched(Ok("B".into()), &mut local);
+    assert_eq!(local.text.as_deref(), Some("B"));
+    local.text = Some("A".into());
+    assert_eq!(
+        sync.focus_gained(&mut local),
+        Some(HostRequest::Send("A".into()))
+    );
+}
+
+#[test]
 fn a_menu_copy_after_a_key_combo_copy_is_kept_on_wayland() {
     // With and without a text here at the start, and with a Windows Host's line ends.
     for (start, reads_unfocused) in [

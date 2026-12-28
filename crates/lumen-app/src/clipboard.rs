@@ -111,8 +111,8 @@ pub struct ClipboardSync {
     can_send: bool,
     /// The local clipboard's text as last known: read when the window gained focus, or put there since.
     last_local: Option<String>,
-    /// A Host text put on the local clipboard while the window had no focus, so it may have been dropped: Wayland
-    /// does that. [`ClipboardSync::focus_gained`] puts it there again.
+    /// A Host text put on the local clipboard while the window had no focus, and not seen there since: Wayland
+    /// drops it. [`ClipboardSync::focus_gained`] puts it there again.
     unplaced: Option<String>,
     /// The window has focus, as far as this was told.
     focused: bool,
@@ -246,9 +246,9 @@ impl ClipboardSync {
         if local.text().as_deref() != Some(text.as_str()) {
             local.set_text(&text);
         }
-        // Reading it back would not tell whether it landed: Wayland may let a window without focus read the
-        // clipboard while it drops what that window sets.
-        if self.focused {
+        // Without focus, only reading the same text back tells that it landed: Wayland may let such a window read
+        // the clipboard while it drops what that window sets.
+        if self.focused || same_text(local.text().as_deref(), &text) {
             self.last_local = Some(text.clone());
             self.unplaced = None;
         } else {
