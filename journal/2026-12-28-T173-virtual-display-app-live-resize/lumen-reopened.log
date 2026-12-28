@@ -1,0 +1,58 @@
+2026-12-28T08:02:20.633008Z DEBUG lumen_proto::http: host request path="/serverinfo" https=false
+WARNING: radv is not a conformant Vulkan implementation, testing use only.
+2026-12-28T08:02:20.684279Z  INFO lumen_app::shell::gpu: GPU adapter: AMD Radeon RX 9070 XT (RADV GFX1201) (Vulkan, DiscreteGpu)
+2026-12-28T08:02:40.880047Z DEBUG lumen_proto::http: host request path="/serverinfo" https=false
+2026-12-28T08:02:40.881266Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T08:02:40.886385Z DEBUG lumen_proto::http: host request path="/applist" https=true
+2026-12-28T08:02:50.949642Z DEBUG lumen_proto::http: host request path="/serverinfo" https=false
+2026-12-28T08:02:50.950832Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T08:02:50.957920Z DEBUG lumen_proto::http: host request path="/applist" https=true
+2026-12-28T08:02:50.962904Z  INFO lumen_app::shell::stream: setting up the Stream width=1920 height=1080 fps=60 screen_millihertz=0 rotation=None
+2026-12-28T08:02:50.962919Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T08:02:50.969652Z DEBUG lumen_proto::http: host request path="/resume" https=true
+2026-12-28T08:02:51.000579Z  INFO lumen_app::session: asking the Host for the video codec=H.264 chroma="4:4:4"
+2026-12-28T08:02:51.001147Z DEBUG lumen_proto::rtsp: RTSP reply step="OPTIONS" code=200
+2026-12-28T08:02:51.001571Z DEBUG lumen_proto::rtsp: RTSP reply step="DESCRIBE" code=200
+2026-12-28T08:02:51.002055Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP audio" code=200
+2026-12-28T08:02:51.002494Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP video" code=200
+2026-12-28T08:02:51.003839Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP control" code=200
+2026-12-28T08:02:51.007671Z DEBUG lumen_proto::rtsp: RTSP reply step="ANNOUNCE" code=200
+2026-12-28T08:02:51.008055Z DEBUG lumen_proto::rtsp: RTSP reply step="PLAY" code=200
+2026-12-28T08:02:51.008064Z  INFO lumen_app::session: video packets remote=false packet_size=1392
+2026-12-28T08:02:51.011305Z DEBUG lumen_proto::control: control stream connected
+2026-12-28T08:02:51.034429Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-28T08:02:51.049178Z DEBUG lumen_decode::ffmpeg: hardware pixel format not offered; decoding in software
+2026-12-28T08:02:51.053265Z  INFO lumen_decode::ffmpeg: ffmpeg-vaapi: the device cannot decode this 4:4:4 stream (yuvj444p); decoding in software
+2026-12-28T08:02:51.058338Z  INFO lumen_app::shell::stream: frames are decoded by ffmpeg-software
+2026-12-28T08:02:51.064741Z  INFO lumen_app::shell::keep_awake: keep awake: the screen stays on
+2026-12-28T08:02:51.328091Z  INFO lumen_app::session: first audio packet from the Host
+2026-12-28T08:03:01.113843Z  INFO lumen_app::shell::stream: the Host's app stays open and keeps the Virtual display's shape
+2026-12-28T08:03:01.116123Z  INFO lumen_app::session: Stream ended frames_decoded=100 audio_packets=2936
+2026-12-28T08:03:01.117229Z  INFO lumen_app::shell::stream: setting up the Stream width=1080 height=960 fps=60 screen_millihertz=0 rotation=None
+2026-12-28T08:03:01.118222Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T08:03:01.125358Z DEBUG lumen_proto::http: host request path="/resume" https=true
+2026-12-28T08:03:01.298817Z  INFO lumen_app::session: asking the Host for the video codec=H.264 chroma="4:4:4"
+2026-12-28T08:03:01.299506Z DEBUG lumen_proto::rtsp: RTSP reply step="OPTIONS" code=200
+2026-12-28T08:03:01.300126Z DEBUG lumen_proto::rtsp: RTSP reply step="DESCRIBE" code=200
+2026-12-28T08:03:01.300466Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP audio" code=200
+2026-12-28T08:03:01.301157Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP video" code=200
+2026-12-28T08:03:01.303140Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP control" code=200
+2026-12-28T08:03:01.305362Z DEBUG lumen_proto::rtsp: RTSP reply step="ANNOUNCE" code=200
+2026-12-28T08:03:01.305693Z DEBUG lumen_proto::rtsp: RTSP reply step="PLAY" code=200
+2026-12-28T08:03:01.305700Z  INFO lumen_app::session: video packets remote=false packet_size=1392
+2026-12-28T08:03:01.307110Z DEBUG lumen_proto::control: control stream connected
+2026-12-28T08:03:01.326252Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-28T08:03:01.341159Z DEBUG lumen_decode::ffmpeg: hardware pixel format not offered; decoding in software
+2026-12-28T08:03:01.343778Z  INFO lumen_decode::ffmpeg: ffmpeg-vaapi: the device cannot decode this 4:4:4 stream (yuvj444p); decoding in software
+2026-12-28T08:03:01.346944Z  INFO lumen_app::shell::stream: frames are decoded by ffmpeg-software
+2026-12-28T08:03:01.619317Z  INFO lumen_app::session: first audio packet from the Host
+2026-12-28T08:03:20.400513Z  INFO lumen_app::session: Stream ended frames_decoded=205 audio_packets=5634
+2026-12-28T08:03:20.401345Z DEBUG lumen_proto::http: host request path="/cancel" https=true
+2026-12-28T08:03:20.791433Z  INFO lumen_app::shell::keep_awake: keep awake: the screen may sleep again
+2026-12-28T08:03:20.791572Z DEBUG lumen_proto::http: host request path="/serverinfo" https=false
+Io error: Broken pipe (os error 32)
+Error trying to flush the wayland display: Io error: Broken pipe (os error 32)
+Io error: Broken pipe (os error 32)
+Error trying to flush the wayland display: Broken pipe (os error 32)
+2026-12-28T08:03:24.762223Z ERROR winit::platform_impl::linux::wayland::event_loop: Error dispatching event loop: other error during loop operation
+lumen: event loop: Exit Failure: 1

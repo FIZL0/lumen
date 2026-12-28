@@ -1,0 +1,233 @@
+2026-12-28T07:58:57.329327Z DEBUG lumen_proto::http: host request path="/serverinfo" https=false
+WARNING: radv is not a conformant Vulkan implementation, testing use only.
+2026-12-28T07:58:57.355232Z  INFO lumen_app::shell::gpu: GPU adapter: AMD Radeon RX 9070 XT (RADV GFX1201) (Vulkan, DiscreteGpu)
+2026-12-28T07:59:07.111629Z DEBUG lumen_proto::http: host request path="/serverinfo" https=false
+2026-12-28T07:59:07.112706Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T07:59:07.117460Z DEBUG lumen_proto::http: host request path="/applist" https=true
+2026-12-28T07:59:18.955138Z DEBUG lumen_proto::http: host request path="/serverinfo" https=false
+2026-12-28T07:59:18.956200Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T07:59:18.960791Z DEBUG lumen_proto::http: host request path="/applist" https=true
+2026-12-28T07:59:18.962899Z  INFO lumen_app::shell::stream: setting up the Stream width=1920 height=1080 fps=60 screen_millihertz=0 rotation=None
+2026-12-28T07:59:18.962907Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T07:59:18.967135Z DEBUG lumen_proto::http: host request path="/launch" https=true
+2026-12-28T07:59:19.179648Z  INFO lumen_app::session: asking the Host for the video codec=H.264 chroma="4:4:4"
+2026-12-28T07:59:19.180346Z DEBUG lumen_proto::rtsp: RTSP reply step="OPTIONS" code=200
+2026-12-28T07:59:19.180722Z DEBUG lumen_proto::rtsp: RTSP reply step="DESCRIBE" code=200
+2026-12-28T07:59:19.181083Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP audio" code=200
+2026-12-28T07:59:19.181395Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP video" code=200
+2026-12-28T07:59:19.181706Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP control" code=200
+2026-12-28T07:59:19.183103Z DEBUG lumen_proto::rtsp: RTSP reply step="ANNOUNCE" code=200
+2026-12-28T07:59:19.183394Z DEBUG lumen_proto::rtsp: RTSP reply step="PLAY" code=200
+2026-12-28T07:59:19.183417Z  INFO lumen_app::session: video packets remote=false packet_size=1392
+2026-12-28T07:59:19.184596Z DEBUG lumen_proto::control: control stream connected
+2026-12-28T07:59:19.187700Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-28T07:59:19.207467Z DEBUG lumen_decode::ffmpeg: hardware pixel format not offered; decoding in software
+2026-12-28T07:59:19.210097Z  INFO lumen_decode::ffmpeg: ffmpeg-vaapi: the device cannot decode this 4:4:4 stream (yuvj444p); decoding in software
+2026-12-28T07:59:19.211281Z  INFO lumen_app::shell::stream: frames are decoded by ffmpeg-software
+2026-12-28T07:59:19.214590Z  INFO lumen_app::shell::keep_awake: keep awake: the screen stays on
+2026-12-28T07:59:19.486545Z  INFO lumen_app::session: first audio packet from the Host
+2026-12-28T07:59:28.986299Z  INFO lumen_app::session: Stream ended frames_decoded=99 audio_packets=2850
+2026-12-28T07:59:28.986687Z DEBUG lumen_proto::http: host request path="/cancel" https=true
+2026-12-28T07:59:29.342935Z  INFO lumen_app::shell::stream: setting up the Stream width=960 height=1080 fps=60 screen_millihertz=0 rotation=None
+2026-12-28T07:59:29.342944Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T07:59:29.352980Z DEBUG lumen_proto::http: host request path="/launch" https=true
+2026-12-28T07:59:29.569460Z  INFO lumen_app::session: asking the Host for the video codec=H.264 chroma="4:4:4"
+2026-12-28T07:59:29.570029Z DEBUG lumen_proto::rtsp: RTSP reply step="OPTIONS" code=200
+2026-12-28T07:59:29.571144Z DEBUG lumen_proto::rtsp: RTSP reply step="DESCRIBE" code=200
+2026-12-28T07:59:29.571461Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP audio" code=200
+2026-12-28T07:59:29.571715Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP video" code=200
+2026-12-28T07:59:29.572032Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP control" code=200
+2026-12-28T07:59:29.573603Z DEBUG lumen_proto::rtsp: RTSP reply step="ANNOUNCE" code=200
+2026-12-28T07:59:29.573915Z DEBUG lumen_proto::rtsp: RTSP reply step="PLAY" code=200
+2026-12-28T07:59:29.573922Z  INFO lumen_app::session: video packets remote=false packet_size=1392
+2026-12-28T07:59:29.575091Z DEBUG lumen_proto::control: control stream connected
+2026-12-28T07:59:29.578864Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-28T07:59:29.592814Z DEBUG lumen_decode::ffmpeg: hardware pixel format not offered; decoding in software
+2026-12-28T07:59:29.594128Z  INFO lumen_decode::ffmpeg: ffmpeg-vaapi: the device cannot decode this 4:4:4 stream (yuvj444p); decoding in software
+2026-12-28T07:59:29.594774Z  INFO lumen_app::shell::stream: frames are decoded by ffmpeg-software
+2026-12-28T07:59:29.879595Z  INFO lumen_app::session: first audio packet from the Host
+2026-12-28T07:59:50.387865Z  INFO lumen_app::session: Stream ended frames_decoded=215 audio_packets=6152
+2026-12-28T07:59:50.388261Z DEBUG lumen_proto::http: host request path="/cancel" https=true
+2026-12-28T07:59:50.743968Z  INFO lumen_app::shell::stream: setting up the Stream width=1920 height=1080 fps=60 screen_millihertz=0 rotation=None
+2026-12-28T07:59:50.743981Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T07:59:50.750717Z DEBUG lumen_proto::http: host request path="/launch" https=true
+2026-12-28T07:59:50.991674Z  INFO lumen_app::session: asking the Host for the video codec=H.264 chroma="4:4:4"
+2026-12-28T07:59:50.992525Z DEBUG lumen_proto::rtsp: RTSP reply step="OPTIONS" code=200
+2026-12-28T07:59:50.992981Z DEBUG lumen_proto::rtsp: RTSP reply step="DESCRIBE" code=200
+2026-12-28T07:59:50.993535Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP audio" code=200
+2026-12-28T07:59:50.993899Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP video" code=200
+2026-12-28T07:59:50.994220Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP control" code=200
+2026-12-28T07:59:50.995933Z DEBUG lumen_proto::rtsp: RTSP reply step="ANNOUNCE" code=200
+2026-12-28T07:59:50.996360Z DEBUG lumen_proto::rtsp: RTSP reply step="PLAY" code=200
+2026-12-28T07:59:50.996370Z  INFO lumen_app::session: video packets remote=false packet_size=1392
+2026-12-28T07:59:50.997556Z DEBUG lumen_proto::control: control stream connected
+2026-12-28T07:59:51.001924Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-28T07:59:51.022040Z DEBUG lumen_decode::ffmpeg: hardware pixel format not offered; decoding in software
+2026-12-28T07:59:51.022979Z  INFO lumen_decode::ffmpeg: ffmpeg-vaapi: the device cannot decode this 4:4:4 stream (yuvj444p); decoding in software
+2026-12-28T07:59:51.023286Z  INFO lumen_app::shell::stream: frames are decoded by ffmpeg-software
+2026-12-28T07:59:51.310947Z  INFO lumen_app::session: first audio packet from the Host
+2026-12-28T07:59:56.768353Z  INFO lumen_app::session: Stream ended frames_decoded=55 audio_packets=1638
+2026-12-28T07:59:56.768744Z DEBUG lumen_proto::http: host request path="/cancel" https=true
+2026-12-28T07:59:57.126157Z  INFO lumen_app::shell::keep_awake: keep awake: the screen may sleep again
+2026-12-28T07:59:57.126214Z DEBUG lumen_proto::http: host request path="/serverinfo" https=false
+2026-12-28T08:00:04.793093Z DEBUG lumen_proto::http: host request path="/serverinfo" https=false
+2026-12-28T08:00:04.794215Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T08:00:04.799382Z DEBUG lumen_proto::http: host request path="/applist" https=true
+2026-12-28T08:00:13.494687Z DEBUG lumen_proto::http: host request path="/serverinfo" https=false
+2026-12-28T08:00:13.495742Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T08:00:13.500329Z DEBUG lumen_proto::http: host request path="/applist" https=true
+2026-12-28T08:00:13.502530Z  INFO lumen_app::shell::stream: setting up the Stream width=1920 height=1080 fps=60 screen_millihertz=0 rotation=None
+2026-12-28T08:00:13.502536Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T08:00:13.505731Z DEBUG lumen_proto::http: host request path="/launch" https=true
+2026-12-28T08:00:13.709160Z  INFO lumen_app::session: asking the Host for the video codec=H.264 chroma="4:4:4"
+2026-12-28T08:00:13.710049Z DEBUG lumen_proto::rtsp: RTSP reply step="OPTIONS" code=200
+2026-12-28T08:00:13.710506Z DEBUG lumen_proto::rtsp: RTSP reply step="DESCRIBE" code=200
+2026-12-28T08:00:13.710824Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP audio" code=200
+2026-12-28T08:00:13.711096Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP video" code=200
+2026-12-28T08:00:13.711518Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP control" code=200
+2026-12-28T08:00:13.713158Z DEBUG lumen_proto::rtsp: RTSP reply step="ANNOUNCE" code=200
+2026-12-28T08:00:13.713471Z DEBUG lumen_proto::rtsp: RTSP reply step="PLAY" code=200
+2026-12-28T08:00:13.713481Z  INFO lumen_app::session: video packets remote=false packet_size=1392
+2026-12-28T08:00:13.714664Z DEBUG lumen_proto::control: control stream connected
+2026-12-28T08:00:13.718281Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-28T08:00:13.739334Z DEBUG lumen_decode::ffmpeg: hardware pixel format not offered; decoding in software
+2026-12-28T08:00:13.741857Z  INFO lumen_decode::ffmpeg: ffmpeg-vaapi: the device cannot decode this 4:4:4 stream (yuvj444p); decoding in software
+2026-12-28T08:00:13.742715Z  INFO lumen_app::shell::stream: frames are decoded by ffmpeg-software
+2026-12-28T08:00:13.744384Z  INFO lumen_app::shell::keep_awake: keep awake: the screen stays on
+2026-12-28T08:00:14.013719Z  INFO lumen_app::session: first audio packet from the Host
+2026-12-28T08:00:23.656379Z  INFO lumen_app::session: Stream ended frames_decoded=95 audio_packets=2892
+2026-12-28T08:00:23.659816Z DEBUG lumen_proto::http: host request path="/cancel" https=true
+2026-12-28T08:00:24.059047Z  INFO lumen_app::shell::stream: setting up the Stream width=1080 height=960 fps=60 screen_millihertz=0 rotation=None
+2026-12-28T08:00:24.059060Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T08:00:24.066864Z DEBUG lumen_proto::http: host request path="/launch" https=true
+2026-12-28T08:00:24.318346Z  INFO lumen_app::session: asking the Host for the video codec=H.264 chroma="4:4:4"
+2026-12-28T08:00:24.319409Z DEBUG lumen_proto::rtsp: RTSP reply step="OPTIONS" code=200
+2026-12-28T08:00:24.319756Z DEBUG lumen_proto::rtsp: RTSP reply step="DESCRIBE" code=200
+2026-12-28T08:00:24.320066Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP audio" code=200
+2026-12-28T08:00:24.320530Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP video" code=200
+2026-12-28T08:00:24.320806Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP control" code=200
+2026-12-28T08:00:24.322308Z DEBUG lumen_proto::rtsp: RTSP reply step="ANNOUNCE" code=200
+2026-12-28T08:00:24.322675Z DEBUG lumen_proto::rtsp: RTSP reply step="PLAY" code=200
+2026-12-28T08:00:24.322682Z  INFO lumen_app::session: video packets remote=false packet_size=1392
+2026-12-28T08:00:24.323879Z DEBUG lumen_proto::control: control stream connected
+2026-12-28T08:00:24.333066Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-28T08:00:24.343898Z DEBUG lumen_decode::ffmpeg: hardware pixel format not offered; decoding in software
+2026-12-28T08:00:24.344407Z  INFO lumen_decode::ffmpeg: ffmpeg-vaapi: the device cannot decode this 4:4:4 stream (yuvj444p); decoding in software
+2026-12-28T08:00:24.344571Z  INFO lumen_app::shell::stream: frames are decoded by ffmpeg-software
+2026-12-28T08:00:24.630316Z  INFO lumen_app::session: first audio packet from the Host
+2026-12-28T08:00:50.672755Z  INFO lumen_app::session: Stream ended frames_decoded=280 audio_packets=7818
+2026-12-28T08:00:50.673258Z DEBUG lumen_proto::http: host request path="/cancel" https=true
+2026-12-28T08:00:51.041035Z  INFO lumen_app::shell::stream: setting up the Stream width=1920 height=1080 fps=60 screen_millihertz=0 rotation=None
+2026-12-28T08:00:51.041045Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T08:00:51.047403Z DEBUG lumen_proto::http: host request path="/launch" https=true
+2026-12-28T08:00:51.304763Z  INFO lumen_app::session: asking the Host for the video codec=H.264 chroma="4:4:4"
+2026-12-28T08:00:51.305323Z DEBUG lumen_proto::rtsp: RTSP reply step="OPTIONS" code=200
+2026-12-28T08:00:51.305709Z DEBUG lumen_proto::rtsp: RTSP reply step="DESCRIBE" code=200
+2026-12-28T08:00:51.306066Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP audio" code=200
+2026-12-28T08:00:51.306363Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP video" code=200
+2026-12-28T08:00:51.306710Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP control" code=200
+2026-12-28T08:00:51.309786Z DEBUG lumen_proto::rtsp: RTSP reply step="ANNOUNCE" code=200
+2026-12-28T08:00:51.310118Z DEBUG lumen_proto::rtsp: RTSP reply step="PLAY" code=200
+2026-12-28T08:00:51.310131Z  INFO lumen_app::session: video packets remote=false packet_size=1392
+2026-12-28T08:00:51.311321Z DEBUG lumen_proto::control: control stream connected
+2026-12-28T08:00:51.317563Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-28T08:00:51.342432Z DEBUG lumen_decode::ffmpeg: hardware pixel format not offered; decoding in software
+2026-12-28T08:00:51.344603Z  INFO lumen_decode::ffmpeg: ffmpeg-vaapi: the device cannot decode this 4:4:4 stream (yuvj444p); decoding in software
+2026-12-28T08:00:51.345933Z  INFO lumen_app::shell::stream: frames are decoded by ffmpeg-software
+2026-12-28T08:00:51.612659Z  INFO lumen_app::session: first audio packet from the Host
+2026-12-28T08:00:57.078030Z  INFO lumen_app::session: Stream ended frames_decoded=53 audio_packets=1640
+2026-12-28T08:00:57.079231Z DEBUG lumen_proto::http: host request path="/cancel" https=true
+2026-12-28T08:00:57.299444Z  INFO lumen_app::shell::keep_awake: keep awake: the screen may sleep again
+2026-12-28T08:00:57.299506Z DEBUG lumen_proto::http: host request path="/serverinfo" https=false
+2026-12-28T08:01:00.561871Z DEBUG lumen_proto::http: host request path="/serverinfo" https=false
+2026-12-28T08:01:00.563063Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T08:01:00.569239Z DEBUG lumen_proto::http: host request path="/applist" https=true
+2026-12-28T08:01:04.898160Z DEBUG lumen_proto::http: host request path="/serverinfo" https=false
+2026-12-28T08:01:04.900468Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T08:01:04.905918Z DEBUG lumen_proto::http: host request path="/applist" https=true
+2026-12-28T08:01:04.910307Z  INFO lumen_app::shell::stream: setting up the Stream width=1920 height=1080 fps=60 screen_millihertz=0 rotation=None
+2026-12-28T08:01:04.910315Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T08:01:04.914726Z DEBUG lumen_proto::http: host request path="/launch" https=true
+2026-12-28T08:01:05.022920Z  INFO lumen_app::session: asking the Host for the video codec=H.264 chroma="4:4:4"
+2026-12-28T08:01:05.023727Z DEBUG lumen_proto::rtsp: RTSP reply step="OPTIONS" code=200
+2026-12-28T08:01:05.024350Z DEBUG lumen_proto::rtsp: RTSP reply step="DESCRIBE" code=200
+2026-12-28T08:01:05.024830Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP audio" code=200
+2026-12-28T08:01:05.025280Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP video" code=200
+2026-12-28T08:01:05.025716Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP control" code=200
+2026-12-28T08:01:05.027423Z DEBUG lumen_proto::rtsp: RTSP reply step="ANNOUNCE" code=200
+2026-12-28T08:01:05.027872Z DEBUG lumen_proto::rtsp: RTSP reply step="PLAY" code=200
+2026-12-28T08:01:05.027886Z  INFO lumen_app::session: video packets remote=false packet_size=1392
+2026-12-28T08:01:05.029074Z DEBUG lumen_proto::control: control stream connected
+2026-12-28T08:01:05.042219Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-28T08:01:05.055210Z DEBUG lumen_decode::ffmpeg: hardware pixel format not offered; decoding in software
+2026-12-28T08:01:05.058577Z  INFO lumen_decode::ffmpeg: ffmpeg-vaapi: the device cannot decode this 4:4:4 stream (yuvj444p); decoding in software
+2026-12-28T08:01:05.061714Z  INFO lumen_app::shell::stream: frames are decoded by ffmpeg-software
+2026-12-28T08:01:05.063293Z  INFO lumen_app::shell::keep_awake: keep awake: the screen stays on
+2026-12-28T08:01:05.337949Z  INFO lumen_app::session: first audio packet from the Host
+2026-12-28T08:01:15.148885Z  INFO lumen_app::session: Stream ended frames_decoded=104 audio_packets=2946
+2026-12-28T08:01:15.150918Z  INFO lumen_app::shell::stream: setting up the Stream width=1080 height=960 fps=60 screen_millihertz=0 rotation=None
+2026-12-28T08:01:15.150934Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T08:01:15.157080Z DEBUG lumen_proto::http: host request path="/resume" https=true
+2026-12-28T08:01:15.811937Z  INFO lumen_app::session: asking the Host for the video codec=H.264 chroma="4:4:4"
+2026-12-28T08:01:15.812662Z DEBUG lumen_proto::rtsp: RTSP reply step="OPTIONS" code=200
+2026-12-28T08:01:15.813165Z DEBUG lumen_proto::rtsp: RTSP reply step="DESCRIBE" code=200
+2026-12-28T08:01:15.813493Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP audio" code=200
+2026-12-28T08:01:15.813866Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP video" code=200
+2026-12-28T08:01:15.814340Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP control" code=200
+2026-12-28T08:01:15.817309Z DEBUG lumen_proto::rtsp: RTSP reply step="ANNOUNCE" code=200
+2026-12-28T08:01:15.817670Z DEBUG lumen_proto::rtsp: RTSP reply step="PLAY" code=200
+2026-12-28T08:01:15.817682Z  INFO lumen_app::session: video packets remote=false packet_size=1392
+2026-12-28T08:01:15.818856Z DEBUG lumen_proto::control: control stream connected
+2026-12-28T08:01:15.832063Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-28T08:01:15.840007Z DEBUG lumen_decode::ffmpeg: hardware pixel format not offered; decoding in software
+2026-12-28T08:01:15.842314Z  INFO lumen_decode::ffmpeg: ffmpeg-vaapi: the device cannot decode this 4:4:4 stream (yuvj444p); decoding in software
+2026-12-28T08:01:15.843013Z  INFO lumen_app::shell::stream: frames are decoded by ffmpeg-software
+2026-12-28T08:01:16.137703Z  INFO lumen_app::session: first audio packet from the Host
+2026-12-28T08:01:51.857423Z  INFO lumen_app::session: Stream ended frames_decoded=390 audio_packets=10716
+2026-12-28T08:01:51.858425Z  INFO lumen_app::shell::stream: setting up the Stream width=1920 height=1080 fps=60 screen_millihertz=0 rotation=None
+2026-12-28T08:01:51.858433Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T08:01:51.864178Z DEBUG lumen_proto::http: host request path="/resume" https=true
+2026-12-28T08:01:52.282215Z  INFO lumen_app::session: asking the Host for the video codec=H.264 chroma="4:4:4"
+2026-12-28T08:01:52.282773Z DEBUG lumen_proto::rtsp: RTSP reply step="OPTIONS" code=200
+2026-12-28T08:01:52.283248Z DEBUG lumen_proto::rtsp: RTSP reply step="DESCRIBE" code=200
+2026-12-28T08:01:52.283673Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP audio" code=200
+2026-12-28T08:01:52.284029Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP video" code=200
+2026-12-28T08:01:52.284332Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP control" code=200
+2026-12-28T08:01:52.286525Z DEBUG lumen_proto::rtsp: RTSP reply step="ANNOUNCE" code=200
+2026-12-28T08:01:52.286859Z DEBUG lumen_proto::rtsp: RTSP reply step="PLAY" code=200
+2026-12-28T08:01:52.286872Z  INFO lumen_app::session: video packets remote=false packet_size=1392
+2026-12-28T08:01:52.288152Z DEBUG lumen_proto::control: control stream connected
+2026-12-28T08:01:52.294151Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-28T08:01:52.312446Z DEBUG lumen_decode::ffmpeg: hardware pixel format not offered; decoding in software
+2026-12-28T08:01:52.313686Z  INFO lumen_decode::ffmpeg: ffmpeg-vaapi: the device cannot decode this 4:4:4 stream (yuvj444p); decoding in software
+2026-12-28T08:01:52.314014Z  INFO lumen_app::shell::stream: frames are decoded by ffmpeg-software
+2026-12-28T08:01:52.780462Z  INFO lumen_app::session: first audio packet from the Host
+2026-12-28T08:01:57.264550Z  INFO lumen_app::session: Stream ended frames_decoded=43 audio_packets=1346
+2026-12-28T08:01:57.266227Z DEBUG lumen_proto::http: host request path="/cancel" https=true
+2026-12-28T08:01:57.598443Z  INFO lumen_app::shell::keep_awake: keep awake: the screen may sleep again
+2026-12-28T08:01:57.598497Z DEBUG lumen_proto::http: host request path="/serverinfo" https=false
+2026-12-28T08:02:00.735995Z DEBUG lumen_proto::http: host request path="/serverinfo" https=false
+2026-12-28T08:02:00.737011Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T08:02:00.742073Z DEBUG lumen_proto::http: host request path="/applist" https=true
+2026-12-28T08:02:05.084640Z DEBUG lumen_proto::http: host request path="/serverinfo" https=false
+2026-12-28T08:02:05.085602Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T08:02:05.090592Z DEBUG lumen_proto::http: host request path="/applist" https=true
+2026-12-28T08:02:05.093477Z  INFO lumen_app::shell::stream: setting up the Stream width=1920 height=1080 fps=60 screen_millihertz=0 rotation=None
+2026-12-28T08:02:05.093484Z DEBUG lumen_proto::http: host request path="/serverinfo" https=true
+2026-12-28T08:02:05.097862Z DEBUG lumen_proto::http: host request path="/launch" https=true
+2026-12-28T08:02:05.366395Z  INFO lumen_app::session: asking the Host for the video codec=H.264 chroma="4:4:4"
+2026-12-28T08:02:05.367963Z DEBUG lumen_proto::rtsp: RTSP reply step="OPTIONS" code=200
+2026-12-28T08:02:05.368420Z DEBUG lumen_proto::rtsp: RTSP reply step="DESCRIBE" code=200
+2026-12-28T08:02:05.368717Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP audio" code=200
+2026-12-28T08:02:05.369067Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP video" code=200
+2026-12-28T08:02:05.369429Z DEBUG lumen_proto::rtsp: RTSP reply step="SETUP control" code=200
+2026-12-28T08:02:05.371047Z DEBUG lumen_proto::rtsp: RTSP reply step="ANNOUNCE" code=200
+2026-12-28T08:02:05.371354Z DEBUG lumen_proto::rtsp: RTSP reply step="PLAY" code=200
+2026-12-28T08:02:05.371360Z  INFO lumen_app::session: video packets remote=false packet_size=1392
+2026-12-28T08:02:05.373184Z DEBUG lumen_proto::control: control stream connected
+2026-12-28T08:02:05.379172Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-28T08:02:05.400984Z DEBUG lumen_decode::ffmpeg: hardware pixel format not offered; decoding in software
+2026-12-28T08:02:05.402191Z  INFO lumen_decode::ffmpeg: ffmpeg-vaapi: the device cannot decode this 4:4:4 stream (yuvj444p); decoding in software
+2026-12-28T08:02:05.404154Z  INFO lumen_app::shell::stream: frames are decoded by ffmpeg-software
+2026-12-28T08:02:05.405791Z  INFO lumen_app::shell::keep_awake: keep awake: the screen stays on
+2026-12-28T08:02:05.677544Z  INFO lumen_app::session: first audio packet from the Host
