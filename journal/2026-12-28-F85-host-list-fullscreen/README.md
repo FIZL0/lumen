@@ -1,6 +1,6 @@
 # F85: the fullscreen Key combo works on the Host list too
 
-Result: the fullscreen Key combo now works outside a Stream as well (on the Host list, while pairing and while connecting), not only in a Stream. Ending a Stream no longer leaves fullscreen, so the next Stream opens fullscreen again if the window was left fullscreen, and so does the next run. Checked offline (4 tests) and on a private headless sway 1920x1080 under Wayland and X11 with the Test host. Windows and macOS were compiled only, not run.
+Result: the fullscreen Key combo now works outside a Stream as well (on the Host list, while pairing and while connecting), not only in a Stream. Ending a Stream no longer leaves fullscreen, so the next Stream opens fullscreen again if the window was left fullscreen, and so does the next run. Checked offline (4 tests) and on a private headless sway 1920x1080 under Wayland and X11 with the Test host. The Windows build was run under Wine; macOS was compiled only, not run.
 
 ## Task
 
@@ -34,11 +34,14 @@ Cost: after ending a fullscreen Stream the Host list fills the screen, where it 
   - A Stream made fullscreen, then ended, then lumen closed wrote `fullscreen = true` and size 960x1080 in `window.toml`.
 - Seen: lumen ended with exit status 139 (segfault) when closed on Wayland. This is the known bug B67, not from this task.
 - X11 (Xwayland): the same Host list check gave 0 -> 1 -> 0, and held for 1.5 s it toggled once. No Stream was run on X11.
+- Windows build (`x86_64-pc-windows-gnu`, no FFmpeg) under Wine in a headless sway, Host list only: 0 -> 1 -> 0, held it
+  toggled once; closed fullscreen it saved `fullscreen = true`, opened fullscreen again, and the combo left it (1280x800).
 - `scripts/check-targets.sh`: passed; Linux, iOS, Android, Windows and macOS compile.
 
 ## Not verified
 
-- Windows and macOS were compiled only, not run.
+- macOS was compiled only: the MacBook Air did not answer ssh (`scripts/mac-tool.sh`: asleep, or off the network).
+- Real Windows: Wine stood in for it, with no Stream there.
 - The person's own Hyprland session.
 - Pressing the combo while pairing or while connecting: it is the same code path as the Host list, but it was not pressed there.
 
