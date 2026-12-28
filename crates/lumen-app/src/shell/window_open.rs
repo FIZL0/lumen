@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 
-use winit::dpi::PhysicalSize;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::Window;
 
@@ -23,11 +22,11 @@ impl LumenApp {
             return;
         }
         let attrs = window_icon::with_app_identity(Window::default_attributes().with_title("lumen"));
-        // A phone's window is the whole screen; only a desktop window gets a starting size.
+        // A phone's window is the whole screen; only a desktop window gets a starting size and fullscreen.
         let attrs = if cfg!(any(target_os = "ios", target_os = "android")) {
             attrs
         } else {
-            attrs.with_inner_size(PhysicalSize::new(1280, 800))
+            self.as_window_was_left(event_loop, attrs)
         };
         let window = match event_loop.create_window(attrs) {
             Ok(w) => Arc::new(w),

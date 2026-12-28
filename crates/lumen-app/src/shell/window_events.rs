@@ -14,6 +14,7 @@ impl LumenApp {
         self.local_cursor.window_event(&event);
         match &event {
             WindowEvent::CloseRequested => {
+                self.save_window_state();
                 if let Screen::Stream(s) = &self.screen
                     && let Some(session) = &s.session
                 {
@@ -52,6 +53,7 @@ impl LumenApp {
                 if let Some(w) = &mut self.win {
                     w.gpu.resize(size.width, size.height);
                 }
+                self.see_window();
                 let turned = self
                     .orientation_watch
                     .window_resized((size.width, size.height));

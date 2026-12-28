@@ -509,3 +509,10 @@ _Said_: how to get the new shape
 _On screen_: To get the new shape, close Notepad and open it again.
 _In code_: resolution::SizeChange, Streaming::shape_notice
 _Avoid_: toast, banner
+
+**Window state**:
+How a desktop window was left: its size and whether it was fullscreen or maximized, kept so that the next run opens the same way
+_Said_: remember the window size
+_On screen_: (none)
+_In code_: window_state, WindowState, WindowMemory, window.toml
+_Avoid_: window geometry, session restore
