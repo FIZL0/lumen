@@ -126,6 +126,9 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Match this screen asks for the monitor's rate (F62), Animation effects off stops the spinner (F64a), and a 4:4:4 Stream the GPU cannot decode names the software decoder in the Stats overlay (B33).
 - Keep awake during a Stream (F67): leave a Stream untouched past the Windows screen timeout and the screen stays on; leave the Stream and it sleeps.
 - Click through `lumen --lab` on a Windows computer with a GPU, as on the Mac: CI's Windows has no GPU. Opening it in both layouts, and its tests, passed on GitHub's Windows; the clicks passed under Wine (T140).
+- Without a Windows computer: `scripts/windows-wine-check.sh keys` and `scripts/windows-wine-check.sh clipboard` run lumen under Wine on this desktop (T162). They passed 2026-12-27: Input grab keys reached the Host, the 75 Hz Match this screen rate was set, the software decoder was named, and text was copied from the Host through the Windows clipboard. Not a real Windows.
+- `gh workflow run ci.yml -R FIZL0/lumen --ref main -f windows_check_only=true` runs `scripts/windows-check.ps1` on GitHub's real Windows (T162). Not run yet; its pictures are in the windows-check artifact.
+- For a person, on a real Windows computer with a GPU: the decoder's name, hardware (D3D11VA) for a 4:2:0 Stream and software for a 4:4:4 one the GPU cannot decode (Wine and CI have no D3D11VA); Win and Alt+Tab with Input grab turned on, which is off by default (lumen lets injected keys pass, so only a real keyboard shows it); and the screen staying on past the timeout (needs a real monitor).
 
 ## This desktop, at the keyboard (Linux)
 
