@@ -528,6 +528,7 @@ Shared tool: `[run.tools.apollo]` in `runner.toml`. `scripts/apollo-host/tool.sh
 answers, and also when the test host is set up but `windows-vm` is stopped: its first line is then
 `free (stopped: run scripts/apollo-host/up.sh)`. It exits 69 (missing), with the reason on its first line, when the
 test host was never set up, the `windows-vm` container is gone or paused, or it runs but Apollo does not answer.
+It exits 75 (busy), with the other project's name on its first line, when another project uses `windows-vm`, running or stopped. See "Sharing windows-vm with other projects" below. lumen's own hold does not count as busy, because the runner keeps lumen's tasks apart.
 It only reads and never starts the VM. A task takes it with `--needs apollo`, runs `up.sh` itself, and `down.sh`
 when it is done.
 
@@ -556,6 +557,30 @@ Start-Service ApolloService
 ```
 
 Check it with serverinfo over HTTPS (port 27984) as a paired Client, with the Client's certificate and key, and `?uniqueid=` set to any id. `VirtualDisplayDriverReady` should say false after about 12 s. The Client needs action permissions: without them Apollo always says true (read in its source, not tried). Put it back with `Enable-PnpDevice` in place of `Disable-PnpDevice`, restart ApolloService, and check that it says true again. Do this before `scripts/apollo-host/down.sh`: the VM's disk is kept, so the next task would find the driver still disabled.
+
+### Sharing windows-vm with other projects
+
+Other projects use the same VM too: OpenScrap's runner on another machine, over ssh to this desktop, and agent-runner's `tools/windows_vm.sh`. They are kept apart by a lock: flock on `~/.local/share/windows-vm/lock`, the file `tools/windows_vm.sh` already locks. So that tool needs no change.
+
+- `up.sh` takes the lock as `lumen`. A small background process holds it until `down.sh`, which stops the VM and gives the lock back. `up.sh` and `down.sh` (also `--purge`) exit 75 and touch nothing when another holds it.
+- `holder`, beside the lock, has the holder's pid, name and time. `status` prints the other holder on its first line.
+
+`scripts/apollo-host/vm-lock.sh` has three commands, with these exit codes:
+
+```
+vm-lock.sh take NAME     # hold the VM as NAME, until `release NAME` or a reboot: 0 taken, 75 another holds it
+vm-lock.sh release NAME  # give it back
+vm-lock.sh status NAME   # 0 nobody else holds it, 75 another does; changes nothing
+```
+
+Another project does this over ssh to this desktop, before and after its VM use:
+
+```
+~/repos/lumen/scripts/apollo-host/vm-lock.sh take openscrap      # before `docker start windows-vm`
+~/repos/lumen/scripts/apollo-host/vm-lock.sh release openscrap   # after `docker stop windows-vm`
+```
+
+A project that takes no lock is seen only through an open ssh connection to 127.0.0.1:2222 (the VM's ssh). Its connections have gaps between their commands, so it is not seen in those gaps. A forgotten hold lasts until its `release` or a reboot. If the holding process is ended, the lock is free. If `up.sh` fails with the VM stopped, it gives the lock back. With the VM running, it keeps the lock until `down.sh`.
 
 ## Optional: Apollo in the `windows-vm` container (verified for pairing, clipboard and a decoded Stream only)
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Stop the Apollo test host: shut down this desktop's windows-vm. Its container, disk and Apollo are kept, so
 # the next scripts/apollo-host/up.sh only starts it (10 s or so).
+# Gives windows-vm's lock back (vm-lock.sh); refuses (75) while another project uses the VM.
 # See docs/test-host.md, "Apollo test host on this desktop".
 #
 # Usage: scripts/apollo-host/down.sh [--purge]
@@ -24,6 +25,16 @@ on_vm() {
   ssh -i "$vmdir/key" -o UserKnownHostsFile="$vmdir/known_hosts" -o BatchMode=yes -o ConnectTimeout=5 \
     -o LogLevel=ERROR -p 2222 runner@127.0.0.1 "$@"
 }
+
+# Held while it stops the VM too, for a VM that runs with nobody holding it.
+rc=0
+other="$("$here/vm-lock.sh" take lumen 2>&1)" || rc=$?
+[ "$rc" -ne 75 ] || { echo "apollo-host: $name is in use, not stopping it: $other" >&2; exit 75; }
+[ "$rc" -eq 0 ] || { echo "apollo-host: $other" >&2; exit 1; }
+give_back() { # keeps the lock when the VM still runs (a --purge that failed)
+  [ "$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null)" = "true" ] || "$here/vm-lock.sh" release lumen
+}
+trap give_back EXIT
 
 running="$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null || echo none)"
 if [ "$purge" = yes ]; then
