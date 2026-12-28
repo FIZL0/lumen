@@ -37,6 +37,8 @@ After the fix, the same command gives 6 passed. The test also expects:
 
 A person's own app that is set to use a Virtual display in Apollo's settings has the same gap with lumen's setting off. It resumes, keeps the old shape, and shows no line. The /applist fields that lumen reads do not say which apps have that setting.
 
+The same when the Stream asks for Desktop (setting off) while the built-in app already runs: `choose` gets only the running app's id, not its UUID, so it resumes and shows no line. Found by the spec review; filed as a follow-up.
+
 Portrait mode still goes by lumen's setting only. With the setting off, the built-in app's picture is turned locally, instead of asking the Host for a tall display.
 
 ## Not verified
