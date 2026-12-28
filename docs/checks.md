@@ -102,6 +102,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Unpair lumen on Apollo, then Connect: lumen says it no longer knows this device and offers Pair (B48; T58).
 - Paste as typing arrives right on Windows (B44's Apollo part; T58).
 - Pair with Apollo's one-time PIN when the Host's first saved address is dead; lumen pairs over the second (B69; T58).
+- Turning the iPhone 15 Pro while streaming an app other than Desktop keeps the app open, with black bars and the line about the new shape (B110; passed on the phone, T177, 2026-12-28; journal/2026-12-28-T177-turn-phone-keeps-app/README.md).
 
 ## Mac (the MacBook Air, at the Mac with the screen unlocked)
 
