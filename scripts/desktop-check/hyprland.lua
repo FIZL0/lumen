@@ -1,6 +1,7 @@
 -- The config of the private Hyprland that scripts/hyprland-check.sh starts. It loads the person's own Hyprland
--- config, so the shortcuts and their flags are the real ones, but nothing in it can act: each shortcut only adds a
+-- config, so the shortcuts and their flags are the real ones, but none of them acts: each shortcut only adds a
 -- line with its keys to the file HYPR_CHECK_FIRED, and programs, timers, events and monitor rules are left out.
+-- What the config runs while it loads still runs, inside the script's bwrap box.
 --
 -- Environment:
 --   HYPR_CHECK_CONFIG   the config to load (hyprland.lua)

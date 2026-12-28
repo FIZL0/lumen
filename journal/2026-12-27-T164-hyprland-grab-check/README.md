@@ -1,6 +1,6 @@
 # T164: Input grab under Hyprland, checked with the person's own shortcuts
 
-Passed: on 2026-12-27, three full runs of `scripts/hyprland-check.sh`, 16 pass lines each, exit 0. With no Stream, Super+T, Alt+Tab, Super+Tab and Super+Esc fire. With Input grab Always, none fires (nor the release-of-Super shortcut), and the Host gets A, Super, T with Super, Tab with Alt, Tab with Super and Esc with Super. After Ctrl+Alt+Shift+Z turns grab off, all of them fire again. No lumen code changed.
+Passed: on 2026-12-27, three full runs of `scripts/hyprland-check.sh`, 18 pass lines each, exit 0. With no Stream, Super+T, Alt+Tab, Super+Tab, Super+Esc and the release-of-Super shortcut fire. With Input grab Always, none fires and the Host gets A, Super, T with Super, Tab with Alt, Tab with Super and Esc with Super. After Ctrl+Alt+Shift+Z turns grab off, all of them fire again. No lumen code changed.
 
 ## Task
 
@@ -19,6 +19,7 @@ T75 could check Input grab only under sway, not under the person's own Hyprland.
 - Hyprland nested in headless sway 1.12 failed: sway offers xdg_wm_base version 5, and Hyprland's aquamarine 0.16 asks for 6.
 - Hyprland with no parent compositor and no seat failed with "no allocator available".
 - A long runtime folder path failed: Hyprland's socket path must fit in 108 bytes.
+- One later run was cut off by a 180 s limit before the Stream: Docker's image build for the Test host stalled about two minutes while other work used Docker. It left its run folder behind, so the script now waits for its programs to end before it deletes the folder.
 
 The KWin virtual-screen setup is what worked.
 

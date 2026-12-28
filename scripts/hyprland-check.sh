@@ -46,7 +46,10 @@ kwin_pid="" hypr_pid="" kbd_pid="" lumen_pid="" host_up=""
 cleanup() {
   local pid
   for pid in "$lumen_pid" "$kbd_pid" "$hypr_pid" "$kwin_pid"; do
-    [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
+    [ -n "$pid" ] || continue
+    kill "$pid" 2>/dev/null || true
+    # Gone before the run folder is, or it would write there again.
+    wait "$pid" 2>/dev/null || true
   done
   rm -rf -- "$run"
   [ -z "$host_up" ] || "$here/test-host/down.sh" >/dev/null 2>&1 || true
@@ -105,7 +108,7 @@ press_all() {
 # Passes when each of the person's shortcuts fired; $1 as for press_all, $2 says when, for the pass line.
 all_fired() {
   local keys
-  for keys in 'SUPER + T' 'ALT + TAB' 'SUPER + TAB' 'SUPER + ESCAPE'; do
+  for keys in 'SUPER + T' 'ALT + TAB' 'SUPER + TAB' 'SUPER + ESCAPE' 'SUPER + SUPER_L (release)'; do
     grep -qxF "$keys" "$out/fired-$1.txt" && hit=1 || hit=0
     check "$hit" "$2, Hyprland acts on $keys"
   done
@@ -135,7 +138,10 @@ got() {
   check "$hit" "the Host got $3"
 }
 got 8041 00 "A"
-got 805B '[0-9A-F]*' "Super"
+# Super alone, then with T, Tab and Esc: four presses, so a lost one cannot hide behind the others.
+supers="$(grep -c 'keyAction \[00000003\].*keyCode \[805B\]' "$out/host-keys.txt" || true)"
+[ "$supers" = 4 ] && hit=1 || hit=0
+check "$hit" "the Host got Super each of the 4 times (got $supers)"
 got 8054 08 "T with Super held"
 got 8009 04 "Tab with Alt held"
 got 8009 08 "Tab with Super held"
