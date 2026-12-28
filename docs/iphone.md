@@ -209,6 +209,7 @@ Commands for `x86sim`:
 - Right after `install`, lumen can take 20 s or more to answer. Look at a screenshot before tapping.
 - lumen can crash in the Simulator during a Stream, in Apple's Simulator Metal driver. After a check, run
   `app-state com.ryha.lumen` and confirm it says running before believing a missing key packet.
+- A crash in the Simulator opens lumen's window at half height next time, and the Test host may have stopped. Look at a screenshot and restart the Test host before each run (B111a).
 - `x86sim log show --match TEXT --last 5m` reads the NSLog lines from Swift.
 - On the iPad mini, digits sent with `key` right after `key 'shift+;'` came out shifted. Type a port on the Soft
   keyboard's number page.
@@ -225,7 +226,7 @@ Commands for `x86sim`:
 - On the iPad mini, the undocked keyboard's hide key is at about 704,1032 (points, upright). Its Esc in the toolbar is at about 24,728.
 - On the iPhone 18 Pro, a turned device keeps the upright safe area, so the Dynamic Island covers Esc. This is not lumen's bug.
 - `pinch CX CY R1 R2 MS` takes pixels, e.g. `pinch 603 1310 200 400 800`, and zooms the Stream's picture to 2x, upright and sideways.
-- After a turn, iOS gives no true frame for an undocked or split keyboard, and keeps the guide's old width, until the keyboard is touched or `reloadInputViews()` is called (B97).
+- After a turn, iOS gives no true frame for an undocked or split keyboard, and keeps the guide's old width, until the keyboard is touched or `reloadInputViews()` is called (B97). Which frame is a turn's last differs from turn to turn under load, so check several turns, not one (B111).
 - From the undocked keyboard, `drag 704,1032 624,925 --hold 1500 --ms 600` (points, upright) picks Split. `drag 703,1103 623,933 --hold 1500 --ms 600` on a split keyboard at the bottom edge gave a docked one.
 - If a Host's row says Offline, check that the Test host still runs (`docker ps -a`): Sunshine can crash when lumen is killed in mid-Stream.
 - On the iPhone 18 Pro, `swipe` and `pinch` take upright pixels even when the device is turned (T156). Keep pinch fingers off the Keyboard toolbar or the pinch is lost.

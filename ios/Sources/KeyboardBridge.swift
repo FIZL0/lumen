@@ -137,8 +137,15 @@ final class KeyboardPlaceView: UIView {
 enum KeyboardBridge {
     private static var field: KeyCaptureField?
     private static var place: KeyboardPlaceView?
-    /// The window's size when the Soft keyboard was put up, or last looked for after a turn.
+    /// The window's size when the Soft keyboard was put up, or at the last turn or resize since.
     private static var placedIn = CGSize.zero
+    /// How often lumen may still ask iOS where the keyboard is after that change, and the ask that waits.
+    private static var asksLeft = 0
+    /// No ask after this: a keyboard moved long after the turn is no longer the turn's.
+    private static var askUntil = Date.distantPast
+    private static var asking: DispatchWorkItem?
+    /// iOS last said that the keyboard is undocked or split.
+    private static var undocked = false
     /// The Soft keyboard is asked for.
     private static var softKeyboard = false
     /// A Stream is up: a hardware keyboard's keys are wanted, also with the Soft keyboard hidden.
@@ -218,7 +225,8 @@ enum KeyboardBridge {
             let window = keyWindow()
         else { return }
         var frame = window.convert(end, from: window.screen.coordinateSpace)
-        if isUndocked(frame, in: window), let now = undockedPlace(in: window) {
+        undocked = isUndocked(frame, in: window)
+        if let now = undockedPlace(in: window) {
             frame = now
         }
         let seconds = (info[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.doubleValue ?? 0
@@ -235,16 +243,23 @@ enum KeyboardBridge {
         lumen_soft_keyboard_height(Float(height), Float(gap), Float(seconds), curve)
     }
 
-    /// Whether this is the frame of an undocked or split keyboard: as wide as the window, above its bottom edge.
+    /// Whether this is the frame iOS gives for an undocked or split keyboard: as wide as the window or wider, above
+    /// the screen's bottom edge. Not the window's: a window smaller than the screen may end higher than the keyboard.
     private static func isUndocked(_ frame: CGRect, in window: UIWindow) -> Bool {
-        isPad && frame.width >= window.bounds.width - 1 && frame.maxY < window.bounds.maxY - 1
+        isPad && frame.height > 0 && frame.width >= window.bounds.width - 1 && frame.maxY < screenBottom(in: window) - 1
     }
 
-    /// Where the undocked or split keyboard is now; nil with any other keyboard, or none.
+    /// The screen's bottom edge, in the window's coordinates.
+    private static func screenBottom(in window: UIWindow) -> CGFloat {
+        window.convert(window.screen.bounds, from: window.screen.coordinateSpace).maxY
+    }
+
+    /// Where the undocked or split keyboard is now, cut off at the window's edges; nil with any other keyboard, or none.
     private static func undockedPlace(in window: UIWindow) -> CGRect? {
-        guard let place, let root = place.superview else { return nil }
+        guard undocked, let place, let root = place.superview else { return nil }
         let frame = window.convert(place.frame, from: root)
-        return isUndocked(frame, in: window) ? frame : nil
+        // Just after a turn it still has the old width.
+        return frame.height > 0 && frame.width >= window.bounds.width - 1 ? frame : nil
     }
 
     /// Follows an iPad's undocked or split keyboard in this window, also while the person drags it.
@@ -259,24 +274,36 @@ enum KeyboardBridge {
         place = view
     }
 
-    /// Finds an undocked or split keyboard again after the iPad turned. iOS then posts no true frame for it, and its
-    /// guide keeps the place from before the turn until the keyboard is touched. Loading the keyboard again makes iOS
-    /// say where it is. Once a turn: a floating keyboard's frame is never the docked one either.
+    /// Finds an undocked or split keyboard again after the iPad turned or lumen's window changed its size. iOS then
+    /// posts no true frame for it, and its guide keeps the place from before until the keyboard is touched. Loading the
+    /// keyboard again makes iOS say where it is, but not while it still turns, and which frame is a turn's last differs
+    /// from turn to turn: so lumen asks once the frames have stopped, and again, twice at most, while the last one is not true.
     private static func findAfterTurn(_ note: Notification) {
-        guard upOnPad(), let window = keyWindow(), window.bounds.size != placedIn,
-            let onScreen = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
+        guard upOnPad(), let window = keyWindow(),
+            let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
         else { return }
-        let end = window.convert(onScreen, from: window.screen.coordinateSpace)
-        let wide = abs(end.width - window.bounds.width) < 1
-        // The turn ends with an empty frame along the bottom edge (undocked) or the old one moved down (split).
-        // Any other empty frame comes while it still turns, too early to ask.
-        if end.height == 0, !wide || abs(end.minY - window.bounds.maxY) >= 1 { return }
-        placedIn = window.bounds.size
-        // Docked: the frame is true.
-        if end.height > 0, wide, abs(end.maxY - window.bounds.maxY) < 1 { return }
-        DispatchQueue.main.async {
-            if upOnPad() { field?.reloadInputViews() }
+        if window.bounds.size != placedIn {
+            placedIn = window.bounds.size
+            asksLeft = 3
+            askUntil = Date(timeIntervalSinceNow: 10)
         }
+        asking?.cancel()
+        // As wide as the screen is now: a true frame, docked or not. A turn's late empty one can still follow it.
+        if end.height > 0, abs(end.width - window.screen.bounds.width) < 1 { return }
+        askSoon()
+    }
+
+    /// Loads the keyboard again when no frame comes for a moment.
+    private static func askSoon() {
+        guard asksLeft > 0, Date() < askUntil else { return }
+        let ask = DispatchWorkItem {
+            guard upOnPad() else { return }
+            asksLeft -= 1
+            field?.reloadInputViews()
+            askSoon()
+        }
+        asking = ask
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: ask)
     }
 
     /// Gives the field the focus, with or without the keyboard, or takes it away, as Rust last asked.
@@ -297,6 +324,7 @@ enum KeyboardBridge {
         if softKeyboard {
             followUndocked(in: window)
             placedIn = window.bounds.size
+            asksLeft = 0
         }
         // The person hid the keyboard while the field kept focus, or the field takes hardware keys only until now:
         // becomeFirstResponder alone does nothing.
