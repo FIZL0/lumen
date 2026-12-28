@@ -17,6 +17,10 @@ on:
         description: "Only open the UI lab (lumen --lab) on Windows and macOS (skip the other jobs)"
         type: boolean
         default: false
+      windows_check_only:
+        description: "Only check a release lumen.exe on Windows with scripts/windows-check.ps1 (skip the other jobs)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,7 +31,7 @@ env:
 jobs:
   test:
     name: test (${{ matrix.os }})
-    if: ${{ !inputs.app_run_only && !inputs.macos_dmg_only && !inputs.lab_only }}
+    if: ${{ !inputs.app_run_only && !inputs.macos_dmg_only && !inputs.lab_only && !inputs.windows_check_only }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -65,7 +69,7 @@ jobs:
   # 10x here); `app_run_only` skips the test jobs so this check stays cheap.
   app-run:
     name: app run (windows-latest)
-    if: ${{ !inputs.macos_dmg_only && !inputs.lab_only }}
+    if: ${{ !inputs.macos_dmg_only && !inputs.lab_only && !inputs.windows_check_only }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -119,7 +123,7 @@ jobs:
   # Homebrew's libraries are built for it: change README.md, "macOS", with it.
   macos-dmg:
     name: macOS .dmg (macos-15)
-    if: ${{ !inputs.app_run_only && !inputs.lab_only }}
+    if: ${{ !inputs.app_run_only && !inputs.lab_only && !inputs.windows_check_only }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -200,3 +204,41 @@ jobs:
         with:
           name: lab-run-${{ matrix.os }}
           path: ${{ runner.temp }}/lab-run
+
+  # A release lumen.exe on real Windows: which windows a double-click opens, the icon, the spinner, a Stream's frame
+  # rate and keep awake, and --help in a terminal (scripts/windows-check.ps1). No GPU and no real keyboard here.
+  windows-check:
+    name: Windows check
+    if: ${{ inputs.windows_check_only }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install FFmpeg
+        shell: pwsh
+        run: |
+          $name = "ffmpeg-n8.1-latest-win64-lgpl-shared-8.1"
+          $zip = "$env:RUNNER_TEMP\ffmpeg.zip"
+          Invoke-WebRequest "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          $dir = Join-Path $env:RUNNER_TEMP $name
+          "FFMPEG_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "$dir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - run: cargo build --release --locked -p lumen-app --bin lumen
+      - run: cargo test --release --locked -p lumen-app --test windows_check_host --no-run
+      - name: Check it
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          $test = Get-ChildItem target\release\deps\windows_check_host-*.exe | Select-Object -First 1
+          & scripts\windows-check.ps1 target\release\lumen.exe $test.FullName "$env:RUNNER_TEMP\windows-check"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-check
+          path: |
+            ${{ runner.temp }}/windows-check
+            !${{ runner.temp }}/windows-check/host/lab
