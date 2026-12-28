@@ -34,6 +34,7 @@ pub mod clipboard;
 pub mod config;
 pub mod console;
 pub mod decode_feed;
+pub mod failed_connect;
 pub mod frame_rate;
 pub mod frame_times;
 pub mod grab;

@@ -190,6 +190,7 @@ fn serve_https(tcp: TcpStream, tls: Arc<rustls::ServerConfig>, state: &Mutex<Sta
         ("/launch", _) => started("gamesession"),
         ("/resume", _) if app_running => started("resume"),
         ("/resume", _) => refused(503, "No running app to resume"),
+        ("/cancel", _) => r#"<root status_code="200"><cancel>1</cancel></root>"#.to_string(),
         _ => refused(404, "not in this mock"),
     };
     let head = format!(
