@@ -12,10 +12,10 @@
 #      refuses lumen's sends. Then brings it back:
 #        short    down for 2 s: the same Stream goes on
 #        long     down for 8 s, and the address is gone too: the Reconnect notice, then the Stream again
-#        move     down for 6 s, back with another address (another network): the Stream comes back
+#        move     down for 6 s, back with another address on the same network: the Stream comes back
 #      After each one the Host's desktop gets a new colour, which must show in lumen's window: the picture is live.
 #
-# Exit status 0 when every step passed, 1 otherwise. Screenshots and logs go to target/network-drop-check/.
+# Exit status 0 when every step passed, 2 when the Test host crashed or hung (run it again), 1 otherwise. Screenshots and logs go to target/network-drop-check/.
 # Not covered: a real network card and its driver, and other systems than Linux.
 #
 # Needs: what scripts/app-user.sh needs, and nsenter, ip, python3 (3.12 or later), ImageMagick (magick) and tesseract.
@@ -61,10 +61,14 @@ within() {
   done
 }
 in_net() { nsenter -t "$first_pid" -U -n --preserve-credentials "$@"; }
-# A Test host that crashed says nothing about lumen: such a run is void, not failed by lumen.
+# A Test host that crashed or hung by itself says nothing about lumen: such a run is void (exit status 2).
 host_runs() {
-  [ "$(docker container inspect -f '{{.State.Running}}' "$host_container" 2>/dev/null)" = true ] ||
-    fail "the Test host crashed, so this run says nothing about lumen: run it again (log: $out/host.log)"
+  docker logs "$host_container" >"$out/host.log" 2>&1 || true
+  if [ "$(docker container inspect -f '{{.State.Running}}' "$host_container" 2>/dev/null)" != true ] ||
+    grep -E "Hang detected|Couldn't set default-sink.*Timeout" "$out/host.log" >&2; then
+    echo "VOID: the Test host crashed or hung; run this again (log: $out/host.log)" >&2
+    exit 2
+  fi
 }
 # How many lines of lumen's log hold $1.
 count() { grep -c -- "$1" "$log" || true; }
@@ -128,18 +132,19 @@ reconnect_notice() {
 
 # drop NAME SECONDS ADDRESS_AFTER COLOUR: the cable is down for SECONDS.
 drop() {
-  local name="$1" seconds="$2" address="$3" colour="$4" streams refused end r
+  local name="$1" seconds="$2" address="$3" colour="$4" streams refused timer r
   streams="$(count "the Stream started")"
   refused="$(count "did not get to the Host")"
   say "$name: the link is down for $seconds s"
-  end=$((SECONDS + seconds))
   in_net ip link set wlan0 down
+  sleep "$seconds" & # bash's SECONDS counts whole seconds only, up to one short
+  timer=$!
   [ "$name" = short ] || in_net ip address flush dev wlan0
   if [ "$name" != short ]; then
     within $((seconds - 1)) reconnect_notice "$name-notice" && r=1 || r=0
     check "$r" "the Reconnect notice shows while the link is down"
   fi
-  while [ "$SECONDS" -lt "$end" ]; do sleep 0.1; done
+  wait "$timer"
   more_than "did not get to the Host" "$refused" && r=1 || r=0
   check "$r" "the kernel refused lumen's sends: $(grep "did not get to the Host" "$log" | tail -n1 | grep -o 'error=.*' || true)"
   link_up "$address"
@@ -152,6 +157,8 @@ drop() {
   check "$r" "the Host's new desktop colour shows in lumen's window"
   host_runs
   if [ "$name" = short ]; then
+    sleep 6 # past the 4 s of silence after which lumen gives a Stream up
+    host_runs
     more_than "the Stream started" "$streams" && r=0 || r=1
     check "$r" "the same Stream went on, with no reconnect"
   fi
@@ -164,5 +171,6 @@ drop short 2 10.77.0.2 '#008040'
 drop long 8 10.77.0.2 '#400080'
 drop move 6 10.77.0.3 '#808000'
 
+[ "$ok" = 1 ] || host_runs
 [ "$ok" = 1 ] || fail "see above (screenshots and logs: $out)"
 say "all passed (screenshots and logs: $out)"

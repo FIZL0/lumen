@@ -416,8 +416,8 @@ window in a network namespace that reaches the Test host only over a virtual cab
 refuses the sends, and brings it back: 2 s (the same Stream goes on), 8 s with the address removed (the Reconnect
 notice, then the Stream again), and 6 s back with another address (the Stream comes back). After each one the Host's
 desktop colour must show in lumen's window. Output goes to `target/network-drop-check/`. Not covered: a real network
-card and driver, other systems than Linux, and an outage longer than about 34 s. A crashed Test host voids a run. Passed
-2026-12-28 (T165), 6 runs in a row.
+card and driver, other systems than Linux, and an outage longer than about 34 s. Exit status 2 means the
+Test host crashed or hung, which voids the run: run it again. Passed 2026-12-28 (T165), 8 runs in a row.
 
 ## Limits
 
