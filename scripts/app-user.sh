@@ -188,7 +188,9 @@ discover_tailscale = false"
 
 # As pair_fresh, with the Apollo test host: lumen.toml with the [settings] lines $1, then a fresh Client identity
 # paired as $apollo_client. pin.sh then gives it every permission, but the live check's first launch can beat
-# that grant (403); the Pairing is saved by then, so a second live check needs no PIN.
+# that grant, and Apollo can go on refusing for a moment after pin.sh has ended (T179). So while the answer is 403,
+# the live check runs again, for up to $grant_wait seconds; the Pairing is saved by then, so it needs no PIN.
+grant_wait=20
 pair_apollo() {
   local pin client
   # shellcheck disable=SC1091
@@ -204,9 +206,18 @@ pair_apollo() {
     fail "the Apollo test host did not take the PIN (log: $out/apollo-pin.log)"
   fi
   wait "$client" && return 0
-  "$lumen" live-check "$address" --config "$cfg/lumen" --seconds 3 --no-audio >>"$out/pair.log" 2>&1 ||
-    fail "pairing or the first Stream failed (log: $out/pair.log)"
+  local until=$((SECONDS + grant_wait))
+  while refused_403; do
+    [ "$SECONDS" -lt "$until" ] ||
+      fail "the Apollo test host still refuses a Stream (403) $grant_wait s after the Pairing (logs: $out/pair.log, $out/apollo-pin.log)"
+    sleep 1
+    echo "app-user: 403, the permissions may not be in yet; trying again" >>"$out/pair.log"
+    "$lumen" live-check "$address" --config "$cfg/lumen" --seconds 3 --no-audio >>"$out/pair.log" 2>&1 && return 0
+  done
+  fail "pairing or the first Stream failed (log: $out/pair.log)"
 }
+# The live check that just ended failed on a 403: its last line in pair.log says so.
+refused_403() { tail -n 1 "$out/pair.log" | grep -Eq '^live-check FAILED: .*\b403\b'; }
 
 # APP_USER_SOUND=1: a null sink for lumen's ALSA output (PipeWire's ALSA plugin takes its target from
 # PIPEWIRE_ALSA), and pw-record on that sink's monitor. The service's stop ends pw-record, which closes the WAV.
