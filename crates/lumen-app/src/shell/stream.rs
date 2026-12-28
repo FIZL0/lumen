@@ -310,7 +310,8 @@ impl LumenApp {
         self.keep_awake_for_stream(false);
         self.set_grab(false);
         if let Some(w) = &self.win {
-            w.window.set_fullscreen(None);
+            // Fullscreen stays as the person left it: the Host list has the Key combo too, and the next Stream and
+            // the next run open the same way.
             if let Screen::Stream(s) = &self.screen
                 && s.soft_keys.keys.soft_keyboard_shown()
             {

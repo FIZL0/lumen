@@ -2,10 +2,12 @@
 
 use std::time::Instant;
 
-use lumen_input::{Action, ComboEngine, Output};
+use lumen_input::{Action, Bindings, ComboEngine, Modifier, Output};
 use lumen_proto::input::InputPacket;
+use winit::keyboard::{KeyCode, ModifiersState};
 use winit::window::Fullscreen;
 
+use super::keys::{self, MappedKey};
 use super::{LumenApp, Screen, UserEvent};
 use crate::clipboard;
 use crate::host_combos::HostCombo;
@@ -39,7 +41,36 @@ fn host_packets(outputs: Vec<Output>, keyboard: &mut HostKeyboard) -> Vec<InputP
         .collect()
 }
 
+/// Whether `code`, with exactly the modifiers `held`, is the fullscreen Key combo of `bindings`. The Host list and
+/// lumen's other screens outside a Stream have no [`ComboEngine`], and this is the only Key combo they take.
+pub fn is_fullscreen_combo(bindings: &Bindings, held: ModifiersState, code: KeyCode) -> bool {
+    let prefix = bindings
+        .prefix()
+        .iter()
+        .map(|modifier| match modifier {
+            Modifier::Ctrl => ModifiersState::CONTROL,
+            Modifier::Alt => ModifiersState::ALT,
+            Modifier::Shift => ModifiersState::SHIFT,
+            Modifier::Super => ModifiersState::SUPER,
+        })
+        .collect::<ModifiersState>();
+    held == prefix
+        && matches!(
+            keys::map(code),
+            Some(MappedKey::Engine(key)) if bindings.action_for(key) == Some(Action::ToggleFullscreen)
+        )
+}
+
 impl LumenApp {
+    /// Takes the window into or out of fullscreen: whether it is fullscreen now, `None` with no window. The window
+    /// may report the new state only later (Wayland).
+    pub(super) fn toggle_fullscreen(&self) -> Option<bool> {
+        let window = &self.win.as_ref()?.window;
+        let on = window.fullscreen().is_none();
+        window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
+        Some(on)
+    }
+
     /// Runs a local action from a Key combo, a Touch gesture or the Edge menu.
     pub(super) fn run_action(&mut self, action: Action) {
         match action {
@@ -48,15 +79,8 @@ impl LumenApp {
                 self.set_grab(on);
             }
             Action::ToggleFullscreen => {
-                if let Some(w) = &self.win {
-                    let full = w.window.fullscreen().is_some();
-                    w.window.set_fullscreen(if full {
-                        None
-                    } else {
-                        Some(Fullscreen::Borderless(None))
-                    });
-                    // The window may report the new state only later (Wayland): use the one asked for.
-                    self.apply_grab_choice(!full);
+                if let Some(on) = self.toggle_fullscreen() {
+                    self.apply_grab_choice(on);
                 }
             }
             Action::Quit => {
