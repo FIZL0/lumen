@@ -19,7 +19,7 @@ use crate::keymap::HostKeyboard;
 use crate::launch_or_resume::HostApp;
 use crate::more_settings;
 use crate::permissions::Refused;
-use crate::portrait::{self, Strategy};
+use crate::portrait;
 use crate::resolution::{Limits, ResizeTracker, SizeChange, auto_bitrate_kbps};
 use crate::server_commands::HostCommands;
 use crate::session::{
@@ -46,7 +46,7 @@ impl LumenApp {
         let screen_millihertz = self.screen_millihertz();
         let fps = settings.fps.fps(screen_millihertz);
         let virtual_display = settings.virtual_display_for(&s.connected.info.unique_id);
-        let strategy = Strategy::for_host(&s.connected.info, virtual_display);
+        let strategy = s.strategy(virtual_display);
         let plan = s.portrait.plan(
             base,
             self.window_size(),
@@ -106,11 +106,7 @@ impl LumenApp {
         // is active).
         match &s.session {
             Some(session) => {
-                // Still setting up: a guess (the app that ran at connect time, else the one lumen launches), good
-                // enough for the notice. The session closes an app only when it knows which one runs.
-                let running = session.running_app().unwrap_or_else(|| {
-                    HostApp::running(&s.connected.info).or_else(|| Some(HostApp::from(&s.app)))
-                });
+                let running = s.running_app();
                 let change = SizeChange::choose(
                     s.connected.info.kind(),
                     self.config
@@ -236,10 +232,12 @@ impl LumenApp {
             refused_notice.update(Some(&line));
         }
         let clipboard_queue = self.clipboard_worker(connected.client.clone());
+        let running = HostApp::running(&connected.info).or_else(|| Some(HostApp::from(&app)));
         let mut s = Box::new(Streaming {
             host_name,
             connected,
             app,
+            running,
             session: None,
             generation: 0,
             size: (0, 0),
@@ -394,6 +392,7 @@ impl LumenApp {
                 s.notice = Some(notice);
             }
             ended @ (SessionEvent::Ended(_) | SessionEvent::Dropped { .. }) => {
+                s.running = s.running_app();
                 s.session = None;
                 match self.background.on_end(&ended, s.asked_to_end, Instant::now()) {
                     OnEnd::Wait => {

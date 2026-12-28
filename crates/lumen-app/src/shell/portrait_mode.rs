@@ -1,6 +1,7 @@
 //! Portrait mode in the running Stream: turning it on or off, following a turn, and saying why not.
 
 use super::{LumenApp, Screen, Streaming};
+use crate::launch_or_resume::HostApp;
 use crate::portrait::{self, Orientation, Strategy};
 
 /// Says once a Stream why Portrait mode has no tall desktop on this Host, or takes that back when the Stream is
@@ -16,6 +17,24 @@ pub(super) fn explain_portrait(s: &mut Streaming, virtual_display: bool, window:
 /// Whether the Stream takes the window's shape, as a phone's does when it turns: on phones and in the Phone layout.
 pub(super) fn follows_device() -> bool {
     portrait::follows_device() || super::phone_layout()
+}
+
+impl Streaming {
+    /// The app that runs on the Host (`None`: not known). While the session is still setting up this is a guess: the
+    /// app that ran before it, else the one lumen launches. The session closes an app only when it knows which one
+    /// runs.
+    pub(super) fn running_app(&self) -> Option<HostApp> {
+        self.session
+            .as_ref()
+            .and_then(|session| session.running_app())
+            .unwrap_or_else(|| self.running.clone())
+    }
+
+    /// How this Stream gets a tall picture, with lumen's Virtual display setting on or off for its Host.
+    pub(super) fn strategy(&self, virtual_display: bool) -> Strategy {
+        let running = self.running_app();
+        Strategy::for_app(&self.connected.info, virtual_display, &self.app, running.as_ref())
+    }
 }
 
 impl LumenApp {
@@ -35,7 +54,7 @@ impl LumenApp {
             base,
             window,
             follows_device(),
-            Strategy::for_host(&s.connected.info, virtual_display),
+            s.strategy(virtual_display),
         );
         if plan.size == s.size && s.session.is_some() && s.restart_at.is_none() {
             if let Some(w) = &mut self.win {
@@ -59,8 +78,7 @@ impl LumenApp {
             .current()
             .unwrap_or_else(|| self.resize.initial(window));
         if let Screen::Stream(s) = &mut self.screen {
-            let strategy = Strategy::for_host(
-                &s.connected.info,
+            let strategy = s.strategy(
                 self.config
                     .settings
                     .virtual_display_for(&s.connected.info.unique_id),

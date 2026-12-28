@@ -119,6 +119,7 @@ use crate::config::{AppConfig, ConfigStore, SavedHost};
 use crate::grab::{GrabBackend, SystemKeyGrab};
 use crate::hosts::{self, Connected, HostRow};
 use crate::keymap::HostKeyboard;
+use crate::launch_or_resume::HostApp;
 use crate::permissions::Refused;
 use crate::portrait::{OrientationWatch, PortraitChoice, PortraitNotice};
 use crate::resolution::{Limits, ResizeTracker};
@@ -182,6 +183,9 @@ struct Streaming {
     host_name: String,
     connected: Connected,
     app: App,
+    /// The app that ran on the Host in the last session, or before the first one runs, by the connect-time
+    /// serverinfo, else `app`; `None` when not known. [`Streaming::running_app`] asks the session first.
+    running: Option<HostApp>,
     session: Option<Session>,
     generation: u64,
     size: (u32, u32),

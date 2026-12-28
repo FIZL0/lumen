@@ -3,11 +3,12 @@
 
 use std::time::{Duration, Instant};
 
+use lumen_app::launch_or_resume::HostApp;
 use lumen_app::portrait::{self, Orientation, OrientationWatch, Strategy, StreamPlan, unrotate};
 use lumen_app::portrait::{PortraitChoice, PortraitNotice, no_tall_desktop_reason};
 use lumen_app::resolution::{Limits, ResolutionChoice, stream_size};
 use lumen_app::stats::NOTICE_FOR;
-use lumen_proto::http::{HostKind, ServerInfo};
+use lumen_proto::http::{App, HostKind, ServerInfo};
 use lumen_render::Rotation;
 
 const FULL_HD: ResolutionChoice = ResolutionChoice::Fixed {
@@ -514,4 +515,53 @@ fn the_portrait_notice_goes_when_the_stream_turns_wide() {
     n.update(None);
     assert_eq!(n.text(), None);
     assert!(!n.update(Some("why")));
+}
+
+/// Apollo makes a Virtual display for its built-in Virtual Display app even with lumen's setting off (B119), so a
+/// tall window gets a tall Stream there. Desktop, and any app the Stream did not ask for, stay as they were.
+#[test]
+fn apollos_virtual_display_app_takes_a_tall_windows_shape_with_the_setting_off() {
+    const BUILT_IN: &str = "8902CB19-674A-403D-A587-41B092E900BA";
+    let info = |extra: &str| {
+        ServerInfo::parse(&format!(
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><root status_code=\"200\"><hostname>h</hostname>\
+             <appversion>7.1.431.-1</appversion><uniqueid>u</uniqueid>{extra}</root>"
+        ))
+        .unwrap()
+    };
+    let apollo = info("<VirtualDisplayCapable>true</VirtualDisplayCapable>");
+    let app = |id, title: &str, uuid: &str| App {
+        id,
+        title: title.into(),
+        hdr_supported: false,
+        uuid: Some(uuid.into()),
+        idx: None,
+    };
+    let built_in = app(9, "Virtual Display", BUILT_IN);
+    let desktop = app(1, "Desktop", "11111111-2222-3333-4444-555555555555");
+    let window = (960, 1080);
+    let base = stream_size(ResolutionChoice::FollowWindow, window, Limits::DEFAULT);
+    let plan = |info: &ServerInfo, app: &App, running: Option<&App>| {
+        let running = running.map(HostApp::from);
+        let strategy = Strategy::for_app(info, false, app, running.as_ref());
+        PortraitChoice::FollowDevice.plan(base, window, false, strategy)
+    };
+    let upright = |size| StreamPlan {
+        size,
+        rotation: Rotation::None,
+    };
+
+    assert_eq!(plan(&apollo, &built_in, Some(&built_in)), upright((960, 1080)));
+
+    let wide = upright((1080, 960));
+    assert_eq!(plan(&apollo, &desktop, Some(&desktop)), wide);
+    assert_eq!(plan(&apollo, &desktop, Some(&built_in)), wide);
+    assert_eq!(plan(&apollo, &built_in, Some(&desktop)), wide);
+    assert_eq!(plan(&apollo, &built_in, None), wide, "not known which app runs");
+    // An app of the person's with the same name is not the built-in one.
+    let same_name = app(10, "Virtual Display", "22222222-2222-3333-4444-555555555555");
+    assert_eq!(plan(&apollo, &same_name, Some(&same_name)), wide);
+    // This Host cannot make a Virtual display at all.
+    let incapable = info("<VirtualDisplayCapable>false</VirtualDisplayCapable>");
+    assert_eq!(plan(&incapable, &built_in, Some(&built_in)), wide);
 }

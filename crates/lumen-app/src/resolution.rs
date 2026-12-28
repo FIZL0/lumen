@@ -147,7 +147,7 @@ impl SizeChange {
     pub fn choose(host: HostKind, virtual_display: bool, app: &App, running: Option<&HostApp>) -> SizeChange {
         let app_runs = running.is_some_and(|r| r.id == app.id);
         let virtual_display = virtual_display
-            || (app_runs && is_virtual_display_app(app))
+            || runs_virtual_display_app(app, running)
             || running.is_some_and(|r| is_virtual_display_uuid(r.uuid.as_deref()));
         if !restart_needs_relaunch(host, virtual_display) {
             SizeChange::Resume
@@ -179,6 +179,12 @@ fn is_desktop(app: &App) -> bool {
 /// Apollo's built-in Virtual Display app. It is known by its UUID, as an app of the person's may have the same name.
 fn is_virtual_display_app(app: &App) -> bool {
     is_virtual_display_uuid(app.uuid.as_deref())
+}
+
+/// Whether the Stream asked for Apollo's built-in Virtual Display app and that is the one that runs: its display is
+/// then a Virtual display, whatever lumen's setting says.
+pub fn runs_virtual_display_app(app: &App, running: Option<&HostApp>) -> bool {
+    is_virtual_display_app(app) && running.is_some_and(|r| r.id == app.id)
 }
 
 fn is_virtual_display_uuid(uuid: Option<&str>) -> bool {

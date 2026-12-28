@@ -13,10 +13,11 @@
 
 use std::time::Instant;
 
-use lumen_proto::http::{HostKind, ServerInfo};
+use lumen_proto::http::{App, HostKind, ServerInfo};
 use lumen_render::Rotation;
 
-use crate::resolution::{Limits, ResolutionChoice, stream_size};
+use crate::launch_or_resume::HostApp;
+use crate::resolution::{Limits, ResolutionChoice, runs_virtual_display_app, stream_size};
 use crate::stats::StatusNotice;
 
 /// The shape of a picture.
@@ -259,6 +260,18 @@ impl Strategy {
             info.virtual_display_capable,
             info.virtual_display_driver_ready,
         )
+    }
+
+    /// [`Strategy::for_host`] for a Stream that asks for `app` while `running` is the app that runs, or the one
+    /// about to be launched (`None`: not known). Apollo makes a Virtual display for its built-in Virtual Display
+    /// app even with the setting off, so that app turns the Host's display too.
+    pub fn for_app(
+        info: &ServerInfo,
+        virtual_display: bool,
+        app: &App,
+        running: Option<&HostApp>,
+    ) -> Strategy {
+        Strategy::for_host(info, virtual_display || runs_virtual_display_app(app, running))
     }
 
     /// [`Strategy::for_host`] from its parts: the Host's kind, the setting, and serverinfo's
