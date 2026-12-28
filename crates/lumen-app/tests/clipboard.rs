@@ -195,11 +195,13 @@ fn a_sent_text_is_not_taken_back_from_the_host() {
 
 /// A local clipboard as on Wayland (B127): while the window has no focus it drops what is put on it, and it reads
 /// back with LF line ends (smithay-clipboard does both). Without focus it can still be read where the compositor
-/// has a data-control protocol (sway), and reads as nothing elsewhere.
+/// has a data-control protocol (sway), and reads as nothing elsewhere. With `sets_unfocused`, that protocol also
+/// takes what is put there without focus (B130).
 struct WaylandClipboard {
     text: Option<String>,
     focused: bool,
     reads_unfocused: bool,
+    sets_unfocused: bool,
 }
 
 impl Clipboard for WaylandClipboard {
@@ -212,6 +214,14 @@ impl Clipboard for WaylandClipboard {
         if self.focused {
             self.text = Some(text.into());
         }
+    }
+
+    fn set_text_unfocused(&mut self, text: &str) -> bool {
+        assert!(!self.focused, "only for a window without focus");
+        if self.sets_unfocused {
+            self.text = Some(text.into());
+        }
+        self.sets_unfocused
     }
 }
 
@@ -232,6 +242,7 @@ impl WaylandStream {
                 text: local.map(Into::into),
                 focused: false,
                 reads_unfocused,
+                sets_unfocused: false,
             },
             host: String::new(),
         };
@@ -282,6 +293,62 @@ fn a_host_text_wayland_dropped_is_put_here_on_return_not_overwritten() {
         s.come_back();
         s.both_hold("B");
     }
+}
+
+#[test]
+fn a_menu_copy_is_here_while_away_where_wayland_can_set_without_focus() {
+    // B130. Readable without focus or not.
+    for reads_unfocused in [true, false] {
+        for text in ["B", "one\r\ntwo"] {
+            let mut s = WaylandStream::start(Some("A"), reads_unfocused);
+            s.local.sets_unfocused = true;
+            s.host = text.into();
+            s.leave();
+            s.both_hold(text);
+            // Back in the window: nothing changes, and nothing goes back to the Host.
+            s.come_back();
+            s.both_hold(text);
+            // A text copied here while away still wins.
+            s.leave();
+            s.local.text = Some("C".into());
+            s.come_back();
+            s.both_hold("C");
+            // So does the old text, copied here again after the Host's landed.
+            s.host = text.into();
+            s.leave();
+            s.both_hold(text);
+            s.local.text = Some("C".into());
+            s.come_back();
+            s.both_hold("C");
+        }
+    }
+}
+
+#[test]
+fn a_text_copied_here_before_the_late_reply_is_kept() {
+    let mut s = WaylandStream::start(Some("A"), true);
+    s.local.sets_unfocused = true;
+    s.host = "B".into();
+    s.local.focused = false;
+    assert_eq!(s.sync.focus_lost(), Some(HostRequest::Fetch));
+    s.local.text = Some("C".into());
+    s.fetch();
+    assert_eq!(s.local.text.as_deref(), Some("C"));
+    s.come_back();
+    s.both_hold("C");
+}
+
+#[test]
+fn a_host_text_still_lands_where_the_host_takes_none_from_here() {
+    let mut sync = apollo();
+    let mut local = FakeClipboard::with("A");
+    sync.focus_gained(&mut local);
+    sync.sent("A".into(), Err(refused(ClipboardRefusal::NoPermission)));
+    sync.focus_lost();
+    // Copied here on an earlier visit elsewhere: it never goes to the Host, so it does not hold the Host's back.
+    local.text = Some("C".into());
+    sync.fetched(Ok("B".into()), &mut local);
+    assert_eq!(local.text.as_deref(), Some("B"));
 }
 
 #[test]
