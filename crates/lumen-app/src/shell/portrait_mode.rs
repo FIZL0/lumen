@@ -70,6 +70,21 @@ impl LumenApp {
         self.restart_stream(base);
     }
 
+    /// The Stream started, so its session knows which app runs. When that is not the one the size was picked for
+    /// (another app closed meanwhile, and the Host launched the one asked for), picks the size again.
+    pub(super) fn check_running_app(&mut self) {
+        let Screen::Stream(s) = &self.screen else {
+            return;
+        };
+        if s.restart_at.is_some() || s.running_app() == s.running {
+            return;
+        }
+        if let Some(base) = self.resize.current() {
+            let status = s.status.clone();
+            self.follow_stream(base, status);
+        }
+    }
+
     /// The Portrait mode Key combo.
     pub(super) fn toggle_portrait(&mut self) {
         let window = self.window_size();

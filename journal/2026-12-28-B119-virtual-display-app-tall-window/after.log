@@ -1,0 +1,11 @@
+2026-12-28T08:16:37.633675Z  INFO lumen_app::shell::stream: setting up the Stream width=1920 height=1080 fps=60 screen_millihertz=0 rotation=None
+2026-12-28T08:16:37.639773Z DEBUG lumen_proto::http: host request path="/launch" https=true
+2026-12-28T08:16:47.491287Z DEBUG lumen_proto::http: host request path="/cancel" https=true
+2026-12-28T08:16:47.879707Z  INFO lumen_app::shell::stream: setting up the Stream width=960 height=1080 fps=60 screen_millihertz=0 rotation=None
+2026-12-28T08:16:47.887093Z DEBUG lumen_proto::http: host request path="/launch" https=true
+2026-12-28T08:16:59.046057Z DEBUG lumen_proto::http: host request path="/cancel" https=true
+2026-12-28T08:17:12.363967Z  INFO lumen_app::shell::stream: setting up the Stream width=1920 height=1080 fps=60 screen_millihertz=0 rotation=None
+2026-12-28T08:17:12.368978Z DEBUG lumen_proto::http: host request path="/launch" https=true
+2026-12-28T08:17:22.197374Z  INFO lumen_app::shell::stream: setting up the Stream width=1080 height=960 fps=60 screen_millihertz=0 rotation=None
+2026-12-28T08:17:22.202047Z DEBUG lumen_proto::http: host request path="/resume" https=true
+2026-12-28T08:17:30.834508Z DEBUG lumen_proto::http: host request path="/cancel" https=true

@@ -378,6 +378,7 @@ impl LumenApp {
                 }
                 // The Host clipboard is reachable once the Stream is up: send it the local text.
                 self.send_local_clipboard();
+                self.check_running_app();
             }
             SessionEvent::Stats(stats) => {
                 s.stats = Some(stats);
