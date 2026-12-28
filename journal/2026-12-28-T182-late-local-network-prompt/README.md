@@ -19,10 +19,16 @@ check failed with "Connect did not start a Stream", though Pairing had worked.
 
 - `bash -n scripts/iphone-check.sh` passes.
 
+## Tried and failed
+
+- 2026-12-28 11:17: `scripts/iphone-check.sh all` ran on the iPhone 15 Pro. The Mac answered this time and built the app; it was signed and installed fresh. It stopped at Pairing with "the test host refused the PIN" ("No pairing request is waiting after 30s"): the phone's Tailscale was off (`tailscale status`: offline, last seen 3h ago) and the script's default address is this desktop's Tailscale address, so the request never reached the Test host. Not caused by this change, which comes later in the script and was not reached.
+- When the run ended it gave the phone back, and another project's session took it. Next: the LAN form, `TEST_HOST_BIND=<LAN address>`, once the phone is free.
+
 ## State
 
-- The iPhone was locked by owl-F33a, another project's session, so there has been no run on the phone yet.
-- The Mac (`mba`) did not answer ssh, so the build will be the Linux one.
+- No full run on the phone has passed yet. The last run stopped at Pairing, before the late-prompt code.
+- The iPhone is held by another project's session since the 11:17 run.
+- The Mac (`mba`) answered at 11:17 and built the app.
 
 ## Not verified
 
