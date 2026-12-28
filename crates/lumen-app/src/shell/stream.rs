@@ -19,7 +19,7 @@ use crate::keymap::HostKeyboard;
 use crate::more_settings;
 use crate::permissions::Refused;
 use crate::portrait::{self, Strategy};
-use crate::resolution::{Limits, ResizeTracker, auto_bitrate_kbps, restart_needs_relaunch};
+use crate::resolution::{Limits, ResizeTracker, SizeChange, auto_bitrate_kbps};
 use crate::server_commands::HostCommands;
 use crate::session::{
     AfterStream, Session, SessionEvent, StreamRequest, StreamRestarts, next_display,
@@ -100,16 +100,29 @@ impl LumenApp {
         };
         s.restart_at = Some(base);
         // Apollo makes its virtual display when the app starts and keeps its size on `/resume`: end the
-        // app so the next `/launch` makes a display of the new size. Other Hosts take the new size on
-        // `/resume` (Sunshine sets its display mode when no Stream is active).
-        let relaunch = restart_needs_relaunch(
-            s.connected.info.kind(),
-            self.config
-                .settings
-                .virtual_display_for(&s.connected.info.unique_id),
-        );
+        // app so the next `/launch` makes a display of the new size, unless that would close more than the
+        // desktop. Other Hosts take the new size on `/resume` (Sunshine sets its display mode when no Stream
+        // is active).
         match &s.session {
-            Some(session) => session.stop(relaunch),
+            Some(session) => {
+                // Still setting up: the app that ran at connect time, else the one lumen launches.
+                let running = session
+                    .running_app()
+                    .unwrap_or_else(|| Some(s.connected.info.running_app().unwrap_or(s.app.id)));
+                let change = SizeChange::choose(
+                    s.connected.info.kind(),
+                    self.config
+                        .settings
+                        .virtual_display_for(&s.connected.info.unique_id),
+                    &s.app,
+                    running,
+                );
+                let line = change.notice(&s.app, running);
+                if s.shape_notice.update(line.as_deref()) {
+                    tracing::info!("the Host's app stays open and keeps the Virtual display's shape");
+                }
+                session.stop(change == SizeChange::Relaunch);
+            }
             None => {
                 let Screen::Stream(mut s) = std::mem::replace(&mut self.screen, Screen::Hosts)
                 else {
@@ -246,6 +259,7 @@ impl LumenApp {
             hint_until: None,
             notice: None,
             portrait_notice: portrait::PortraitNotice::default(),
+            shape_notice: portrait::PortraitNotice::default(),
             refused,
             refused_notice,
             soft_keys: soft_keys::SoftKeys::default(),

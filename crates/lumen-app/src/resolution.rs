@@ -1,14 +1,15 @@
 //! Resolution negotiation: which Stream size to ask the Host for, and when a window resize asks for a new one.
 //!
 //! The protocol has no way to change the size of a running Stream: the size is the `mode` of `/launch` or
-//! `/resume`. So when the window settles at a new size, the Stream is set up again with `/resume` at that size,
-//! and Apollo's virtual display takes the new mode. [`ResizeTracker`] waits for the window to stop changing
-//! (a drag sends dozens of sizes) before it asks.
+//! `/resume`. So when the window settles at a new size, the Stream is set up again at that size
+//! ([`SizeChange`] says how). [`ResizeTracker`] waits for the window to stop changing (a drag sends dozens of
+//! sizes) before it asks.
 
 use std::fmt;
 use std::str::FromStr;
 use std::time::{Duration, Instant};
 
+use lumen_proto::http::{App, HostKind};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// How long the window must keep one size before the Stream follows it.
@@ -113,8 +114,55 @@ pub fn stream_size(choice: ResolutionChoice, window: (u32, u32), limits: Limits)
 /// Whether a Stream set up again at a new size must end the Host's app first (`/cancel`, then `/launch`) rather
 /// than `/resume` it. Apollo makes its virtual display when the app starts and keeps that size on `/resume`;
 /// Sunshine (and Apollo without a virtual display) takes the new `mode` on `/resume`.
-pub fn restart_needs_relaunch(host: lumen_proto::http::HostKind, virtual_display: bool) -> bool {
-    host == lumen_proto::http::HostKind::Apollo && virtual_display
+pub fn restart_needs_relaunch(host: HostKind, virtual_display: bool) -> bool {
+    host == HostKind::Apollo && virtual_display
+}
+
+/// Apollo's stand-in Desktop entry, listed when its own app list cannot be read.
+const APOLLO_FALLBACK_DESKTOP: &str = "Desktop (fallback)";
+
+/// How a Stream is set up again at a new size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SizeChange {
+    /// `/resume` at the new size: the Host's display takes it.
+    Resume,
+    /// `/cancel`, then `/launch`: Apollo makes a Virtual display of the new size. Only for Desktop, which has
+    /// nothing of its own to close.
+    Relaunch,
+    /// `/resume`, and the Virtual display keeps its shape: `/cancel` would close the app and lose its unsaved
+    /// work. The picture has black bars until the app is closed and opened again.
+    KeepApp,
+}
+
+impl SizeChange {
+    /// For a Host with (or without) the Virtual display, `app` being the one the Stream asked for and `running`
+    /// the id of the one that runs. An app that is not `app` runs since before the Stream, or is another
+    /// Client's: it is kept too, whatever it is.
+    pub fn choose(host: HostKind, virtual_display: bool, app: &App, running: Option<u32>) -> SizeChange {
+        if !restart_needs_relaunch(host, virtual_display) {
+            SizeChange::Resume
+        } else if running == Some(app.id) && is_desktop(app) {
+            SizeChange::Relaunch
+        } else {
+            SizeChange::KeepApp
+        }
+    }
+
+    /// The line to show over the Stream, if there is something to say.
+    pub fn notice(self, app: &App, running: Option<u32>) -> Option<String> {
+        (self == SizeChange::KeepApp).then(|| {
+            let name = if running == Some(app.id) { app.title.as_str() } else { "the app" };
+            format!("To get the new shape, close {name} and open it again.")
+        })
+    }
+}
+
+/// Desktop, or what Apollo lists in its place: its fallback entry, or the placeholder a Client without the list
+/// permission sees.
+fn is_desktop(app: &App) -> bool {
+    app.is_permission_denied()
+        || app.title.eq_ignore_ascii_case("Desktop")
+        || app.title == APOLLO_FALLBACK_DESKTOP
 }
 
 /// A bitrate for a Stream of this size and rate when the person left it on Auto: 20 Mbps for 1080p at 60 fps,

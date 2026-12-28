@@ -109,6 +109,9 @@ impl LumenApp {
             s.portrait_notice
                 .tick(streaming && s.started && s.notice.is_none(), Instant::now());
             let free = s.notice.is_none() && s.portrait_notice.text().is_none();
+            s.shape_notice
+                .tick(streaming && s.started && free, Instant::now());
+            let free = free && s.shape_notice.text().is_none();
             s.refused_notice
                 .tick(streaming && s.started && free, Instant::now());
         }
@@ -157,6 +160,7 @@ impl LumenApp {
                             .as_ref()
                             .map(StatusNotice::text)
                             .or(s.portrait_notice.text())
+                            .or(s.shape_notice.text())
                             .or(s.refused_notice.text()),
                     );
                     if s.sheet_visible {

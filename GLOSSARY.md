@@ -502,3 +502,10 @@ The mouse pointer this computer draws, as against the Host's own pointer, which 
 _Said_: local cursor
 _In code_: shell::local_cursor::LocalCursor
 _Avoid_: client cursor, second pointer
+
+**New shape notice**:
+The line over the Stream after a resize or a turned phone when the Host's app was kept open, so the Virtual display keeps its old shape; it shows once a Stream, for a few seconds
+_Said_: how to get the new shape
+_On screen_: To get the new shape, close Notepad and open it again.
+_In code_: resolution::SizeChange, Streaming::shape_notice
+_Avoid_: toast, banner

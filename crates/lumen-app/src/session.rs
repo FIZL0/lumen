@@ -7,7 +7,7 @@
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, mpsc as std_mpsc};
+use std::sync::{Arc, Mutex, OnceLock, mpsc as std_mpsc};
 use std::time::{Duration, Instant};
 
 use lumen_crypto::AesKey;
@@ -183,7 +183,12 @@ enum Command {
 /// The handle to a running Stream. Dropping it stops the Stream (leaving the app running on the Host).
 pub struct Session {
     commands: mpsc::UnboundedSender<Command>,
+    running: RunningApp,
 }
+
+/// The id of the app that runs on the Host, set once the Host took the `/launch` or `/resume`; `None` in it when
+/// it is not known which one runs.
+type RunningApp = Arc<OnceLock<Option<u32>>>;
 
 impl Session {
     /// Starts a Stream on `runtime`.
@@ -193,11 +198,19 @@ impl Session {
         sink: Arc<dyn SessionSink>,
     ) -> Session {
         let (commands, rx) = mpsc::unbounded_channel();
+        let running = RunningApp::default();
+        let started = running.clone();
         runtime.spawn(async move {
-            let end = run(request, sink.clone(), rx).await;
+            let end = run(request, sink.clone(), rx, started).await;
             sink.event(end.unwrap_or_else(|why| SessionEvent::Ended(Err(why))));
         });
-        Session { commands }
+        Session { commands, running }
+    }
+
+    /// The app that runs on the Host for this Stream (its id, or `None` in it when that is not known); `None`
+    /// until the Host started or resumed it.
+    pub fn running_app(&self) -> Option<Option<u32>> {
+        self.running.get().copied()
     }
 
     /// Sends one input packet to the Host (dropped when the Stream is not up yet or has ended).
@@ -383,11 +396,16 @@ pub fn stream_config(
 /// The Stream set up: the RTSP result, the media key and its id, the codec and whether it is 4:4:4.
 type Launched = (StreamSetup, AesKey, i32, VideoCodec, bool);
 
-async fn launch(request: &StreamRequest, app_runs: bool) -> Result<Launched, String> {
+async fn launch(
+    request: &StreamRequest,
+    app_runs: Option<u32>,
+    started: &RunningApp,
+) -> Result<Launched, String> {
     let Connected { client, info, ip } = &request.connected;
     let (key, key_id) = random_key();
     let launch = launch_request(request, key.clone(), key_id);
-    let reply = launch_or_resume::launch_or_resume(client, &launch, app_runs).await?;
+    let (reply, running) = launch_or_resume::launch_or_resume(client, &launch, app_runs).await?;
+    let _ = started.set(running);
 
     let mut codec = choose_codec(request.codec, info.codec_mode_support);
     // Cleared when the Host listed 4:4:4 but refused to set it up: the next try asks for 4:2:0.
@@ -443,6 +461,7 @@ async fn run(
     request: StreamRequest,
     sink: Arc<dyn SessionSink>,
     mut commands: mpsc::UnboundedReceiver<Command>,
+    started: RunningApp,
 ) -> Result<SessionEvent, String> {
     // The Host may take a while to answer: the person can end the Stream meanwhile, and then nothing starts.
     let client = &request.connected.client;
@@ -454,9 +473,9 @@ async fn run(
             }
             return Ok(SessionEvent::Ended(Ok(())));
         }
-        app_runs = launch_or_resume::app_runs(client) => app_runs?,
+        app_runs = launch_or_resume::running_app(client) => app_runs?,
     };
-    let (setup, key, key_id, codec, yuv444) = launch(&request, app_runs).await?;
+    let (setup, key, key_id, codec, yuv444) = launch(&request, app_runs, &started).await?;
     let ip = request.connected.ip;
     let control_config = ControlConfig {
         addr: (ip, setup.control_port).into(),

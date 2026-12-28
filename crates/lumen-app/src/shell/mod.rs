@@ -216,9 +216,12 @@ struct Streaming {
     notice: Option<StatusNotice>,
     /// Why Portrait mode has no tall desktop on this Host; shown when no `notice` is.
     portrait_notice: PortraitNotice,
+    /// How to get the new shape when a resize kept the Host's app and its Virtual display; said once a Stream, as
+    /// the Portrait notice is.
+    shape_notice: PortraitNotice,
     /// What the Host refuses this Client (nothing on Sunshine).
     refused: Refused,
-    /// Says so once a Stream, timed as the Portrait notice is; shown when neither other notice is.
+    /// Says so once a Stream, timed as the Portrait notice is; shown when no other notice is.
     refused_notice: PortraitNotice,
     /// Phones: the soft keyboard toggle and the extra-keys row.
     soft_keys: soft_keys::SoftKeys,
