@@ -26,7 +26,10 @@
   - R69: an App use pass on desktop, which filed B121, B122 and B123.
 - Known, open, in this release:
   - B124: trying again within about 10 s of a connect that failed at RTSP fails with a decrypt error. The same
-    happened before B123. The release was not held for it.
+    happened before B123. Its fix landed on main while this release waited for CI. It is not in 0.5.1: this branch,
+    the tests and the dry run are from before it, and a task may not merge main. It goes in the next release.
+  - B125: asking the Host again over RTSP within one connect uses the same AES-GCM key and nonce for two different
+    messages, which weakens their encryption. Found by reading the code; older than this release.
   - B116: on macOS, a lumen that opens fullscreen loses its remembered window size (see Window state). Desktop
     only.
 - No CHANGELOG.md and no release workflow (ci.yml is manual and only tests), so those parts of the task do not
