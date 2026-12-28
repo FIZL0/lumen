@@ -1,0 +1,20 @@
+[2026-12-28 18:51:33.483]: Info: New streaming session started [active sessions: 1]
+[2026-12-28 18:51:33.736]: Info: Session resuming for app [Desktop].
+[2026-12-28 18:51:33.756]: Info: CLIENT CONNECTED
+[2026-12-28 10:51:37.654]: Info: CLIENT DISCONNECTED
+[2026-12-28 10:51:37.773]: Info: Session pausing for app [Desktop].
+[2026-12-28 10:51:44.564]: Info: New streaming session started [active sessions: 1]
+[2026-12-28 10:51:44.566]: Info: Session resuming for app [Desktop].
+[2026-12-28 10:51:44.568]: Info: CLIENT CONNECTED
+[2026-12-28 10:53:42.231]: Info: CLIENT DISCONNECTED
+[2026-12-28 10:53:42.366]: Info: Session pausing for app [Desktop].
+[2026-12-28 10:53:45.013]: Info: New streaming session started [active sessions: 1]
+[2026-12-28 10:53:45.016]: Info: Session resuming for app [Desktop].
+[2026-12-28 10:53:45.018]: Info: CLIENT CONNECTED
+[2026-12-28 10:54:19.662]: Info: CLIENT DISCONNECTED
+[2026-12-28 10:54:19.818]: Info: Session pausing for app [Desktop].
+[2026-12-28 10:54:39.200]: Info: Spawning [steam://open/bigpicture] in [""]
+[2026-12-28 10:54:39.227]: Info: steam://open/bigpicture running with PID 5612
+[2026-12-28 10:54:39.266]: Info: New streaming session started [active sessions: 1]
+[2026-12-28 10:54:39.274]: Info: Session resuming for app [Steam Big Picture].
+[2026-12-28 10:54:39.276]: Info: CLIENT CONNECTED
