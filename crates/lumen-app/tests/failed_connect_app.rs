@@ -116,6 +116,33 @@ async fn another_app_that_runs_by_the_time_of_the_failure_stays_open() {
     assert_eq!(host.paths(), ["/serverinfo", "/launch", "/serverinfo"]);
 }
 
+/// A Host still taking a Stream down can refuse the first `/cancel`.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_cancel_is_sent_again() {
+    let host = MockHost::start(&[Info::Free, Info::Running], false);
+    host.refuse_cancels(1);
+    refused_at_rtsp(&host, RUNNING).await;
+    let asked = ["/serverinfo", "/launch", "/serverinfo", "/cancel", "/serverinfo", "/cancel"];
+    assert_eq!(host.paths(), asked);
+}
+
+/// As after a drop before the first picture: the Stream started again resumes the app the first one launched.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_app_is_closed_when_the_stream_started_again_fails_too() {
+    let host = MockHost::start(&[Info::Free, Info::Running], false);
+    let (tx, mut events) = mpsc::unbounded_channel();
+    let first = request(host.connected.clone(), RUNNING, CodecChoice::H264);
+    let session = Session::start(&tokio::runtime::Handle::current(), first, Arc::new(Events(tx)));
+    let started = tokio::time::timeout(WAIT, events.recv()).await.expect("the Stream says something");
+    assert!(matches!(started, Some(SessionEvent::Started { .. })), "got {started:?}");
+    session.stop(false);
+    while !matches!(events.recv().await.expect("the Stream ends"), SessionEvent::Ended(Ok(()))) {}
+
+    refused_at_rtsp(&host, RUNNING).await;
+    let asked = ["/serverinfo", "/launch", "/serverinfo", "/resume", "/serverinfo", "/cancel"];
+    assert_eq!(host.paths(), asked);
+}
+
 /// Gives `pictures` pictures, then takes the decode thread down, which ends the Stream with an error.
 struct DyingDecoder {
     pictures: usize,
@@ -173,7 +200,11 @@ async fn left_running_after(pictures: usize) -> Option<u32> {
     let connected = hosts::connect(&store, &app, &saved).await.expect("connects");
 
     let open: OpenDecoder = Arc::new(move |_| Ok(Box::new(DyingDecoder { pictures, output: None })));
-    failure(request(connected, DESKTOP, CodecChoice::H264), open).await;
+    failure(request(connected.clone(), DESKTOP, CodecChoice::H264), open.clone()).await;
+    if pictures > 0 {
+        // The Stream started again on the same connection fails before a picture of its own.
+        failure(request(connected, DESKTOP, CodecChoice::Hevc), open).await;
+    }
     lab.fake(&host).unwrap().running_app()
 }
 

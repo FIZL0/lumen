@@ -451,18 +451,16 @@ async fn launch(
     request: &StreamRequest,
     app_runs: Option<HostApp>,
     started: &RunningApp,
-    launched: &mut Option<u32>,
 ) -> Result<Launched, String> {
     let Connected { client, info, ip, .. } = &request.connected;
     let (key, key_id) = random_key();
     let launch = launch_request(request, key.clone(), key_id);
     let running_id = app_runs.as_ref().map(|a| a.id);
     let (reply, running) = launch_or_resume::launch_or_resume(client, &launch, running_id).await?;
-    // An app this session launched and now resumes (at 4:2:0) is still its own; any other one it resumed is not.
-    *launched = match running_id {
-        None => running,
-        Some(id) => launched.filter(|&own| own == id),
-    };
+    match running_id {
+        None => request.connected.unseen_app.launched(running),
+        Some(id) => request.connected.unseen_app.resumed(id),
+    }
     // The app that ran already, else the one just launched.
     let _ = started.set(running.map(|_| app_runs.unwrap_or_else(|| HostApp::from(&request.app))));
 
@@ -555,13 +553,13 @@ async fn run_with_fallback(
     started: RunningApp,
     open_decoder: OpenDecoder,
 ) -> Result<SessionEvent, String> {
-    let sink = PictureWatch::new(sink);
-    // The app this session started on the Host, by its id.
-    let mut launched = None;
+    let unseen_app = &request.connected.unseen_app;
+    let sink = PictureWatch::new(sink, unseen_app.clone());
     loop {
-        let end = run(&request, sink.clone(), &mut commands, &started, &mut launched, &open_decoder).await;
-        if let (Err(_) | Ok(RunEnd::Over(SessionEvent::Ended(Err(_)))), Some(id), false) =
-            (&end, launched, sink.seen())
+        let end = run(&request, sink.clone(), &mut commands, &started, &open_decoder).await;
+        // A dropped Stream (`Dropped`) is started again, and needs its app.
+        if matches!(end, Err(_) | Ok(RunEnd::Over(SessionEvent::Ended(Err(_)))))
+            && let Some(id) = unseen_app.take()
         {
             failed_connect::close_app(&request.connected.client, id).await;
         }
@@ -581,7 +579,6 @@ async fn run(
     sink: Arc<dyn SessionSink>,
     commands: &mut mpsc::UnboundedReceiver<Command>,
     started: &RunningApp,
-    launched: &mut Option<u32>,
     open_decoder: &OpenDecoder,
 ) -> Result<RunEnd, String> {
     // The Host may take a while to answer: the person can end the Stream meanwhile, and then nothing starts.
@@ -596,7 +593,7 @@ async fn run(
         }
         app_runs = launch_or_resume::running_app(client) => app_runs?,
     };
-    let (setup, key, key_id, codec, yuv444) = launch(request, app_runs, started, launched).await?;
+    let (setup, key, key_id, codec, yuv444) = launch(request, app_runs, started).await?;
     let ip = request.connected.ip;
     let control_config = ControlConfig {
         addr: (ip, setup.control_port).into(),

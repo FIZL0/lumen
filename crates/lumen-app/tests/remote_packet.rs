@@ -22,6 +22,7 @@ fn request(ip: IpAddr) -> StreamRequest {
             info,
             ip,
             refused_444: Default::default(),
+            unseen_app: Default::default(),
         },
         app: App {
             id: 1,

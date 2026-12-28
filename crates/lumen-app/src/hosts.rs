@@ -9,6 +9,7 @@ use lumen_proto::{HostClient, HostError, ServerInfo, UniqueId};
 use rand_core::{OsRng, RngCore};
 
 use crate::config::{AppConfig, ConfigStore, SavedHost};
+use crate::failed_connect::UnseenApp;
 use crate::session::Refused444;
 
 /// The name the Host lists for this Client after pairing.
@@ -382,6 +383,8 @@ pub struct Connected {
     pub ip: IpAddr,
     /// The codecs whose 4:4:4 this device's decoder refused since lumen connected.
     pub refused_444: Refused444,
+    /// The app lumen started on this Host and has shown no picture of yet.
+    pub unseen_app: UnseenApp,
 }
 
 /// Why a Host gave no Stream.
@@ -445,7 +448,7 @@ pub async fn connect(
                 return Err(ConnectError::ForgotUs);
             }
             let ip = resolve(&name, port).await?;
-            Ok::<_, ConnectError>(Connected { client, info, ip, refused_444: Refused444::default() })
+            Ok::<_, ConnectError>(Connected { client, info, ip, refused_444: Refused444::default(), unseen_app: UnseenApp::default() })
         };
         match attempt.await {
             Ok(c) => return Ok(c),

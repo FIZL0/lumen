@@ -78,6 +78,7 @@ fn launch_request_asks_for_the_next_display() {
         info,
         ip: [127, 0, 0, 1].into(),
         refused_444: Default::default(),
+        unseen_app: Default::default(),
     };
     let app = App {
         id: 1,

@@ -43,6 +43,8 @@ struct State {
     /// The answers to the next serverinfo requests; the last one stays.
     info: VecDeque<Info>,
     app_running: bool,
+    /// How many more `/cancel` requests it refuses.
+    cancels_refused: usize,
     /// The path of each request, in order.
     paths: Vec<String>,
 }
@@ -67,6 +69,7 @@ impl MockHost {
         let state = Arc::new(Mutex::new(State {
             info: info.iter().copied().collect(),
             app_running,
+            cancels_refused: 0,
             paths: Vec::new(),
         }));
         let control_port = serve_control(stop.clone());
@@ -97,10 +100,17 @@ impl MockHost {
                 info: ServerInfo::parse(SERVER_INFO).unwrap(),
                 ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
                 refused_444: Default::default(),
+                unseen_app: Default::default(),
             },
             video,
             audio,
         }
+    }
+
+    /// Refuses the next `times` `/cancel` requests.
+    #[allow(dead_code)]
+    pub fn refuse_cancels(&self, times: usize) {
+        self.state.lock().unwrap().cancels_refused = times;
     }
 
     /// The requests so far, such as `/serverinfo`, in order.
@@ -157,14 +167,22 @@ fn serve_https(tcp: TcpStream, tls: Arc<rustls::ServerConfig>, state: &Mutex<Sta
     };
     let target = head.split(' ').nth(1).unwrap();
     let path = target.split('?').next().unwrap().to_string();
-    let (info, app_running) = {
+    let (info, app_running, cancel_refused) = {
         let mut state = state.lock().unwrap();
         state.paths.push(path.clone());
         let info = match path.as_str() {
             "/serverinfo" if state.info.len() > 1 => state.info.pop_front(),
             _ => state.info.front().copied(),
         };
-        (info.unwrap(), state.app_running)
+        let app_running = state.app_running;
+        let cancel_refused = path == "/cancel" && state.cancels_refused > 0;
+        match path.as_str() {
+            "/launch" => state.app_running = true,
+            "/cancel" if cancel_refused => state.cancels_refused -= 1,
+            "/cancel" => state.app_running = false,
+            _ => {}
+        }
+        (info.unwrap(), app_running, cancel_refused)
     };
     let refused = |code: u32, why: &str| {
         format!(r#"<root status_code="{code}" status_message="{why}"><resume>0</resume></root>"#)
@@ -190,6 +208,7 @@ fn serve_https(tcp: TcpStream, tls: Arc<rustls::ServerConfig>, state: &Mutex<Sta
         ("/launch", _) => started("gamesession"),
         ("/resume", _) if app_running => started("resume"),
         ("/resume", _) => refused(503, "No running app to resume"),
+        ("/cancel", _) if cancel_refused => refused(503, "A Stream is still ending"),
         ("/cancel", _) => r#"<root status_code="200"><cancel>1</cancel></root>"#.to_string(),
         _ => refused(404, "not in this mock"),
     };
