@@ -1,6 +1,6 @@
 # B112: a window resized by its bottom right corner left the picture squashed and cut off
 
-Result: fixed. The fault was `UIRequiresFullScreen` in `ios/project.yml`, and the safe area in `crates/lumen-app/src/shell/`. Nothing in `gpu.rs` or `ios/Sources/KeyboardBridge.swift` was at fault, though the task named them. The Simulator is not wholly to blame: lumen asked for the mode it happens in.
+Result: fixed. The fault was `UIRequiresFullScreen` in `ios/project.yml`. Taking it out exposed a second fault, in the safe area, which is fixed too. Nothing in `gpu.rs` or `ios/Sources/KeyboardBridge.swift` was at fault, though the task named them. The Simulator is not wholly to blame: lumen asked for the mode it happens in.
 
 The "still broken after B97" line on the task was added automatically. B97's check was about the Keyboard toolbar during a turn in full screen, not about resizing.
 
