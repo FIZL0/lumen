@@ -18,7 +18,7 @@ What changes on this desktop:
   Apollo can send a Stream's sound. Without it, Apollo logs "Unable to initialize audio capture" and a Stream has no
   sound. To undo it, follow the VB-CABLE cleanup in docs/test-host.md, "Checking Apollo's clipboard".
 
-Why: Apollo Live checks by agents, now that the T490 test bench is gone.
+Why: Apollo Live checks by agents. The T490 test bench was offline when this was made, so the Apollo test host went on this desktop. The T490 is back on the tailnet now, and the Apollo test host stays here.
 
 What happens without it: no Apollo Live checks. The shared tool reports the Apollo test host as missing.
 
@@ -26,7 +26,7 @@ How to undo: `scripts/apollo-host/down.sh --purge` uninstalls Apollo from the VM
 delete `~/.cache/lumen-apollo-host/` by hand. The VM and its disk stay. To drop the extra port bindings too, recreate
 `windows-vm` with only the bindings it had before: 127.0.0.1:2222 to port 22, and 127.0.0.1:8006.
 
-The T490 set-up that this replaces is gone with the T490. Nothing on this desktop needs undoing for it.
+The T490 set-up that T46 left (the container, its image and the folder) was removed on 2026-12-28, so nothing is left to undo there. Nothing on this desktop needs undoing for it.
 
 ## FIZL0 sideloading source lists lumen (T105)
 
