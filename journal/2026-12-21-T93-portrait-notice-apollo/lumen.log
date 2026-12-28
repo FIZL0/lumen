@@ -1,0 +1,39 @@
+2026-12-28T20:15:13.091842Z  INFO lumen_app::shell::stream: setting up the Stream width=1920 height=1080 fps=60 screen_millihertz=0 rotation=None
+2026-12-28T20:15:13.096301Z DEBUG lumen_proto::http: host request path="/launch" https=true
+2026-12-28T20:15:13.392476Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-28T20:15:22.497845Z  INFO lumen_app::session: Stream ended frames_decoded=99 audio_packets=2642
+2026-12-28T20:15:22.498244Z DEBUG lumen_proto::http: host request path="/cancel" https=true
+2026-12-28T20:15:22.871152Z  INFO lumen_app::shell::stream: setting up the Stream width=1080 height=1920 fps=60 screen_millihertz=0 rotation=None
+2026-12-28T20:15:22.876819Z DEBUG lumen_proto::http: host request path="/launch" https=true
+2026-12-28T20:15:23.138941Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-28T20:15:39.524355Z  INFO lumen_app::session: Stream ended frames_decoded=173 audio_packets=4826
+2026-12-28T20:15:39.524783Z DEBUG lumen_proto::http: host request path="/cancel" https=true
+2026-12-28T20:16:06.002743Z  INFO lumen_app::shell::stream: setting up the Stream width=1920 height=1080 fps=60 screen_millihertz=0 rotation=None
+2026-12-28T20:16:06.007251Z DEBUG lumen_proto::http: host request path="/launch" https=true
+2026-12-28T20:16:07.443448Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-28T20:16:14.021824Z  INFO lumen_app::shell::portrait_mode: Portrait has no tall desktop here: the Host's virtual display driver is not ready. Check it in Apollo.
+2026-12-28T20:16:45.498635Z  INFO lumen_app::session: Stream ended frames_decoded=404 audio_packets=11318
+2026-12-28T20:16:45.499064Z DEBUG lumen_proto::http: host request path="/cancel" https=true
+2026-12-28T20:16:50.500057Z DEBUG lumen_proto::http: host request path="/cancel" https=true
+2026-12-28T20:16:55.501107Z DEBUG lumen_proto::http: host request path="/cancel" https=true
+2026-12-28T20:17:24.704677Z  INFO lumen_app::shell::stream: setting up the Stream width=1920 height=1080 fps=60 screen_millihertz=0 rotation=None
+2026-12-28T20:17:24.709032Z DEBUG lumen_proto::http: host request path="/launch" https=true
+2026-12-28T20:17:26.133210Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-28T20:17:34.471785Z  INFO lumen_app::shell::portrait_mode: Portrait has no tall desktop here: the Host's virtual display driver is not ready. Check it in Apollo.
+2026-12-28T20:17:42.990004Z  INFO lumen_app::session: Stream ended frames_decoded=173 audio_packets=4968
+2026-12-28T20:17:42.990378Z DEBUG lumen_proto::http: host request path="/cancel" https=true
+2026-12-28T20:17:47.991049Z DEBUG lumen_proto::http: host request path="/cancel" https=true
+2026-12-28T20:17:52.992081Z DEBUG lumen_proto::http: host request path="/cancel" https=true
+2026-12-28T20:18:12.937693Z  INFO lumen_app::shell::stream: setting up the Stream width=1080 height=608 fps=60 screen_millihertz=0 rotation=Cw90
+2026-12-28T20:18:12.937702Z  INFO lumen_app::shell::portrait_mode: Portrait has no tall desktop here: the Host's virtual display driver is not ready. Check it in Apollo.
+2026-12-28T20:18:12.941607Z DEBUG lumen_proto::http: host request path="/launch" https=true
+2026-12-28T20:18:14.347873Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-28T20:18:30.651767Z  INFO lumen_app::session: Stream ended frames_decoded=175 audio_packets=4802
+2026-12-28T20:18:30.652940Z DEBUG lumen_proto::http: host request path="/cancel" https=true
+2026-12-28T20:18:35.654181Z DEBUG lumen_proto::http: host request path="/cancel" https=true
+2026-12-28T20:18:40.655675Z DEBUG lumen_proto::http: host request path="/cancel" https=true
+2026-12-28T20:19:20.868520Z  INFO lumen_app::shell::stream: setting up the Stream width=608 height=1080 fps=60 screen_millihertz=0 rotation=None
+2026-12-28T20:19:20.872527Z DEBUG lumen_proto::http: host request path="/launch" https=true
+2026-12-28T20:19:21.204651Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-28T20:19:26.163410Z  INFO lumen_app::session: Stream ended frames_decoded=44 audio_packets=1400
+2026-12-28T20:19:26.163797Z DEBUG lumen_proto::http: host request path="/cancel" https=true

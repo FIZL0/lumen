@@ -108,6 +108,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Passed (T58, 2026-12-28): Paste as typing arrives right on Windows (B44's Apollo part). paste.txt (231 characters: symbols, a tab, umlauts, Japanese, euro, emoji, 4 lines) three times, and a 3807-character, 60-line text once; the text in Windows was identical each time (journal/2026-12-28-T58-apollo-checks/README.md).
 - Passed (T58, 2026-12-28): pair with Apollo's one-time PIN when the Host's first saved address is dead (B69). lumen.toml first had a documentation address that never answers; lumen paired over the real second address, with a PIN from otp.sh (journal/2026-12-28-T58-apollo-checks/README.md).
 - Turning the iPhone 15 Pro while streaming an app other than Desktop keeps the app open, with black bars and the line about the new shape (B110; passed on the phone, turned with WebDriverAgent, T177, 2026-12-28; journal/2026-12-28-T177-turn-phone-keeps-app/README.md).
+- Passed (T93, 2026-12-28): the Portrait notice in a live Stream from an Apollo Host whose Virtual display driver is not ready (the driver was disabled in the VM). The notice showed about 6 s once a Stream, and went at once when the Stream was turned wide. Four cases and a control passed (journal/2026-12-21-T93-portrait-notice-apollo/README.md).
 
 ## Mac (the MacBook Air, at the Mac with the screen unlocked)
 
