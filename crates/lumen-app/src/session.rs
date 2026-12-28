@@ -32,6 +32,7 @@ use crate::config::{ChromaChoice, CodecChoice};
 use crate::decode_feed::DecodeFeed;
 use crate::failed_connect::{self, PictureWatch};
 use crate::frame_times::{FrameTimes, InDecoder};
+use crate::held_session::{self, Again, HeldSession};
 use crate::host_stop;
 use crate::hosts::Connected;
 use crate::launch_or_resume::{self, HostApp};
@@ -443,20 +444,22 @@ pub fn stream_config(
     config
 }
 
-/// `/launch` (or `/resume` when the Host runs an app already) and the RTSP handshake.
 /// The Stream set up: the RTSP result, the media key and its id, the codec and whether it is 4:4:4.
 type Launched = (StreamSetup, AesKey, i32, VideoCodec, bool);
 
+/// `/launch` (or `/resume` when the Host runs an app already) and the RTSP handshake. While the Host still holds the
+/// session of an earlier connect, it waits; `None`: the person ended the Stream meanwhile.
 async fn launch(
     request: &StreamRequest,
     app_runs: Option<HostApp>,
+    commands: &mut mpsc::UnboundedReceiver<Command>,
     started: &RunningApp,
-) -> Result<Launched, String> {
+) -> Result<Option<Launched>, String> {
     let Connected { client, info, ip, .. } = &request.connected;
     let (key, key_id) = random_key();
     let launch = launch_request(request, key.clone(), key_id);
     let running_id = app_runs.as_ref().map(|a| a.id);
-    let (reply, running) = launch_or_resume::launch_or_resume(client, &launch, running_id).await?;
+    let (mut reply, running) = launch_or_resume::launch_or_resume(client, &launch, running_id).await?;
     match running_id {
         None => request.connected.unseen_app.launched(running),
         Some(id) => request.connected.unseen_app.resumed(id),
@@ -467,33 +470,55 @@ async fn launch(
     let mut codec = choose_codec(request.codec, info.codec_mode_support);
     // Cleared when the Host listed 4:4:4 but refused to set it up: the next try asks for 4:2:0.
     let mut chroma = request.chroma;
+    let mut held = HeldSession::default();
     loop {
         let config = stream_config(request, codec, chroma);
-        tracing::info!(
-            %codec,
-            chroma = if config.yuv444 { "4:4:4" } else { "4:2:0" },
-            "asking the Host for the video"
-        );
-        match setup_stream(*ip, &reply.session_url, &key, &config).await {
+        if !held.waiting() {
+            tracing::info!(
+                %codec,
+                chroma = if config.yuv444 { "4:4:4" } else { "4:2:0" },
+                "asking the Host for the video"
+            );
+        }
+        let error = match setup_stream(*ip, &reply.session_url, &key, &config).await {
             Ok(setup) => {
                 tracing::info!(
                     remote = config.remote,
                     packet_size = setup.packet_size,
                     "video packets"
                 );
-                return Ok((setup, key, key_id, codec, config.yuv444));
+                return Ok(Some((setup, key, key_id, codec, config.yuv444)));
             }
-            Err(RtspError::CodecUnsupported(c))
+            Err(e) => e,
+        };
+        if let Some(again) = held.after(&error, Instant::now()) {
+            tokio::select! {
+                biased;
+                quit_app = asked_to_stop(commands, started) => {
+                    if quit_app {
+                        cancel_once(client).await;
+                    }
+                    return Ok(None);
+                }
+                () = tokio::time::sleep(held_session::LOOK_AGAIN_AFTER) => {}
+            }
+            if again == Again::Resume {
+                reply = client.resume(&launch).await.map_err(|e| format!("resume: {e}"))?;
+            }
+            continue;
+        }
+        match error {
+            RtspError::CodecUnsupported(c)
                 if c != VideoCodec::H264 && request.codec == CodecChoice::Auto =>
             {
                 tracing::info!("the Host does not offer {c}; asking for H.264");
                 codec = VideoCodec::H264;
             }
-            Err(e) if config.yuv444 => {
+            e if config.yuv444 => {
                 tracing::info!("the Host refused a 4:4:4 Stream ({e}); asking for 4:2:0");
                 chroma = ChromaChoice::Yuv420;
             }
-            Err(e) => return Err(format!("RTSP: {e}")),
+            e => return Err(format!("RTSP: {e}")),
         }
     }
 }
@@ -593,7 +618,11 @@ async fn run(
         }
         app_runs = launch_or_resume::running_app(client) => app_runs?,
     };
-    let (setup, key, key_id, codec, yuv444) = launch(request, app_runs, started).await?;
+    let Some((setup, key, key_id, codec, yuv444)) =
+        launch(request, app_runs, commands, started).await?
+    else {
+        return Ok(RunEnd::Over(SessionEvent::Ended(Ok(()))));
+    };
     let ip = request.connected.ip;
     let control_config = ControlConfig {
         addr: (ip, setup.control_port).into(),
