@@ -17,6 +17,7 @@
 //! computer can take minutes to start. A Host that answers the look at the Stream's end gets no more looks.
 //!
 //! The same looks follow a Wake (T161): the person woke the Host to use it, and it answers only once it has started.
+//! And a connect that failed before there was a Stream (B121): the row said online, and the Host may be off.
 
 use std::time::Duration;
 
@@ -45,7 +46,8 @@ pub enum Next {
 pub struct LookAgain {
     after_this_look: bool,
     looks_left: u8,
-    /// The `uniqueid`s of the Hosts whose Stream ended, or that were sent Wake, and that have not answered since.
+    /// The `uniqueid`s of the Hosts whose Stream ended, whose connect failed or that were sent Wake, and that have not
+    /// answered since.
     lost: Vec<String>,
     /// A wait for the next look runs: a look the person asks for meanwhile starts no second one.
     waiting: bool,
@@ -89,6 +91,18 @@ impl LookAgain {
         self.wait_for_lost()
     }
 
+    /// The connect to the Host with this `uniqueid` failed: look now, and until it answers. A look that runs already may
+    /// have asked the Host before it went off, so the new one follows its end.
+    pub fn on_connect_failed(&mut self, unique_id: &str, searching: bool) -> Next {
+        self.stop_waiting_for(unique_id);
+        self.lost.push(unique_id.to_string());
+        if searching {
+            self.after_this_look = true;
+            return Next::Stop;
+        }
+        Next::Now
+    }
+
     /// The Host with this `uniqueid` answered, or the person forgot it.
     pub fn stop_waiting_for(&mut self, unique_id: &str) {
         self.lost.retain(|l| !l.eq_ignore_ascii_case(unique_id));
@@ -110,6 +124,10 @@ impl LookAgain {
 
     /// A look ended and found these Hosts; `on_look_ended` comes next.
     pub fn on_found(&mut self, found: &[DiscoveredHost]) {
+        // The answers may be from before a connect failed; the look that follows this one tells.
+        if self.after_this_look {
+            return;
+        }
         for host in found {
             self.stop_waiting_for(&host.unique_id);
         }
@@ -271,6 +289,19 @@ mod tests {
         // Answered once, neither is looked for again, however often Wake was pressed.
         l.stop_waiting_for("ID-A");
         l.stop_waiting_for("ID-B");
+        assert_eq!(l.on_wait_ended(true, false), Next::Now);
+        assert_eq!(l.on_look_ended(true, false), Next::Stop);
+    }
+
+    #[test]
+    fn a_failed_connect_starts_no_second_wait() {
+        let mut l = LookAgain::new(false);
+        assert_eq!(l.on_connect_failed("ID-A", false), Next::Now);
+        assert_eq!(l.on_look_ended(true, false), Next::Later);
+        // Try Again during the wait fails too: it looks at once, and the one wait goes on.
+        assert_eq!(l.on_connect_failed("ID-A", false), Next::Now);
+        assert_eq!(l.on_look_ended(true, false), Next::Stop);
+        l.stop_waiting_for("id-a");
         assert_eq!(l.on_wait_ended(true, false), Next::Now);
         assert_eq!(l.on_look_ended(true, false), Next::Stop);
     }

@@ -263,6 +263,16 @@ impl LumenApp {
         self.redraw();
     }
 
+    /// The Host being connected to gave no Stream, so it may be off: its row shows that, and when it is back.
+    fn look_after_failed_connect(&mut self) {
+        let host = self.connect.as_ref().and_then(|c| self.saved_host(c.key()));
+        if let Some(host) = host {
+            let searching = self.hosts_screen.searching;
+            let next = self.look_again.on_connect_failed(&host.unique_id, searching);
+            self.look_next(next);
+        }
+    }
+
     /// A request to the Host with this `uniqueid` got a 401: its row is not paired any more. While lumen connects
     /// to it, that failed, and the alert offers Pair.
     pub(super) fn host_forgot_us(&mut self, unique_id: &str) {
@@ -472,7 +482,10 @@ impl LumenApp {
                 let host = key.and_then(|k| self.saved_host(&k));
                 self.host_forgot_us(&host.map(|h| h.unique_id).unwrap_or_default());
             }
-            Err(ConnectError::Other(why)) => self.connect_failed(why),
+            Err(ConnectError::Other(why)) => {
+                self.connect_failed(why);
+                self.look_after_failed_connect();
+            }
         }
         self.redraw();
     }

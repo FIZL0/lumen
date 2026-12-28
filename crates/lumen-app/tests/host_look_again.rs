@@ -1,5 +1,5 @@
-//! B45, B95: a Host lost during a Stream, or gone after the person ended it, and back again shows online in the Host
-//! list with no press of Look again, on desktop as on a phone.
+//! B45, B95, B121: a Host lost during a Stream, gone after the person ended it, or found off by a connect, and back
+//! again shows online in the Host list with no press of Look again, on desktop as on a phone.
 //!
 //! Offline: a mock Host on 127.0.0.1 answers `serverinfo`, stops and starts again on the same port. The looks for
 //! Hosts are real ones, without mDNS and Tailscale so they reach nothing else; the wait between them is not slept.
@@ -172,6 +172,48 @@ async fn a_woken_host_shows_online_by_itself_once_started() {
     let (row, next) = look(&config, &mut look_again).await;
     assert!(row.online, "the Host started and its row says Offline");
     assert_eq!(next, Next::Stop, "nothing is left to look for");
+}
+
+/// B121: the Host went off while its row said online, and the person connected to it.
+#[tokio::test]
+async fn a_host_a_connect_could_not_reach_shows_offline_and_online_again_by_itself() {
+    let host = MockHost::start(0).await;
+    let config = paired_with(host.port);
+    let mut look_again = desktop();
+    let (row, next) = look(&config, &mut look_again).await;
+    assert!(row.online);
+    assert_eq!(next, Next::Stop);
+
+    let port = host.stop().await;
+    assert_eq!(look_again.on_connect_failed(&row.unique_id, false), Next::Now);
+    for _ in 0..10 {
+        let (row, next) = look(&config, &mut look_again).await;
+        assert!(row.offers_wake(), "the Host is off");
+        assert_eq!(next, Next::Later, "lumen stopped looking for the Host");
+        assert_eq!(look_again.on_wait_ended(true, false), Next::Now);
+    }
+
+    let _host = MockHost::start(port).await;
+    let (row, next) = look(&config, &mut look_again).await;
+    assert!(row.online, "the Host is back and its row says Offline");
+    assert_eq!(next, Next::Stop, "nothing is left to look for");
+}
+
+/// B121: a look that asked the Host before it went off ends after the connect failed. Its answer is old.
+#[tokio::test]
+async fn an_old_answer_does_not_end_the_looks_after_a_failed_connect() {
+    let host = MockHost::start(0).await;
+    let config = paired_with(host.port);
+    let mut look_again = desktop();
+    assert_eq!(look_again.on_connect_failed(ID, true), Next::Stop, "a look runs already");
+    let (row, next) = look(&config, &mut look_again).await;
+    assert!(row.online, "the old answer");
+    assert_eq!(next, Next::Now);
+
+    host.stop().await;
+    let (row, next) = look(&config, &mut look_again).await;
+    assert!(row.offers_wake(), "the Host is off");
+    assert_eq!(next, Next::Later, "lumen stopped looking for the Host");
 }
 
 #[tokio::test]
