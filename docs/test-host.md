@@ -527,7 +527,7 @@ with Apollo's XML. The web UI login answered 200 on 127.0.0.1:27990. `pair_live`
 VM's desktop in 8 s (1280x720, 9.5 fps, software H.264, `--no-audio`) from the bridge address. The Stream's sound was
 verified by T119 with `audio_tone_live` (see its section below). T129 (2026-12-25) tried `APOLLO_HOST_BIND` with a LAN
 address: the Apollo ports were published there, and serverinfo answered from this desktop. T177 (2026-12-28) streamed from an iPhone 15 Pro over that LAN address: pairing and video worked. Not verified: sound over
-that address, a client on another machine on the LAN, a tailnet address, and this desktop's firewall towards other LAN machines. See journal/2026-12-25-T129-apollo-lan-bind/README.md.
+that address, and a tailnet address. See journal/2026-12-25-T129-apollo-lan-bind/README.md.
 
 ## Optional: Apollo in the `windows-vm` container (verified for pairing, clipboard and a decoded Stream only)
 

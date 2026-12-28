@@ -16,7 +16,7 @@ count is the T155 paragraph there); everything else is here, and a task that unl
 Three queued tasks will let agents run whole groups without a person:
 
 - T45 registers the iPhone 15 Pro rig, so agents can run the **iPhone** checks with `scripts/iphone-check.sh`.
-- The Apollo test host (T116, in this desktop's windows-vm, base port 27989) lets agents run the **Apollo** checks: take the shared tool with `--needs apollo`, start it with `scripts/apollo-host/up.sh` and stop it with `scripts/apollo-host/down.sh` (docs/test-host.md, "Apollo test host on this desktop"). The T490 plan (T46) is gone. Sound from it was heard in T119 (VB-CABLE is installed in the VM; about half the runs got no audio, which is B80). B80 is fixed, and T128 (2026-12-25) checked it with the app: five `scripts/app-user.sh start apollo` runs in a row each had picture and sound. T133 (2026-12-25) tone-checked the app's own sound in five more runs. T129 (2026-12-25) bound it to a LAN address: serverinfo answered there from this desktop, and `up.sh` without `APOLLO_HOST_BIND` went back to 127.0.0.1 only. Still not tried: a tailnet address and a client on another device.
+- The Apollo test host (T116, in this desktop's windows-vm, base port 27989) lets agents run the **Apollo** checks: take the shared tool with `--needs apollo`, start it with `scripts/apollo-host/up.sh` and stop it with `scripts/apollo-host/down.sh` (docs/test-host.md, "Apollo test host on this desktop"). The T490 plan (T46) is gone. Sound from it was heard in T119 (VB-CABLE is installed in the VM; about half the runs got no audio, which is B80). B80 is fixed, and T128 (2026-12-25) checked it with the app: five `scripts/app-user.sh start apollo` runs in a row each had picture and sound. T133 (2026-12-25) tone-checked the app's own sound in five more runs. T129 (2026-12-25) bound it to a LAN address: serverinfo answered there from this desktop, and `up.sh` without `APOLLO_HOST_BIND` went back to 127.0.0.1 only. Still not tried: a tailnet address (an iPhone over the LAN address worked, T177).
 - T47 records lumen's sound and checks it with a script, so the **Ears** checks need no listener.
 
 ## iPhone (the iPhone 15 Pro rig, docs/iphone.md)
@@ -102,7 +102,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Unpair lumen on Apollo, then Connect: lumen says it no longer knows this device and offers Pair (B48; T58).
 - Paste as typing arrives right on Windows (B44's Apollo part; T58).
 - Pair with Apollo's one-time PIN when the Host's first saved address is dead; lumen pairs over the second (B69; T58).
-- Turning the iPhone 15 Pro while streaming an app other than Desktop keeps the app open, with black bars and the line about the new shape (B110; passed on the phone, T177, 2026-12-28; journal/2026-12-28-T177-turn-phone-keeps-app/README.md).
+- Turning the iPhone 15 Pro while streaming an app other than Desktop keeps the app open, with black bars and the line about the new shape (B110; passed on the phone, turned with WebDriverAgent, T177, 2026-12-28; journal/2026-12-28-T177-turn-phone-keeps-app/README.md).
 
 ## Mac (the MacBook Air, at the Mac with the screen unlocked)
 
