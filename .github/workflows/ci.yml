@@ -21,6 +21,10 @@ on:
         description: "Only check a release lumen.exe on Windows with scripts/windows-check.ps1 (skip the other jobs)"
         type: boolean
         default: false
+      window_remembered_only:
+        description: "Only check on Windows and macOS that lumen opens as its window was left (skip the other jobs)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,7 +35,7 @@ env:
 jobs:
   test:
     name: test (${{ matrix.os }})
-    if: ${{ !inputs.app_run_only && !inputs.macos_dmg_only && !inputs.lab_only && !inputs.windows_check_only }}
+    if: ${{ !inputs.app_run_only && !inputs.macos_dmg_only && !inputs.lab_only && !inputs.windows_check_only && !inputs.window_remembered_only }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -69,7 +73,7 @@ jobs:
   # 10x here); `app_run_only` skips the test jobs so this check stays cheap.
   app-run:
     name: app run (windows-latest)
-    if: ${{ !inputs.macos_dmg_only && !inputs.lab_only && !inputs.windows_check_only }}
+    if: ${{ !inputs.macos_dmg_only && !inputs.lab_only && !inputs.windows_check_only && !inputs.window_remembered_only }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -123,7 +127,7 @@ jobs:
   # Homebrew's libraries are built for it: change README.md, "macOS", with it.
   macos-dmg:
     name: macOS .dmg (macos-15)
-    if: ${{ !inputs.app_run_only && !inputs.lab_only && !inputs.windows_check_only }}
+    if: ${{ !inputs.app_run_only && !inputs.lab_only && !inputs.windows_check_only && !inputs.window_remembered_only }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -204,6 +208,37 @@ jobs:
         with:
           name: lab-run-${{ matrix.os }}
           path: ${{ runner.temp }}/lab-run
+
+  # Opens lumen five times on real Windows and macOS, and checks that each window opens with the size, fullscreen and
+  # maximized the last one was left with (scripts/window-remembered-check.*). Built without FFmpeg: no Stream is run.
+  window-remembered:
+    name: Window remembered (${{ matrix.os }})
+    if: ${{ inputs.window_remembered_only }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked --no-default-features -p lumen-app --bin lumen
+      - name: Check it (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        shell: pwsh
+        run: scripts\window-remembered-check.ps1 target\debug\lumen.exe "$env:RUNNER_TEMP\window-remembered"
+      - name: Check it (macOS)
+        if: runner.os == 'macOS'
+        timeout-minutes: 5
+        run: scripts/window-remembered-check.sh target/debug/lumen "$RUNNER_TEMP/window-remembered"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: window-remembered-${{ matrix.os }}
+          path: ${{ runner.temp }}/window-remembered
 
   # A release lumen.exe on real Windows: which windows a double-click opens, the icon, the spinner, a Stream's frame
   # rate and keep awake, and --help in a terminal (scripts/windows-check.ps1). No GPU and no real keyboard here.
