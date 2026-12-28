@@ -8,10 +8,12 @@
 #   1. Opens lumen.exe as a double-click does (ShellExecute), and watches every window that shows for 12 s: all must
 #      be lumen's. A stand-in tailscale.exe, a console program, is on PATH, so lumen's search for Hosts starts one.
 #      Control: a console program opened the same way must be seen by the watcher.
-#   2. lumen.exe and its window have lumen's icon (window icon asked for; the exe's saved as a picture).
-#   3. While lumen looks for a Host that does not answer, its spinner turns; with Animation effects off it does not.
+#   2. The icons of lumen.exe and of its window look like assets/icon/lumen-256.png.
+#   3. While lumen looks for a Host that does not answer, its window moves (the spinner); with Animation effects off
+#      nothing in it does.
 #   4. A Stream from the Fake Host: asks for the screen's own rate, and while it shows, Windows lists lumen.exe as
-#      keeping the display on (powercfg /requests), and no longer once lumen is closed.
+#      keeping the display on (powercfg /requests), and no longer once its window is minimized. No screen timeout is
+#      waited for.
 #   5. lumen.exe --help prints in a cmd window and in a PowerShell window, read back from the console itself.
 #
 # Exit status 1 when any fails. Pictures and logs are in OUT_DIR. It replaces lumen's settings, so only CI may run it.
@@ -45,6 +47,7 @@ public static class Win {
     public static extern bool SetParameter(uint action, uint p, IntPtr value, uint how);
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
     public static extern bool GetParameter(uint action, uint p, out int value, uint how);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int how);
     public struct Rect { public int L, T, R, B; }
 
     public class Seen { public IntPtr Hwnd; public uint Pid; public string Class, Title; }
@@ -159,6 +162,30 @@ function Differ($a, $b) {
   } }
   $n
 }
+# How far a picture is from lumen's icon at its size, both on white: the mean difference of a colour, 0 to 255.
+function From-Icon($bmp) {
+  $w = $bmp.Width; $h = $bmp.Height
+  $flat = foreach ($source in $bmp, [System.Drawing.Image]::FromFile("$PSScriptRoot\..\assets\icon\lumen-256.png")) {
+    $f = New-Object System.Drawing.Bitmap $w, $h
+    $g = [System.Drawing.Graphics]::FromImage($f)
+    $g.Clear([System.Drawing.Color]::White)
+    $g.InterpolationMode = "HighQualityBicubic"
+    $g.DrawImage($source, 0, 0, $w, $h)
+    $g.Dispose()
+    $f
+  }
+  $sum = 0
+  for ($y = 0; $y -lt $h; $y++) { for ($x = 0; $x -lt $w; $x++) {
+    $a = $flat[0].GetPixel($x, $y); $b = $flat[1].GetPixel($x, $y)
+    $sum += [Math]::Abs($a.R - $b.R) + [Math]::Abs($a.G - $b.G) + [Math]::Abs($a.B - $b.B)
+  } }
+  $sum / ($w * $h * 3)
+}
+function Check-Icon([string]$what, $bmp, [string]$file) {
+  $bmp.Save($file)
+  $far = From-Icon $bmp
+  Check "$what is lumen's icon" ($far -lt 20) "mean difference $far"
+}
 function Wait-Window($p) {
   foreach ($i in 1..300) { $p.Refresh(); if ($p.MainWindowHandle -ne 0) { return $p.MainWindowHandle }; Start-Sleep -Milliseconds 50 }
   throw "lumen opened no window"
@@ -207,9 +234,11 @@ Write-Host "== 2. lumen's icon"
 foreach ($size in 0, 1) {
   $icon = [Win]::SendMessage($hwnd, 0x7F, [IntPtr]$size, [IntPtr]::Zero) # WM_GETICON: small, big
   Check "the window has its $(@('small', 'big')[$size]) icon" ($icon -ne [IntPtr]::Zero)
-  if ($icon -ne [IntPtr]::Zero) { [System.Drawing.Icon]::FromHandle($icon).ToBitmap().Save("$Out\icon-window-$size.png") }
+  if ($icon -ne [IntPtr]::Zero) {
+    Check-Icon "it" ([System.Drawing.Icon]::FromHandle($icon).ToBitmap()) "$Out\icon-window-$size.png"
+  }
 }
-[System.Drawing.Icon]::ExtractAssociatedIcon($Lumen).ToBitmap().Save("$Out\icon-exe.png")
+Check-Icon "the exe's icon" ([System.Drawing.Icon]::ExtractAssociatedIcon($Lumen).ToBitmap()) "$Out\icon-exe.png"
 (Picture $hwnd "$Out\window.png").Dispose()
 End-Lumen $p
 
@@ -222,10 +251,13 @@ function Spinner([bool]$effects, [string]$name) {
   if ([bool]$now -ne $effects) { throw "Animation effects did not change" }
   $p = Start-Process $Lumen -PassThru
   $hwnd = Wait-Window $p
-  Start-Sleep -Milliseconds 1500
+  $clock = [System.Diagnostics.Stopwatch]::StartNew()
+  Start-Sleep -Milliseconds 1200
   $a = Picture $hwnd "$Out\$name-1.png"
   Start-Sleep -Milliseconds 370
   $b = Picture $hwnd "$Out\$name-2.png"
+  # lumen looks for 4.5 s: 2.5 for the stand-in tailscale.exe, then 2 for the Host that does not answer.
+  if ($clock.ElapsedMilliseconds -gt 3500) { throw "too slow: lumen may have stopped looking before the second picture" }
   End-Lumen $p
   $n = Differ $a $b
   Write-Host "        Animation effects ${effects}: $n pixels changed in 0.4 s"
@@ -234,8 +266,8 @@ function Spinner([bool]$effects, [string]$name) {
 $on = Spinner $true "spinner-on"
 $off = Spinner $false "spinner-off"
 [Win]::SetParameter(0x1043, 0, [IntPtr]1, 3) | Out-Null
-Check "the spinner turns with Animation effects on" ($on -gt 0)
-Check "the spinner stands still with Animation effects off" ($off -eq 0)
+Check "the window moves while lumen looks, with Animation effects on" ($on -gt 0)
+Check "the spinner and all else stand still with Animation effects off" ($off -eq 0)
 
 Write-Host "== 4. a Stream"
 $env:LUMEN_LOG = "info"
@@ -245,21 +277,25 @@ Start-Sleep -Seconds 15
 (Picture $hwnd "$Out\stream.png").Dispose()
 $during = (powercfg /requests | Out-String)
 $during | Out-File "$Out\requests-stream.txt"
-End-Lumen $p
-Start-Sleep -Seconds 1
+[Win]::ShowWindow($hwnd, 6) | Out-Null # SW_MINIMIZE
+Start-Sleep -Seconds 3
+$running = -not $p.HasExited
 $after = (powercfg /requests | Out-String)
 $after | Out-File "$Out\requests-after.txt"
+End-Lumen $p
 $log = (Get-Content "$Out\stream.log" -Raw) -replace "\x1b\[[0-9;]*m", ""
 Write-Host $log
 $rate = [Win]::ScreenRate()
 Check "the Stream started" ($log -match "the Stream started")
 $asked = if ($log -match "\bfps=(\d+)") { [int]$Matches[1] } else { 0 }
 Write-Host "        the screen runs at $rate Hz; lumen asked for $asked"
-Check "Match this screen asks for the screen's rate" ($rate -gt 1 -and [Math]::Abs($asked - $rate) -le 1)
+# 0 and 1 mean the display's default rate: Windows does not say it, and lumen then asks for 60.
+$want = if ($rate -gt 1) { $rate } else { 60 }
+Check "Match this screen asks for the screen's rate" ([Math]::Abs($asked - $want) -le 1)
 $display = { param($t) ($t -split "SYSTEM:")[0] -match "lumen\.exe" }
 Write-Host $during
 Check "Windows keeps the display on for lumen.exe during the Stream" (& $display $during)
-Check "and no longer after it" (-not (& $display $after))
+Check "and no longer once it is minimized, still running" ($running -and -not (& $display $after))
 
 New-Item -ItemType File "$Out\host\stop" | Out-Null
 $fake.WaitForExit(20000) | Out-Null

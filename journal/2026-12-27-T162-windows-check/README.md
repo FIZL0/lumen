@@ -30,7 +30,7 @@ So the check was split: Wine on this desktop (done, passed), GitHub's real Windo
 - A second `WH_KEYBOARD_LL` hook, installed before lumen's, saw 4 key events before the Stream (the control) and 0 during it. So lumen's hook takes the keys before the system would.
 - The screen was set to 75 Hz. The log says `fps=75 screen_millihertz=75000` with Match this screen.
 - The Stream asked for 4:4:4. The Full stats say "H.264 (ffmpeg-software)" (`wine-keys-stats.png` in this folder).
-- D3D11VA is refused under Wine.
+- D3D11VA is refused under Wine, so this does not show a graphics card falling back to software for 4:4:4.
 
 `clipboard`, against the Apollo test host, passed:
 
@@ -42,7 +42,7 @@ So the check was split: Wine on this desktop (done, passed), GitHub's real Windo
 ## Written, not run: GitHub's real Windows
 
 - `scripts/windows-check.ps1`, `crates/lumen-app/tests/windows_check_host.rs` (an ignored test that plays the Host), and the CI input `windows_check_only`.
-- On real Windows, the script checks: a double-click opens only lumen's window (every new window is watched every 5 ms, with a stand-in console tailscale.exe and a control); the icon; the spinner with Animation effects on and off; the Stream frame rate at Match this screen; `powercfg /requests` lists lumen.exe during the Stream and not after; and `--help` in a cmd and a PowerShell window is read back from the console.
+- On real Windows, the script checks: a double-click opens only lumen's window (every new window is watched every 5 ms, with a stand-in console tailscale.exe and a control); the icons against `assets/icon/lumen-256.png`; the spinner with Animation effects on and off; the Stream frame rate at Match this screen; `powercfg /requests` lists lumen.exe during the Stream and not once its window is minimized; and `--help` in a cmd and a PowerShell window is read back from the console.
 - Checked here only: the script parses and its C# compiles in the PowerShell container. The host test ran on Linux, and `lumen live-check` streamed from it (156 frames). actionlint passes.
 - `git push` is fenced for agents, so CI could not run from this branch. The follow-up is T166: run the check once T162 is on main, and look at the pictures in the windows-check artifact.
 
