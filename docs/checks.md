@@ -212,7 +212,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 
 ## On the runner's list
 
-The runner's Try these by hand list is what the T155 paragraph at the end of this section names. The numbered list below is the older one, from T55 and T60, kept for its history. Each of its items stands for a whole
+The runner's Try these by hand list is what the T180 paragraph at the end of this section names. The numbered list below is the older one, from T55 and T60, kept for its history. Each of its items stands for a whole
 group above (named after it), so whoever has the device works through that group. Phones and the Apollo Host are
 left off where an agent can run the check once its tool is back.
 
@@ -266,6 +266,8 @@ T155 (2026-12-26) cut the runner's list from 12 checks to 7. Passed and dropped:
 T164 (2026-12-27) ran the Hyprland check that T75 skipped, with `scripts/hyprland-check.sh` (see the desktop group above). With Input grab on, Super and Alt+Tab reached the Host and Hyprland did not act on them; with no Stream, its shortcuts fired. T75's Hyprland check has passed and leaves the by-hand list. Journal: journal/2026-12-27-T164-hyprland-grab-check.
 
 T157 (2026-12-28) took the by-call part of the swipe, the pinch and the turn off T56's by-hand iPhone line, and runs them with `journal/2026-12-28-T157-iphone-rig-calls/phone.sh`. The pinch and the turn passed, and the hardware keys passed too (B94). The Home swipe failed: the first swipe leaves lumen, which is bug B118. B118 fixed it the same day. Of the home indicator's line, only its look stays with a person. `scripts/iphone-check.sh phone` passed too, with 69 pointer moves, which proves B99's fix on the phone. F82 is no longer on the list as its own line: T163's iPad line replaced it, and its iPhone keys passed (T157).
+
+T180 (2026-12-28) cut the runner's list from 11 checks to 5. Passed on the iPhone 15 Pro and dropped: V11, the released 0.5.0 IPA through `scripts/iphone-check.sh phone` (install, pairing, a changing picture, pointer moves, button events and typed text all passed), and B100, the Host's pointer after a turn in Trackpad mode, turned with WebDriverAgent's orientation call. Moved to agent tasks: T165's real Wi-Fi drop to T181 (on the T490, which did not answer today), and B109's mouse button over the Keyboard toolbar to the T74a line. Merged into T56's own-iPhone line: B118's dimmed line at the bottom edge (it needs a version after 0.5.0) and T157's Ctrl+C on a hardware keyboard. Left for a person: B7, T56, T106, T162 and B111a, each with its reason. Journal: journal/2026-12-28-T180-by-hand-list.
 
 ## Already covered
 

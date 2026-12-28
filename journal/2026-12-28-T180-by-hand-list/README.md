@@ -1,4 +1,4 @@
-# T180: triage the Try these by hand list (11 checks down to 7, two of them still to run on the iPhone)
+# T180: triage the Try these by hand list (11 checks down to 5)
 
 The list is `.runner/outcome/by-hand.json` in the main checkout, not in git. No runner command edits one check, so it
 was edited with a small script, as in T125, T134 and T155.
@@ -17,11 +17,23 @@ was edited with a small script, as in T125, T134 and T155.
 
 These are the same actions in fewer sittings, not fewer actions.
 
-## To run on the iPhone 15 Pro (held by another project's R156 so far)
+## Ran on the iPhone 15 Pro, passed, dropped
 
-- V11, install the released IPA and open a Stream. The line names 0.4.2, which is stale: 0.5.0 is the latest release.
-  Its IPA was downloaded from the GitHub release and signed for the test iPhone (`target/iphone-check/`).
-- B100, turning the phone leaves the Host's pointer in place: `turn.sh` here. 0.5.0 has B100's fix.
+Both ran with the released 0.5.0 IPA, downloaded from the GitHub release and re-signed for the test iPhone with its own
+bundle id (com.ryha.lumen), as a fresh install. The Test host ran at 1280x1024 on the desktop's LAN address.
+
+- V11, install the released IPA and open a Stream. The line named 0.4.2, which is stale: 0.5.0 is the latest release.
+  `scripts/iphone-check.sh phone` passed whole: install, Add by address, pairing, a changing picture for 10 s, 69 pointer
+  moves, 2 button events, and typed text right.
+- B100, turning the phone in Trackpad mode leaves the Host's pointer in place on a Host desktop of another shape: the
+  `turn.sh` here. The pointer was at 640,512 at the start, 958,830 after one swipe, 958,830 sideways and 958,830 upright
+  again. The turn was sent with WebDriverAgent's orientation call, not a hand. The picture is `turn.jpg` here: the start,
+  after the swipe, sideways, and upright again.
+
+## Tried and failed
+
+- The iPhone 15 Pro was held by another project's R156 at first. This session gave up its slot, and went on when it was free.
+- The T490's ssh timed out, so T165's real Wi-Fi drop (T181) did not run.
 
 ## Left for a person
 
@@ -33,4 +45,16 @@ These are the same actions in fewer sittings, not fewer actions.
 
 ## Not verified
 
-- V11 and B100 on the phone, see above.
+- The 5 checks left need a person (B7, T56, T106, T162, B111a).
+- T181 and T74a's new line have not run.
+- Whether adb can send a mouse that lumen sees as one (B109).
+- A turn by a real hand: B100's turn was sent with WebDriverAgent.
+- The 0.5.0 IPA under its own bundle id and signature, as a person installs it (AltStore or sideload).
+- The run page's card was not looked at (it is hidden while T180 is open).
+
+## Left in place
+
+- The test iPhone has 0.5.0 installed.
+- Its lock was given back.
+- The Test host was removed.
+- The by-hand list was edited directly in runner state.
