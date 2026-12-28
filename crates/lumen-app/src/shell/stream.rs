@@ -105,7 +105,8 @@ impl LumenApp {
         // is active).
         match &s.session {
             Some(session) => {
-                // Still setting up: the app that ran at connect time, else the one lumen launches.
+                // Still setting up: a guess (the app that ran at connect time, else the one lumen launches), good
+                // enough for the notice. The session closes an app only when it knows which one runs.
                 let running = session
                     .running_app()
                     .unwrap_or_else(|| Some(s.connected.info.running_app().unwrap_or(s.app.id)));
@@ -121,7 +122,11 @@ impl LumenApp {
                 if s.shape_notice.update(line.as_deref()) {
                     tracing::info!("the Host's app stays open and keeps the Virtual display's shape");
                 }
-                session.stop(change == SizeChange::Relaunch);
+                if change == SizeChange::Relaunch {
+                    session.stop_app(s.app.id);
+                } else {
+                    session.stop(false);
+                }
             }
             None => {
                 let Screen::Stream(mut s) = std::mem::replace(&mut self.screen, Screen::Hosts)

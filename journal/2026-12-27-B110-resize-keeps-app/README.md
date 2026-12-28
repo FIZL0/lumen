@@ -28,6 +28,8 @@ Every resize relaunched the app to get a Virtual display of the new shape. The r
 - The session now remembers which app the Host really runs (`Session::running_app`). A Stream resumes whatever already runs, so Desktop chosen while another app runs is KeepApp too.
 - The line "To get the new shape, close NAME and open it again." shows once a Stream for a few seconds. It says "the app" when the app is not the chosen one. It uses the timing of PortraitNotice.
 
+- Found by the spec review: a resize while the Stream is still being set up went by a guess of what runs, and could still have closed another app. `Session::stop_app` now closes the app only when the session knows it is the Desktop it launched or resumed.
+
 ## After the fix
 
 The same check passed. Notepad was pid 8132 (started 20:54:17) before the resize to 960x1080 and after going back to 1920x1080.
@@ -43,6 +45,10 @@ Also checked live:
 
 `crates/lumen-app/tests/resize_relaunch.rs` has 4 tests. `SizeChange` is new, so for the "before" run the old rule (always relaunch) was put in it. 2 of 4 failed: another app, and an app that ran before the Stream. With the fix all 4 pass.
 
+`crates/lumen-app/tests/stop_app.rs` runs a real session against the UI lab's fake Apollo Host: Desktop is closed when lumen launched it; another app that ran already stays open, also when the resize comes before the session knows what runs.
+
+After that last change the Desktop case was run live once more (it relaunched in the new shape), and the whole workspace suite passed. The Notepad case was not run again: its path did not change.
+
 ## What went wrong on the way
 
 The first try at "Desktop chosen, another app runs" tested nothing. `app-user.sh start apollo` pairs with a live check that ends the running app. The app has to be opened after lumen is up.
@@ -55,6 +61,9 @@ Apollo's built-in "Virtual Display" app counts as "any other app", as the task s
 
 - A real phone being turned. It takes the same path, restart_stream, as a window resize.
 - Unsaved text. The text itself was not typed; only that the process stayed the same was checked.
+
+- The resize during setup (`stop_app` before an app is known) was not tried live: the moment is a fraction of a second.
+- The "Permission Denied" placeholder on a real Apollo Host. If Apollo reports the real app's id for it, that app is kept (black bars), never closed.
 
 ## Test host afterwards
 

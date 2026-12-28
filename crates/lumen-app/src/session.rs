@@ -178,6 +178,8 @@ enum Command {
     /// Run Apollo's Host command with this index (`lumen_proto::server_commands`).
     RunOnHost(u8),
     Stop { quit_app: bool },
+    /// Stop, and end the app only when the one with this id is known to run.
+    StopApp(u32),
 }
 
 /// The handle to a running Stream. Dropping it stops the Stream (leaving the app running on the Host).
@@ -233,6 +235,12 @@ impl Session {
     /// display.
     pub fn stop(&self, quit_app: bool) {
         let _ = self.commands.send(Command::Stop { quit_app });
+    }
+
+    /// Ends the Stream, and closes the app on the Host only when the session knows that the one with this id runs.
+    /// Before the Host started or resumed an app nothing is closed: another one may run by now.
+    pub fn stop_app(&self, id: u32) {
+        let _ = self.commands.send(Command::StopApp(id));
     }
 }
 
@@ -444,8 +452,11 @@ async fn launch(
 /// Waits until the person ends the Stream; other commands have no Stream to go to. `true` to end the app too.
 async fn asked_to_stop(commands: &mut mpsc::UnboundedReceiver<Command>) -> bool {
     while let Some(command) = commands.recv().await {
-        if let Command::Stop { quit_app } = command {
-            return quit_app;
+        match command {
+            Command::Stop { quit_app } => return quit_app,
+            // No Stream runs, so it is not known which app does.
+            Command::StopApp(_) => return false,
+            _ => {}
         }
     }
     false
@@ -611,6 +622,10 @@ async fn run(
                     }
                 }
                 Some(Command::Stop { quit_app: q }) => { quit_app = q; break Ok(()); }
+                Some(Command::StopApp(id)) => {
+                    quit_app = started.get() == Some(&Some(id));
+                    break Ok(());
+                }
                 None => break Ok(()),
             },
             event = control.next_event() => match event {
