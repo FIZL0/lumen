@@ -3,8 +3,9 @@
 
 use lumen_app::config::{AppConfig, ChromaChoice, CodecChoice, Settings};
 use lumen_app::session::{
-    SCM_AV1_HIGH8_444, SCM_AV1_MAIN8, SCM_H264_HIGH8_444, SCM_HEVC, SCM_HEVC_REXT8_444,
-    choose_codec, choose_yuv444, decoder_acceleration,
+    DECODER_TAKES_444, FFMPEG_TAKES_444, MEDIACODEC_TAKES_444, SCM_AV1_HIGH8_444, SCM_AV1_MAIN8,
+    SCM_H264_HIGH8_444, SCM_HEVC, SCM_HEVC_REXT8_444, VIDEOTOOLBOX_TAKES_444, choose_codec,
+    choose_yuv444, decoder_acceleration,
 };
 use lumen_decode::Acceleration;
 use lumen_proto::http::ServerInfo;
@@ -26,7 +27,11 @@ fn server_info(codec_mode_support: u32) -> ServerInfo {
 }
 
 /// What a Stream asks for with these settings from a Host with this serverinfo: the codec and 4:4:4 or not.
-fn asked(settings: &Settings, info: &ServerInfo, decoder_takes_444: bool) -> (VideoCodec, bool) {
+fn asked(
+    settings: &Settings,
+    info: &ServerInfo,
+    decoder_takes_444: &[VideoCodec],
+) -> (VideoCodec, bool) {
     let codec = choose_codec(settings.codec, info.codec_mode_support);
     let yuv444 = choose_yuv444(
         settings.chroma,
@@ -46,12 +51,18 @@ fn auto_asks_for_444_when_the_host_lists_it_for_the_codec() {
 
     // HEVC with HEVC 4:4:4: Auto picks HEVC, then 4:4:4.
     let info = server_info(H264 | SCM_HEVC | SCM_HEVC_REXT8_444);
-    assert_eq!(asked(&auto, &info, true), (VideoCodec::Hevc, true));
+    assert_eq!(
+        asked(&auto, &info, FFMPEG_TAKES_444),
+        (VideoCodec::Hevc, true)
+    );
 
     // H.264 only, with H.264 4:4:4 (what the recorded Sunshine fixture reports: 262145).
     let info = server_info(262_145);
     assert_eq!(info.codec_mode_support, H264 | SCM_H264_HIGH8_444);
-    assert_eq!(asked(&auto, &info, true), (VideoCodec::H264, true));
+    assert_eq!(
+        asked(&auto, &info, FFMPEG_TAKES_444),
+        (VideoCodec::H264, true)
+    );
 
     // AV1 picked by hand, with AV1 4:4:4.
     let av1 = Settings {
@@ -59,7 +70,10 @@ fn auto_asks_for_444_when_the_host_lists_it_for_the_codec() {
         ..Settings::default()
     };
     let info = server_info(H264 | SCM_AV1_MAIN8 | SCM_AV1_HIGH8_444);
-    assert_eq!(asked(&av1, &info, true), (VideoCodec::Av1, true));
+    assert_eq!(
+        asked(&av1, &info, FFMPEG_TAKES_444),
+        (VideoCodec::Av1, true)
+    );
 }
 
 #[test]
@@ -68,23 +82,75 @@ fn auto_falls_back_to_420() {
 
     // No 4:4:4 bit at all (the synthetic Apollo fixture's 3843).
     assert_eq!(
-        asked(&auto, &server_info(3843), true),
+        asked(&auto, &server_info(3843), FFMPEG_TAKES_444),
         (VideoCodec::Hevc, false)
     );
 
     // 4:4:4 listed only for another codec: H.264 4:4:4, but Auto picks HEVC.
     let info = server_info(H264 | SCM_H264_HIGH8_444 | SCM_HEVC);
-    assert_eq!(asked(&auto, &info, true), (VideoCodec::Hevc, false));
+    assert_eq!(
+        asked(&auto, &info, FFMPEG_TAKES_444),
+        (VideoCodec::Hevc, false)
+    );
 
-    // The Host lists HEVC 4:4:4, but this device's decoder takes 4:2:0 only (VideoToolbox, MediaCodec).
+    // The Host lists HEVC 4:4:4, but this device's decoder takes 4:2:0 only (MediaCodec).
     let info = server_info(H264 | SCM_HEVC | SCM_HEVC_REXT8_444);
-    assert_eq!(asked(&auto, &info, false), (VideoCodec::Hevc, false));
+    assert_eq!(
+        asked(&auto, &info, MEDIACODEC_TAKES_444),
+        (VideoCodec::Hevc, false)
+    );
 
     // An older Host that sends no ServerCodecModeSupport.
     assert_eq!(
-        asked(&auto, &server_info(0), true),
+        asked(&auto, &server_info(0), FFMPEG_TAKES_444),
         (VideoCodec::H264, false)
     );
+}
+
+/// Each codec picked by hand, on a Host that lists 4:4:4 for all three.
+fn asked_per_codec(decoder_takes_444: &[VideoCodec]) -> [(VideoCodec, bool); 3] {
+    let info = server_info(
+        H264 | SCM_HEVC
+            | SCM_AV1_MAIN8
+            | SCM_H264_HIGH8_444
+            | SCM_HEVC_REXT8_444
+            | SCM_AV1_HIGH8_444,
+    );
+    [CodecChoice::H264, CodecChoice::Hevc, CodecChoice::Av1].map(|codec| {
+        let settings = Settings {
+            codec,
+            ..Settings::default()
+        };
+        asked(&settings, &info, decoder_takes_444)
+    })
+}
+
+#[test]
+fn videotoolbox_is_asked_for_444_in_hevc_only() {
+    assert_eq!(
+        asked_per_codec(VIDEOTOOLBOX_TAKES_444),
+        [
+            (VideoCodec::H264, false),
+            (VideoCodec::Hevc, true),
+            (VideoCodec::Av1, false),
+        ]
+    );
+}
+
+#[test]
+fn ffmpeg_is_asked_for_444_in_every_codec_and_mediacodec_in_none() {
+    assert!(asked_per_codec(FFMPEG_TAKES_444).iter().all(|a| a.1));
+    assert!(!asked_per_codec(MEDIACODEC_TAKES_444).iter().any(|a| a.1));
+}
+
+#[test]
+fn this_platform_uses_its_own_decoders_list() {
+    let want = match std::env::consts::OS {
+        "macos" | "ios" => VIDEOTOOLBOX_TAKES_444,
+        "android" => MEDIACODEC_TAKES_444,
+        _ => FFMPEG_TAKES_444,
+    };
+    assert_eq!(DECODER_TAKES_444, want);
 }
 
 #[test]
@@ -110,7 +176,7 @@ fn the_420_choice_never_asks_for_444() {
             codec,
             ..only_420.clone()
         };
-        assert!(!asked(&s, &info, true).1, "{codec:?}");
+        assert!(!asked(&s, &info, FFMPEG_TAKES_444).1, "{codec:?}");
     }
 }
 
