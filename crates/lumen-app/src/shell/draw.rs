@@ -66,8 +66,8 @@ impl LumenApp {
         // The connecting HUD, over the Host list, stays until the first picture is there to show.
         let waiting = self.connect.as_ref().is_some_and(|c| c.waiting());
         // Every screen change asks for a redraw, so the home indicator follows the screen from here.
-        let hide = home_indicator::hidden_on(&self.screen) && !waiting;
-        win.home_indicator.follow(&win.window, hide);
+        let defer = home_indicator::defers_on(&self.screen) && !waiting;
+        win.home_indicator.follow(&win.window, defer);
 
         let mut raw = win.egui.take_egui_input(&win.window);
         raw.events.extend(self.field_keys.take_events());

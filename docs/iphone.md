@@ -119,8 +119,8 @@ has each one, and its header lists the steps.
   `/wda/keyboardInput` is unknown. Two overlapping calls run one after the other, so Ctrl+C reaches the Host as
   Ctrl down, Ctrl up, C down, C up. Ctrl+C on a real iPhone is not checked.
 - Home swipe: POST `/wda/dragfromtoforduration` with `{"fromX":196,"fromY":851,"toX":196,"toY":450,"duration":0.1}`.
-  It makes iOS's swipe up. During a Stream the first swipe opens the app switcher, and lumen does not hold it back
-  (bug B118). Do not rely on it for the first swipe until B118 is fixed.
+  It makes iOS's swipe up. During a Stream the first swipe stays in lumen, and two right after each other open the
+  app switcher (B118), so send two to leave a Stream.
 - The keyboard button on the Keyboard toolbar, sideways, is at 2313,1052 in the sideways screenshot's pixels.
 - Terminate lumen before you launch it for a fresh Stream. A launch without that goes on with the old zoomed Stream.
 

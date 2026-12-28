@@ -1,0 +1,48 @@
+--- connect
+{  "value" : null,  "sessionId" : "7A2E2B92-D233-4B81-8E71-7A6A89A7EB09"}
+
+{  "value" : false,  "sessionId" : "7A2E2B92-D233-4B81-8E71-7A6A89A7EB09"}
+
+stream: Host x:640 y:512, mouse packets 160
+exit 0
+--- home
+{  "value" : null,  "sessionId" : "7A2E2B92-D233-4B81-8E71-7A6A89A7EB09"}
+
+home-swipe-1: Host x:640 y:0, mouse packets 256
+{"value":{"processArguments":{"env":{},"args":[]},"name":"","pid":20141,"bundleId":"com.ryha.lumen"},"sessionId":"7A2E2B92-D233-4B81-8E71-7A6A89A7EB09"}
+mouse packets from this swipe: 96
+{  "value" : null,  "sessionId" : "7A2E2B92-D233-4B81-8E71-7A6A89A7EB09"}
+
+home-swipe-2: Host x:640 y:0, mouse packets 332
+{"value":{"processArguments":{"env":{},"args":[]},"name":"","pid":20141,"bundleId":"com.ryha.lumen"},"sessionId":"7A2E2B92-D233-4B81-8E71-7A6A89A7EB09"}
+mouse packets from this swipe: 76
+exit 0
+--- connect
+{  "value" : null,  "sessionId" : "7A2E2B92-D233-4B81-8E71-7A6A89A7EB09"}
+
+{  "value" : true,  "sessionId" : "7A2E2B92-D233-4B81-8E71-7A6A89A7EB09"}
+
+stream: Host x:640 y:512, mouse packets 333
+exit 0
+--- home-quick
+{  "value" : null,  "sessionId" : "7A2E2B92-D233-4B81-8E71-7A6A89A7EB09"}
+
+{  "value" : null,  "sessionId" : "7A2E2B92-D233-4B81-8E71-7A6A89A7EB09"}
+
+home-quick: Host x:640 y:0, mouse packets 438
+{"value":{"processArguments":{"env":{},"args":[]},"name":"","pid":37,"bundleId":"com.apple.springboard"},"sessionId":"7A2E2B92-D233-4B81-8E71-7A6A89A7EB09"}
+exit 0
+--- connect
+{  "value" : null,  "sessionId" : "7A2E2B92-D233-4B81-8E71-7A6A89A7EB09"}
+
+{  "value" : true,  "sessionId" : "7A2E2B92-D233-4B81-8E71-7A6A89A7EB09"}
+
+stream: Host x:640 y:512, mouse packets 439
+exit 0
+--- home-keyboard
+home-keyboard-0: Host x:640 y:512, mouse packets 439
+{  "value" : null,  "sessionId" : "7A2E2B92-D233-4B81-8E71-7A6A89A7EB09"}
+
+home-keyboard-1: Host x:640 y:512, mouse packets 439
+{"value":{"processArguments":{"env":{},"args":[]},"name":"","pid":20143,"bundleId":"com.ryha.lumen"},"sessionId":"7A2E2B92-D233-4B81-8E71-7A6A89A7EB09"}
+exit 0

@@ -270,7 +270,7 @@ struct Window_ {
     window: Arc<Window>,
     gpu: Gpu,
     egui: egui_winit::State,
-    /// iPhone: the home indicator, hidden during a Stream.
+    /// iPhone: the home indicator, dimmed during a Stream, where the first swipe up is the Stream's.
     home_indicator: home_indicator::HomeIndicator,
     /// iPhone: the screen's top refresh rate, asked for while something moves.
     refresh_rate: refresh_rate::RefreshRate,
