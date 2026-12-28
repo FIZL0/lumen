@@ -528,7 +528,7 @@ Shared tool: `[run.tools.apollo]` in `runner.toml`. `scripts/apollo-host/tool.sh
 answers, and also when the test host is set up but `windows-vm` is stopped: its first line is then
 `free (stopped: run scripts/apollo-host/up.sh)`. It exits 69 (missing), with the reason on its first line, when the
 test host was never set up, the `windows-vm` container is gone or paused, or it runs but Apollo does not answer.
-It exits 75 (busy), with the other project's name on its first line, when another project uses `windows-vm`, running or stopped. See "Sharing windows-vm with other projects" below. lumen's own hold does not count as busy, because the runner keeps lumen's tasks apart.
+It exits 75 (busy), with who on its first line (a name only when they took the lock with `vm-lock.sh`), when another project uses `windows-vm`, running or stopped. See "Sharing windows-vm with other projects" below. lumen's own hold does not count as busy, because the runner keeps lumen's tasks apart.
 It only reads and never starts the VM. A task takes it with `--needs apollo`, runs `up.sh` itself, and `down.sh`
 when it is done.
 
@@ -580,7 +580,7 @@ Another project does this over ssh to this desktop, before and after its VM use:
 ~/repos/lumen/scripts/apollo-host/vm-lock.sh release openscrap   # after `docker stop windows-vm`
 ```
 
-A project that takes no lock is seen only through an open ssh connection to 127.0.0.1:2222 (the VM's ssh). Its connections have gaps between their commands, so it is not seen in those gaps. A forgotten hold lasts until its `release` or a reboot. If the holding process is ended, the lock is free. If `up.sh` fails with the VM stopped, it gives the lock back. With the VM running, it keeps the lock until `down.sh`.
+A project that takes no lock is seen only through an open ssh connection to 127.0.0.1:2222 (the VM's ssh). Its connections have gaps between their commands, so it is not seen in those gaps. It is not seen at all while lumen holds the lock: ssh connections are then taken for lumen's own, and `down.sh` stops the VM. A forgotten hold lasts until its `release` or a reboot. If the holding process is ended, the lock is free. If `up.sh` fails with the VM stopped, it gives the lock back. With the VM running, it keeps the lock until `down.sh`.
 
 ## Optional: Apollo in the `windows-vm` container (verified for pairing, clipboard and a decoded Stream only)
 
