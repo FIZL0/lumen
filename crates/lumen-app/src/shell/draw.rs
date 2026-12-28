@@ -39,9 +39,12 @@ impl LumenApp {
             _ => None,
         };
         let mut first_picture = false;
-        if let Some((_, frame, times)) = frame.filter(|f| Some(f.0) == generation) {
+        if let Some((of, frame, times)) = frame.filter(|f| Some(f.0) == generation) {
             match win.gpu.upload(&frame) {
                 Ok(()) => {
+                    if !super::phone_layout() {
+                        self.local_cursor.see_frame(of, &frame, taken);
+                    }
                     if let Screen::Stream(s) = &mut self.screen
                         && (TOUCH_AS_TRACKPAD || super::phone_layout())
                     {
@@ -225,6 +228,7 @@ impl LumenApp {
         }
         win.egui
             .handle_platform_output(&win.window, output.platform_output.clone());
+        self.local_cursor.drawn(&ctx, output.platform_output.cursor_icon);
         if field_keys::NEEDED {
             self.field_keys
                 .update(!streaming && output.platform_output.ime.is_some());

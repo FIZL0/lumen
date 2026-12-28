@@ -496,3 +496,9 @@ The black strips a Host puts on two opposite sides of the Stream when its deskto
 _Said_: black bars
 _In code_: black_bars::BlackBars
 _Avoid_: letterbox, borders
+
+**Local cursor**:
+The mouse pointer this computer draws, as against the Host's own pointer, which is part of the Stream's picture
+_Said_: local cursor
+_In code_: shell::local_cursor::LocalCursor
+_Avoid_: client cursor, second pointer

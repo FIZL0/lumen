@@ -88,6 +88,7 @@ impl LumenApp {
             }
             self.send(placed.into_iter().chain(result.packets));
         }
+        self.follow_local_cursor();
         event_loop.set_control_flow(match deadline {
             Some(d) => ControlFlow::WaitUntil(d),
             None => ControlFlow::Wait,

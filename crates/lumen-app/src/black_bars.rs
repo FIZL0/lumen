@@ -57,6 +57,12 @@ impl BlackBars {
 
     /// Looks at the next picture. One of another size starts over, but for the desktop's shape.
     pub fn see(&mut self, frame: &CpuFrame) {
+        self.see_some(frame, GROW_AFTER);
+    }
+
+    /// [`Self::see`] for a caller that shows it only some of the pictures: wider bars are believed after `grow_after`
+    /// of those.
+    pub fn see_some(&mut self, frame: &CpuFrame, grow_after: u32) {
         let (w, h) = (frame.format.width, frame.format.height);
         if self.size != (w, h) {
             let expected = self.expected_at((w, h));
@@ -92,7 +98,7 @@ impl BlackBars {
         self.widest = narrower(before);
         self.recent = narrower(self.recent);
         self.counted += 1;
-        if self.counted >= GROW_AFTER {
+        if self.counted >= grow_after {
             self.widest = self.recent.take();
             self.counted = 0;
         }

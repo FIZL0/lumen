@@ -32,6 +32,9 @@ pub mod lab_window;
 #[doc(hidden)]
 pub mod keep_awake;
 mod keys;
+/// Public for tests/local_cursor.rs only.
+#[doc(hidden)]
+pub mod local_cursor;
 /// Public for tests/host_look_again.rs only.
 #[doc(hidden)]
 pub mod look_again;
@@ -288,6 +291,8 @@ struct LumenApp {
     generation: u64,
     modifiers: ModifiersState,
     grabbed: bool,
+    /// Hides the local cursor over the Host's picture.
+    local_cursor: local_cursor::LocalCursor,
     /// X11, while grabbed: relative mouse moves read on lumen's own X connection, which come once where
     /// winit's come twice ([`x11_motion`]). `None` elsewhere, and winit's `MouseMotion` is used.
     raw_motion: Option<x11_motion::RawMotion>,
@@ -384,6 +389,7 @@ fn run_with(
         generation: 0,
         modifiers: ModifiersState::empty(),
         grabbed: false,
+        local_cursor: local_cursor::LocalCursor::default(),
         raw_motion: None,
         system_grab: None,
         keep_awake: keep_awake::KeepAwake::default(),
