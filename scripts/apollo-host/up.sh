@@ -4,6 +4,7 @@
 # See docs/test-host.md, "Apollo test host on this desktop".
 #
 # Usage: scripts/apollo-host/up.sh
+# It holds windows-vm's lock as lumen until down.sh (vm-lock.sh), and refuses (75) while another project uses the VM.
 # What it does, each step only when needed:
 #   1. publishes Apollo's ports on windows-vm: Docker cannot add ports to a container, so it recreates it with
 #      the same image, settings and disk (the old one is kept, renamed, until the new one runs)
@@ -49,6 +50,16 @@ case "$port" in ''|*[!0-9]*) die "APOLLO_HOST_PORT must be a number" ;; esac
 for t in curl jq docker ssh scp sha256sum; do command -v "$t" >/dev/null || die "needs $t"; done
 docker inspect "$name" >/dev/null 2>&1 || die "there is no $name container on this desktop"
 [ -f "$vmdir/key" ] || die "no ssh key for $name at $vmdir/key"
+rc=0
+other="$("$here/vm-lock.sh" take lumen 2>&1)" || rc=$?
+[ "$rc" -ne 75 ] || { echo "apollo-host: $name is in use, not touching it: $other" >&2; exit 75; }
+[ "$rc" -eq 0 ] || die "$other"
+# A run that fails with the VM stopped gives it back; with the VM running, down.sh does.
+give_back() {
+  [ "$1" -eq 0 ] || [ "$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null)" = "true" ] ||
+    "$here/vm-lock.sh" release lumen || true
+}
+trap 'give_back $?' EXIT
 tcp_ports="$((port - 5)) $port $((port + 1)) $((port + 21))"
 udp_first=$((port + 9))
 udp_last=$((port + 21))
