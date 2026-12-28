@@ -19,7 +19,7 @@ Case 2: lumen did relaunch the app (/cancel, /launch), and no line showed. But l
 
 Case 3: lumen resumed (/resume, no /cancel), and no line showed. The bars before and after are expected: the VM's own screen is not 16:9 and keeps its shape. It also asked for 1080x960, which is right here because a physical screen stays wide.
 
-Case 4: this is the live check of B115. T175 (live check of B115) is answered by case 4, so it needs no separate run. See "How case 4 was set up" below. lumen logged /resume on connect, then "the Host's app stays open and keeps the Virtual display's shape", then /resume. The picture had black bars, and the line "To get the new shape, close the app and open it again." showed at the top left for about 5 s.
+Case 4: this is the live check of B115. T175 (live check of B115) is answered by case 4, so it needs no separate run. See "How case 4 was set up" below. lumen logged /resume on connect, then "the Host's app stays open and keeps the Virtual display's shape", then /resume. The picture had black bars, and the line "To get the new shape, close the app and open it again." showed at the top left in the first 4 of 8 shots, taken 1.2 s apart (one is kept here).
 
 ## Cause of B119
 
@@ -33,11 +33,11 @@ lumen's End Stream always closes the app (/cancel), and `live-check` cannot pick
 
 Trying an unpaired `http` serverinfo on port 27989 did not help. It said `currentgame 0` and SERVER_FREE while the app ran, so it does not show whether an app runs. The proof is that Connect used /resume, and the picture was the Virtual display's.
 
-Afterwards the app was closed with End Stream, the Client `lumen-app-user` was unpaired, and windows-vm was stopped with `scripts/apollo-host/down.sh`. It was stopped before the run too.
+Afterwards the app was closed with End Stream, `scripts/app-user.sh stop` unpaired the Client `lumen-app-user`, and windows-vm was stopped with `scripts/apollo-host/down.sh`. It was stopped before the run too.
 
 ## Logs
 
-`lumen.log` holds the run of cases 1 to 3. `lumen-reopened.log` holds case 4. Both have the touch tick, frame time and hyper_util lines left out.
+`lumen.log` holds cases 1 to 3, and at its end the /launch at 08:02:05 that left the app running for case 4. `lumen-reopened.log` holds the rest of case 4. The logs do not name the app: which one was picked was seen in Host details. Both have the touch tick, frame time and hyper_util lines left out.
 
 ## Not verified
 
