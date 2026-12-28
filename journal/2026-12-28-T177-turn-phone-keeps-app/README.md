@@ -26,6 +26,9 @@ Third try, 05:17 (worktree s1 now): another project's task (owl-F26c) had the ph
 The kept app is in `/home/ryha/runs/lumen/s2/target/iphone-check/t177/`. windows-vm was running, up 7 minutes, not started by
 this task, still with the LAN ports: someone else may be using it, so it was left alone. Look who uses it before `down.sh`.
 
+Fourth try, 05:18 (worktree s2): owl-T9a had the lock before this session's first command, and kept it through a minute of
+tries every half second. `wait-for` does not reserve the phone, so with other projects also queueing for it, each resume is a race.
+
 ## Plan (steps 1 and 3 to 6 untried)
 
 1. Take the phone's lock: `phone_lock` from the sourced `scripts/iphone-check.sh`, with `IPHONE_ME=T177`.
