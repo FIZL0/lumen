@@ -1,16 +1,18 @@
-//! The iPhone home indicator: hidden while a Stream is up, shown on every other screen.
+//! The iPhone home indicator: dimmed while a Stream is up, plain on every other screen.
 //!
-//! During a Stream the picture runs edge to edge, so the indicator would sit over the Host's taskbar. lumen asks
-//! iOS to hide it and to defer the bottom edge's system gesture, so the first swipe up goes to the Stream (and a
-//! stray trackpad drag near the bottom does not leave lumen); a second swipe up still reaches the system. The Edge
-//! menu, opened from the left edge, stays the way out of a Stream. On other platforms this does nothing.
+//! During a Stream the picture runs edge to edge, down to where iOS makes its swipe up. lumen asks iOS to defer the
+//! bottom edge's system gesture, so the first swipe up goes to the Stream (and a stray trackpad drag near the bottom
+//! does not leave lumen); a second swipe right after it still reaches the system. iOS dims the indicator meanwhile.
+//! lumen does not ask to hide it: iOS ignores the deferral while the indicator is auto-hidden, and the first swipe
+//! then leaves lumen (B118). The Edge menu, opened from the left edge, stays the way out of a Stream. On other
+//! platforms this does nothing.
 
 use super::Screen;
 
 /// What lumen last asked of the home indicator, so the system is only told when that changes.
 #[derive(Debug, Default)]
 pub struct HomeIndicator {
-    hidden: Option<bool>,
+    deferring: Option<bool>,
 }
 
 /// Which screen is up, without what it holds (a Stream's state cannot be built in a test).
@@ -32,8 +34,8 @@ impl Shown {
         }
     }
 
-    /// Whether the home indicator should be hidden on this screen: only on the Stream.
-    fn hides_indicator(self) -> bool {
+    /// Whether the first swipe up from the bottom edge goes to this screen, not to iOS: only on the Stream.
+    fn defers_swipe(self) -> bool {
         match self {
             Shown::Stream => true,
             Shown::Hosts | Shown::Pairing | Shown::Connecting => false,
@@ -41,37 +43,37 @@ impl Shown {
     }
 }
 
-/// Whether the home indicator should be hidden on `screen`.
-pub(super) fn hidden_on(screen: &Screen) -> bool {
-    Shown::of(screen).hides_indicator()
+/// Whether the first swipe up from the bottom edge goes to `screen`, not to iOS.
+pub(super) fn defers_on(screen: &Screen) -> bool {
+    Shown::of(screen).defers_swipe()
 }
 
 impl HomeIndicator {
-    /// Asks the system to hide the indicator (`hidden`) or show it, when that differs from the last request.
+    /// Asks the system to defer its swipe up (`deferring`) or not, when that differs from the last request.
     /// Returns whether it asked.
-    pub(super) fn follow(&mut self, window: &winit::window::Window, hidden: bool) -> bool {
-        if !self.update(hidden) {
+    pub(super) fn follow(&mut self, window: &winit::window::Window, deferring: bool) -> bool {
+        if !self.update(deferring) {
             return false;
         }
-        apply(window, hidden);
+        apply(window, deferring);
         true
     }
 
-    /// Records `hidden`; true when it differs from the last one recorded.
-    fn update(&mut self, hidden: bool) -> bool {
-        if self.hidden == Some(hidden) {
+    /// Records `deferring`; true when it differs from the last one recorded.
+    fn update(&mut self, deferring: bool) -> bool {
+        if self.deferring == Some(deferring) {
             return false;
         }
-        self.hidden = Some(hidden);
+        self.deferring = Some(deferring);
         true
     }
 }
 
 #[cfg(target_os = "ios")]
-fn apply(window: &winit::window::Window, hidden: bool) {
+fn apply(window: &winit::window::Window, deferring: bool) {
     use winit::platform::ios::{ScreenEdge, WindowExtIOS};
-    window.set_prefers_home_indicator_hidden(hidden);
-    window.set_preferred_screen_edges_deferring_system_gestures(if hidden {
+    // Never set_prefers_home_indicator_hidden beside this: it turns the deferral off.
+    window.set_preferred_screen_edges_deferring_system_gestures(if deferring {
         ScreenEdge::BOTTOM
     } else {
         ScreenEdge::NONE
@@ -79,29 +81,29 @@ fn apply(window: &winit::window::Window, hidden: bool) {
 }
 
 #[cfg(not(target_os = "ios"))]
-fn apply(_window: &winit::window::Window, _hidden: bool) {}
+fn apply(_window: &winit::window::Window, _deferring: bool) {}
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn only_the_stream_hides_the_indicator() {
-        assert!(Shown::Stream.hides_indicator());
-        assert!(!Shown::Hosts.hides_indicator());
-        assert!(!Shown::Pairing.hides_indicator());
-        assert!(!Shown::Connecting.hides_indicator());
+    fn only_the_stream_defers_the_swipe() {
+        assert!(Shown::Stream.defers_swipe());
+        assert!(!Shown::Hosts.defers_swipe());
+        assert!(!Shown::Pairing.defers_swipe());
+        assert!(!Shown::Connecting.defers_swipe());
     }
 
     #[test]
-    fn hosts_and_connecting_keep_the_indicator() {
+    fn hosts_and_connecting_leave_the_swipe_to_ios() {
         assert_eq!(Shown::of(&Screen::Hosts), Shown::Hosts);
-        assert!(!hidden_on(&Screen::Hosts));
-        assert!(!hidden_on(&Screen::Connecting));
+        assert!(!defers_on(&Screen::Hosts));
+        assert!(!defers_on(&Screen::Connecting));
     }
 
     #[test]
-    fn pairing_keeps_the_indicator() {
+    fn pairing_leaves_the_swipe_to_ios() {
         let rt = tokio::runtime::Builder::new_current_thread()
             .build()
             .unwrap();
@@ -113,7 +115,7 @@ mod tests {
             pin_ready: false,
             task,
         };
-        assert!(!hidden_on(&screen));
+        assert!(!defers_on(&screen));
     }
 
     #[test]
