@@ -57,7 +57,7 @@ use crate::annexb::parameter_sets;
 use crate::av1c::Av1Config;
 use crate::avcc::{NAL_LENGTH_SIZE, hevc_is_10_bit, length_prefixed, pack_rows};
 use crate::hevc_sps::HevcSampleFormat;
-use crate::semi_planar::{luma_10_to_low_bits, split_cbcr_8, split_cbcr_10};
+use crate::semi_planar::{PlaneView, luma_10_to_low_bits, split_cbcr_8, split_cbcr_10};
 use crate::{
     Acceleration, ChromaFormat, Codec, ColorSpace, CpuFrame, CpuLayout, CpuPlane, DecodeError,
     DecodedFrame, DecoderConfig, EncodedFrame, FrameFormat, GpuFrame, HardwareFrame, RawSurface,
@@ -716,11 +716,6 @@ impl HardwareFrame for VideoToolboxFrame {
     /// is then split into Cb and Cr, as the renderer draws 4:4:4 from three planes.
     fn download(&self) -> Result<CpuFrame, DecodeError> {
         let buffer: &CVPixelBuffer = &self.buffer.0;
-        let layout = if self.format.bit_depth == 10 {
-            CpuLayout::P010
-        } else {
-            CpuLayout::Nv12
-        };
         if CVPixelBufferGetPlaneCount(buffer) != 2 {
             return Err(DecodeError::Unsupported(
                 "VideoToolbox picture is not bi-planar".into(),
@@ -732,45 +727,18 @@ impl HardwareFrame for VideoToolboxFrame {
         if status != kCVReturnSuccess {
             return Err(status_error("CVPixelBufferLockBaseAddress", status));
         }
-        let mut planes = Vec::with_capacity(2);
-        for plane in 0..2 {
-            let base = CVPixelBufferGetBaseAddressOfPlane(buffer, plane);
-            let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, plane);
-            let width = CVPixelBufferGetWidthOfPlane(buffer, plane);
-            let height = CVPixelBufferGetHeightOfPlane(buffer, plane);
-            if base.is_null() {
-                break;
-            }
-            // Plane 1 is interleaved CbCr: two samples per position.
-            let samples = if plane == 1 { 2 } else { 1 };
-            let row_bytes = (width * samples * layout.bytes_per_sample()).min(stride);
-            // SAFETY: while locked, the plane is `stride * height` readable bytes at `base`.
-            let src = unsafe { std::slice::from_raw_parts(base.cast::<u8>(), stride * height) };
-            planes.push(CpuPlane {
-                data: pack_rows(src, stride, row_bytes, height),
-                stride: row_bytes,
-                width: width as u32,
-                height: height as u32,
-            });
-        }
+        // SAFETY: locked above, and unlocked only after the last use of these views.
+        let views = unsafe { (plane_view(buffer, 0), plane_view(buffer, 1)) };
+        let copied = match views {
+            (Some(y), Some(cbcr)) => Some(self.copy_planes(y, cbcr)),
+            _ => None,
+        };
         // SAFETY: locked above with these flags.
         unsafe { CVPixelBufferUnlockBaseAddress(buffer, CVPixelBufferLockFlags::ReadOnly) };
-        if planes.len() != 2 {
+        let Some((layout, planes)) = copied else {
             return Err(DecodeError::Backend(
                 "VideoToolbox picture has no plane address".into(),
             ));
-        }
-        let (layout, planes) = match (self.format.chroma, layout) {
-            (ChromaFormat::Yuv420, _) => (layout, planes),
-            (ChromaFormat::Yuv444, CpuLayout::P010) => {
-                let [cb, cr] = split_cbcr_10(&planes[1]);
-                let y = luma_10_to_low_bits(&planes[0]);
-                (CpuLayout::I444P10, vec![y, cb, cr])
-            }
-            (ChromaFormat::Yuv444, _) => {
-                let [cb, cr] = split_cbcr_8(&planes[1]);
-                (CpuLayout::I444, vec![planes.swap_remove(0), cb, cr])
-            }
         };
         Ok(CpuFrame {
             format: self.format,
@@ -778,5 +746,62 @@ impl HardwareFrame for VideoToolboxFrame {
             planes,
             pts: Some(self.pts),
         })
+    }
+}
+
+impl VideoToolboxFrame {
+    /// The planes the renderer draws, copied from the picture's Y and interleaved CbCr planes.
+    fn copy_planes(&self, y: PlaneView, cbcr: PlaneView) -> (CpuLayout, Vec<CpuPlane>) {
+        let ten_bit = self.format.bit_depth == 10;
+        let bps = if ten_bit { 2 } else { 1 };
+        match (self.format.chroma, ten_bit) {
+            (ChromaFormat::Yuv420, _) => {
+                let layout = if ten_bit {
+                    CpuLayout::P010
+                } else {
+                    CpuLayout::Nv12
+                };
+                (layout, vec![packed(y, bps), packed(cbcr, bps * 2)])
+            }
+            (ChromaFormat::Yuv444, true) => {
+                let [cb, cr] = split_cbcr_10(cbcr);
+                (CpuLayout::I444P10, vec![luma_10_to_low_bits(y), cb, cr])
+            }
+            (ChromaFormat::Yuv444, false) => {
+                let [cb, cr] = split_cbcr_8(cbcr);
+                (CpuLayout::I444, vec![packed(y, bps), cb, cr])
+            }
+        }
+    }
+}
+
+/// Plane `index` of a picture where it lies, or `None` when it has no address.
+///
+/// # Safety
+/// The buffer's base address must be locked for as long as the view is used.
+unsafe fn plane_view(buffer: &CVPixelBuffer, index: usize) -> Option<PlaneView<'_>> {
+    let base = CVPixelBufferGetBaseAddressOfPlane(buffer, index);
+    if base.is_null() {
+        return None;
+    }
+    let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, index);
+    let height = CVPixelBufferGetHeightOfPlane(buffer, index);
+    Some(PlaneView {
+        // SAFETY: while locked, the plane is `stride * height` readable bytes at `base`.
+        data: unsafe { std::slice::from_raw_parts(base.cast::<u8>(), stride * height) },
+        stride,
+        width: CVPixelBufferGetWidthOfPlane(buffer, index) as u32,
+        height: height as u32,
+    })
+}
+
+/// A copy of a plane with its rows packed tightly, `bytes_per_position` bytes for each position in a row.
+fn packed(plane: PlaneView, bytes_per_position: usize) -> CpuPlane {
+    let row_bytes = (plane.width as usize * bytes_per_position).min(plane.stride);
+    CpuPlane {
+        data: pack_rows(plane.data, plane.stride, row_bytes, plane.height as usize),
+        stride: row_bytes,
+        width: plane.width,
+        height: plane.height,
     }
 }
