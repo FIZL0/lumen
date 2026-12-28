@@ -427,9 +427,20 @@ no AAD, plaintext = the whole `blocksize` shard starting at the RTP header. The 
 
 Cost of opening on the Client: on the AMD Ryzen 7 9800X3D desktop (AES-NI, 2026-12-24), decrypting adds about 0.7 µs per
 packet (0.67-0.70 µs over three runs; 0.82-0.89 µs encrypted vs 0.15-0.19 µs plain, 1360-byte packets). At a 100 Mbps
-Stream (about 9,200 packets/s) that is about 6.5 ms of CPU per second, well under 1% of one core. No low-end CPU has been
-measured. Measured by the ignored test `opening_cost` in `crates/lumen-proto/tests/video_encryption.rs`; see
-`journal/2026-12-14-T48-t490-opening-cost/README.md`.
+Stream (about 9,200 packets/s) that is about 6.5 ms of CPU per second, well under 1% of one core.
+
+On the ThinkPad T490 (Intel Core i7-8565U, AES-NI, 2026-12-28, mains power, `performance` governor, idle), three runs:
+
+| Run | Plain (µs/packet) | Encrypted (µs/packet) | Opening adds (µs/packet) |
+|---|---|---|---|
+| 1 | 0.26 | 1.06 | 0.80 |
+| 2 | 0.26 | 1.05 | 0.79 |
+| 3 | 0.27 | 1.05 | 0.79 |
+
+At a 100 Mbps Stream that is about 7.4 ms of CPU per second, under 1% of one core (0.74%), about 13-19% more than the
+desktop. Measured by the ignored test `opening_cost` in `crates/lumen-proto/tests/video_encryption.rs`; see
+`journal/2026-12-14-T48-t490-opening-cost/README.md` (desktop) and `journal/2026-12-28-T127-t490-opening-cost/README.md`
+(T490). Not measured under sustained load, on battery, or with the laptop hot.
 
 ### 5.4 Frame assembly
 
