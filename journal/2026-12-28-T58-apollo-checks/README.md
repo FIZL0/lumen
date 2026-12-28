@@ -1,6 +1,6 @@
 # T58: the Apollo checks by hand, against the Apollo test host
 
-Result: the Apollo group in docs/checks.md passed on 2026-12-28: 16 results, of which two found a bug. Clipboard
+Result: every open Apollo line in docs/checks.md passed on 2026-12-28, but two cases beside them failed. Clipboard
 sync from a Host copy done without a Key combo, then coming back to the window, overwrites the Host's text (B127).
 A freeze of about 25 s brings the Stream back on the Host's physical display, not the Virtual display (B128). The
 shared windows-vm check that let another project use the VM during this run is filed as T185.
@@ -54,7 +54,8 @@ Times are UTC.
 7. Virtual display follows the window (F10): windows of 960x1080, 608x1080, 700x320 and 1920x1080. Windows listed its
    Virtual display at exactly that size each time, and the picture filled the window.
 8. Portrait (F11, T33): Ctrl+Alt+Shift+R mid-Stream gave 1080x1920; again gave 1920x1080. A Stream started in a tall
-   window gave 608x1080. The iPhone upright got 1178x2556. resize-and-portrait.jpg
+   window gave 608x1080 (the last picture in virtual-display-setting.jpg). The iPhone upright got 1178x2556.
+   resize-and-portrait.jpg
 9. A Host's own Virtual display setting (F48): Off in Host details: Windows had only its physical 1280x800 display,
    and the Stream showed it with black bars. On: a 1920x1080 Virtual display. Saved per Host in lumen.toml.
    virtual-display-setting.jpg. (A first try at On missed its click and was redone.)
