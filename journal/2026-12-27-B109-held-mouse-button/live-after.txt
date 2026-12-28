@@ -1,0 +1,16 @@
+== before the press:
+none
+== button held:
+action [00000008]
+button [01]
+== focus lost, button still held:
+action [00000008]
+button [01]
+action [00000009]
+button [01]
+== button let go, focus back:
+action [00000008]
+button [01]
+action [00000009]
+button [01]
+Removed container lumen-test-host-b109.
