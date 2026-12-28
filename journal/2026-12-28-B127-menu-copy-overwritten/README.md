@@ -92,7 +92,11 @@ It also passes with the two-line CRLF text "line one Grüße\r\nline two".
 `repeat.sh`: 25 of 25 rounds right. It was run to look for a race between lumen and smithay-clipboard learning of
 the focus. Each round also sends a new local text A, so copying here still reaches the Host.
 
-FINALRUN
+Final version (with the read back), first run: one row of `live.sh` was wrong and `repeat.sh` gave 19 of 20. lumen's
+log had no send beyond the one for each text copied here, so it overwrote nothing. The scripts used fixed waits, and
+the probe window on the Host starts late after the VM boots, so the Host did not hold B yet when lumen fetched. This
+is the likely cause, not proven for the one wrong round. The scripts now wait until the Host holds B. Run again on
+the final version: `live.sh` right with one line and with the two-line CRLF text, and `repeat.sh` 40 of 40.
 
 Offline, final version: 34 passed in `clipboard.rs`, 8 in `permissions.rs`.
 
@@ -110,6 +114,8 @@ Offline, final version: 34 passed in `clipboard.rs`, 8 in `permissions.rs`.
 
 - A real desktop session on GNOME or KDE. Only headless sway was used. The case where the clipboard is not readable
   without focus is covered by the offline test only.
+  KWin is installed on this desktop, so an agent can run it nested: filed as T186. GNOME is not
+  installed here.
 - X11, Windows, macOS, iOS and Android, live. There, a set without focus lands, and the offline tests cover that path.
 
 ## Scripts in this folder
