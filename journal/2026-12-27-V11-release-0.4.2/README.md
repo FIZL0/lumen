@@ -26,7 +26,7 @@
   says 0.4.2, build 11, io.github.fizl0.lumen.
 - CI (`ci.yml`) run 52221215495 on main a4fd521, the same code without the version bump: test on Windows and the
   app run on Windows passed. test on macOS and the macOS .dmg got no runner within 15 minutes (GitHub capacity)
-  in the first attempt, so they were rerun once. Second attempt: RESULT_PENDING
+  in the first attempt, so they were rerun once. Both passed in the second attempt.
 - The separate Windows check job (run 52215871079) failed on 04d62cc before it tested anything. T166 fixed the
   cause, and T169 (open) runs it again. It does not affect the IPA.
 
