@@ -369,10 +369,9 @@ pub fn picture_button(ui: &mut Ui, picture: Picture, label: &str) -> Response {
 pub fn search_field(ui: &mut Ui, id: Id, text: &mut String, hint: &str, width: f32) -> Response {
     let (rect, _) = ui.allocate_exact_size(vec2(width, CONTROL), Sense::hover());
     let p = palette(ui);
-    let outline = rounded(rect.shrink(0.5), CONTROL / 2.0);
-    let fill = egui::epaint::PathShape::convex_polygon(outline.clone(), p.field, Stroke::NONE);
-    ui.painter().add(fill);
-    ui.painter().add(edge(outline, p.field_edge));
+    let line = Stroke::new(1.0, p.field_edge);
+    ui.painter()
+        .rect(rect, CONTROL / 2.0, p.field, line, egui::StrokeKind::Inside);
     // The magnifying glass.
     let glass = pos2(rect.left() + 12.0, rect.center().y - 1.0);
     let line = Stroke::new(1.5, p.weak);
