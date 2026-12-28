@@ -104,6 +104,26 @@ runner session: that marks it with the slot number (see Gotchas). T56 ran the iP
 `docs/checks.md` this way. A two-finger pinch works too, through WebDriverAgent with two W3C pointers: see `pinch` in
 `journal/2026-12-26-T156-pointer-in-view-phone/pointer-check.sh`.
 
+## WebDriverAgent calls that work
+
+T157 (2026-12-28) checked these on the iPhone 15 Pro against the Test host at 1280x1024, on the LAN address. Each
+call goes to WebDriverAgent at `127.0.0.1:8100` in its session. `journal/2026-12-28-T157-iphone-rig-calls/phone.sh`
+has each one, and its header lists the steps.
+
+- Pinch: POST `/actions` with two touch pointers side by side. Two fingers from the fit pinched the Stream to 2x.
+- Turn: POST `/orientation` with `{"orientation":"LANDSCAPE"}`. The picture follows. The Host's pointer stays, or moves by 1 px.
+- Hardware keys: POST `/wda/performIoHidEvent` with `{"page":7,"usage":N,"duration":0.05}`. It works right after the
+  Stream starts, with no tap first. Each of a (4), Tab (43), Esc (41), Right (79), Left (80), Down (81), Up (82) and left
+  Ctrl (224) gave one key down and one key up on the Host.
+- Chords do not work this way. A held Ctrl cannot be sent: `/actions` with a `key` type refuses it, and
+  `/wda/keyboardInput` is unknown. Two overlapping calls run one after the other, so Ctrl+C reaches the Host as
+  Ctrl down, Ctrl up, C down, C up. Ctrl+C on a real iPhone is not checked.
+- Home swipe: POST `/wda/dragfromtoforduration` with `{"fromX":196,"fromY":851,"toX":196,"toY":450,"duration":0.1}`.
+  It makes iOS's swipe up. During a Stream the first swipe opens the app switcher, and lumen does not hold it back
+  (bug B118). Do not rely on it for the first swipe until B118 is fixed.
+- The keyboard button on the Keyboard toolbar, sideways, is at 2313,1052 in the sideways screenshot's pixels.
+- Terminate lumen before you launch it for a fresh Stream. A launch without that goes on with the old zoomed Stream.
+
 ## Settings
 
 Set these in the environment:
