@@ -232,7 +232,12 @@ Commands for `x86sim`:
 - On the iPad mini, a drag at the hide key's place when no keyboard is up grabs lumen's window corner and resizes the
   window. Take a screenshot first.
 - To make lumen's window full screen again, tap the window controls (three dots, top left of the window), then the green
-  one. Use `long-press X Y --ms 60`, in the turned device's points.
+  one. Use `tap X Y`, in upright pixels.
+- Since B112 lumen's window really resizes: its size is the window's, not the screen's.
+- `tap X Y` in upright pixels works on the window controls and on the app at any window size. `long-press X Y` in points
+  missed them when the app's window was sideways-shaped (B112).
+- `key 'shift+;'` leaves Shift stuck for later digits until lumen is restarted. Type the colon and the port on the Soft
+  keyboard's number page.
 - Under heavy load, wait for the Host list before tapping. Check the state 10 s or more after a turn.
 
 ## Gotchas

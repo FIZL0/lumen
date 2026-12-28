@@ -76,6 +76,8 @@ mod soft_keys;
 #[doc(hidden)]
 pub mod stream_focus;
 mod system_theme;
+#[cfg(target_os = "ios")]
+mod window_controls;
 mod x11_motion;
 pub(crate) mod ui {
     pub mod connecting;
