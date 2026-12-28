@@ -408,6 +408,10 @@ virtual LAN: a veth pair whose far end is a sleeping computer's network card, wi
 Stream: the row must turn online with nothing pressed. Output goes to `target/wake-check/`. Not covered: a real network
 card, firmware and an operating system that sleep and wake. With T161's fix all three cases pass; on main before it, the Wake case failed (the row stayed Offline until Look again).
 
+### Wake with a virtual computer that sleeps (`scripts/wake-vm-check.sh`)
+
+`scripts/wake-vm-check.sh` (T167, 2026-12-28) starts lumen with `scripts/app-user.sh` and a virtual machine (QEMU/KVM in a container, `scripts/wake-check/vm/`) with Linux and the Test host's system. The machine really suspends to RAM and resumes, and its Host goes on from where it was. Its network card has the saved MAC; `scripts/wake-check/vm_card.py` takes the magic packet and tells QEMU to wake the machine. It checks a Wake from an offline row, and a Wake after a Stream was lost during a suspend: the row must turn online with nothing pressed, then a Stream must start. All 13 checks passed on the final run. Output goes to `target/wake-vm-check/`. The first run builds an image of about 2 GB (lumen-wake-vm). Not covered: a physical network card and firmware, Wake from Host details, and macOS, Windows, iOS and Android Clients.
+
 ### A network drop during a Stream (`scripts/network-drop-check.sh`)
 
 `scripts/network-drop-check.sh` (T165, 2026-12-28) starts lumen with `scripts/app-user.sh`, and runs a second lumen
