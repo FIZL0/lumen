@@ -229,6 +229,11 @@ Commands for `x86sim`:
 - From the undocked keyboard, `drag 704,1032 624,925 --hold 1500 --ms 600` (points, upright) picks Split. `drag 703,1103 623,933 --hold 1500 --ms 600` on a split keyboard at the bottom edge gave a docked one.
 - If a Host's row says Offline, check that the Test host still runs (`docker ps -a`): Sunshine can crash when lumen is killed in mid-Stream.
 - On the iPhone 18 Pro, `swipe` and `pinch` take upright pixels even when the device is turned (T156). Keep pinch fingers off the Keyboard toolbar or the pinch is lost.
+- On the iPad mini, a drag at the hide key's place when no keyboard is up grabs lumen's window corner and resizes the
+  window. Take a screenshot first.
+- To make lumen's window full screen again, tap the window controls (three dots, top left of the window), then the green
+  one. Use `long-press X Y --ms 60`, in the turned device's points.
+- Under heavy load, wait for the Host list before tapping. Check the state 10 s or more after a turn.
 
 ## Gotchas
 
