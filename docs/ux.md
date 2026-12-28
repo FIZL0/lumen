@@ -109,6 +109,9 @@ Built:
 - Key combo cheat sheet, shown after the prefix is held for 0.5 s (`combo_sheet::HOLD`). It also lists the Host
   key combos, each with a digit: prefix + digit sends it. Digits count down from 0 (0, 9, 8...), so a combo keeps
   its digit on every Host unless a Host has many commands; digits bound to a Key combo or used by a Host command are skipped (F69).
+- Fullscreen Key combo on desktop: it also works outside a Stream (Host list, pairing, connecting), the only Key
+  combo that does. Ending a Stream leaves the window fullscreen or not, as it was, so the next Stream and the next
+  run open the same way (F85; `is_fullscreen_combo` in `crates/lumen-app/src/shell/actions.rs`).
 - Stats overlay in three steps: Off, One line, Full. Its Key combo or the three-finger swipe up (and the Stats row
   of the phone Edge menu) steps Off → One line → Full → Off. One line: fps · ping · drops · decode ms · latency,
   then the Stream's status (size, codec, decoder). Full: that line (drops included), then size · codec (decoder) ·
