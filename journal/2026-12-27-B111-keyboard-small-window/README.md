@@ -22,13 +22,13 @@ b. With B112 in (today's main), most turns pass: one round trip in `after-b112-o
 ## Fix
 
 - "Undocked" is judged by the screen's bottom edge, from iOS's last frame. This is the new `undocked` flag.
-- lumen no longer waits for one particular frame. After the window's size changes, it calls `reloadInputViews` once when no frame has come for 0.6 s. It calls it again while the last frame is not a true one (as wide as the screen), three times at most.
+- lumen no longer waits for one particular frame. After the window's size changes, it calls `reloadInputViews` once when no frame has come for 0.6 s. It calls it again while the last frame is not a true one (as wide as the screen), three times at most, and only within 10 s of the size change.
 
 ## After the fix
 
 - `drag-after.jpg`: the drag.
 - `after.jpg`: undocked, small window, 10 of 10 turns (B111's run, same source plus NSLog).
-- `matrix.jpg`, on the committed source. Rows, top to bottom: small window undocked, split, floating, docked; full screen undocked, split, docked, floating. All turns were right: small window undocked 16 of 16, split 8 of 8, floating 4 of 4, docked 4 of 4; full screen undocked 4 of 4, split 4 of 4, docked 4 of 4, floating 8 of 8.
+- `matrix.jpg`, on the committed source. Rows, top to bottom: small window undocked, split, floating, docked; full screen undocked, split, docked, floating. All turns were right: small window undocked 16 of 16, split 8 of 8, floating 4 of 4, docked 4 of 4; full screen undocked 4 of 4, split 4 of 4 (two runs, one in the picture), docked 4 of 4, floating 8 of 8.
 - A floating Soft keyboard may lie over part of the Keyboard toolbar where the person parked it, as before. Resizing the window by its corner with a floating Soft keyboard up was right too.
 - By design: with 113 points or more of room under the Soft keyboard, the Keyboard toolbar stays at the window's bottom, in full view (`clear_height`).
 
@@ -43,6 +43,8 @@ In the Simulator, lumen crashed in Streams with the known SIGSEGV at pc 0x1c0093
 
 ## Not verified
 
+- The 10 s limit. It was added after the spec review, once the Simulator device was gone, and is compiled only. Inside the 10 s nothing changed, so the turn checks above still hold.
+- Typing on a floating Soft keyboard within 2 s of a turn. Its frame is never a true one, so lumen loads it up to three times (main: once). It is not skipped, because an undocked keyboard's mid-turn frames can be as narrow.
 - A real iPad.
 - Moving the window by its title with the Soft keyboard up.
 - Resizing the window with an undocked or split Soft keyboard up.

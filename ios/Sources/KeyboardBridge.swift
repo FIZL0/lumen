@@ -141,6 +141,8 @@ enum KeyboardBridge {
     private static var placedIn = CGSize.zero
     /// How often lumen may still ask iOS where the keyboard is after that change, and the ask that waits.
     private static var asksLeft = 0
+    /// No ask after this: a keyboard moved long after the turn is no longer the turn's.
+    private static var askUntil = Date.distantPast
     private static var asking: DispatchWorkItem?
     /// iOS last said that the keyboard is undocked or split.
     private static var undocked = false
@@ -283,6 +285,7 @@ enum KeyboardBridge {
         if window.bounds.size != placedIn {
             placedIn = window.bounds.size
             asksLeft = 3
+            askUntil = Date(timeIntervalSinceNow: 10)
         }
         asking?.cancel()
         // As wide as the screen is now: a true frame, docked or not. A turn's late empty one can still follow it.
@@ -292,7 +295,7 @@ enum KeyboardBridge {
 
     /// Loads the keyboard again when no frame comes for a moment.
     private static func askSoon() {
-        guard asksLeft > 0 else { return }
+        guard asksLeft > 0, Date() < askUntil else { return }
         let ask = DispatchWorkItem {
             guard upOnPad() else { return }
             asksLeft -= 1
