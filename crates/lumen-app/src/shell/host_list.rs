@@ -424,6 +424,10 @@ impl LumenApp {
 
     /// Wake was sent, or could not be. Once sent, lumen looks for the Host until it answers.
     pub(super) fn on_woke(&mut self, unique_id: &str, name: String, result: Result<usize, String>) {
+        // Forgotten while Wake was on its way: there is nothing to look for.
+        if self.config.host(unique_id).is_none() {
+            return;
+        }
         self.hosts_screen.message = Some(match result {
             Ok(_) => {
                 let next = self.look_again.on_wake_sent(unique_id);

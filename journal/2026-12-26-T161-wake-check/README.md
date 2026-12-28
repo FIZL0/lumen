@@ -45,6 +45,11 @@ The full script passed, all 8 checks: Wake, restart during a Stream, and Wake af
 
 - Fixed click positions missed, because a message on top moves the rows down. The script now finds them from the heading My computers, with tesseract.
 - In the third case the card got no packet. Docker gives the Test host a new MAC at every start. lumen saved the new one at Connect, while the script kept the first. The script now reads `lumen.toml` each time. This is not a lumen bug: lumen's log showed 14 packets sent.
+- After an agent-runner update on 2026-12-27, `scripts/app-user.sh start` hung for 5 minutes and failed in a slot. The runner now puts a `docker` of its own first on PATH, and that calls itself for ever when its settings (`AGENT_RUNNER_CONTAINER_*`) are missing. app-user.sh gave its service only PATH; it now passes those settings on too. agent-runner's `docker` should not loop without them, which is for that project to fix.
+
+## Review
+
+The spec review found that a Host forgotten while its Wake was on its way would be looked for without end. `on_woke` now does nothing for a Host that is no longer saved. No test covers this: it needs the window's event loop.
 
 ## Not verified
 
