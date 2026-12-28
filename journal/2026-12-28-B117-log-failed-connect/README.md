@@ -8,7 +8,7 @@ a silent hang.
 Result: lumen now logs the reason. `scripts/network-drop-check.sh` stops waiting at once, keeps the logs and a
 screenshot, and exits 2 when the Host did not answer.
 
-## Reproduced before the fix
+## Reproduced before the fix (the check failing on main)
 
 On main's code, with a scratch, uncommitted copy of `scripts/network-drop-check.sh` and a copy of `router.py`. In the
 copy, the HTTPS port (base port minus 5) accepts the connection and never answers.
@@ -40,13 +40,19 @@ copy, the HTTPS port (base port minus 5) accepts the connection and never answer
 - After the fix, with the same silent router, the script printed:
   `WARN lumen_app::shell::host_list: the connect failed before the first picture: 10.77.0.1:62989: the Host did not answer within 5s`
   Then "VOID: the Test host did not answer; run this again", and it exited 2.
-- The unchanged script then ran with the normal router. All 12 checks passed, exit 0. The kept no-stream folder was
+- The committed script then ran with the normal router. All 12 checks passed, exit 0. The kept no-stream folder was
   still there.
+- With only the RTSP port silent: "the connect failed before the first picture: RTSP: RTSP OPTIONS timed out", exit 2.
+- A forgotten Client, live: `scripts/app-user.sh start`, `host forget`, then a click on the Host. lumen's log said
+  "the connect failed before the first picture: The computer no longer knows this device. Pair with it again to
+  connect."
 
-## Not covered
+## Not verified
 
 - No unit test. `connect_failed` belongs to the window's shell, which needs a real window. The script is the check.
-- Not run live: the log line for a forgotten Client.
-- Not run live: a failure during Stream setup (RTSP or control timeouts) giving exit 2.
+- Not run live: a control connection that the Host does not accept, giving exit 2.
+- A Host that refuses the connection while its container still runs is exit 1, not void: it did answer. Not run live.
+- A Stream that starts and then ends before its first picture: lumen logs the reason, but the script is past its wait
+  by then and fails at the first colour check instead. Not run live.
 - Systems other than Linux.
 - Why the Host did not answer in T165. Still unknown, see R68.
