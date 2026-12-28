@@ -1,7 +1,8 @@
 //! A mock Host for one whole Stream setup on 127.0.0.1: serverinfo, `/launch` and `/resume` over pinned HTTPS,
-//! plain RTSP, and the ENet control stream. It sends no video, which a Stream does not need to start.
+//! RTSP (plain, or encrypted with a pending session), and the ENet control stream. It sends no video, which a Stream does not need to start.
 
 mod media;
+mod pending;
 
 use std::collections::VecDeque;
 use std::io::{Read, Write};
@@ -18,6 +19,7 @@ use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use rusty_enet::{Host, HostSettings};
 
 pub use media::MediaPort;
+use pending::{PendingSession, read_sealed};
 
 const SERVER_INFO: &str =
     include_str!("../../../lumen-proto/tests/fixtures/sunshine-serverinfo-https.xml");
@@ -47,6 +49,10 @@ struct State {
     cancels_refused: usize,
     /// The path of each request, in order.
     paths: Vec<String>,
+    /// Set: RTSP is encrypted, and only for the pending session.
+    pending: Option<PendingSession>,
+    /// The body of each ANNOUNCE, in order.
+    announced: Vec<String>,
 }
 
 pub struct MockHost {
@@ -71,10 +77,12 @@ impl MockHost {
             app_running,
             cancels_refused: 0,
             paths: Vec::new(),
+            pending: None,
+            announced: Vec::new(),
         }));
         let control_port = serve_control(stop.clone());
         let (video, audio) = (MediaPort::open(), MediaPort::open());
-        let rtsp_port = serve_rtsp(control_port, video.port(), audio.port());
+        let rtsp_port = serve_rtsp(state.clone(), control_port, video.port(), audio.port());
 
         let (client_identity, host_identity) = identities();
         let tls = Arc::new(server_tls(host_identity));
@@ -111,6 +119,18 @@ impl MockHost {
     #[allow(dead_code)]
     pub fn refuse_cancels(&self, times: usize) {
         self.state.lock().unwrap().cancels_refused = times;
+    }
+
+    /// Encrypts RTSP, and keeps a session whose Stream never came for `hold`, ignoring later ones meanwhile.
+    #[allow(dead_code)]
+    pub fn hold_pending_session(&self, hold: Duration) {
+        self.state.lock().unwrap().pending = Some(PendingSession::new(hold));
+    }
+
+    /// The Streams the Client set up so far: the body of each ANNOUNCE.
+    #[allow(dead_code)]
+    pub fn announced(&self) -> Vec<String> {
+        self.state.lock().unwrap().announced.clone()
     }
 
     /// The requests so far, such as `/serverinfo`, in order.
@@ -167,7 +187,7 @@ fn serve_https(tcp: TcpStream, tls: Arc<rustls::ServerConfig>, state: &Mutex<Sta
     };
     let target = head.split(' ').nth(1).unwrap();
     let path = target.split('?').next().unwrap().to_string();
-    let (info, app_running, cancel_refused) = {
+    let (info, app_running, cancel_refused, scheme) = {
         let mut state = state.lock().unwrap();
         state.paths.push(path.clone());
         let info = match path.as_str() {
@@ -182,14 +202,19 @@ fn serve_https(tcp: TcpStream, tls: Arc<rustls::ServerConfig>, state: &Mutex<Sta
             "/cancel" => state.app_running = false,
             _ => {}
         }
-        (info.unwrap(), app_running, cancel_refused)
+        let taken = path == "/launch" && !app_running || path == "/resume" && app_running;
+        if let (true, Some(pending)) = (taken, &mut state.pending) {
+            pending.raise(target);
+        }
+        let scheme = if state.pending.is_some() { "rtspenc" } else { "rtsp" };
+        (info.unwrap(), app_running, cancel_refused, scheme)
     };
     let refused = |code: u32, why: &str| {
         format!(r#"<root status_code="{code}" status_message="{why}"><resume>0</resume></root>"#)
     };
     let started = |tag: &str| {
         format!(
-            r#"<root status_code="200"><sessionUrl0>rtsp://127.0.0.1:{rtsp}</sessionUrl0><{tag}>1</{tag}></root>"#
+            r#"<root status_code="200"><sessionUrl0>{scheme}://127.0.0.1:{rtsp}</sessionUrl0><{tag}>1</{tag}></root>"#
         )
     };
     let xml = match (path.as_str(), info) {
@@ -221,14 +246,39 @@ fn serve_https(tcp: TcpStream, tls: Arc<rustls::ServerConfig>, state: &Mutex<Sta
     let _ = stream.flush();
 }
 
-/// Plain RTSP, one request per connection, as Sunshine does. Returns its port.
-fn serve_rtsp(control_port: u16, video_port: u16, audio_port: u16) -> u16 {
+/// RTSP, one request per connection, as Sunshine does. Returns its port.
+fn serve_rtsp(state: Arc<Mutex<State>>, control_port: u16, video_port: u16, audio_port: u16) -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     thread::spawn(move || {
         for stream in listener.incoming() {
             let mut stream = stream.unwrap();
-            let Some(head) = read_head(&mut stream) else {
+            let key = match &mut state.lock().unwrap().pending {
+                None => None,
+                Some(pending) => match pending.key() {
+                    // No session is pending: Sunshine closes the connection unread.
+                    None => continue,
+                    key => key,
+                },
+            };
+            let sealed = match &key {
+                None => None,
+                Some(key) => match read_sealed(&mut stream, key) {
+                    Some(message) => Some(message),
+                    None => {
+                        if let Some(pending) = &mut state.lock().unwrap().pending {
+                            pending.send(&mut stream, b"RTSP/1.0 400 BAD REQUEST\r\nCSeq: 0\r\n\r\n");
+                        }
+                        continue;
+                    }
+                },
+            };
+            let mut sealed = sealed.as_deref();
+            let head = match &mut sealed {
+                Some(message) => read_head(message),
+                None => read_head(&mut stream),
+            };
+            let Some(head) = head else {
                 continue;
             };
             let header = |name: &str| {
@@ -238,7 +288,15 @@ fn serve_rtsp(control_port: u16, video_port: u16, audio_port: u16) -> u16 {
                 })
             };
             let length = header("Content-length").map_or(0, |v| v.parse().unwrap());
-            stream.read_exact(&mut vec![0; length]).unwrap();
+            let mut body = vec![0; length];
+            match &mut sealed {
+                Some(message) => message.read_exact(&mut body).unwrap(),
+                None => stream.read_exact(&mut body).unwrap(),
+            }
+            let method = head.split(' ').next().unwrap();
+            if method == "ANNOUNCE" {
+                state.lock().unwrap().announced.push(String::from_utf8(body).unwrap());
+            }
             let port = if head.contains("streamid=control") {
                 control_port
             } else if head.contains("streamid=audio") {
@@ -246,7 +304,7 @@ fn serve_rtsp(control_port: u16, video_port: u16, audio_port: u16) -> u16 {
             } else {
                 video_port
             };
-            let (extra, body) = match head.split(' ').next().unwrap() {
+            let (extra, body) = match method {
                 "DESCRIBE" => (String::new(), DESCRIBE),
                 "SETUP" => (
                     format!("Session: CAFE;timeout = 90\r\nTransport: server_port={port}\r\n"),
@@ -256,7 +314,16 @@ fn serve_rtsp(control_port: u16, video_port: u16, audio_port: u16) -> u16 {
             };
             let cseq = header("CSeq").unwrap();
             let reply = format!("RTSP/1.0 200 OK\r\nCSeq: {cseq}\r\n{extra}\r\n{body}");
-            stream.write_all(reply.as_bytes()).unwrap();
+            match &mut state.lock().unwrap().pending {
+                Some(pending) => {
+                    pending.send(&mut stream, reply.as_bytes());
+                    if method == "PLAY" {
+                        // Sunshine does this once the Client's control stream connects, right after.
+                        pending.clear();
+                    }
+                }
+                None => stream.write_all(reply.as_bytes()).unwrap(),
+            }
         }
     });
     port

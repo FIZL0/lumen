@@ -39,6 +39,7 @@ pub mod frame_rate;
 pub mod frame_times;
 pub mod grab;
 pub mod hardware_keys;
+pub mod held_session;
 pub mod host_combos;
 pub mod host_stop;
 pub mod hosts;
