@@ -36,8 +36,8 @@ The checks, in short:
 
 ## Machines tried
 
-- The T490, the Steam Deck and the work laptop: ssh timed out on two or more tries each. The last tries, over
-  Tailscale, were 10 days, 1 day and 4 days ago.
+- The T490, the Steam Deck and the work laptop: ssh timed out on two or more tries each. Tailscale last saw
+  them 10 days, 1 day and 4 days before.
 - The omarchy-corsairai desktop (it runs other projects' agents) and the TrueNAS NAS: reachable, but not put to sleep.
 - The MacBook Air is on this LAN. It was seen asleep (it answers ping over Wi-Fi but not ssh), and once briefly awake
   with the lid closed. The mac shared tool was never free, since it needs the lid open and unlocked. So nothing ran on
