@@ -34,6 +34,11 @@ delay 0.5
 key code 7 using {control down, option down, shift down}'
   sleep 4
 }
+resize() {
+  ax 'set position of window 1 to {20, 40}
+set size of window 1 to {820, 588}'
+  sleep 2
+}
 zoom() {
   ax 'perform action "AXZoomWindow" of (first button of window 1 whose subrole is "AXFullScreenButton")' >/dev/null
   sleep 2
@@ -73,9 +78,7 @@ keystroke "q" using command down'
 open_lumen
 first="$(size)"
 echo "        with nothing remembered it opens at $first"
-ax 'set position of window 1 to {20, 40}
-set size of window 1 to {820, 588}'
-sleep 2
+resize
 left="$(size)"
 check "resized" 820x588 "$left"
 if [ "$first" = "$left" ]; then echo "FAILED  control: it opens at $left by itself"; bad=1; fi
@@ -96,6 +99,7 @@ check "with the whole screen" "$whole" "$(size)"
 combo
 check "the Key combo leaves fullscreen" false "$(full)"
 check "with its size from before" "$left" "$(size)"
+resize # so that a failure here does not fail the runs after it
 close_lumen button
 
 open_lumen
