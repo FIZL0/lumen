@@ -183,7 +183,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 
 ## A Host on the same LAN that sleeps with Wake-on-LAN on
 
-- Wake it from the Wake button on its offline row in the Host list (F45, F50).
+- Wake it from the Wake button on its offline row in the Host list on a phone, or from the Wake button in the toolbar or the Host's pane on a computer (F45, F50, F78).
 - The simulated check, `scripts/wake-check.sh` (T161), covers the Wake path in lumen's window: a Wake from an offline row,
   a restart during a Stream, and a Wake after a lost Stream. It gives lumen a virtual LAN whose far end is a sleeping
   computer's network card with the saved MAC. The row must turn online with nothing pressed. It does not cover a real
@@ -227,7 +227,7 @@ left off where an agent can run the check once its tool is back.
 5. A real Windows computer with a GPU: a Stream decodes in hardware, and Win, Alt+Tab and held keys reach the Host (Windows computer group). No Windows computer with a GPU is reachable from here (T75).
 6. This desktop at the keyboard: in a Stream, input grab keeps Super and Alt+Tab on this desktop's own Hyprland. The rest of the group, the mouse and X11 (Xwayland and a standalone Xvfb) included, runs headless now (`scripts/desktop-check.sh`, T75, T81, T83), and Hyprland runs with `scripts/hyprland-check.sh` (T164), so nothing is left by hand for it but the running session with a real keyboard, which no script types into.
 7. This desktop's speakers: a Stream's sound plays and keeps playing after the desktop was busy; the test tone; is a 0.5 % speed change on music heard? (Ears group).
-8. Wake a sleeping Host on the same LAN with the Wake button in the Host list (Wake-on-LAN group).
+8. Wake a sleeping Host on the same LAN with the Wake button in the Host list (Wake-on-LAN group): on a phone, its row's button; on a computer, the Wake button in the toolbar or the Host's pane.
 9. A Host with two or more displays: switch displays with the next display Key combo (two Host displays group).
 10. ~~A Host that offers 4:4:4: the Stream shows sharp coloured text in the right colours (4:4:4 group).~~ T74 runs it with the Test host (`scripts/test-host/yuv444-live.sh`), so it is no longer on this list.
 

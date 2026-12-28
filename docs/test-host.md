@@ -380,8 +380,9 @@ scripts/apollo-host/down.sh
 - `stop` (and the 3-hour end) unpairs every Client named `lumen-app-user` or `lumen-app-user (N)` with
   `scripts/apollo-host/unpair.sh`, and prints what it unpaired. With the Apollo test host already stopped, the
   Client stays paired: start it again and run `scripts/apollo-host/unpair.sh lumen-app-user`.
-- On the Host list the Apollo test host shows under the VM's Windows computer name. Its "..." menu's App
-  drop-down lists Desktop (default), Steam Big Picture and Virtual Display.
+- On the Host list the Apollo test host shows under the VM's Windows computer name. On a phone or a small
+  window, its "..." menu's App drop-down lists Desktop (default), Steam Big Picture and Virtual Display; a computer's
+  pane has no App row, so pick the app on a phone or a small window.
 
 Status: verified on 2026-12-24 (T124): `start apollo` paired and opened lumen, the Host list showed the Apollo test
 host, its App drop-down listed the three apps, `host stop` was refused, and `stop` unpaired `lumen-app-user`.

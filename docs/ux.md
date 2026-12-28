@@ -86,17 +86,31 @@ nothing in A would be thrown away for it.
 
 Built:
 
-- Host list with discovery over LAN (mDNS), Tailscale and added addresses (F55, concept K3 option B): a grouped
+- Source list on a computer (F78, concept K4 option A): in a window at least 700 x 420 points, lumen's own screens
+  take the 2012 Mac OS X look (`look::mac2012`), and the Host list becomes the source list at the left: MY COMPUTERS, FOUND
+  NEARBY and SETTINGS (Stream, Keys, Clipboard, Finding computers). A click shows the chosen Host or setting in the
+  pane on the right; a double click does what the Host's button does (Connect, Pair or Wake); Up and Down move through
+  the list. The toolbar has + (Add a computer), the gear (Settings), Wake when the chosen Host offers it, the title,
+  and Search computers, which filters the list by name or address. The status bar has +, − (Forget, which asks
+  first), the counts and Look again. A Host's pane has Connect, Pair or Wake, how it was found, its addresses, its
+  Virtual display choice and Forget…; it has no app list and lumen does not launch apps from this screen. A Host
+  with an App choice saved on this computer (in a small window, or before F78) shows "Streams <app>" with Use Desktop, because Connect still uses that choice.
+  The Settings panes are Stream (display, quality, sound), Keys (Key combo prefix, Input grab, Touch, Host key combos),
+  Clipboard and Finding computers. Add a computer, Forget and Pairing are sheets that drop from under the toolbar; the
+  Connecting HUD, the connect alert and the Stream are as on phones. Phones, iPads, the UI lab's Phone layout and
+  smaller windows keep the iOS 5 kit. Light and dark follow the system. Checked by pictures and a live run on Linux
+  (journal/2026-12-28-F78-desktop-source-list); not yet on Windows or macOS.
+- Host list on phones and small windows, with discovery over LAN (mDNS), Tailscale and added addresses (F55, concept K3 option B): a grouped
   list of My computers, Found nearby and Add by address, with Add a computer behind + (it offers Pair, Pair with Apollo's one-time PIN, and Save without pairing). Each row has its name and
-  one plain line. ⋯ or a long press opens Host details: Found by, the addresses, the Host's own Virtual display
+  one plain line. ⋯ or a long press opens Host details (on a computer, the Host's pane in the source list): Found by, the addresses, the Host's own Virtual display
   choice, Connect, Pair or Wake, Forget and Close. A tap on a row connects, pairs or wakes, as the row offers.
-- Pairing sheet (F55, F64c): a nav bar with the title and Cancel on the left, and no Cancel button at the bottom.
+- Pairing sheet (F55, F64c; phones and small windows): a nav bar with the title and Cancel on the left, and no Cancel button at the bottom.
   The PIN lumen chose is shown in four boxes, with a spinner line, "Waiting for the computer…". The steps for
   Apollo's or Sunshine's web page are a grouped table, and the address row copies the address when tapped. A tap
   beside the sheet does nothing. On the very first pairing lumen makes its client certificate before it asks the
   Host to pair, because the Host refuses a PIN typed before that. Until then the boxes hold a grey skeleton and the
   line says "Making a PIN…" (`Pin::Making` in `shell/ui/pair.rs`, `UserEvent::PinReady`).
-- Settings screen (F55, F64c) in groups, as above. ON/OFF switches. Short choices (Portrait, Scaling mode, Codec,
+- Settings screen (F55, F64c; phones and small windows) in groups, as above. On a computer the settings are the source list's panes. ON/OFF switches. Short choices (Portrait, Scaling mode, Codec,
   Colour, Input grab) are segmented controls in their row. Long ones (Resolution, Frame rate, Touch, Key combo
   prefix) show their value and a chevron, and open a list of their own with a checkmark on the chosen one and a
   pointed back button, "Settings". Escape or Back goes from a list to Settings, then to the Host list. The settings
@@ -162,24 +176,24 @@ Built:
   passphrase and the one-time PIN (F55, F64c), and pairs over the same address (`pair_otp.rs` in
   `crates/lumen-proto`, `shell/ui/pair.rs`). Checked against a real Apollo Host on the desktop
   (T52); not yet from a phone.
-- Wake (F50, F55): an offline saved Host whose MAC address is saved shows a Wake pill on its row, and a Wake
-  button in Host details, where the note "Wake works on a LAN only" is. lumen saves the MAC the first time it Connects to
+- Wake (F50, F55): an offline saved Host whose MAC address is saved shows a Wake pill on its row (on a computer, a Wake badge), and a Wake
+  button in Host details (on a computer, the Wake button in the pane and the toolbar), where the note "Wake works on a LAN only" is. lumen saves the MAC the first time it Connects to
   the paired Host (only the HTTPS serverinfo gives it; pairing reads plain HTTP, which hides it), in lumen.toml as
   `mac` on the saved Host. Wake sends the magic packet (lumen-proto `wake`) to the LAN broadcast address and every
   known address of the Host; the Host list then says "Wake sent to NAME (Wake works on a LAN only). It shows as on here once it has started." After a Wake,
   lumen looks for that Host every 5 s until it answers, as it already does after a Stream, so no press of Look again is
   needed (`hosts.rs` `wake_host`, `shell/look_again.rs` `on_wake_sent`, `HostRow::offers_wake`, tests in
   `crates/lumen-app/tests/wake_row.rs`). Checked with simulated (`scripts/wake-check.sh`) and virtual (`scripts/wake-vm-check.sh`, T167) sleeping computers; not yet with a real one.
-- Phone UI as a grouped list (F55), concept K3 option B: the Host list, the pairing sheet and the Settings screen
+- Phone UI as a grouped list (F55), concept K3 option B, on phones and small windows: the Host list, the pairing sheet and the Settings screen
   restyled in egui, with the shared look in `shell/ui/look.rs` (larger type, 44-point touch targets, sheets that
   hang from the bottom of a phone's safe area and move up while a text field has the keyboard). Add by address is
   the Host list's last row, and + opens the same sheet. Checked with the picture tests and the iOS build; not yet on a phone.
-- The shared look is now the iOS 5 kit (F64a): buttons, sheets, alerts, the segmented control and the font, in
+- On phones, iPads, the UI lab's Phone layout and windows under 700 x 420 points, the look is the iOS 5 kit (F64a): buttons, sheets, alerts, the segmented control and the font, in
   `shell/ui/look/ios5.rs` and `shell/ui/look/fonts/`. Light is iFizBox's Classic and dark is Gunmetal, and both follow
   the device, on phones too, also when it changes while lumen runs (`shell/system_theme.rs`), checked in both on the
   iPhone 15 Pro and the Android emulator (B70). Motion stops under the system's reduce-motion setting (`shell/ui/look/motion.rs`). Checked by
   pictures and, in dark, on the iPhone 15 Pro (T91).
-- The Host list in the kit (F64b): a fixed nav bar, and Found nearby shows 2 skeleton rows while lumen searches and
+- The Host list in the kit (F64b, phones and small windows): a fixed nav bar, and Found nearby shows 2 skeleton rows while lumen searches and
   nothing has answered. A saved Host not known to be on shows a spinner where its dot goes. Nothing found is plain
   text. Look again is a button, dimmed with a spinner while a search runs. Checked by pictures and, in dark, on the iPhone 15 Pro (T91).
 - The overlays over the Stream are in the iOS 5 kit too (F64e): the Keyboard toolbar rows,
@@ -187,8 +201,8 @@ Built:
   see-through overlays. Actions, gestures and texts are unchanged. Checked by pictures and, all but the Cheat sheet
   and Prefix hint, on the iPhone 15 Pro (T91). The Edge menu panel (F71) is checked by pictures and offline tests;
   not yet on a phone.
-- Moves and the connecting HUD (F64d): Settings and its lists push in and out, sheets slide up, the Edge menu
-  slides in from the left (F71), alerts pop and fade out, and the HUD fades in. A tap on a computer shows a dark box
+- Moves and the connecting HUD (F64d): on phones, Settings and its lists push in and out, sheets slide up, the Edge menu
+  slides in from the left (F71), alerts pop and fade out, and the HUD fades in. On a computer, sheets drop from under the toolbar (F78). A tap on a computer shows a dark box
   with a spinner, "Connecting to
   NAME" and Cancel, until the first picture, then it fades into the Stream. A failed connect is an alert with Cancel
   and Try Again, and Cancel leaves no message on the Host list. Nothing moves under reduce motion. Checked by pictures
