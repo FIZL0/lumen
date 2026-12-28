@@ -103,6 +103,8 @@ struct State {
     width: u32,
     height: u32,
     fps: u32,
+    /// Whether each ANNOUNCE so far asked for 4:4:4, in order.
+    asked_444: Vec<bool>,
     /// Called when something the lab panel shows changes (a pairing starts waiting, a Stream starts).
     waker: Option<Arc<dyn Fn() + Send + Sync>>,
 }
@@ -297,6 +299,12 @@ impl FakeHost {
     /// The id of the app that runs, if one does.
     pub fn running_app(&self) -> Option<u32> {
         self.shared.state.lock().unwrap().running
+    }
+
+    /// Whether each Stream set up so far was asked for in 4:4:4 (else 4:2:0), in order. The test pattern is 4:2:0
+    /// either way.
+    pub fn asked_444(&self) -> Vec<bool> {
+        self.shared.state.lock().unwrap().asked_444.clone()
     }
 
     /// Video frames sent so far.
@@ -815,6 +823,7 @@ fn serve_rtsp(mut tcp: TcpStream, shared: &Shared) {
             st.width = attr("x-nv-video[0].clientViewportWd").unwrap_or(st.width);
             st.height = attr("x-nv-video[0].clientViewportHt").unwrap_or(st.height);
             st.fps = attr("x-nv-video[0].maxFPS").unwrap_or(st.fps);
+            st.asked_444.push(attr("x-ss-video[0].chromaSamplingType") == Some(1));
             (String::new(), "")
         }
         _ => (String::new(), ""),

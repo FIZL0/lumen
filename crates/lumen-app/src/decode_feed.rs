@@ -15,6 +15,9 @@
 //! `media.c2` services): its flush fails too, and every frame after it failed again. So when the decoder fails
 //! again before it gave any picture since its reset, the step asks for a new decoder instead (B20);
 //! [`DecodeFeed::feed_reopening`] makes it.
+//!
+//! A decoder that fails again after its reset and has never given a picture cannot decode this Stream at all, as
+//! when VideoToolbox refuses 4:4:4: [`Fed::refused`] says so, and the session asks for 4:2:0 instead (B120).
 
 use std::collections::VecDeque;
 
@@ -40,6 +43,8 @@ pub struct Fed {
     pub reset: bool,
     /// The decoder failed again after its reset: it cannot recover, make a new one.
     pub reopen: bool,
+    /// The decoder failed again after its reset, and no picture ever came out: it cannot decode this Stream.
+    pub refused: bool,
 }
 
 /// The decode thread's state between frames.
@@ -52,6 +57,8 @@ pub struct DecodeFeed {
     stuck: bool,
     /// The decoder was reset and has given no picture since. That it takes a frame does not prove it works.
     after_reset: bool,
+    /// A picture came out since the Stream started, from this decoder or one before it.
+    ever_decoded: bool,
     /// The frames the decoder took whose picture or error has not come out: timestamp and kind, oldest first.
     /// An error carries no timestamp, so it is taken for the oldest one's.
     inside: VecDeque<(i64, FrameKind)>,
@@ -116,7 +123,10 @@ impl DecodeFeed {
             }
             // A slow decoder that stays full is flushed again, not remade (R20): only an error marks it dead.
             Err(e @ DecodeError::Backend(_)) => return self.failed(decoder, fed, &e),
-            Err(e) => return self.reset(decoder, fed, &e),
+            Err(e) => {
+                fed.refused = matches!(e, DecodeError::Unsupported(_)) && self.never_worked();
+                return self.reset(decoder, fed, &e);
+            }
         }
         if let Err(e) = self.take_pictures(decoder, &mut fed, out) {
             return self.picture_failed(decoder, fed, &e);
@@ -173,7 +183,13 @@ impl DecodeFeed {
         // `after_reset` stays set until a new decoder replaces this one: a dead decoder is never reset again.
         self.stuck = false;
         fed.reopen = true;
+        fed.refused = self.never_worked();
         self.lost(fed)
+    }
+
+    /// The decoder was reset, and neither before nor after that did a picture come out.
+    fn never_worked(&self) -> bool {
+        self.after_reset && !self.ever_decoded
     }
 
     fn reset(&mut self, decoder: &mut dyn VideoDecoder, mut fed: Fed, error: &DecodeError) -> Fed {
@@ -208,6 +224,7 @@ impl DecodeFeed {
             match decoder.receive() {
                 Ok(Some(f)) => {
                     fed.decoded = true;
+                    self.ever_decoded = true;
                     self.after_reset = false;
                     self.idr_failed = false;
                     // Pictures come out in order: the frames before this one are done too.
