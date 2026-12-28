@@ -6,6 +6,7 @@
 //! * `identity/`: the Client identity (certificate and private key, written private by lumen-crypto).
 //! * `hosts/<uniqueid>.der`: each paired Host's certificate, pinned for HTTPS.
 //! * `input.toml`: key combo bindings (lumen-input's file; missing means the defaults).
+//! * `window.toml`: the desktop window's size and fullscreen ([`crate::shell::window_state`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;

@@ -37,6 +37,8 @@ impl ApplicationHandler<UserEvent> for LumenApp {
     /// The system-key grab and the keep-awake hold raw handles into the window and the event loop's display: let
     /// them go first.
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        // Not every way out asks the window to close first (Cmd+Q on macOS).
+        self.save_window_state();
         self.system_grab = None;
         self.keep_awake_for_stream(false);
     }

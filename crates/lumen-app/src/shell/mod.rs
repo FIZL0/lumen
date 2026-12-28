@@ -52,6 +52,9 @@ mod user_events;
 mod window_events;
 mod window_icon;
 mod window_open;
+/// Public for tests/window_state.rs only.
+#[doc(hidden)]
+pub mod window_state;
 pub mod touch;
 pub mod pacing;
 mod screen_time;
@@ -282,6 +285,8 @@ struct LumenApp {
     /// next connect to that Host waits for it, or the old Stream's end would take the new one with it.
     closing: Option<(u64, String)>,
     win: Option<Window_>,
+    /// The window's size and fullscreen, saved for the next run; `None` on phones, in the UI lab and once saved.
+    window_memory: Option<window_state::WindowMemory>,
     /// Android: the window's GPU side, kept with no surface while the app is in the background, so the window
     /// that comes back draws with the same egui textures and Stream picture (B74).
     kept_gpu: Option<Gpu>,
@@ -370,6 +375,11 @@ fn run_with(
     let event_loop = builder.build().map_err(|e| format!("event loop: {e}"))?;
     let proxy = event_loop.create_proxy();
     let resize = ResizeTracker::new(config.settings.resolution, Limits::default());
+    // The UI lab sizes the window for its layout.
+    let window_memory = match &lab {
+        Some(_) => None,
+        None => window_state::WindowMemory::open(store.root()),
+    };
     let mut app = LumenApp {
         runtime,
         proxy,
@@ -383,6 +393,7 @@ fn run_with(
         connect: None,
         closing: None,
         win: None,
+        window_memory,
         kept_gpu: None,
         egui_ctx: egui::Context::default(),
         slot: Arc::new(FrameSlot::default()),
