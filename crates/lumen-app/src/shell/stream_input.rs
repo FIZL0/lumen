@@ -2,8 +2,8 @@
 
 use std::time::Instant;
 
-use lumen_proto::input::{self as proto_input, MouseButton as HostButton};
-use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use lumen_proto::input as proto_input;
+use winit::event::{ElementState, MouseScrollDelta, WindowEvent};
 use winit::keyboard::{ModifiersState, PhysicalKey};
 
 use super::keys::{self, MappedKey};
@@ -182,7 +182,7 @@ impl LumenApp {
             WindowEvent::Focused(false) => {
                 if let Screen::Stream(s) = &mut self.screen {
                     // The input grab ends with focus (below): the engine stops sending Super too.
-                    let mut packets = stream_focus::lost(&mut s.engine, &mut s.keyboard);
+                    let mut packets = stream_focus::lost(&mut s.engine, &mut s.keyboard, &mut s.mouse);
                     packets.extend(s.trackpad.release());
                     s.prefix_since = None;
                     s.sheet_visible = false;
@@ -244,18 +244,11 @@ impl LumenApp {
                 true
             }
             WindowEvent::MouseInput { state, button, .. } => {
-                let button = match button {
-                    MouseButton::Left => HostButton::Left,
-                    MouseButton::Right => HostButton::Right,
-                    MouseButton::Middle => HostButton::Middle,
-                    MouseButton::Back => HostButton::X1,
-                    MouseButton::Forward => HostButton::X2,
-                    MouseButton::Other(_) => return true,
+                let packet = match &mut self.screen {
+                    Screen::Stream(s) => s.mouse.button(*button, *state),
+                    _ => None,
                 };
-                self.send([proto_input::mouse_button_packet(
-                    button,
-                    *state == ElementState::Pressed,
-                )]);
+                self.send(packet);
                 true
             }
             WindowEvent::MouseWheel { delta, .. } => {

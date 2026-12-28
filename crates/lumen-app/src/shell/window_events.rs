@@ -124,7 +124,10 @@ impl LumenApp {
                 if response.repaint && (lumens || !matches!(event, WindowEvent::Touch(_))) {
                     w.window.request_redraw();
                 }
-                if response.consumed || on_toolbar {
+                // Letting go of a button pressed on the picture is the Host's, or it would hold it on.
+                let hosts_release =
+                    matches!(&self.screen, Screen::Stream(s) if s.mouse.is_release(&event));
+                if (response.consumed || on_toolbar) && !hosts_release {
                     return;
                 }
             }

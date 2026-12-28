@@ -69,7 +69,9 @@ pub mod redraw;
 #[doc(hidden)]
 pub mod refresh_rate;
 mod soft_keys;
-mod stream_focus;
+/// Public for tests/focus_release.rs only.
+#[doc(hidden)]
+pub mod stream_focus;
 mod system_theme;
 mod x11_motion;
 pub(crate) mod ui {
@@ -197,6 +199,8 @@ struct Streaming {
     codec_text: String,
     engine: ComboEngine,
     keyboard: HostKeyboard,
+    /// The buttons of a mouse the Host holds.
+    mouse: stream_focus::HostMouse,
     /// Since when the prefix (and nothing else) is held, for the cheat sheet.
     prefix_since: Option<Instant>,
     /// The cheat sheet was drawn in the last redraw.
