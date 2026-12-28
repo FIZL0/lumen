@@ -1,0 +1,30 @@
+# T177: turning a phone keeps the app open on an Apollo Host
+
+Result: not run yet. Waiting for the iPhone 15 Pro (state at 2026-12-28 02:54).
+
+## Purpose
+
+B110 checked the resize path on the desktop. T177 runs the same check by hand on a real phone: turn the phone while a Stream shows an app other than Desktop from the Apollo test host.
+
+Expected: the app stays open (same process id and start time), the picture gets black bars, and the line "To get the new shape, close NAME and open it again." shows.
+
+## Done so far
+
+- `IPHONE_ME=T177 scripts/iphone-check.sh build` and `sign` both succeeded. The signed app is `target/iphone-check/Lumen-signed.ipa` in this worktree (git-ignored).
+- The iPhone 15 Pro is the only phone attached. adb lists no Android phone.
+- The phone's lock is held by another project's task, owl-T11. It was in active use at two looks about a minute or more apart, so the phone was not touched.
+- The Apollo test host was not started. windows-vm is stopped, as it was found.
+
+## Plan (untried)
+
+1. Take the phone's lock: `phone_lock` from the sourced `scripts/iphone-check.sh`, with `IPHONE_ME=T177`.
+2. Start Apollo with the LAN address: `APOLLO_HOST_BIND="127.0.0.1 <desktop LAN address>" scripts/apollo-host/up.sh`. This recreates the container so the ports are published there. The phone is not on the tailnet (T115), and the firewall blocks these ports on Tailscale, so the LAN address is used. A Stream over the LAN address was never tried (T129), so whether video arrives is part of what this check finds out.
+3. Add a Notepad app through Apollo's web API, as B110 did.
+4. Install lumen, pair with `scripts/apollo-host/pin.sh`, pick Notepad in Host details' App row, then Connect.
+5. Turn the phone with WebDriverAgent's orientation call, LANDSCAPE then PORTRAIT, as T115 did. Read Notepad's process id and start time over ssh before and after, and take screenshots.
+6. Put things back: delete the Notepad app, unpair the Client, run `up.sh` without the LAN address so the ports are published as before, run `down.sh`, and give back the phone's lock.
+
+## Not verified
+
+- The whole check. The phone is in use, so nothing above has run.
+- A turn by a real hand. The plan turns the phone with WebDriverAgent's orientation call, not by hand.
