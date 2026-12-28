@@ -1,0 +1,4 @@
+The quick brown fox; "jumps" over 'the' lazy dog? <a href="x">{[()]}</a>
+0123456789 !@#$%^&*()_+-=[]\|;:,./~` UPPER lower MiXeD
+	tab, then Grüße, naïve, 日本語, €, ✓, 😀
+last line: C:\Users\runner && echo %PATH% | sort > "out file.txt"
