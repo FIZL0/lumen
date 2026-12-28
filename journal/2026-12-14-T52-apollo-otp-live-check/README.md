@@ -36,6 +36,12 @@ Pictures: wrong-passphrase.png (a) and paired.png (b). No screenshot of the fill
    exists because no script made one.
 7. At the end: `scripts/app-user.sh stop` and `scripts/apollo-host/down.sh`.
 
+## Follow-ups
+
+- F88: say in plain words what to do when Apollo refuses the first Connect with 403.
+- B126: `pin.sh` and `unpair.sh` put the test host's password on jq's command line. The spec review found it in
+  `otp.sh`; fixed there, and `otp.sh` was run again on Apollo after the fix (it made a PIN; not paired with again).
+
 ## Not verified
 
 - The web page's own OTP Pairing tab was not clicked. The script calls the same /api/otp.
