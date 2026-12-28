@@ -48,14 +48,7 @@ impl Gpu {
         let (device, queue) = pollster::block_on(adapter.request_device(&descriptor))
             .map_err(|e| format!("GPU device: {e}"))?;
         let caps = surface.get_capabilities(&adapter);
-        // The presenter writes encoded (sRGB) values and egui expects the same: a non-sRGB target.
-        let format = caps
-            .formats
-            .iter()
-            .copied()
-            .find(|f| !f.is_srgb())
-            .or_else(|| caps.formats.first().copied())
-            .ok_or("the surface has no format")?;
+        let format = surface_format(&caps.formats).ok_or("the surface has no format")?;
         // Mailbox shows the newest frame without tearing or a queue of old ones; Fifo is always there.
         let present_mode = if caps.present_modes.contains(&wgpu::PresentMode::Mailbox) {
             wgpu::PresentMode::Mailbox
@@ -427,6 +420,17 @@ fn half_to_f32(h: u16) -> f32 {
 }
 
 
+/// The surface format to draw in. The presenter writes encoded (sRGB) values and egui expects the same, so it must
+/// be a non-sRGB format that is shown as it is. A float surface is not: wgpu gives it a linear colour space, and
+/// everything on it comes out washed out (B129). HDR Wayland desktops list one first.
+fn surface_format(formats: &[wgpu::TextureFormat]) -> Option<wgpu::TextureFormat> {
+    use wgpu::TextureFormat as F;
+    let first = |ok: fn(&F) -> bool| formats.iter().copied().find(ok);
+    first(|f| matches!(f, F::Bgra8Unorm | F::Rgba8Unorm))
+        .or_else(|| first(|f| !f.is_srgb() && *f != F::Rgba16Float))
+        .or_else(|| first(|_| true))
+}
+
 /// How many frames may be on their way to the screen. With Fifo one is not enough: on an iPhone each redraw then
 /// waited about 29 ms for the frame before it to leave the screen, so a 60 fps Stream showed 30 (B38b). Mailbox
 /// never waits.
@@ -446,5 +450,22 @@ fn pixel_layout(layout: CpuLayout) -> PixelLayout {
         CpuLayout::P010 => PixelLayout::P010,
         CpuLayout::I444 => PixelLayout::Yuv444,
         CpuLayout::I444P10 => PixelLayout::Yuv444P10,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::surface_format;
+    use wgpu::TextureFormat as F;
+
+    #[test]
+    fn a_float_surface_format_is_the_last_choice() {
+        // The order an HDR Hyprland desktop lists them in.
+        let hdr = [F::Rgba16Float, F::Rgba16Unorm, F::Rgb10a2Unorm, F::Bgra8UnormSrgb, F::Bgra8Unorm];
+        assert_eq!(surface_format(&hdr), Some(F::Bgra8Unorm));
+        assert_eq!(surface_format(&[F::Bgra8UnormSrgb, F::Rgba8Unorm]), Some(F::Rgba8Unorm));
+        assert_eq!(surface_format(&[F::Rgba16Float, F::Rgb10a2Unorm]), Some(F::Rgb10a2Unorm));
+        assert_eq!(surface_format(&[F::Rgba16Float]), Some(F::Rgba16Float));
+        assert_eq!(surface_format(&[]), None);
     }
 }
