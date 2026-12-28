@@ -1,11 +1,14 @@
 """The router between lumen and the Test host, for scripts/network-drop-check.sh.
 
-Usage: router.py INTERFACE ADDRESS/PREFIX BASE_PORT
+Usage: router.py LUMEN_PID INTERFACE ADDRESS/PREFIX BASE_PORT
 
-Starts in lumen's network namespace, where the Test host answers on 127.0.0.1, and makes a namespace of its own. The
-caller moves INTERFACE, the far end of lumen's network cable, into it. The Test host's ports on ADDRESS then lead to
-the Test host, as a router's port forwarding does. lumen's end of the cable can go down without this end noticing
-more than silence. Prints "namespace" once it has its own, and "up" once it forwards.
+Makes a network namespace of its own beside lumen's. The caller moves INTERFACE, the far end of lumen's network
+cable, into it. The Test host's ports on ADDRESS then lead to the Test host on 127.0.0.1 and to nothing else, as a
+router's port forwarding does. Prints "namespace" once it has its own, and "up" once it forwards.
+
+The sockets towards the Test host are opened by a child process that stays in the desktop's own network, and not
+through pasta, lumen's way to the Test host in scripts/app-user.sh: through pasta a new UDP flow was now and then
+never answered.
 """
 
 import asyncio
@@ -14,19 +17,29 @@ import socket
 import subprocess
 import sys
 
-lumen_net = os.open("/proc/self/ns/net", os.O_RDONLY)
-os.unshare(os.CLONE_NEWNET)
-own_net = os.open("/proc/self/ns/net", os.O_RDONLY)
+to_dialer, dialer = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+
+
+def dial() -> None:
+    """The child: opens a socket to each port of the Test host it is asked for, until the router ends."""
+    while request := dialer.recv(100):
+        kind, port = (int(n) for n in request.split())
+        with socket.socket(socket.AF_INET, kind) as s:
+            try:
+                s.connect(("127.0.0.1", port))
+            except OSError:
+                dialer.send(b"refused")
+                continue
+            socket.send_fds(dialer, [b"open"], [s.fileno()])
 
 
 def socket_to_host(kind: int, port: int) -> socket.socket:
-    """A socket in lumen's namespace, connected to the Test host's port. It stays there."""
-    os.setns(lumen_net, os.CLONE_NEWNET)
-    try:
-        s = socket.socket(socket.AF_INET, kind)
-        s.connect(("127.0.0.1", port))
-    finally:
-        os.setns(own_net, os.CLONE_NEWNET)
+    """A socket connected to the Test host's port."""
+    to_dialer.send(b"%d %d" % (kind, port))
+    _, fds, _, _ = socket.recv_fds(to_dialer, 100, 1)
+    if not fds:
+        raise ConnectionRefusedError(port)
+    s = socket.socket(fileno=fds[0])
     s.setblocking(False)
     return s
 
@@ -87,9 +100,8 @@ class FromLumen(asyncio.DatagramProtocol):
 
 
 async def main() -> None:
-    interface, network, base = sys.argv[1], sys.argv[2], int(sys.argv[3])
+    interface, network, base = sys.argv[2], sys.argv[3], int(sys.argv[4])
     address = network.split("/")[0]
-    print("namespace", flush=True)
     async with asyncio.timeout(10):
         while interface not in [name for _, name in socket.if_nameindex()]:
             await asyncio.sleep(0.05)
@@ -105,4 +117,14 @@ async def main() -> None:
     await asyncio.gather(*(s.serve_forever() for s in servers))
 
 
+if os.fork() == 0:
+    to_dialer.close()
+    dial()
+    os._exit(0)
+dialer.close()
+user_ns, net_ns = (os.open(f"/proc/{sys.argv[1]}/ns/{ns}", os.O_RDONLY) for ns in ("user", "net"))
+os.setns(user_ns, os.CLONE_NEWUSER)
+os.setns(net_ns, os.CLONE_NEWNET)
+os.unshare(os.CLONE_NEWNET)
+print("namespace", flush=True)
 asyncio.run(main())

@@ -10,7 +10,7 @@
 #   2. Opens a second lumen window that streams over that cable: `lumen connect`, with the first one's Pairing.
 #   3. Takes lumen's end of the cable down during the Stream, as the OS does when Wi-Fi goes: the kernel itself
 #      refuses lumen's sends. Then brings it back:
-#        short    down for 2 s: the same Stream goes on, or reconnects
+#        short    down for 2 s: the same Stream goes on
 #        long     down for 8 s, and the address is gone too: the Reconnect notice, then the Stream again
 #        move     down for 6 s, back with another address (another network): the Stream comes back
 #      After each one the Host's desktop gets a new colour, which must show in lumen's window: the picture is live.
@@ -28,6 +28,7 @@ app="$here/app-user.sh"
 export TEST_HOST_PORT="${TEST_HOST_PORT:-62989}"
 router_ip=10.77.0.1
 log="$out/lumen.log"
+host_container=lumen-test-host-app
 router_pid=""
 lumen_pid=""
 started=""
@@ -42,9 +43,11 @@ mkdir -p "$out"
 cleanup() {
   [ -z "$lumen_pid" ] || kill "$lumen_pid" 2>/dev/null || true
   [ -z "$router_pid" ] || kill "$router_pid" 2>/dev/null || true
+  [ -z "$started" ] || docker logs "$host_container" >"$out/host.log" 2>&1 || true
   [ -z "$started" ] || "$app" stop >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
+trap 'exit 143' TERM INT
 
 ok=1
 check() { if [ "$1" = 1 ]; then echo "   pass: $2"; else echo "   FAIL: $2"; ok=0; fi; }
@@ -58,6 +61,11 @@ within() {
   done
 }
 in_net() { nsenter -t "$first_pid" -U -n --preserve-credentials "$@"; }
+# A Test host that crashed says nothing about lumen: such a run is void, not failed by lumen.
+host_runs() {
+  [ "$(docker container inspect -f '{{.State.Running}}' "$host_container" 2>/dev/null)" = true ] ||
+    fail "the Test host crashed, so this run says nothing about lumen: run it again (log: $out/host.log)"
+}
 # How many lines of lumen's log hold $1.
 count() { grep -c -- "$1" "$log" || true; }
 more_than() { [ "$(count "$1")" -gt "$2" ]; }
@@ -68,8 +76,8 @@ link_up() {
   in_net ip link set wlan0 up
 }
 
-"$app" start
 started=1
+"$app" start
 run="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/lumen-app-user"
 first_pid=""
 while read -r pid; do
@@ -78,9 +86,7 @@ done <"/sys/fs/cgroup$(systemctl --user show -p ControlGroup --value lumen-app-u
 [ -n "$first_pid" ] || fail "lumen does not run"
 
 say "a cable from lumen to a router that leads to the Test host"
-# Not in_net: router_pid must be the router itself, not a shell around it.
-nsenter -t "$first_pid" -U -n --preserve-credentials \
-  python3 -I "$here/network-drop-check/router.py" eth0 "$router_ip/24" "$TEST_HOST_PORT" >"$out/router.log" 2>&1 &
+python3 -I "$here/network-drop-check/router.py" "$first_pid" eth0 "$router_ip/24" "$TEST_HOST_PORT" >"$out/router.log" 2>&1 &
 router_pid=$!
 within 10 grep -q "^namespace" "$out/router.log" || fail "the router did not start (log: $out/router.log)"
 in_net ip link add wlan0 type veth peer name eth0
@@ -98,12 +104,13 @@ env -u DISPLAY XDG_RUNTIME_DIR="$run" WAYLAND_DISPLAY=wayland-1 XDG_CONFIG_HOME=
   nsenter -t "$first_pid" -U -n --preserve-credentials \
   "$root/target/release/lumen" connect "$router_ip:$TEST_HOST_PORT" >"$log" 2>&1 &
 lumen_pid=$!
-within 30 more_than "the Stream started" 0 || fail "no Stream (log: $log)"
+within 30 more_than "the Stream started" 0 || { host_runs; fail "no Stream (log: $log)"; }
 sleep 3
+host_runs
 
 # Gives the Host's desktop colour $1 and waits up to 15 s until it fills much of the screen.
 shows() {
-  docker exec -e DISPLAY=:99 lumen-test-host-app xsetroot -solid "$1"
+  docker exec -e DISPLAY=:99 "$host_container" xsetroot -solid "$1"
   within 15 colour_shows "$1" "$2"
 }
 colour_shows() {
@@ -140,10 +147,14 @@ drop() {
     within 30 more_than "the Stream started" "$streams" && r=1 || r=0
     check "$r" "the Stream started again by itself"
   fi
+  host_runs
   shows "$colour" "$name-after" && r=1 || r=0
   check "$r" "the Host's new desktop colour shows in lumen's window"
-  if more_than "the Stream started" "$streams"; then echo "   (lumen reconnected)"
-  else echo "   (the same Stream went on)"; fi
+  host_runs
+  if [ "$name" = short ]; then
+    more_than "the Stream started" "$streams" && r=0 || r=1
+    check "$r" "the same Stream went on, with no reconnect"
+  fi
   kill -0 "$lumen_pid" 2>/dev/null || fail "lumen ended (log: $log)"
 }
 
