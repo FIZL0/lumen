@@ -3,6 +3,7 @@
 //!
 //! * iOS: winit's inner size and position are the safe area's, read for each frame. egui-winit reads it only on
 //!   the resize events it is given, and during a Stream it gets none, so a turned phone kept the old one.
+//!   An iPad window's controls (`window_controls`) lie over it and widen it.
 //! * Android: winit 0.30 hands over the activity's content rectangle, which this module turns into insets.
 //!   GameActivity draws edge to edge, so that rectangle is the whole window and the status bar lies over it:
 //!   the system bars' and a cutout's insets come from GameActivity itself and widen them.
@@ -39,7 +40,7 @@ pub fn from_content_rect(
 /// `insets` widened so each side also covers `bars` (`left`, `top`, `right`, `bottom`, in physical pixels at
 /// `scale` pixels per point): the system bars and a camera cutout, which lie over the window when it is drawn
 /// edge to edge, as GameActivity's is (its content rectangle is then the whole window).
-#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "android", target_os = "ios", test)), allow(dead_code))]
 pub fn with_bars(
     insets: Option<SafeAreaInsets>,
     bars: (i32, i32, i32, i32),
@@ -81,7 +82,7 @@ pub fn platform_insets(window: &winit::window::Window) -> Option<SafeAreaInsets>
         let from = window.outer_position().ok()?;
         let at = window.inner_position().ok()?;
         let (left, top) = (at.x - from.x, at.y - from.y);
-        from_content_rect(
+        let insets = from_content_rect(
             (screen.width, screen.height),
             (
                 left,
@@ -90,7 +91,11 @@ pub fn platform_insets(window: &winit::window::Window) -> Option<SafeAreaInsets>
                 top + safe.height as i32,
             ),
             window.scale_factor(),
-        )
+        );
+        match super::window_controls::insets(window) {
+            Some(bars) => with_bars(insets, bars, window.scale_factor()),
+            None => insets,
+        }
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {

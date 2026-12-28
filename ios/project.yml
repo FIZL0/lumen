@@ -39,7 +39,6 @@ targets:
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
         # Without it iOS holds the app to 60 Hz on a 120 Hz iPhone (shell/refresh_rate.rs asks for the rate).
         CADisableMinimumFrameDurationOnPhone: true
-        UIRequiresFullScreen: true
         UIApplicationSupportsIndirectInputEvents: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationLandscapeLeft
