@@ -2,7 +2,8 @@
 //!
 //! During a Stream the picture runs edge to edge, down to where iOS makes its swipe up. lumen asks iOS to defer the
 //! bottom edge's system gesture, so the first swipe up goes to the Stream (and a stray trackpad drag near the bottom
-//! does not leave lumen); a second swipe right after it still reaches the system. iOS dims the indicator meanwhile.
+//! does not leave lumen); a second swipe right after it still reaches the system. iOS should dim the indicator meanwhile
+//! (screenshots do not show it, so a person has to look).
 //! lumen does not ask to hide it: iOS ignores the deferral while the indicator is auto-hidden, and the first swipe
 //! then leaves lumen (B118). The Edge menu, opened from the left edge, stays the way out of a Stream. On other
 //! platforms this does nothing.
