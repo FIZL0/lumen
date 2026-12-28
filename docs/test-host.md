@@ -408,6 +408,17 @@ virtual LAN: a veth pair whose far end is a sleeping computer's network card, wi
 Stream: the row must turn online with nothing pressed. Output goes to `target/wake-check/`. Not covered: a real network
 card, firmware and an operating system that sleep and wake. With T161's fix all three cases pass; on main before it, the Wake case failed (the row stayed Offline until Look again).
 
+### A network drop during a Stream (`scripts/network-drop-check.sh`)
+
+`scripts/network-drop-check.sh` (T165, 2026-12-28) starts lumen with `scripts/app-user.sh`, and runs a second lumen
+window in a network namespace that reaches the Test host only over a virtual cable to a router
+(`scripts/network-drop-check/router.py`). It takes lumen's end of the cable down during the Stream, so the kernel
+refuses the sends, and brings it back: 2 s (the same Stream goes on), 8 s with the address removed (the Reconnect
+notice, then the Stream again), and 6 s back with another address (the Stream comes back). After each one the Host's
+desktop colour must show in lumen's window. Output goes to `target/network-drop-check/`. Not covered: a real network
+card and driver, other systems than Linux, and an outage longer than about 34 s. A crashed Test host voids a run. Passed
+2026-12-28 (T165), 6 runs in a row.
+
 ## Limits
 
 - No `/dev/uinput` is passed into the container, on purpose. Uinput devices would appear on this machine's real
