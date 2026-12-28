@@ -21,4 +21,4 @@ After the fix, the same command gives 5 passed. The test also checks that the bu
 
 ## Not verified
 
-- A live resize with this app on the Apollo test host. The check for this task is the offline test, and the shared Apollo tool was not held. The relaunch path itself was checked live with Desktop in B110.
+- A live resize with this app on the Apollo test host. This machine can run it, but `windows-vm` was stopped and only a task filed with `--needs apollo` may start it. This one was not, and `agent-runner device take apollo` was refused ("this project uses no device named apollo"). So the VM was not started, and the live check is filed as a task of its own. The relaunch path itself was checked live with Desktop in B110.
