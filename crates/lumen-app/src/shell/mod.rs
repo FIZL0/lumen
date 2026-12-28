@@ -69,6 +69,8 @@ pub mod redraw;
 #[doc(hidden)]
 pub mod refresh_rate;
 mod soft_keys;
+/// Public for tests/focus_release.rs only.
+#[doc(hidden)]
 pub mod stream_focus;
 mod system_theme;
 mod x11_motion;
