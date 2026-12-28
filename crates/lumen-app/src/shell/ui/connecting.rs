@@ -145,7 +145,8 @@ fn plain_words(why: String) -> String {
     if let Some(codec) = codec {
         return format!("The computer does not offer {codec}. Set Codec to Auto in Settings.");
     }
-    // Apollo's words when this Client lacks the "Launch Apps" Host permission; its other 403s say something else.
+    // Apollo's words when this Client lacks the Host permission to launch, or to view what already runs; "Launch
+    // Apps" gives both. Its other 403s say something else.
     if why.ends_with("the Host refused the request: 403 Permission denied") {
         return "The computer has not allowed this device to start a Stream. On Apollo's web page, open PIN, edit \
                 this device, turn on Launch Apps and save."
