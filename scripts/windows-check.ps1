@@ -64,6 +64,13 @@ public static class Win {
         return all;
     }
 
+    // A process's window with a title: winit also has a small helper window without one, which .NET's MainWindowHandle
+    // may give instead.
+    public static IntPtr Titled(int pid) {
+        foreach (var w in Visible()) if (w.Pid == pid && w.Title != "") return w.Hwnd;
+        return IntPtr.Zero;
+    }
+
     // The windows that show between Watch and Watched, however short.
     static Thread watcher; static volatile bool stop; static Dictionary<IntPtr, Seen> fresh;
     public static void Watch() {
@@ -187,7 +194,7 @@ function Check-Icon([string]$what, $bmp, [string]$file) {
   Check "$what is lumen's icon" ($far -lt 20) "mean difference $far"
 }
 function Wait-Window($p) {
-  foreach ($i in 1..300) { $p.Refresh(); if ($p.MainWindowHandle -ne 0) { return $p.MainWindowHandle }; Start-Sleep -Milliseconds 50 }
+  foreach ($i in 1..300) { $h = [Win]::Titled($p.Id); if ($h -ne [IntPtr]::Zero) { return $h }; Start-Sleep -Milliseconds 50 }
   throw "lumen opened no window"
 }
 function End-Lumen($p) { if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit() } }
