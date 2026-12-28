@@ -502,3 +502,10 @@ The mouse pointer this computer draws, as against the Host's own pointer, which 
 _Said_: local cursor
 _In code_: shell::local_cursor::LocalCursor
 _Avoid_: client cursor, second pointer
+
+**Window state**:
+How a desktop window was left: its size and whether it was fullscreen or maximized, kept so that the next run opens the same way
+_Said_: remember the window size
+_On screen_: (none)
+_In code_: window_state, WindowState, WindowMemory, window.toml
+_Avoid_: window geometry, session restore
