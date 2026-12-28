@@ -1,5 +1,5 @@
-//! A resize or a turned phone on an Apollo Host with the Virtual display: Desktop is relaunched at the new size,
-//! any other app stays open (B110).
+//! A resize or a turned phone on an Apollo Host with the Virtual display: Desktop and Apollo's built-in Virtual
+//! Display app are relaunched at the new size (B113), any other app stays open (B110).
 
 use lumen_app::resolution::SizeChange;
 use lumen_proto::http::{APOLLO_PERMISSION_DENIED_APP_ID, App, HostKind};
@@ -30,6 +30,28 @@ fn desktop_relaunches_for_the_new_size() {
         assert_eq!(change, SizeChange::Relaunch, "{}", desktop.title);
         assert_eq!(change.notice(&desktop, Some(desktop.id)), None);
     }
+}
+
+/// Apollo's built-in Virtual Display app runs no command, so there is nothing to lose (B113). It is known by its
+/// UUID: an app the person gave the same name may run something, and stays open.
+#[test]
+fn apollos_virtual_display_app_relaunches_like_desktop() {
+    for uuid in [
+        "8902CB19-674A-403D-A587-41B092E900BA",
+        "8902cb19-674a-403d-a587-41b092e900ba",
+    ] {
+        let mut built_in = app(9, "Virtual Display");
+        built_in.uuid = Some(uuid.into());
+        let change = on_apollo(&built_in, Some(9));
+        assert_eq!(change, SizeChange::Relaunch, "{uuid}");
+        assert_eq!(change.notice(&built_in, Some(9)), None);
+        assert_eq!(on_apollo(&built_in, Some(42)), SizeChange::KeepApp);
+    }
+
+    let mut same_name = app(10, "Virtual Display");
+    assert_eq!(on_apollo(&same_name, Some(10)), SizeChange::KeepApp);
+    same_name.uuid = Some("11111111-2222-3333-4444-555555555555".into());
+    assert_eq!(on_apollo(&same_name, Some(10)), SizeChange::KeepApp);
 }
 
 #[test]
