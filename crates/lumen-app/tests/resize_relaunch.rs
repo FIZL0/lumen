@@ -1,5 +1,5 @@
-//! A resize or a turned phone on an Apollo Host with the Virtual display: Desktop is relaunched at the new size,
-//! any other app stays open (B110).
+//! A resize or a turned phone on an Apollo Host with the Virtual display: Desktop and Apollo's built-in Virtual
+//! Display app are relaunched at the new size (B113), any other app stays open (B110).
 
 use lumen_app::resolution::SizeChange;
 use lumen_proto::http::{APOLLO_PERMISSION_DENIED_APP_ID, App, HostKind};
