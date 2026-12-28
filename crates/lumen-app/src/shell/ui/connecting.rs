@@ -147,7 +147,10 @@ fn plain_words(why: String) -> String {
     }
     // Something that shows the wrong certificate did answer.
     let no_answer = why.contains("could not reach the Host") && !why.contains("certificate");
-    if no_answer || why.contains("the Host did not answer within") {
+    // A Host that is slow to launch its app was reached just before.
+    let launching = why.starts_with("launch: ") || why.starts_with("resume: ");
+    let silent = why.contains("the Host did not answer within") && !launching;
+    if no_answer || silent {
         return "Cannot reach the computer. Check that it is on and connected to the network, and that Sunshine or \
                 Apollo is running on it."
             .into();

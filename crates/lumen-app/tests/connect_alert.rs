@@ -75,7 +75,12 @@ fn a_codec_the_computer_lacks_is_one_to_change_in_settings() {
 fn other_reasons_stay_as_they_are() {
     let refused = HostError::Status { code: 503, message: "Failed to start the encoder".into() };
     let impostor = HostError::Transport("invalid peer certificate: UnknownIssuer".into());
-    for why in [format!("launch: {refused}"), format!("192.168.1.7:47989: {impostor}")] {
+    let slow = HostError::Timeout(lumen_proto::http::LAUNCH_TIMEOUT);
+    for why in [
+        format!("launch: {refused}"),
+        format!("resume: {slow}"),
+        format!("192.168.1.7:47989: {impostor}"),
+    ] {
         assert!(alert(&why).contains(&why));
     }
 }
