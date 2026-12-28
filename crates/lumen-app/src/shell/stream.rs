@@ -240,6 +240,7 @@ impl LumenApp {
                 self.config.settings.combo_prefix,
             )),
             keyboard: HostKeyboard::default(),
+            mouse: Default::default(),
             prefix_since: None,
             sheet_visible: false,
             hint_until: None,
