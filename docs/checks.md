@@ -97,7 +97,8 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - One-time PIN pairing from the iPhone: T56 checked the form with the Soft keyboard; the pairing itself needs Apollo. Against Sunshine, the form waits with no end (F46).
 - Pair with Apollo's one-time PIN (T52 queued, after T46).
 - A Host's own Virtual display setting (F48).
-- The busy-computer restart against Apollo: the "too busy" message shows long enough to read and the Stream comes back (B21; the Test host run is T57's, see below).
+- Passed (T59, 2026-12-28): the busy-computer restart against Apollo. With the load on for 6 s, the Stream restarted by itself about 2 s after the load ended, the "too busy" message was on screen for about 6 s, and the picture was live again (B21; the Test host run is T57's, see below; journal/2026-12-15-T59-busy-restart-apollo/README.md).
+- Passed (T59, 2026-12-28): Host details' App row against Apollo (F77). The drop-down listed Desktop (default), Steam Big Picture and Virtual Display; with Steam Big Picture chosen, Apollo's log showed its launch and the picture came. Steam's own window is not verified, as Steam is not installed in the VM (journal/2026-12-15-T59-busy-restart-apollo/README.md).
 - A Host command from the cheat sheet and the Edge menu: the Host's commands are listed and choosing one runs it (F59; T58, which needs the server command permission on the Client, set in Apollo's web page).
 - Restart Apollo during a Stream: the picture comes back by itself (B46; T58).
 - Freeze Apollo for about 25 s during a Stream: the Stream comes back (B47; T58).
