@@ -197,7 +197,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Done (T74, 2026-12-17): the 4:4:4 Stream check against the Test host, `scripts/test-host/yuv444-live.sh` (the 4:4:4 group above; its T490 part is still open).
 - Done (T75, 2026-12-17): the desktop group in a headless sway, `scripts/desktop-check.sh` (see the desktop group above; Super fails, B32).
 - The Mac group on the mac shared tool, `scripts/mac-check.sh` (T75a, waits for the Mac's lid to be open).
-- Opening cost on the T490: copy the release test binary there and run `--ignored --nocapture opening_cost` (F24a; T48 queued, waits for the T490).
+- Done (T127, 2026-12-28): opening cost on the T490, run with `--ignored --nocapture opening_cost` (F24a). Opening adds 0.79-0.80 µs per packet; the numbers are in docs/protocol.md section 5.3.
 - Done (T56, 2026-12-16): the iPhone group above, with the iPhone 15 Pro rig. What it could not run is still listed there, with the reason.
 - The Apollo group above, against the Apollo test host on this desktop (`--needs apollo`, `scripts/apollo-host/up.sh`; T58).
 - Done (T57, 2026-12-15): the busy-computer restart (F54a) in the app window against the Test host passes; the message shows only about 0.3 s (B21).
