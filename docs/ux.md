@@ -166,8 +166,7 @@ Built:
   known address of the Host; the Host list then says "Wake sent to NAME (Wake works on a LAN only). It shows as on here once it has started." After a Wake,
   lumen looks for that Host every 5 s until it answers, as it already does after a Stream, so no press of Look again is
   needed (`hosts.rs` `wake_host`, `shell/look_again.rs` `on_wake_sent`, `HostRow::offers_wake`, tests in
-  `crates/lumen-app/tests/wake_row.rs`). Checked with a simulated sleeping computer (`scripts/wake-check.sh`), not yet
-  with a real one.
+  `crates/lumen-app/tests/wake_row.rs`). Checked with simulated (`scripts/wake-check.sh`) and virtual (`scripts/wake-vm-check.sh`, T167) sleeping computers; not yet with a real one.
 - Phone UI as a grouped list (F55), concept K3 option B: the Host list, the pairing sheet and the Settings screen
   restyled in egui, with the shared look in `shell/ui/look.rs` (larger type, 44-point touch targets, sheets that
   hang from the bottom of a phone's safe area and move up while a text field has the keyboard). Add by address is
