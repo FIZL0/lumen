@@ -157,8 +157,8 @@ impl LumenApp {
         }
     }
 
-    /// lumen closes: saves how the window is now. Only the first call saves, as the end of a Stream may take the
-    /// window out of fullscreen on the way out.
+    /// lumen closes: saves how the window is now. Only the first call saves: both the close and the event loop's
+    /// exit call it.
     pub(super) fn save_window_state(&mut self) {
         self.see_window();
         // With no window (it could not open) there is nothing new to save.

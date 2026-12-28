@@ -2,11 +2,14 @@
 
 use std::time::Instant;
 
-use winit::event::WindowEvent;
+use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
+use winit::keyboard::PhysicalKey;
 
+use super::actions::is_fullscreen_combo;
 use super::pacing::Pacer;
 use super::{LumenApp, Screen, UserEvent, pacing, screen_time};
+use crate::more_settings::with_prefix;
 use crate::portrait::PortraitChoice;
 
 impl LumenApp {
@@ -135,11 +138,40 @@ impl LumenApp {
                 }
             }
             self.stream_input(&event);
+        } else if self.fullscreen_key(&event) {
+            // Not for the text field with the keyboard focus.
         } else if let Some(w) = &mut self.win {
             let response = w.egui.on_window_event(&w.window, &event);
             if response.repaint {
                 w.window.request_redraw();
             }
+        }
+    }
+
+    /// The fullscreen Key combo outside a Stream (the Host list, pairing, connecting): true when `event` is it.
+    fn fullscreen_key(&mut self, event: &WindowEvent) -> bool {
+        match event {
+            WindowEvent::ModifiersChanged(m) => {
+                self.modifiers = m.state();
+                false
+            }
+            WindowEvent::KeyboardInput { event, .. } if !super::phone_layout() => {
+                let PhysicalKey::Code(code) = event.physical_key else {
+                    return false;
+                };
+                let bindings =
+                    with_prefix(&self.input.combos, self.config.settings.combo_prefix);
+                if !is_fullscreen_combo(&bindings, self.modifiers, code) {
+                    return false;
+                }
+                // Input grab waits for the Stream's first picture, which looks at the window itself.
+                if event.state == ElementState::Pressed && !event.repeat {
+                    self.toggle_fullscreen();
+                    self.redraw();
+                }
+                true
+            }
+            _ => false,
         }
     }
 }
