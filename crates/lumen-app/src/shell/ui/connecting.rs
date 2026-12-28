@@ -85,9 +85,9 @@ impl Connect {
         matches!(self.state, State::Over)
     }
 
-    /// It ended without a picture: the alert says `why`.
+    /// It ended without a picture: the alert says `why`, in [`plain_words`].
     pub fn fail(&mut self, why: String) {
-        self.state = State::Failed(why);
+        self.state = State::Failed(plain_words(why));
     }
 
     /// It ended because the Host no longer knows this Client: the alert says so and offers Pair.
@@ -133,6 +133,26 @@ impl Connect {
             State::Revealing(_) | State::Over => None,
         }
     }
+}
+
+/// `why` a connect failed, as the alert says it: what is wrong and what to do about it. A reason that has no plain
+/// words here stays as it is. The errors reach the shell as text, so this knows them by their words in lumen-proto
+/// (`HostError`, `RtspError`); tests/connect_alert.rs makes them from those types.
+fn plain_words(why: String) -> String {
+    let codec = why
+        .split_once("the Host does not offer the ")
+        .and_then(|(_, rest)| rest.strip_suffix(" codec"));
+    if let Some(codec) = codec {
+        return format!("The computer does not offer {codec}. Set Codec to Auto in Settings.");
+    }
+    // Something that shows the wrong certificate did answer.
+    let no_answer = why.contains("could not reach the Host") && !why.contains("certificate");
+    if no_answer || why.contains("the Host did not answer within") {
+        return "Cannot reach the computer. Check that it is on and connected to the network, and that Sunshine or \
+                Apollo is running on it."
+            .into();
+    }
+    why
 }
 
 /// The HUD. True when Cancel was tapped, or Escape or Back pressed.
