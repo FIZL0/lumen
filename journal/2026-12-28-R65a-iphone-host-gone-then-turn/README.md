@@ -9,6 +9,11 @@
   was off the sideways screen, the device log was never started for a run, lumen was not terminated before a
   launch, and the keyboard button's place now follows T157. It also taps after each run. Not run yet: by the time
   it took the lock, another task (`B764`) held the phone. Test host stopped; waiting again.
+- Phone taken at 08:30. `iphone-check.sh phone` installed lumen and paired, then stopped at "Connect did not start a
+  Stream": iOS's Local Network prompt was up over My computers (it came after the script's one try to accept it).
+  Not a lumen bug. `turn-check.sh` now accepts it before each run; `SKIP_SETUP=1` uses the Pairing already on the
+  phone. The failed setup gave the lock back, and another task (`C2`) took the phone before the retry. No turn run
+  yet. Waiting again.
 
 ## Not verified
 

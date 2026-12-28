@@ -64,7 +64,9 @@ run() {
   post /wda/apps/terminate "{\"bundleId\":\"$bundle\"}"
   device_log_start
   launch_logged
-  sleep 8
+  sleep 4
+  alert_accept  # the Local Network prompt, which can come late on a fresh install
+  sleep 4
   xy="$(wait_word lumen-test-host)" || return 1
   tap ${xy% *} ${xy#* }
   sleep 10
