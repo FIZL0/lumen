@@ -193,6 +193,133 @@ fn a_sent_text_is_not_taken_back_from_the_host() {
     assert_eq!(sync.focus_gained(&mut local), None);
 }
 
+/// A local clipboard as on Wayland (B127): while the window has no focus it reads as nothing and drops what is
+/// put on it, and it reads back with LF line ends (smithay-clipboard does all three).
+struct WaylandClipboard {
+    text: Option<String>,
+    focused: bool,
+}
+
+impl Clipboard for WaylandClipboard {
+    fn text(&mut self) -> Option<String> {
+        let text = self.text.as_ref().filter(|_| self.focused)?;
+        Some(text.replace("\r\n", "\n"))
+    }
+
+    fn set_text(&mut self, text: &str) {
+        if self.focused {
+            self.text = Some(text.into());
+        }
+    }
+}
+
+/// A Stream in a focused Wayland window.
+struct WaylandStream {
+    sync: ClipboardSync,
+    local: WaylandClipboard,
+    /// The Host clipboard's text.
+    host: String,
+}
+
+impl WaylandStream {
+    /// Starts with `local` on this computer's clipboard, sent to the Host when there is any.
+    fn start(local: Option<&str>) -> Self {
+        let mut stream = WaylandStream {
+            sync: apollo(),
+            local: WaylandClipboard {
+                text: local.map(Into::into),
+                focused: false,
+            },
+            host: String::new(),
+        };
+        stream.come_back();
+        stream
+    }
+
+    /// The Host's text is fetched, as after a copy key combo.
+    fn fetch(&mut self) {
+        self.sync.fetched(Ok(self.host.clone()), &mut self.local);
+    }
+
+    /// The window loses focus, and the Host's reply comes after that.
+    fn leave(&mut self) {
+        self.local.focused = false;
+        assert_eq!(self.sync.focus_lost(), Some(HostRequest::Fetch));
+        self.fetch();
+    }
+
+    /// The window gains focus; what it sends reaches the Host.
+    fn come_back(&mut self) {
+        self.local.focused = true;
+        if let Some(HostRequest::Send(text)) = self.sync.focus_gained(&mut self.local) {
+            self.host = text.clone();
+            self.sync.sent(text, Ok(()));
+        }
+    }
+
+    #[track_caller]
+    fn both_hold(&self, text: &str) {
+        assert_eq!(self.host, text, "the Host's clipboard");
+        assert_eq!(self.local.text.as_deref(), Some(text), "the local clipboard");
+    }
+}
+
+#[test]
+fn a_host_text_wayland_dropped_is_put_here_on_return_not_overwritten() {
+    let mut s = WaylandStream::start(Some("A"));
+    s.both_hold("A");
+    // Copied on the Host from a menu: no copy key combo.
+    s.host = "B".into();
+    s.leave();
+    s.come_back();
+    s.both_hold("B");
+    // And it stays so.
+    s.leave();
+    s.come_back();
+    s.both_hold("B");
+}
+
+#[test]
+fn a_text_copied_here_while_away_still_wins_on_wayland() {
+    let mut s = WaylandStream::start(Some("A"));
+    s.host = "B".into();
+    s.leave();
+    s.local.text = Some("C".into());
+    s.come_back();
+    s.both_hold("C");
+    // B is not brought back later, even with the first text copied here again.
+    s.leave();
+    s.local.text = Some("A".into());
+    s.come_back();
+    s.both_hold("A");
+}
+
+#[test]
+fn a_menu_copy_after_a_key_combo_copy_is_kept_on_wayland() {
+    // With and without a text here at the start, and with a Windows Host's line ends.
+    for start in [Some("A"), None] {
+        let mut s = WaylandStream::start(start);
+        s.host = "one\r\ntwo".into();
+        s.fetch();
+        s.both_hold("one\r\ntwo");
+        s.host = "B".into();
+        s.leave();
+        s.come_back();
+        s.both_hold("B");
+    }
+}
+
+#[test]
+fn a_host_text_with_crlf_is_not_sent_back() {
+    let mut s = WaylandStream::start(Some("A"));
+    s.host = "one\r\ntwo".into();
+    s.leave();
+    s.come_back();
+    s.leave();
+    s.come_back();
+    s.both_hold("one\r\ntwo");
+}
+
 #[test]
 fn a_new_copy_on_either_side_still_syncs() {
     let mut sync = apollo();
