@@ -174,6 +174,10 @@ covered**. Each line left here says why the rig could not finish it, or names th
 ## A Host on the same LAN that sleeps with Wake-on-LAN on
 
 - Wake it from the Wake button on its offline row in the Host list (F45, F50).
+- The simulated check, `scripts/wake-check.sh` (T161), covers the Wake path in lumen's window: a Wake from an offline row,
+  a restart during a Stream, and a Wake after a lost Stream. It gives lumen a virtual LAN whose far end is a sleeping
+  computer's network card with the saved MAC. The row must turn online with nothing pressed. It does not cover a real
+  network card, firmware or an operating system that sleep and wake. Only a real computer sleeping and waking is left for a person.
 
 ## A Host whose encoder offers 4:4:4
 
@@ -194,6 +198,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Done (T113, 2026-12-22): the README's Fedora alternative, `ffmpeg-devel` from RPM Fusion free, built in a fresh Fedora 45 container: `cargo build --release -p lumen-app` and `scripts/install-linux.sh` passed, and the binary links RPM Fusion's ffmpeg 9.0.3. Over an existing ffmpeg-free-devel a plain install conflicts, so the README now gives `dnf swap ffmpeg-free-devel ffmpeg-devel --allowerasing`, which was built after too. Log and scripts in journal/2026-12-22-T113-fedora-rpmfusion.
 - Done (T117, 2026-12-24): Paste as typing on a Linux Host with a real uinput keyboard, `scripts/nested-host/check.sh` on this desktop (B44's Linux part; it replaces T103, whose T490 is gone). It runs a headless sway of its own and a second Sunshine of its own on base port 61989, which types through the kernel's uinput into a foot terminal there; the text typed was identical to the text copied, in three runs.
 - Failed (T118, 2026-12-24): Paste as typing from lumen's window, by its Key combo, into the nested Host, `scripts/nested-host/window-check.sh` (the window path of T117's check, with the same text). 8 of 13 runs lost a run of characters (16 to 22 in most, 108 bytes once). Sunshine logged all 462 key packets in each of the 11 runs where they were counted (debug log, runs 4 to 14), passed and failed alike; the kernel's evdev buffer for the uinput keyboard overflowed before the Host's sway read it (in the 6 runs that watched for it, the 3 failed ones had SYN_DROPPED and the 3 passed ones none). This is bug B79, with the fix idea of pacing Paste as typing's key packets; the journal is journal/2026-12-24-T118-nested-host-window-paste.
+- Done (T161, 2026-12-26): `scripts/wake-check.sh`, the Wake check with a simulated sleeping computer (see the Wake-on-LAN group above). It needs no person. All three cases pass with T161's fix; on main before it, the Wake case failed (the row stayed Offline until Look again).
 
 ## On the runner's list
 

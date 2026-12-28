@@ -110,13 +110,17 @@ start() {
   if [ "$mode" = apollo ]; then say "starting sway and lumen, pairing with the Apollo test host"
   else say "starting sway, the Test host and lumen"; fi
   rm -f "$out"/*.log "$out/sound.wav" "$out/sound.module"
+  # In an agent-runner slot, PATH's first docker is the runner's, which limits containers. Without its settings it
+  # calls itself for ever.
+  local runner_env=() name
+  for name in ${!AGENT_RUNNER_CONTAINER_@}; do runner_env+=(--setenv="$name"); done
   systemd-run --user --quiet --collect --unit="$unit" --working-directory="$root" \
     -p RuntimeDirectory="$unit" -p RuntimeDirectoryMode=0700 -p RuntimeMaxSec=3h -p TimeoutStopSec=15 \
     -p StandardOutput="file:$out/service.log" -p StandardError="file:$out/service.log" \
     -p ExecStopPost="\"$self\" _cleanup $mode" \
     --setenv=PATH="$PATH" --setenv=TEST_HOST_PORT="$TEST_HOST_PORT" --setenv=APOLLO_HOST_STATE="$apollo_state" \
     --setenv=APP_USER_SOUND="${APP_USER_SOUND:-}" --setenv=APP_USER_X11="${APP_USER_X11:-}" \
-    --setenv=LUMEN_LOG="${LUMEN_LOG:-info}" "$self" _serve "$@"
+    "${runner_env[@]}" --setenv=LUMEN_LOG="${LUMEN_LOG:-info}" "$self" _serve "$@"
   for _ in $(seq 1 600); do
     if [ -e "$run/ready" ]; then
       say "lumen is open; look with: scripts/app-user.sh shot"

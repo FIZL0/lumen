@@ -15,6 +15,8 @@
 //! at its end can find the Host off, as it froze, restarted or crashed on that end, and its row stayed Offline once it
 //! was back. lumen now looks every [`LOOK_AGAIN_AFTER`] until that Host answers. No number of looks ends this: a
 //! computer can take minutes to start. A Host that answers the look at the Stream's end gets no more looks.
+//!
+//! The same looks follow a Wake (T161): the person woke the Host to use it, and it answers only once it has started.
 
 use std::time::Duration;
 
@@ -43,7 +45,7 @@ pub enum Next {
 pub struct LookAgain {
     after_this_look: bool,
     looks_left: u8,
-    /// The `uniqueid`s of the Hosts whose Stream ended and that have not answered since.
+    /// The `uniqueid`s of the Hosts whose Stream ended, or that were sent Wake, and that have not answered since.
     lost: Vec<String>,
     /// A wait for the next look runs: a look the person asks for meanwhile starts no second one.
     waiting: bool,
@@ -76,14 +78,15 @@ impl LookAgain {
         }
     }
 
-    /// What the Host list says to do after Wake was sent to the Host with this `uniqueid`: nothing when lumen looks for
-    /// it anyway.
-    pub fn after_wake(&self, unique_id: &str) -> &'static str {
-        if self.lost.iter().any(|l| l.eq_ignore_ascii_case(unique_id)) {
-            "It shows as on here once it has started."
-        } else {
-            "Tap Look again once it has started."
+    /// Wake was sent to the Host with this `uniqueid`: look until it answers. Says whether to start the wait for the
+    /// next look, or whether one runs already.
+    pub fn on_wake_sent(&mut self, unique_id: &str) -> Next {
+        self.stop_waiting_for(unique_id);
+        self.lost.push(unique_id.to_string());
+        if self.waiting {
+            return Next::Stop;
         }
+        self.wait_for_lost()
     }
 
     /// The Host with this `uniqueid` answered, or the person forgot it.
@@ -242,6 +245,34 @@ mod tests {
         // Pressed again, and still running when the wait ends: its end starts the next wait.
         assert_eq!(l.on_wait_ended(true, true), Next::Stop);
         assert_eq!(l.on_look_ended(true, false), Next::Later);
+    }
+
+    #[test]
+    fn a_woken_host_is_looked_for_until_it_answers() {
+        let mut l = LookAgain::new(false);
+        assert_eq!(l.on_look_ended(true, false), Next::Stop);
+        assert_eq!(l.on_wake_sent("ID-A"), Next::Later);
+        for _ in 0..100 {
+            assert_eq!(l.on_wait_ended(true, false), Next::Now);
+            assert_eq!(l.on_look_ended(true, false), Next::Later);
+        }
+        l.stop_waiting_for("id-a");
+        assert_eq!(l.on_wait_ended(true, false), Next::Now);
+        assert_eq!(l.on_look_ended(true, false), Next::Stop);
+    }
+
+    #[test]
+    fn wake_starts_no_second_wait() {
+        let mut l = LookAgain::new(false);
+        l.on_stream_end("ID-A", &AfterStream::End(None));
+        assert_eq!(l.on_look_ended(true, false), Next::Later);
+        assert_eq!(l.on_wake_sent("ID-A"), Next::Stop);
+        assert_eq!(l.on_wake_sent("ID-B"), Next::Stop);
+        // Answered once, neither is looked for again, however often Wake was pressed.
+        l.stop_waiting_for("ID-A");
+        l.stop_waiting_for("ID-B");
+        assert_eq!(l.on_wait_ended(true, false), Next::Now);
+        assert_eq!(l.on_look_ended(true, false), Next::Stop);
     }
 
     #[test]

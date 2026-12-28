@@ -142,8 +142,8 @@ enum UserEvent {
     Paired(Result<SavedHost, String>),
     /// The connect with this generation reached its Host, or did not.
     Connected(u64, Result<(Connected, App), hosts::ConnectError>),
-    /// Wake was sent to the Host with this name: how many packets went out, or why none did.
-    Woke(String, Result<usize, String>),
+    /// Wake was sent to the Host with this `uniqueid` and name: how many packets went out, or why none did.
+    Woke(String, String, Result<usize, String>),
     /// The app titles the Host with this `uniqueid` lists, for Host details' App row ([`app_list`]).
     Apps(String, Result<Vec<String>, String>),
     /// The phone's soft keyboard typed something (`about_to_wait` takes it).
