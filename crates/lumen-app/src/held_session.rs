@@ -58,9 +58,9 @@ impl HeldSession {
 
 /// The Host closed the connection of the first RTSP message without an answer.
 fn closed_unread(error: &RtspError) -> bool {
-    use std::io::ErrorKind::{BrokenPipe, ConnectionReset, UnexpectedEof};
+    use std::io::ErrorKind::{BrokenPipe, ConnectionAborted, ConnectionReset, UnexpectedEof};
     matches!(error, RtspError::Io { step: "OPTIONS", source }
-        if matches!(source.kind(), BrokenPipe | ConnectionReset | UnexpectedEof))
+        if matches!(source.kind(), BrokenPipe | ConnectionAborted | ConnectionReset | UnexpectedEof))
 }
 
 #[cfg(test)]
@@ -85,6 +85,16 @@ mod tests {
         let (mut held, now) = (HeldSession::default(), Instant::now());
         assert_eq!(held.after(&closed(), now), Some(Again::Resume));
         assert_eq!(held.after(&closed(), now), None);
+    }
+
+    /// Each system has its own error for it: Windows also gives `ConnectionAborted` (WSAECONNABORTED, 10053).
+    #[test]
+    fn every_way_to_say_closed_unread_is_resumed() {
+        use std::io::ErrorKind::{BrokenPipe, ConnectionAborted, ConnectionReset, UnexpectedEof};
+        for kind in [BrokenPipe, ConnectionAborted, ConnectionReset, UnexpectedEof] {
+            let error = RtspError::Io { step: "OPTIONS", source: kind.into() };
+            assert_eq!(HeldSession::default().after(&error, Instant::now()), Some(Again::Resume), "{kind:?}");
+        }
     }
 
     #[test]
