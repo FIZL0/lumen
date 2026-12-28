@@ -16,6 +16,8 @@ use crate::black_bars::BlackBars;
 
 /// How often the picture is looked at for the Host's black bars: a dark 4K picture takes a while to look through.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
+/// How many looks in a row must allow wider black bars before they are believed: two seconds of them.
+const GROW_AFTER: u32 = 20;
 
 /// Where the pointer is, what lumen drew over the picture, and what the window was last asked for.
 #[derive(Debug, Default)]
@@ -53,7 +55,7 @@ impl LocalCursor {
         }
         if self.looked.is_none_or(|t| now.duration_since(t) >= LOOK_EVERY) {
             self.looked = Some(now);
-            self.bars.see(frame);
+            self.bars.see_some(frame, GROW_AFTER);
         }
     }
 

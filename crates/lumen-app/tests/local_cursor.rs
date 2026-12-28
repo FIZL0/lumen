@@ -112,6 +112,22 @@ fn shows_over_the_hosts_black_bars() {
     assert_eq!(cursor.follow(false, Some(&full)), Some(true));
 }
 
+/// The Host's desktop takes another shape during the Stream (60 pictures a second): its new bars count within seconds.
+#[test]
+fn shows_over_black_bars_that_come_during_the_stream() {
+    let full = Placement { x: 0, width: 1920, ..PICTURE };
+    let start = Instant::now();
+    let mut cursor = at(100.0, 540.0);
+    cursor.see_frame(1, &host_picture(0), start);
+    assert_eq!(cursor.follow(false, Some(&full)), Some(false), "the desktop fills the picture");
+    let shown = (1..600).find(|n| {
+        cursor.see_frame(1, &host_picture(24), start + Duration::from_millis(n * 1000 / 60));
+        cursor.follow(false, Some(&full)) == Some(true)
+    });
+    let pictures = shown.expect("the new bars were never seen");
+    assert!((60..=60 * 5).contains(&pictures), "after {pictures} pictures");
+}
+
 /// Portrait mode on a Host that cannot turn its display: the picture is turned, and its bars with it.
 #[test]
 fn black_bars_turn_with_the_picture() {

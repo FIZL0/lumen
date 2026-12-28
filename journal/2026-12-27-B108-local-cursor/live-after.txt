@@ -16,6 +16,8 @@ pass: 12-input-grab-on-over-a-black-bar: local cursor hidden
 pass: 13-input-grab-off-again: local cursor shown
 pass: 14-over-the-stats: local cursor shown
 pass: 15-back-over-the-picture: local cursor hidden
+pass: 15b-host-stopped: local cursor shown
+pass: 15c-host-back: local cursor hidden
 pass: 16-stream-ended: local cursor shown
 Removed container lumen-test-host-b108.
 
@@ -37,5 +39,7 @@ pass: 12-input-grab-on-over-a-black-bar: local cursor hidden
 pass: 13-input-grab-off-again: local cursor shown
 pass: 14-over-the-stats: local cursor shown
 pass: 15-back-over-the-picture: local cursor hidden
+pass: 15b-host-stopped: local cursor shown
+pass: 15c-host-back: local cursor hidden
 pass: 16-stream-ended: local cursor shown
 Removed container lumen-test-host-b108.

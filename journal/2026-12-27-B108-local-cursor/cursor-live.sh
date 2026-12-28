@@ -101,6 +101,13 @@ feed vpointer "warp:16,16 wait:300"
 spot 14-over-the-stats 16 16 shown
 feed vpointer "warp:960,900 wait:300"
 spot 15-back-over-the-picture 960 900 hidden
+# The Host stops answering: the picture stands still until it is back.
+docker pause "$TEST_HOST_NAME" >/dev/null
+sleep 7
+spot 15b-host-stopped 960 900 shown
+docker unpause "$TEST_HOST_NAME" >/dev/null
+sleep 12
+spot 15c-host-back 960 900 hidden
 combo q
 sleep 3
 spot 16-stream-ended 960 900 shown
