@@ -251,8 +251,11 @@ impl LumenApp {
         self.redraw();
     }
 
-    /// The connect, or the Stream it was setting up, failed before the first picture.
+    /// The connect, or the Stream it was setting up, failed before the first picture. `why` goes to the log as well
+    /// as the alert, so it never holds a PIN, a certificate or a key.
     pub(super) fn connect_failed(&mut self, why: String) {
+        // scripts/network-drop-check.sh looks for these words.
+        tracing::warn!("the connect failed before the first picture: {why}");
         self.screen = Screen::Hosts;
         if let Some(connect) = &mut self.connect {
             connect.fail(why);
@@ -269,6 +272,7 @@ impl LumenApp {
             self.hosts_screen.message = Some(format!("Could not save settings: {e}"));
         }
         if self.connecting() {
+            tracing::warn!("the connect failed before the first picture: {}", hosts::FORGOT_US);
             self.screen = Screen::Hosts;
             if let Some(connect) = &mut self.connect {
                 connect.fail_forgotten();

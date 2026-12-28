@@ -15,7 +15,9 @@
 #        move     down for 6 s, back with another address on the same network: the Stream comes back
 #      After each one the Host's desktop gets a new colour, which must show in lumen's window: the picture is live.
 #
-# Exit status 0 when every step passed, 2 when the Test host crashed or hung (run it again), 1 otherwise. Screenshots and logs go to target/network-drop-check/.
+# Exit status 0 when every step passed, 2 when the Test host crashed, hung or did not answer the first connect (run
+# it again), 1 otherwise. Screenshots and logs go to target/network-drop-check/. When no first Stream starts, that
+# run's logs and a screenshot stay in a no-stream-DATE-TIME folder there, which later runs leave alone.
 # Not covered: a real network card and its driver, and other systems than Linux.
 #
 # Needs: what scripts/app-user.sh needs, and nsenter, ip, python3 (3.12 or later), ImageMagick (magick) and tesseract.
@@ -70,6 +72,29 @@ host_runs() {
     exit 2
   fi
 }
+# lumen's log line about a connect that failed (connect_failed in crates/lumen-app/src/shell/host_list.rs).
+connect_failure() { grep "the connect failed before the first picture" "$log"; }
+first_stream_or_failure() { more_than "the Stream started" 0 || connect_failure >/dev/null; }
+# No first Stream: keeps this run's logs and a screenshot, says why, and ends the run. A Host that did not answer
+# makes it void (exit status 2), like one that crashed.
+no_first_stream() {
+  local keep why
+  keep="$out/no-stream-$(date +%Y%m%d-%H%M%S)"
+  mkdir -p "$keep"
+  sleep 1 # lumen's alert
+  "$app" shot "$keep/screen.png" >/dev/null 2>&1 || true
+  docker logs "$host_container" >"$keep/host.log" 2>&1 || true
+  cp "$log" "$out/router.log" "$keep/"
+  why="$(connect_failure || true)"
+  echo "no first Stream: ${why:-lumen logged no reason}" >&2
+  echo "logs and a screenshot of this run: $keep" >&2
+  host_runs
+  if grep -qE "did not answer|timed out|did not accept the control connection" <<<"$why"; then
+    echo "VOID: the Test host did not answer; run this again" >&2
+    exit 2
+  fi
+  fail "no Stream"
+}
 # How many lines of lumen's log hold $1.
 count() { grep -c -- "$1" "$log" || true; }
 more_than() { [ "$(count "$1")" -gt "$2" ]; }
@@ -108,7 +133,8 @@ env -u DISPLAY XDG_RUNTIME_DIR="$run" WAYLAND_DISPLAY=wayland-1 XDG_CONFIG_HOME=
   nsenter -t "$first_pid" -U -n --preserve-credentials \
   "$root/target/release/lumen" connect "$router_ip:$TEST_HOST_PORT" >"$log" 2>&1 &
 lumen_pid=$!
-within 30 more_than "the Stream started" 0 || { host_runs; fail "no Stream (log: $log)"; }
+within 30 first_stream_or_failure || true
+more_than "the Stream started" 0 || no_first_stream
 sleep 3
 host_runs
 
