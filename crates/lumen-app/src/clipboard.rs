@@ -4,9 +4,10 @@
 //! When it syncs (as Artemis does): the window gaining focus (and the Stream starting) sends the local text to
 //! the Host, as the person may have copied something here; the window losing focus fetches the Host's text, as
 //! the person may have copied something there and is going to paste it here. A copy or cut key combo sent to the
-//! Host fetches too, a moment later, while the window still has focus: Wayland lets only the focused window set
-//! the clipboard, so there the fetch on focus loss comes too late. A text fetched too late is put here when the
-//! window gains focus again, unless the person copied something here meanwhile. No polling.
+//! Host fetches too, a moment later, while the window still has focus: Wayland's own clipboard lets only the
+//! focused window set it, so the fetch on focus loss comes too late for it. That text goes through the compositor's
+//! data-control protocol instead ([`Clipboard::set_text_unfocused`]). Where the compositor has none, it is put here
+//! when the window gains focus again, unless the person copied something here meanwhile. No polling.
 //!
 //! * [`ClipboardSync`] decides what to send and what to take, with no IO, so the tests drive it with a fake
 //!   [`Clipboard`]. It never echoes a text back to the side it came from, skips texts over [`MAX_SYNC_BYTES`],
@@ -14,7 +15,7 @@
 //! * Plain Sunshine has no Host clipboard: [`ClipboardMode::TypeOnly`] syncs nothing, and the Paste as typing
 //!   Key combo ([`paste_as_typing`]) types the local text as keystrokes instead (on Apollo too).
 //! * [`system_clipboard`]: the platform clipboard. Desktop goes through egui-winit's, which is arboard
-//!   (smithay-clipboard on Wayland); Android calls the `ClipboardManager` over JNI; iOS uses `UIPasteboard`.
+//!   (smithay-clipboard on Wayland, and wl-clipboard-rs while the window has no focus); Android calls the `ClipboardManager` over JNI; iOS uses `UIPasteboard`.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -65,6 +66,11 @@ pub trait Clipboard {
     fn text(&mut self) -> Option<String>;
     /// Puts `text` on the clipboard.
     fn set_text(&mut self, text: &str);
+    /// Puts `text` on the clipboard while the window has no focus. The same as [`Clipboard::set_text`], except on
+    /// Wayland.
+    fn set_text_unfocused(&mut self, text: &str) {
+        self.set_text(text);
+    }
 }
 
 /// Whether a Stream syncs the clipboard.
@@ -112,7 +118,7 @@ pub struct ClipboardSync {
     /// The local clipboard's text as last known: read when the window gained focus, or put there since.
     last_local: Option<String>,
     /// A Host text put on the local clipboard while the window had no focus, and not seen there since: Wayland
-    /// drops it. [`ClipboardSync::focus_gained`] puts it there again.
+    /// drops it where the compositor has no data-control protocol. [`ClipboardSync::focus_gained`] puts it there again.
     unplaced: Option<String>,
     /// The window has focus, as far as this was told.
     focused: bool,
@@ -194,8 +200,8 @@ impl ClipboardSync {
 
     /// `packet` went to the Host at `now`. When it presses a copy or cut key combo ([`is_copy_combo`]), fetch
     /// the Host's text [`COPY_FETCH_DELAY`] later, while this window still has the keyboard focus: on Wayland
-    /// only the focused window can set the clipboard, so the fetch when focus leaves lands too late there
-    /// (smithay-clipboard drops it). A held combo's key repeats ask once per [`COPY_FETCH_DELAY`].
+    /// without a data-control protocol only the focused window can set the clipboard, so the fetch when focus
+    /// leaves lands too late there (smithay-clipboard drops it). A held combo's key repeats ask once per [`COPY_FETCH_DELAY`].
     pub fn key_sent(&mut self, packet: &InputPacket, now: Instant) -> Option<HostRequest> {
         if !self.can_fetch() || !is_copy_combo(packet) {
             return None;
@@ -244,7 +250,11 @@ impl ClipboardSync {
             return;
         }
         if local.text().as_deref() != Some(text.as_str()) {
-            local.set_text(&text);
+            if self.focused {
+                local.set_text(&text);
+            } else {
+                local.set_text_unfocused(&text);
+            }
         }
         // Without focus, only reading the same text back tells that it landed: Wayland may let such a window read
         // the clipboard while it drops what that window sets.
@@ -412,6 +422,42 @@ impl Clipboard for EguiClipboard<'_> {
 
     fn set_text(&mut self, text: &str) {
         self.0.set_clipboard_text(text.to_string());
+    }
+
+    #[cfg(target_os = "linux")]
+    fn set_text_unfocused(&mut self, text: &str) {
+        if !wayland::set_text(text) {
+            self.set_text(text);
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod wayland {
+    //! The Wayland clipboard without focus: the compositor's data-control protocol (ext or wlr), over a connection
+    //! of its own. arboard uses the same crate, but falls back to X11 without saying so.
+
+    use wl_clipboard_rs::copy::{Error, MimeType, Options, Source};
+
+    /// Puts `text` on the clipboard. False when that is not possible: no Wayland, or a compositor without the
+    /// protocol. A thread serves the text to other apps until something else is copied.
+    pub fn set_text(text: &str) -> bool {
+        // On X11 a window without focus can set the clipboard itself.
+        if std::env::var_os("WAYLAND_DISPLAY").is_none() {
+            return false;
+        }
+        let source = Source::Bytes(text.as_bytes().into());
+        match Options::new().copy(source, MimeType::Text) {
+            Ok(()) => true,
+            Err(e @ Error::MissingProtocol { .. }) => {
+                tracing::debug!("the clipboard cannot be set without focus: {e}");
+                false
+            }
+            Err(e) => {
+                tracing::info!("could not set the Wayland clipboard without focus: {e}");
+                false
+            }
+        }
     }
 }
 

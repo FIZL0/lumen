@@ -195,11 +195,13 @@ fn a_sent_text_is_not_taken_back_from_the_host() {
 
 /// A local clipboard as on Wayland (B127): while the window has no focus it drops what is put on it, and it reads
 /// back with LF line ends (smithay-clipboard does both). Without focus it can still be read where the compositor
-/// has a data-control protocol (sway), and reads as nothing elsewhere.
+/// has a data-control protocol (sway), and reads as nothing elsewhere. With `sets_unfocused`, that protocol also
+/// takes what is put there without focus (B130).
 struct WaylandClipboard {
     text: Option<String>,
     focused: bool,
     reads_unfocused: bool,
+    sets_unfocused: bool,
 }
 
 impl Clipboard for WaylandClipboard {
@@ -210,6 +212,13 @@ impl Clipboard for WaylandClipboard {
 
     fn set_text(&mut self, text: &str) {
         if self.focused {
+            self.text = Some(text.into());
+        }
+    }
+
+    fn set_text_unfocused(&mut self, text: &str) {
+        assert!(!self.focused, "only for a window without focus");
+        if self.sets_unfocused {
             self.text = Some(text.into());
         }
     }
@@ -232,6 +241,7 @@ impl WaylandStream {
                 text: local.map(Into::into),
                 focused: false,
                 reads_unfocused,
+                sets_unfocused: false,
             },
             host: String::new(),
         };
@@ -281,6 +291,28 @@ fn a_host_text_wayland_dropped_is_put_here_on_return_not_overwritten() {
         s.leave();
         s.come_back();
         s.both_hold("B");
+    }
+}
+
+#[test]
+fn a_menu_copy_is_here_while_away_where_wayland_can_set_without_focus() {
+    // B130. Readable without focus or not (then it is not known to have landed).
+    for reads_unfocused in [true, false] {
+        for text in ["B", "one\r\ntwo"] {
+            let mut s = WaylandStream::start(Some("A"), reads_unfocused);
+            s.local.sets_unfocused = true;
+            s.host = text.into();
+            s.leave();
+            s.both_hold(text);
+            // Back in the window: nothing changes, and nothing goes back to the Host.
+            s.come_back();
+            s.both_hold(text);
+            // A text copied here while away still wins.
+            s.leave();
+            s.local.text = Some("C".into());
+            s.come_back();
+            s.both_hold("C");
+        }
     }
 }
 
