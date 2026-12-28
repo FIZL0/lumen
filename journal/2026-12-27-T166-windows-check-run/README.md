@@ -13,7 +13,7 @@ Outcome: the check has not passed yet. The first run on GitHub's real Windows, 2
 
 - `.github/workflows/ci.yml`: the step asks cargo for the test host's path (`--message-format json`) instead of guessing it.
 - `scripts/windows-package.ps1` (new): puts lumen.exe in one folder with the FFmpeg DLLs it needs, the Visual C++ runtime DLLs it names, and FFmpeg's licence. Then it starts `lumen.exe --help` there with only Windows on PATH.
-- The Windows check job uploads that folder as artifact `lumen-windows` before the check runs, so it is there even when the check fails. The check now runs that copy of lumen.exe.
+- The Windows check job uploads that folder as artifact `lumen-windows` after the check, also when the check fails. The spec review asked for this order: packaging first would have skipped the check whenever packaging failed.
 
 ## Checked here
 
