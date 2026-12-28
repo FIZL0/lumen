@@ -545,6 +545,17 @@ verified by T119 with `audio_tone_live` (see its section below). T129 (2026-12-2
 address: the Apollo ports were published there, and serverinfo answered from this desktop. T177 (2026-12-28) streamed from an iPhone 15 Pro over that LAN address: pairing and video worked. Not verified: sound over
 that address, and a tailnet address. See journal/2026-12-25-T129-apollo-lan-bind/README.md.
 
+Make the Virtual display driver not ready: this is how T93 got the Portrait notice (see journal/2026-12-21-T93-portrait-notice-apollo/README.md).
+In the VM over ssh, in PowerShell, disable the "SudoMaker Virtual Display Adapter" device and restart ApolloService. This VM's device is `ROOT\DISPLAY\0000`:
+
+```
+Stop-Service ApolloService
+Disable-PnpDevice -InstanceId 'ROOT\DISPLAY\0000' -Confirm:$false
+Start-Service ApolloService
+```
+
+Check it with serverinfo over HTTPS (port 27984) as a paired Client, with the Client's certificate and key, and `?uniqueid=` set to any id. `VirtualDisplayDriverReady` should say false after about 12 s. The Client needs action permissions, or Apollo always says true. Put it back with `Enable-PnpDevice` in place of `Disable-PnpDevice`, restart ApolloService, and check that it says true again. The device must be put back before `scripts/apollo-host/down.sh`.
+
 ## Optional: Apollo in the `windows-vm` container (verified for pairing, clipboard and a decoded Stream only)
 
 This is the same VM that now runs the Apollo test host. Set it up and use it with

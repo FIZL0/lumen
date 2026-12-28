@@ -106,6 +106,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Paste as typing arrives right on Windows (B44's Apollo part; T58).
 - Pair with Apollo's one-time PIN when the Host's first saved address is dead; lumen pairs over the second (B69; T58).
 - Turning the iPhone 15 Pro while streaming an app other than Desktop keeps the app open, with black bars and the line about the new shape (B110; passed on the phone, turned with WebDriverAgent, T177, 2026-12-28; journal/2026-12-28-T177-turn-phone-keeps-app/README.md).
+- Passed (T93, 2026-12-28): the Portrait notice in a live Stream from an Apollo Host whose Virtual display driver is not ready (the driver was disabled in the VM). The notice showed about 6 s once a Stream, and went at once when the Stream was turned wide. Four cases and a control passed (journal/2026-12-21-T93-portrait-notice-apollo/README.md).
 
 ## Mac (the MacBook Air, at the Mac with the screen unlocked)
 
