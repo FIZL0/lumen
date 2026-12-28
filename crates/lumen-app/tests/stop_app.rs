@@ -9,6 +9,7 @@ use lumen_app::config::{AppConfig, ChromaChoice, CodecChoice, ConfigStore};
 use lumen_app::frame_times::FrameTimes;
 use lumen_app::hosts;
 use lumen_app::lab::{HostKind, Lab, LabStore, NewHost};
+use lumen_app::launch_or_resume::HostApp;
 use lumen_app::session::{Session, SessionEvent, SessionSink, StreamRequest};
 use lumen_decode::CpuFrame;
 
@@ -104,7 +105,8 @@ async fn the_app_it_launched_is_closed() {
     let b = Bench::new();
     let (session, events) = b.stream(DESKTOP).await;
     started(&events).await;
-    assert_eq!(session.running_app(), Some(Some(DESKTOP)));
+    let desktop = HostApp { id: DESKTOP, uuid: Some("8E1C3E4A-1111-4222-8333-944455556666".into()) };
+    assert_eq!(session.running_app(), Some(Some(desktop)));
     session.stop_app(DESKTOP);
     ended(&events).await;
     assert_eq!(b.running(), None);
@@ -121,7 +123,9 @@ async fn another_app_that_ran_already_stays_open() {
 
     let (session, events) = b.stream(DESKTOP).await;
     started(&events).await;
-    assert_eq!(session.running_app(), Some(Some(OTHER)));
+    // With the UUID of the one that runs, not of the one asked for (B115).
+    let other = HostApp { id: OTHER, uuid: Some("0B9E0F5C-7777-4888-8999-AAAABBBBCCCC".into()) };
+    assert_eq!(session.running_app(), Some(Some(other)));
     session.stop_app(DESKTOP);
     ended(&events).await;
     assert_eq!(b.running(), Some(OTHER));

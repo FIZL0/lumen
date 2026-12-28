@@ -16,6 +16,7 @@ use crate::clipboard::{ClipboardMode, ClipboardSync};
 use crate::config::AppConfig;
 use crate::hosts::{self, Connected};
 use crate::keymap::HostKeyboard;
+use crate::launch_or_resume::HostApp;
 use crate::more_settings;
 use crate::permissions::Refused;
 use crate::portrait::{self, Strategy};
@@ -107,18 +108,18 @@ impl LumenApp {
             Some(session) => {
                 // Still setting up: a guess (the app that ran at connect time, else the one lumen launches), good
                 // enough for the notice. The session closes an app only when it knows which one runs.
-                let running = session
-                    .running_app()
-                    .unwrap_or_else(|| Some(s.connected.info.running_app().unwrap_or(s.app.id)));
+                let running = session.running_app().unwrap_or_else(|| {
+                    HostApp::running(&s.connected.info).or_else(|| Some(HostApp::from(&s.app)))
+                });
                 let change = SizeChange::choose(
                     s.connected.info.kind(),
                     self.config
                         .settings
                         .virtual_display_for(&s.connected.info.unique_id),
                     &s.app,
-                    running,
+                    running.as_ref(),
                 );
-                let line = change.notice(&s.app, running);
+                let line = change.notice(&s.app, running.as_ref().map(|r| r.id));
                 if s.shape_notice.update(line.as_deref()) {
                     tracing::info!("the Host's app stays open and keeps the Virtual display's shape");
                 }

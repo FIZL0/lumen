@@ -33,7 +33,7 @@ use crate::decode_feed::DecodeFeed;
 use crate::frame_times::{FrameTimes, InDecoder};
 use crate::host_stop;
 use crate::hosts::Connected;
-use crate::launch_or_resume;
+use crate::launch_or_resume::{self, HostApp};
 use crate::remote::is_remote;
 use crate::stats::{StatsCounter, StreamStats};
 
@@ -188,9 +188,9 @@ pub struct Session {
     running: RunningApp,
 }
 
-/// The id of the app that runs on the Host, set once the Host took the `/launch` or `/resume`; `None` in it when
-/// it is not known which one runs.
-type RunningApp = Arc<OnceLock<Option<u32>>>;
+/// The app that runs on the Host, set once the Host took the `/launch` or `/resume`; `None` in it when it is not
+/// known which one runs.
+type RunningApp = Arc<OnceLock<Option<HostApp>>>;
 
 impl Session {
     /// Starts a Stream on `runtime`.
@@ -209,10 +209,10 @@ impl Session {
         Session { commands, running }
     }
 
-    /// The app that runs on the Host for this Stream (its id, or `None` in it when that is not known); `None`
-    /// until the Host started or resumed it.
-    pub fn running_app(&self) -> Option<Option<u32>> {
-        self.running.get().copied()
+    /// The app that runs on the Host for this Stream (`None` in it when that is not known); `None` until the Host
+    /// started or resumed it.
+    pub fn running_app(&self) -> Option<Option<HostApp>> {
+        self.running.get().cloned()
     }
 
     /// Sends one input packet to the Host (dropped when the Stream is not up yet or has ended).
@@ -406,14 +406,16 @@ type Launched = (StreamSetup, AesKey, i32, VideoCodec, bool);
 
 async fn launch(
     request: &StreamRequest,
-    app_runs: Option<u32>,
+    app_runs: Option<HostApp>,
     started: &RunningApp,
 ) -> Result<Launched, String> {
     let Connected { client, info, ip } = &request.connected;
     let (key, key_id) = random_key();
     let launch = launch_request(request, key.clone(), key_id);
-    let (reply, running) = launch_or_resume::launch_or_resume(client, &launch, app_runs).await?;
-    let _ = started.set(running);
+    let running_id = app_runs.as_ref().map(|a| a.id);
+    let (reply, running) = launch_or_resume::launch_or_resume(client, &launch, running_id).await?;
+    // The app that ran already, else the one just launched.
+    let _ = started.set(running.map(|_| app_runs.unwrap_or_else(|| HostApp::from(&request.app))));
 
     let mut codec = choose_codec(request.codec, info.codec_mode_support);
     // Cleared when the Host listed 4:4:4 but refused to set it up: the next try asks for 4:2:0.
@@ -623,7 +625,7 @@ async fn run(
                 }
                 Some(Command::Stop { quit_app: q }) => { quit_app = q; break Ok(()); }
                 Some(Command::StopApp(id)) => {
-                    quit_app = started.get() == Some(&Some(id));
+                    quit_app = matches!(started.get(), Some(Some(app)) if app.id == id);
                     break Ok(());
                 }
                 None => break Ok(()),
