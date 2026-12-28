@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # T157 on the iPhone 15 Pro: which WebDriverAgent calls work for a pinch, a turn, hardware keys and the Home swipe.
-# Usage: bash phone.sh setup|connect|pointer|keys|home|unlock   (in that order; each keeps the phone's lock but unlock)
+# Usage: bash phone.sh setup|connect|keys|chord|pointer|home|home-quick|home-keyboard|unlock   (in that order; each keeps the phone's lock but unlock)
 # Needs lumen's signed IPA (scripts/iphone-check.sh build, sign), a Test host started by its host step with
 # TEST_HOST_RES=1280x1024 and xdotool installed in it, and IPHONE_ME, TEST_HOST_NAME, TEST_HOST_PORT, TEST_HOST_BIND
 # as scripts/iphone-check.sh. Pictures, for looking at: target/iphone-check/t157/.
@@ -71,6 +71,8 @@ packets() {
 case "$1" in
   connect)
     u wake
+    call /orientation '{"orientation":"PORTRAIT"}'
+    call /wda/apps/terminate "{\"bundleId\":\"$bundle\"}"  # else the last Stream goes on, zoomed
     launch_logged
     sleep 6
     xy="$(wait_word lumen-test-host)" || exit 1
@@ -86,7 +88,7 @@ case "$1" in
     call /orientation '{"orientation":"LANDSCAPE"}'
     sleep 6; look pointer-3-turned
     # The keyboard button, at the right end of the Keyboard toolbar (sideways pixels).
-    tap 2430 1060
+    tap 2313 1052
     sleep 4; look pointer-4-keyboard
     call /orientation '{"orientation":"PORTRAIT"}'
     sleep 6; look pointer-5-upright-keyboard
@@ -94,6 +96,21 @@ case "$1" in
   keys)
     key a 4; key Tab 43; key Esc 41; key Right 79; key Left 80; key Down 81; key Up 82; key Ctrl 224
     look keys
+    ;;
+  chord)
+    # Ctrl held 2 s by one call, C pressed by another meanwhile
+    since="$(date +%s.%N)"
+    call /wda/performIoHidEvent '{"page":7,"usage":224,"duration":2}' &
+    sleep 0.7
+    call /wda/performIoHidEvent '{"page":7,"usage":6,"duration":0.05}'
+    wait $!
+    sleep 1; packets "$since"
+    since="$(date +%s.%N)"
+    echo "key actions: $(call /actions '{"actions":[{"type":"key","id":"k","actions":[{"type":"keyDown","value":"\ue009"},{"type":"keyDown","value":"c"},{"type":"pause","duration":80},{"type":"keyUp","value":"c"},{"type":"keyUp","value":"\ue009"}]}]}')"
+    sleep 1; packets "$since"
+    since="$(date +%s.%N)"
+    echo "keyboardInput: $(call /wda/keyboardInput '{"keys":[{"key":"c","modifierFlags":4}]}')"
+    sleep 1; packets "$since"
     ;;
   home)
     for n in 1 2; do
@@ -103,5 +120,20 @@ case "$1" in
       wda http://127.0.0.1:8100/wda/activeAppInfo | tr -d '\n '; echo
       echo "mouse packets from this swipe: $(host_log "$since" | grep -c -E -- '--begin (absolute|relative) mouse move packet--')"
     done
+    ;;
+  home-quick)
+    # two swipes with nothing between them: the second should reach iOS
+    for _ in 1 2; do
+      call /wda/dragfromtoforduration '{"fromX":196,"fromY":851,"toX":196,"toY":450,"duration":0.1}'
+    done
+    sleep 1.5; look home-quick
+    wda http://127.0.0.1:8100/wda/activeAppInfo | tr -d '\n '; echo
+    ;;
+  home-keyboard)
+    tap 1113 2388
+    sleep 3; look home-keyboard-0
+    call /wda/dragfromtoforduration '{"fromX":196,"fromY":851,"toX":196,"toY":450,"duration":0.1}'
+    sleep 1.5; look home-keyboard-1
+    wda http://127.0.0.1:8100/wda/activeAppInfo | tr -d '\n '; echo
     ;;
 esac
