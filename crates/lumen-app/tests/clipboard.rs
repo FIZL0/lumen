@@ -193,16 +193,18 @@ fn a_sent_text_is_not_taken_back_from_the_host() {
     assert_eq!(sync.focus_gained(&mut local), None);
 }
 
-/// A local clipboard as on Wayland (B127): while the window has no focus it reads as nothing and drops what is
-/// put on it, and it reads back with LF line ends (smithay-clipboard does all three).
+/// A local clipboard as on Wayland (B127): while the window has no focus it drops what is put on it, and it reads
+/// back with LF line ends (smithay-clipboard does both). Without focus it can still be read where the compositor
+/// has a data-control protocol (sway), and reads as nothing elsewhere.
 struct WaylandClipboard {
     text: Option<String>,
     focused: bool,
+    reads_unfocused: bool,
 }
 
 impl Clipboard for WaylandClipboard {
     fn text(&mut self) -> Option<String> {
-        let text = self.text.as_ref().filter(|_| self.focused)?;
+        let text = self.text.as_ref().filter(|_| self.focused || self.reads_unfocused)?;
         Some(text.replace("\r\n", "\n"))
     }
 
@@ -223,12 +225,13 @@ struct WaylandStream {
 
 impl WaylandStream {
     /// Starts with `local` on this computer's clipboard, sent to the Host when there is any.
-    fn start(local: Option<&str>) -> Self {
+    fn start(local: Option<&str>, reads_unfocused: bool) -> Self {
         let mut stream = WaylandStream {
             sync: apollo(),
             local: WaylandClipboard {
                 text: local.map(Into::into),
                 focused: false,
+                reads_unfocused,
             },
             host: String::new(),
         };
@@ -266,39 +269,48 @@ impl WaylandStream {
 
 #[test]
 fn a_host_text_wayland_dropped_is_put_here_on_return_not_overwritten() {
-    let mut s = WaylandStream::start(Some("A"));
-    s.both_hold("A");
-    // Copied on the Host from a menu: no copy key combo.
-    s.host = "B".into();
-    s.leave();
-    s.come_back();
-    s.both_hold("B");
-    // And it stays so.
-    s.leave();
-    s.come_back();
-    s.both_hold("B");
+    for reads_unfocused in [true, false] {
+        let mut s = WaylandStream::start(Some("A"), reads_unfocused);
+        s.both_hold("A");
+        // Copied on the Host from a menu: no copy key combo.
+        s.host = "B".into();
+        s.leave();
+        s.come_back();
+        s.both_hold("B");
+        // And it stays so.
+        s.leave();
+        s.come_back();
+        s.both_hold("B");
+    }
 }
 
 #[test]
 fn a_text_copied_here_while_away_still_wins_on_wayland() {
-    let mut s = WaylandStream::start(Some("A"));
-    s.host = "B".into();
-    s.leave();
-    s.local.text = Some("C".into());
-    s.come_back();
-    s.both_hold("C");
-    // B is not brought back later, even with the first text copied here again.
-    s.leave();
-    s.local.text = Some("A".into());
-    s.come_back();
-    s.both_hold("A");
+    for reads_unfocused in [true, false] {
+        let mut s = WaylandStream::start(Some("A"), reads_unfocused);
+        s.host = "B".into();
+        s.leave();
+        s.local.text = Some("C".into());
+        s.come_back();
+        s.both_hold("C");
+        // B is not brought back later, even with the first text copied here again.
+        s.leave();
+        s.local.text = Some("A".into());
+        s.come_back();
+        s.both_hold("A");
+    }
 }
 
 #[test]
 fn a_menu_copy_after_a_key_combo_copy_is_kept_on_wayland() {
     // With and without a text here at the start, and with a Windows Host's line ends.
-    for start in [Some("A"), None] {
-        let mut s = WaylandStream::start(start);
+    for (start, reads_unfocused) in [
+        (Some("A"), true),
+        (Some("A"), false),
+        (None, true),
+        (None, false),
+    ] {
+        let mut s = WaylandStream::start(start, reads_unfocused);
         s.host = "one\r\ntwo".into();
         s.fetch();
         s.both_hold("one\r\ntwo");
@@ -311,7 +323,7 @@ fn a_menu_copy_after_a_key_combo_copy_is_kept_on_wayland() {
 
 #[test]
 fn a_host_text_with_crlf_is_not_sent_back() {
-    let mut s = WaylandStream::start(Some("A"));
+    let mut s = WaylandStream::start(Some("A"), true);
     s.host = "one\r\ntwo".into();
     s.leave();
     s.come_back();
