@@ -35,6 +35,26 @@ The T490 answered: i7-8565U, 16 GB RAM, KVM, Docker installed but stopped, ufw o
    docs and SETUP.md. The VM on the T490 is half-installed. The next `up.sh` starts the container again (a stopped
    container is restarted). If the install does not finish, run `down.sh --purge` and then `up.sh`.
 
-**Not verified**: Apollo's serverinfo on the tailnet (the brief's check), pairing with `pin.sh` plus `pair_live`,
-`tool.sh` saying free, `down.sh` without `--purge` followed by a fast restart, and the new OEM order with the
-OpenSSH MSI. The T490 went offline before any of these could run.
+**Not verified**: the brief's check (Apollo's serverinfo on the T490's tailnet address, port 47989) was not met, and
+will not be: that port there is the person's own Sunshine. Pairing with `pin.sh` plus `pair_live` was never run on
+the T490. On 2026-12-28 `tool.sh` ran and said "free (stopped)", and nothing more. The T490 items about `down.sh`
+without `--purge` and the new OEM order no longer apply, since the T490 set-up was removed on 2026-12-28. T116's
+equivalent check passed on 2026-12-24; it was not rerun on 2026-12-28.
+
+## Reopened (2026-12-28): replaced by T116
+
+The T490 was back on the tailnet, and its reachability check reopened this task. The person did not reopen it. The
+task is closed as replaced by T116.
+
+- The person replaced T46 with T116, which says "Replaces T46 (drop it)". T116 built the Apollo test host in this
+  desktop's windows-vm on 2026-12-24.
+- The Apollo test host works. It is registered as `[run.tools.apollo]`, and T177 used it on 2026-12-28.
+- The host stays on this desktop. Moving it back to the T490 would undo a working set-up that several checks use,
+  against the person's instruction.
+- The half-installed VM from the second `up.sh` was removed from the T490: the container `lumen-apollo-host`, its
+  dockurr/windows image, and `~/.local/share/lumen-apollo-host` (18 GB, no paired Clients). Docker was stopped again,
+  as it was found.
+- The T490's previous boot log ends at 23:31 on 2026-12-17, with systemd-sleep's "Performing sleep operation
+  'suspend'". So it was suspended, not crashed or too hot. `upowerd` asked for the suspend, which points to an almost
+  empty battery (inferred: no battery reading from that night was found). Plug the T490 in for long work.
+- Nothing in `scripts/apollo-host` or `runner.toml` changed.

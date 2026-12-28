@@ -450,7 +450,7 @@ starts, the script prints lumen's logged reason and keeps that run's logs and a 
 ## Apollo test host on this desktop
 
 The Apollo test host is Apollo 0.4.6 in this desktop's `windows-vm` container: dockurr/windows, Windows Server 2025
-evaluation, 4 GB RAM. The person lifted the ban on `windows-vm` for this (T116), because the T490 test bench is gone.
+evaluation, 4 GB RAM. The person lifted the ban on `windows-vm` for this (T116), because the T490 test bench was offline then. The host stays on this desktop.
 `scripts/apollo-host/up.sh` sets it up. The installer is pinned by sha256 in that script.
 
 Start and stop:

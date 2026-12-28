@@ -16,7 +16,7 @@ count is the T180 paragraph there); everything else is here, and a task that unl
 Three queued tasks will let agents run whole groups without a person:
 
 - T45 registers the iPhone 15 Pro rig, so agents can run the **iPhone** checks with `scripts/iphone-check.sh`.
-- The Apollo test host (T116, in this desktop's windows-vm, base port 27989) lets agents run the **Apollo** checks: take the shared tool with `--needs apollo`, start it with `scripts/apollo-host/up.sh` and stop it with `scripts/apollo-host/down.sh` (docs/test-host.md, "Apollo test host on this desktop"). The T490 plan (T46) is gone. Sound from it was heard in T119 (VB-CABLE is installed in the VM; about half the runs got no audio, which is B80). B80 is fixed, and T128 (2026-12-25) checked it with the app: five `scripts/app-user.sh start apollo` runs in a row each had picture and sound. T133 (2026-12-25) tone-checked the app's own sound in five more runs. T129 (2026-12-25) bound it to a LAN address: serverinfo answered there from this desktop, and `up.sh` without `APOLLO_HOST_BIND` went back to 127.0.0.1 only. Still not tried: a tailnet address (an iPhone over the LAN address worked, T177).
+- The Apollo test host (T116, in this desktop's windows-vm, base port 27989) lets agents run the **Apollo** checks: take the shared tool with `--needs apollo`, start it with `scripts/apollo-host/up.sh` and stop it with `scripts/apollo-host/down.sh` (docs/test-host.md, "Apollo test host on this desktop"). The T490 plan (T46) was replaced by T116, so the Apollo test host is on this desktop. Sound from it was heard in T119 (VB-CABLE is installed in the VM; about half the runs got no audio, which is B80). B80 is fixed, and T128 (2026-12-25) checked it with the app: five `scripts/app-user.sh start apollo` runs in a row each had picture and sound. T133 (2026-12-25) tone-checked the app's own sound in five more runs. T129 (2026-12-25) bound it to a LAN address: serverinfo answered there from this desktop, and `up.sh` without `APOLLO_HOST_BIND` went back to 127.0.0.1 only. Still not tried: a tailnet address (an iPhone over the LAN address worked, T177).
 - T47 records lumen's sound and checks it with a script, so the **Ears** checks need no listener.
 
 ## iPhone (the iPhone 15 Pro rig, docs/iphone.md)
@@ -174,8 +174,8 @@ covered**. Each line left here says why the rig could not finish it, or names th
 ## A Host with two or more Host displays
 
 - Switch Host displays during a Stream with the next_display Key combo, from a Foundation-Sunshine Host (F25).
-  Waits on T79 (after T46, the Windows VM on the T490): Foundation-Sunshine ships for Windows only, and the Docker
-  Test host cannot offer its display list. T79 gives that VM two displays and installs Foundation-Sunshine.
+  Waits on T79, which has no T46 VM to reuse (that VM was removed from the T490 on 2026-12-28), so it makes its own Windows VM on the T490: Foundation-Sunshine ships for Windows only, and the Docker
+  Test host cannot offer its display list. T79 gives its VM two displays and installs Foundation-Sunshine.
 
 ## A Host on the same LAN that sleeps with Wake-on-LAN on
 
