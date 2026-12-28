@@ -121,13 +121,16 @@ pub fn restart_needs_relaunch(host: HostKind, virtual_display: bool) -> bool {
 /// Apollo's stand-in Desktop entry, listed when its own app list cannot be read.
 const APOLLO_FALLBACK_DESKTOP: &str = "Desktop (fallback)";
 
+/// The UUID of Apollo's built-in "Virtual Display" app, the same on every Host.
+const APOLLO_VIRTUAL_DISPLAY_UUID: &str = "8902CB19-674A-403D-A587-41B092E900BA";
+
 /// How a Stream is set up again at a new size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SizeChange {
     /// `/resume` at the new size: the Host's display takes it.
     Resume,
-    /// `/cancel`, then `/launch`: Apollo makes a Virtual display of the new size. Only for Desktop, which has
-    /// nothing of its own to close.
+    /// `/cancel`, then `/launch`: Apollo makes a Virtual display of the new size. Only for Desktop (and
+    /// Apollo's built-in Virtual Display app), which has nothing of its own to close.
     Relaunch,
     /// `/resume`, and the Virtual display keeps its shape: `/cancel` would close the app and lose its unsaved
     /// work. The picture has black bars until the app is closed and opened again.
@@ -158,11 +161,13 @@ impl SizeChange {
 }
 
 /// Desktop, or what Apollo lists in its place: its fallback entry, or the placeholder a Client without the list
-/// permission sees.
+/// permission sees. Apollo's built-in Virtual Display app counts too: it runs no command. It is known by its UUID,
+/// as an app of the person's may have the same name.
 fn is_desktop(app: &App) -> bool {
     app.is_permission_denied()
         || app.title.eq_ignore_ascii_case("Desktop")
         || app.title == APOLLO_FALLBACK_DESKTOP
+        || app.uuid.as_deref().is_some_and(|u| u.eq_ignore_ascii_case(APOLLO_VIRTUAL_DISPLAY_UUID))
 }
 
 /// A bitrate for a Stream of this size and rate when the person left it on Auto: 20 Mbps for 1080p at 60 fps,

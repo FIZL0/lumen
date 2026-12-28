@@ -32,6 +32,28 @@ fn desktop_relaunches_for_the_new_size() {
     }
 }
 
+/// Apollo's built-in Virtual Display app runs no command, so there is nothing to lose (B113). It is known by its
+/// UUID: an app the person gave the same name may run something, and stays open.
+#[test]
+fn apollos_virtual_display_app_relaunches_like_desktop() {
+    for uuid in [
+        "8902CB19-674A-403D-A587-41B092E900BA",
+        "8902cb19-674a-403d-a587-41b092e900ba",
+    ] {
+        let mut built_in = app(9, "Virtual Display");
+        built_in.uuid = Some(uuid.into());
+        let change = on_apollo(&built_in, Some(9));
+        assert_eq!(change, SizeChange::Relaunch, "{uuid}");
+        assert_eq!(change.notice(&built_in, Some(9)), None);
+        assert_eq!(on_apollo(&built_in, Some(42)), SizeChange::KeepApp);
+    }
+
+    let mut same_name = app(10, "Virtual Display");
+    assert_eq!(on_apollo(&same_name, Some(10)), SizeChange::KeepApp);
+    same_name.uuid = Some("11111111-2222-3333-4444-555555555555".into());
+    assert_eq!(on_apollo(&same_name, Some(10)), SizeChange::KeepApp);
+}
+
 #[test]
 fn another_app_stays_open_and_the_line_says_how_to_get_the_shape() {
     let notepad = app(42, "Notepad");
