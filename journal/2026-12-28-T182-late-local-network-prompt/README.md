@@ -18,19 +18,15 @@ check failed with "Connect did not start a Stream", though Pairing had worked.
 ## Checked
 
 - `bash -n scripts/iphone-check.sh` passes.
+- 2026-12-28 11:26: `TEST_HOST_BIND=<LAN address> scripts/iphone-check.sh all` passed on a fresh install on the iPhone 15 Pro (69 pointer moves, 2 button events, the typed text came back whole). The prompt was not late in that run: `local_network_accept` accepted nothing in it.
+- So the helper was tried on its own afterwards: fresh install, launch, the early accept left out. The prompt was up 2 s after launch ("Allow "lumen" to find devices on local networks?"); `local_network_accept` accepted it (returned 0), and a second call found none (returned 1).
 
 ## Tried and failed
 
 - 2026-12-28 11:17: `scripts/iphone-check.sh all` ran on the iPhone 15 Pro. The Mac answered this time and built the app; it was signed and installed fresh. It stopped at Pairing with "the test host refused the PIN" ("No pairing request is waiting after 30s"): the phone's Tailscale was off (`tailscale status`: offline, last seen 3h ago) and the script's default address is this desktop's Tailscale address, so the request never reached the Test host. Not caused by this change, which comes later in the script and was not reached.
-- When the run ended it gave the phone back, and another project's session took it. Next: the LAN form, `TEST_HOST_BIND=<LAN address>`, once the phone is free.
-
-## State
-
-- No full run on the phone has passed yet. The last run stopped at Pairing, before the late-prompt code.
-- The iPhone is held by another project's session since the 11:17 run.
-- The Mac (`mba`) answered at 11:17 and built the app.
+- When the run ended it gave the phone back, and another project's session took it.
 
 ## Not verified
 
-- A full `scripts/iphone-check.sh` run on the iPhone 15 Pro. It waits for the phone to be free.
-- A prompt that really comes late.
+- A prompt that comes late by itself inside a full run. It cannot be made to come late on demand, so the helper was tried on its own instead.
+- The default Tailscale address (the phone's Tailscale was off).
