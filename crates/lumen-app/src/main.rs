@@ -44,7 +44,7 @@ fn main() -> ExitCode {
             println!(
                 "lumen {}\n\nusage: lumen\n       lumen --lab   (the UI lab: fake Hosts, phone and desktop layout)\n       {}",
                 env!("CARGO_PKG_VERSION"),
-                lumen_app::live_check::USAGE
+                lumen_app::live_check::USAGE.trim_start_matches("usage: ")
             );
             ExitCode::SUCCESS
         }
