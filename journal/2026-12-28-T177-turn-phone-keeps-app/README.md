@@ -22,6 +22,10 @@ Second try, 03:49:
 - `target/iphone-check/Lumen-signed.ipa` had been replaced at 03:43, not by this task (probably B120, in this worktree's shared `target/`). This branch's app was built again and kept as `target/iphone-check/t177/Lumen-signed-T177.ipa` (sha256 starts 7a6bba9b). Install that one.
 - Next time take the phone's lock first, and start Apollo only once it is held.
 
+Third try, 05:17 (worktree s1 now): another project's task (owl-F26c) had the phone's lock already, and still had it after a minute of tries.
+The kept app is in `/home/ryha/runs/lumen/s2/target/iphone-check/t177/`. windows-vm was running, up 7 minutes, not started by
+this task, still with the LAN ports: someone else may be using it, so it was left alone. Look who uses it before `down.sh`.
+
 ## Plan (steps 1 and 3 to 6 untried)
 
 1. Take the phone's lock: `phone_lock` from the sourced `scripts/iphone-check.sh`, with `IPHONE_ME=T177`.
