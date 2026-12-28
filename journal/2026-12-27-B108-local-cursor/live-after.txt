@@ -1,0 +1,41 @@
+Stream 1280x1024: the window is black beside the picture
+pass: 01-host-list: local cursor shown
+pass: 02-stream-pointer-not-moved: local cursor hidden
+pass: 03-over-the-hint: local cursor shown
+pass: 04-hint-gone-pointer-not-moved: local cursor hidden
+pass: 05-over-the-picture: local cursor hidden
+pass: the Host draws its own pointer into the picture (36 px)
+pass: 06-over-a-black-bar: local cursor shown
+pass: 07-over-the-cheat-sheet: local cursor shown
+pass: 08-cheat-sheet-gone: local cursor hidden
+pass: 09-input-grab-on: local cursor hidden
+pass: 10-input-grab-off-over-the-picture: local cursor hidden
+pass: 10b-moved-over-the-hosts-terminal: local cursor hidden
+pass: 11-input-grab-off-over-a-black-bar: local cursor shown
+pass: 12-input-grab-on-over-a-black-bar: local cursor hidden
+pass: 13-input-grab-off-again: local cursor shown
+pass: 14-over-the-stats: local cursor shown
+pass: 15-back-over-the-picture: local cursor hidden
+pass: 16-stream-ended: local cursor shown
+Removed container lumen-test-host-b108.
+
+Stream follow-window: the Host's black bars
+pass: 01-host-list: local cursor shown
+pass: 02-stream-pointer-not-moved: local cursor hidden
+pass: 03-over-the-hint: local cursor shown
+pass: 04-hint-gone-pointer-not-moved: local cursor hidden
+pass: 05-over-the-picture: local cursor hidden
+pass: the Host draws its own pointer into the picture (45 px)
+pass: 06-over-a-black-bar: local cursor shown
+pass: 07-over-the-cheat-sheet: local cursor shown
+pass: 08-cheat-sheet-gone: local cursor hidden
+pass: 09-input-grab-on: local cursor hidden
+pass: 10-input-grab-off-over-the-picture: local cursor hidden
+pass: 10b-moved-over-the-hosts-terminal: local cursor hidden
+pass: 11-input-grab-off-over-a-black-bar: local cursor shown
+pass: 12-input-grab-on-over-a-black-bar: local cursor hidden
+pass: 13-input-grab-off-again: local cursor shown
+pass: 14-over-the-stats: local cursor shown
+pass: 15-back-over-the-picture: local cursor hidden
+pass: 16-stream-ended: local cursor shown
+Removed container lumen-test-host-b108.

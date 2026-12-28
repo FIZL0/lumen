@@ -1,4 +1,5 @@
-//! Input grab: the pointer, raw mouse motion on X11 and the system keys.
+//! Input grab: the pointer, raw mouse motion on X11 and the system keys. The cursor hides with it in
+//! [`super::local_cursor`].
 
 use std::sync::Arc;
 
@@ -32,10 +33,8 @@ impl LumenApp {
                 if let Err(e) = grabbed {
                     tracing::warn!("cursor grab: {e}");
                 }
-                w.window.set_cursor_visible(false);
             } else {
                 let _ = w.window.set_cursor_grab(CursorGrabMode::None);
-                w.window.set_cursor_visible(true);
             }
         }
         self.set_system_grab(on);

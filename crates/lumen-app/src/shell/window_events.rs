@@ -11,6 +11,7 @@ use crate::portrait::PortraitChoice;
 
 impl LumenApp {
     pub(super) fn on_window_event(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) {
+        self.local_cursor.window_event(&event);
         match &event {
             WindowEvent::CloseRequested => {
                 if let Screen::Stream(s) = &self.screen

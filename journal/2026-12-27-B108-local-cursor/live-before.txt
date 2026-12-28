@@ -1,0 +1,41 @@
+Stream 1280x1024: the window is black beside the picture
+pass: 01-host-list: local cursor shown
+FAIL: 02-stream-pointer-not-moved: local cursor shown, want hidden
+pass: 03-over-the-hint: local cursor shown
+FAIL: 04-hint-gone-pointer-not-moved: local cursor shown, want hidden
+FAIL: 05-over-the-picture: local cursor shown, want hidden
+pass: the Host draws its own pointer into the picture (65 px)
+pass: 06-over-a-black-bar: local cursor shown
+pass: 07-over-the-cheat-sheet: local cursor shown
+FAIL: 08-cheat-sheet-gone: local cursor shown, want hidden
+pass: 09-input-grab-on: local cursor hidden
+FAIL: 10-input-grab-off-over-the-picture: local cursor shown, want hidden
+FAIL: 10b-moved-over-the-hosts-terminal: local cursor shown, want hidden
+pass: 11-input-grab-off-over-a-black-bar: local cursor shown
+pass: 12-input-grab-on-over-a-black-bar: local cursor hidden
+pass: 13-input-grab-off-again: local cursor shown
+pass: 14-over-the-stats: local cursor shown
+FAIL: 15-back-over-the-picture: local cursor shown, want hidden
+pass: 16-stream-ended: local cursor shown
+Removed container lumen-test-host-b108.
+
+Stream follow-window: the Host's black bars
+pass: 01-host-list: local cursor shown
+FAIL: 02-stream-pointer-not-moved: local cursor shown, want hidden
+pass: 03-over-the-hint: local cursor shown
+FAIL: 04-hint-gone-pointer-not-moved: local cursor shown, want hidden
+FAIL: 05-over-the-picture: local cursor shown, want hidden
+pass: the Host draws its own pointer into the picture (74 px)
+pass: 06-over-a-black-bar: local cursor shown
+pass: 07-over-the-cheat-sheet: local cursor shown
+FAIL: 08-cheat-sheet-gone: local cursor shown, want hidden
+pass: 09-input-grab-on: local cursor hidden
+FAIL: 10-input-grab-off-over-the-picture: local cursor shown, want hidden
+FAIL: 10b-moved-over-the-hosts-terminal: local cursor shown, want hidden
+pass: 11-input-grab-off-over-a-black-bar: local cursor shown
+pass: 12-input-grab-on-over-a-black-bar: local cursor hidden
+pass: 13-input-grab-off-again: local cursor shown
+pass: 14-over-the-stats: local cursor shown
+FAIL: 15-back-over-the-picture: local cursor shown, want hidden
+pass: 16-stream-ended: local cursor shown
+Removed container lumen-test-host-b108.
