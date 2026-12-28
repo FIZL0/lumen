@@ -47,13 +47,13 @@ connect = "Open the MacBook Air's lid, plug it in, unlock it and leave it alone 
 description = "The MacBook Air (M3, ssh mba, over Tailscale), driven over ssh with screencapture and posted key presses. Run the Mac group of docs/checks.md with scripts/mac-check.sh: it builds lumen there, streams from its own Test host, and checks that keys and Cmd+Tab reach the Host."
 
 # The Apollo test host: Apollo in this desktop's windows-vm (the person lifted the windows-vm ban for it, T116),
-# started by scripts/apollo-host/up.sh and stopped by down.sh. A task takes it with `--needs apollo`; when the
-# check says missing because the VM is stopped, the task runs up.sh itself, and down.sh when it is done.
-# Check: 0 free, 69 missing (line 1 = why).
+# started by scripts/apollo-host/up.sh and stopped by down.sh. A task takes it with `--needs apollo`. A stopped VM
+# counts as free: the task runs up.sh itself, and down.sh when it is done.
+# Check: 0 free (line 1 says when it is stopped), 69 missing (line 1 = why: never set up, no container, no answer).
 [run.tools.apollo]
 check = "scripts/apollo-host/tool.sh"
 label = "Apollo test host"
-connect = "Nothing to do: an agent starts it on this desktop with scripts/apollo-host/up.sh"
+connect = "Set up or restart the Apollo test host on this desktop: scripts/apollo-host/down.sh, then up.sh"
 description = "Apollo 0.4.6 in this desktop's windows-vm (Docker, dockurr/windows, Windows Server 2025), base port 27989 on 127.0.0.1 (the desktop's own Sunshine has 47989, the Test host 57989). Start with scripts/apollo-host/up.sh (10 s or so once installed), stop with down.sh after use, pair with scripts/apollo-host/pin.sh; address and login in ~/.local/share/lumen-apollo-host. How: docs/test-host.md, 'Apollo test host on this desktop'."
 
 # The app user: a task tagged `(app use)` uses the real app like a person would and files what it finds. lumen runs

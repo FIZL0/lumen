@@ -508,8 +508,11 @@ examples wait up to 10 s for the grant after a fresh Pairing and retry the launc
 (`clipboard_live`, `audio_tone_live`) work against it with `APOLLO_HOST_ADDR` and port 27989.
 
 Shared tool: `[run.tools.apollo]` in `runner.toml`. `scripts/apollo-host/tool.sh` exits 0 (free) when serverinfo
-answers, and 69 (missing) with the reason on its first line. A task takes it with `--needs apollo`, and may run
-`up.sh` itself when the check says the VM is stopped.
+answers, and also when the test host is set up but `windows-vm` is stopped: its first line is then
+`free (stopped: run scripts/apollo-host/up.sh)`. It exits 69 (missing), with the reason on its first line, when the
+test host was never set up, the `windows-vm` container is gone, or the container runs but Apollo does not answer.
+It only reads and never starts the VM. A task takes it with `--needs apollo`, runs `up.sh` itself, and `down.sh`
+when it is done.
 
 Limits:
 
