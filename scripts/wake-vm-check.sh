@@ -85,28 +85,22 @@ in_net() { nsenter -t "$first_pid" -U -n --preserve-credentials "$@"; }
 # The Host list on the screen, as in scripts/wake-check.sh.
 screen_text() {
   "$app" shot "$out/$1.png" >/dev/null
-  magick "$out/$1.png" -crop 640x480+640+0 +repage -colorspace gray -resize 300% "$out/read.png"
+  magick "$out/$1.png" -crop 680x300+220+44 +repage -colorspace gray -resize 300% "$out/read.png"
   tesseract "$out/read.png" - --psm 6 2>/dev/null
 }
 click() {
-  local y
-  "$app" shot "$out/click.png" >/dev/null
-  magick "$out/click.png" -crop 640x480+640+0 +repage -colorspace gray -resize 300% "$out/read.png"
-  y="$(tesseract "$out/read.png" - --psm 6 tsv 2>/dev/null |
-    awk -F'\t' 'last == "My" && $12 == "computers" { print int(($8 + $10 / 2) / 3); exit } { last = $12 }')"
-  [ -n "$y" ] || fail "the Host list does not show (picture: $out/click.png)"
+  screen_text click | grep -q "Paired" || fail "the Host list does not show (picture: $out/click.png)"
   case "$1" in
-    row) "$app" input "click:850,$((y + 46))" ;;
-    look-again) "$app" input "click:960,$((y + 282))" ;;
+    row) "$app" input doubleclick:100,82 ;;
+    look-again) "$app" input click:1868,1067 ;;
   esac
 }
 row_says() {
   local text
   text="$(screen_text "$2")"
-  grep -q "My computers" <<<"$text" || return 1
   case "$1" in
-    offline) grep -q "Offline" <<<"$text" ;;
-    online) grep -q "Added by address" <<<"$text" && ! grep -q "Offline" <<<"$text" ;;
+    offline) grep -q "Paired.*Offline" <<<"$text" ;;
+    online) grep -q "Paired.*Added by address" <<<"$text" ;;
   esac
 }
 

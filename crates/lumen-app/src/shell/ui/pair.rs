@@ -4,6 +4,8 @@
 
 use super::look;
 
+mod desktop;
+
 /// What the person did on the pairing sheet.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Action {
@@ -67,7 +69,11 @@ pub fn show(ui: &mut egui::Ui, host: &str, address: &str, pin: Pin<'_>) -> Actio
         action = Action::Cancel;
     }
     let id = egui::Id::unique("pair-sheet");
+    let mac = look::mac2012::fits(ui.ctx());
     let (inner, _outside) = look::sheet(ui, id, safe, |ui| {
+        if mac {
+            return desktop::sheet(ui, host, address, pin);
+        }
         let cancelled = look::sheet_bar(ui, &format!("Pair with {host}"));
         ui.add_space(12.0);
         let asked = match pin {
@@ -104,13 +110,7 @@ fn pin_or_form(
         action = one_time_pin_form(ui, &mut form);
     } else {
         // The boxes and the line keep their places when the PIN comes.
-        let line = if matches!(pin, Pin::Ready(_)) {
-            pin_boxes(ui, digits);
-            "Waiting for the computer…"
-        } else {
-            pin_skeleton(ui);
-            "Making a PIN…"
-        };
+        let line = boxes(ui, pin, digits);
         ui.add_space(8.0);
         waiting(ui, line);
         ui.add_space(8.0);
@@ -122,6 +122,17 @@ fn pin_or_form(
     }
     ui.data_mut(|d| d.insert_temp(id, form));
     action
+}
+
+/// The PIN's boxes, empty while lumen makes it; what lumen waits for goes under them.
+fn boxes(ui: &mut egui::Ui, pin: Pin<'_>, digits: &str) -> &'static str {
+    if matches!(pin, Pin::Ready(_)) {
+        pin_boxes(ui, digits);
+        "Waiting for the computer…"
+    } else {
+        pin_skeleton(ui);
+        "Making a PIN…"
+    }
 }
 
 /// The small spinner and what lumen waits for, in the middle of the sheet.
@@ -230,6 +241,9 @@ pub fn open_one_time_pin_form(ctx: &egui::Context, pin: &str) {
     });
 }
 
+const ONE_TIME_PIN_HELP: &str = "On Apollo's web page, open PIN, then OTP Pairing: type a passphrase and press \
+     Generate PIN. Type both here within 3 minutes.";
+
 /// The form for Apollo's one-time PIN, opened by "Use Apollo's one-time PIN".
 fn one_time_pin_form(ui: &mut egui::Ui, form: &mut OneTimePinForm) -> Option<Action> {
     /// A field in a table's row: the row is its box.
@@ -244,11 +258,7 @@ fn one_time_pin_form(ui: &mut egui::Ui, form: &mut OneTimePinForm) -> Option<Act
     ui.label(egui::RichText::new("Apollo's one-time PIN").font(bold));
     ui.add(
         egui::Label::new(
-            egui::RichText::new(
-                "On Apollo's web page, open PIN, then OTP Pairing: type a passphrase and press Generate PIN. \
-                 Type both here within 3 minutes.",
-            )
-            .color(ui.visuals().weak_text_color()),
+            egui::RichText::new(ONE_TIME_PIN_HELP).color(ui.visuals().weak_text_color()),
         )
         .wrap(),
     );
@@ -280,20 +290,24 @@ fn one_time_pin_form(ui: &mut egui::Ui, form: &mut OneTimePinForm) -> Option<Act
         ui.colored_label(ui.visuals().error_fg_color, error);
     }
     ui.add_space(8.0);
-    let mut action = None;
     if look::primary(ui, "Pair with the one-time PIN", true).clicked() {
-        match check_one_time_pin(form.pin.trim(), &form.passphrase) {
-            Ok(()) => {
-                action = Some(Action::UseOneTimePin {
-                    pin: form.pin.trim().to_string(),
-                    passphrase: std::mem::take(&mut form.passphrase),
-                });
-                *form = OneTimePinForm::default();
-            }
-            Err(e) => form.error = Some(e),
-        }
+        send(form)
+    } else {
+        None
     }
-    action
+}
+
+/// Sends what the form holds and empties it, or has it say what is wrong.
+fn send(form: &mut OneTimePinForm) -> Option<Action> {
+    if let Err(e) = check_one_time_pin(form.pin.trim(), &form.passphrase) {
+        form.error = Some(e);
+        return None;
+    }
+    let sent = std::mem::take(form);
+    Some(Action::UseOneTimePin {
+        pin: sent.pin.trim().to_string(),
+        passphrase: sent.passphrase,
+    })
 }
 
 #[cfg(test)]
@@ -417,6 +431,7 @@ mod tests {
 #[cfg(test)]
 mod shot {
     use super::{Action, Pin, open_one_time_pin_form, show};
+    use crate::config::Settings;
     use crate::shell::ui::hosts::HostsScreen;
     use crate::shell::ui::shots::{PHONE_INSETS, draw_as, gpu, shot_dir};
     use crate::snapshot::{is_blank, write_png};
@@ -446,7 +461,7 @@ mod shot {
                             open_one_time_pin_form(ui.ctx(), "4821");
                         }
                         let safe = ui.max_rect();
-                        behind.show_behind(ui, &[]);
+                        behind.show_behind(ui, &[], &Settings::default());
                         ui.scope_builder(egui::UiBuilder::new().max_rect(safe), |ui| {
                             let action = show(ui, "omarchy-desktop", "omarchy-desktop:57989", pin);
                             assert_eq!(action, Action::None);

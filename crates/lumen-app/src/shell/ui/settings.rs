@@ -1,6 +1,7 @@
 //! The Settings screen: every setting on a screen of its own, in groups (Display, Quality, Input, Sound and
 //! clipboard, Finding computers), opened from the gear on the Host list (docs/ux.md; concept K3, option B).
-//! A Host's own Virtual display choice lives in that Host's details sheet, not here.
+//! A Host's own Virtual display choice lives in that Host's details sheet, not here. In the desktop's look the same
+//! settings are panes beside the source list ([`desktop`]).
 
 use crate::config::{ChromaChoice, CodecChoice, Settings};
 use crate::frame_rate::FrameRateChoice;
@@ -10,6 +11,8 @@ use crate::resolution::ResolutionChoice;
 use crate::shell::phone_layout;
 
 use super::{host_combos, look, transition};
+
+pub mod desktop;
 
 /// What the person did on the Settings screen this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -21,6 +24,30 @@ pub struct SettingsOutcome {
 }
 
 const FIXED_SIZES: [(u32, u32); 4] = [(1280, 720), (1920, 1080), (2560, 1440), (3840, 2160)];
+const CODECS: [CodecChoice; 4] = [
+    CodecChoice::Auto,
+    CodecChoice::H264,
+    CodecChoice::Hevc,
+    CodecChoice::Av1,
+];
+const CHROMAS: [ChromaChoice; 2] = [ChromaChoice::Auto, ChromaChoice::Yuv420];
+/// The bitrate when Automatic bitrate is turned off, in kbps.
+const FIRST_BITRATE: u32 = 20_000;
+const CHROMA_NOTE: &str =
+    "4:4:4 keeps coloured text sharp when the Host and this device can; 4:2:0 needs less bitrate.";
+const CLIPBOARD_NOTE: &str =
+    "Clipboard sync keeps copied text the same here and on an Apollo Host; Sunshine has no clipboard.";
+
+/// Every Resolution choice.
+fn resolutions() -> Vec<ResolutionChoice> {
+    let fixed = FIXED_SIZES.map(|(width, height)| ResolutionChoice::Fixed { width, height });
+    std::iter::once(ResolutionChoice::FollowWindow).chain(fixed).collect()
+}
+
+/// Every Key combo prefix choice; None leaves it to the bindings file.
+fn prefixes() -> Vec<Option<PrefixChoice>> {
+    std::iter::once(None).chain(PrefixChoice::ALL.map(Some)).collect()
+}
 
 /// The words for a Resolution choice.
 fn resolution_text(r: ResolutionChoice) -> String {
@@ -82,11 +109,7 @@ impl ChoiceList {
     fn rows(self, g: &mut look::Group<'_>, s: &mut Settings) {
         match self {
             ChoiceList::Resolution => {
-                let mut all = vec![ResolutionChoice::FollowWindow];
-                all.extend(
-                    FIXED_SIZES.map(|(width, height)| ResolutionChoice::Fixed { width, height }),
-                );
-                check_rows(g, &mut s.resolution, &all, resolution_text);
+                check_rows(g, &mut s.resolution, &resolutions(), resolution_text);
             }
             ChoiceList::FrameRate => check_rows(
                 g,
@@ -98,9 +121,7 @@ impl ChoiceList {
                 c.label().to_string()
             }),
             ChoiceList::KeyComboPrefix => {
-                let mut all = vec![None];
-                all.extend(PrefixChoice::ALL.map(Some));
-                check_rows(g, &mut s.combo_prefix, &all, prefix_text);
+                check_rows(g, &mut s.combo_prefix, &prefixes(), prefix_text);
             }
         }
     }
@@ -350,32 +371,22 @@ fn groups(ui: &mut egui::Ui, s: &mut Settings) {
 
     look::section(ui, "Quality");
     look::group(ui, |g| {
-        let all = [
-            CodecChoice::Auto,
-            CodecChoice::H264,
-            CodecChoice::Hevc,
-            CodecChoice::Av1,
-        ];
-        segments_row(g, "Codec", &mut s.codec, &all.map(|c| (c, codec_text(c))));
-        let all = [ChromaChoice::Auto, ChromaChoice::Yuv420];
+        segments_row(g, "Codec", &mut s.codec, &CODECS.map(|c| (c, codec_text(c))));
         segments_row(
             g,
             "Colour",
             &mut s.chroma,
-            &all.map(|c| (c, chroma_text(c))),
+            &CHROMAS.map(|c| (c, chroma_text(c))),
         );
         let mut auto = s.bitrate_kbps == 0;
         if g.toggle("Automatic bitrate", &mut auto) {
-            s.bitrate_kbps = if auto { 0 } else { 20_000 };
+            s.bitrate_kbps = if auto { 0 } else { FIRST_BITRATE };
         }
         if !auto {
             g.custom(|ui| bitrate_slider(ui, &mut s.bitrate_kbps));
         }
     });
-    look::note(
-        ui,
-        "4:4:4 keeps coloured text sharp when the Host and this device can; 4:2:0 needs less bitrate.",
-    );
+    look::note(ui, CHROMA_NOTE);
 
     look::section(ui, "Input");
     look::group(ui, |g| {
@@ -397,10 +408,7 @@ fn groups(ui: &mut egui::Ui, s: &mut Settings) {
         g.toggle("Play sound", &mut s.audio);
         g.toggle("Clipboard sync", &mut s.clipboard_sync);
     });
-    look::note(
-        ui,
-        "Clipboard sync keeps copied text the same here and on an Apollo Host; Sunshine has no clipboard.",
-    );
+    look::note(ui, CLIPBOARD_NOTE);
 
     look::section(ui, "Finding computers");
     look::group(ui, |g| {
@@ -578,14 +586,11 @@ mod shot {
     fn settings_pictures() {
         let (gpu, dir) = (gpu(), shot_dir());
         let phone = egui::vec2(390.0, 844.0);
-        let desk = egui::vec2(1280.0, 800.0);
         let pages = [
             ("phone", phone, None),
             ("phone-whole", egui::vec2(390.0, 1420.0), None),
             ("phone-resolution", phone, Some(ChoiceList::Resolution)),
             ("phone-touch", phone, Some(ChoiceList::Touch)),
-            ("desktop", desk, None),
-            ("desktop-resolution", desk, Some(ChoiceList::Resolution)),
         ];
         for (theme_name, theme) in [("light", egui::Theme::Light), ("dark", egui::Theme::Dark)] {
             for (name, size, list) in pages {

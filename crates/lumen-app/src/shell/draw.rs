@@ -121,7 +121,7 @@ impl LumenApp {
             safe_area::inside(ui, |ui| match &self.screen {
                 // Under the alert of a failed connect.
                 Screen::Hosts if self.connect.is_some() => {
-                    self.hosts_screen.show_behind(ui, &self.rows);
+                    self.hosts_screen.show_behind(ui, &self.rows, &self.config.settings);
                 }
                 Screen::Hosts => {
                     action = self
@@ -136,7 +136,7 @@ impl LumenApp {
                     ..
                 } => {
                     // The pairing sheet slides over the Host list.
-                    self.hosts_screen.show_behind(ui, &self.rows);
+                    self.hosts_screen.show_behind(ui, &self.rows, &self.config.settings);
                     let pin = match pin {
                         None => ui::pair::Pin::OneTime,
                         Some(pin) if *pin_ready => ui::pair::Pin::Ready(pin),
@@ -144,8 +144,8 @@ impl LumenApp {
                     };
                     pair_action = ui::pair::show(ui, host, address, pin);
                 }
-                Screen::Connecting => self.hosts_screen.show_behind(ui, &self.rows),
-                Screen::Stream(_) if waiting => self.hosts_screen.show_behind(ui, &self.rows),
+                Screen::Connecting => self.hosts_screen.show_behind(ui, &self.rows, &self.config.settings),
+                Screen::Stream(_) if waiting => self.hosts_screen.show_behind(ui, &self.rows, &self.config.settings),
                 Screen::Stream(s) => {
                     let ctx = ui.ctx().clone();
                     overlay::stats::show(
@@ -215,7 +215,7 @@ impl LumenApp {
                     if streaming && cover > 0.0 {
                         ui.scope(|ui| {
                             ui.multiply_opacity(cover);
-                            self.hosts_screen.show_behind(ui, &self.rows);
+                            self.hosts_screen.show_behind(ui, &self.rows, &self.config.settings);
                         });
                     }
                     answer = connect.show(ui);

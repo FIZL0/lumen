@@ -3,13 +3,17 @@
 //! screen and its + the Add a computer sheet. While lumen searches, nothing moves: saved Hosts have a spinner where
 //! their dot goes, and Found nearby has skeleton rows as high as what takes their place. Tapping a row does what it offers (Connect, Pair or Wake); ⋯ or a long press opens
 //! its details: the addresses, its own Virtual display choice, Wake and Forget.
+//!
+//! That is the phone's screen, and a small window's. A computer's window has a source list instead ([`desktop`]).
 
 use crate::app_choice;
 use crate::config::Settings;
 use crate::hosts::{FORGOT_US, HostRow, WAKE_LAN_ONLY};
 
-use super::look::{self, Icon, Mark, motion};
+use super::look::{self, Icon, Mark, mac2012, motion};
 use super::{settings, transition};
+
+mod desktop;
 
 /// What the person asked for on the Host list.
 #[derive(Clone, Debug, PartialEq)]
@@ -45,6 +49,8 @@ enum Sheet {
     Add { focused: bool },
     /// One Host's details, by its row's key.
     Details(String),
+    /// Whether to forget the Host with this row key, asked in the desktop's look.
+    Forget(String),
 }
 
 /// State the screen keeps between frames.
@@ -63,6 +69,7 @@ pub struct HostsScreen {
     pub apps: std::collections::BTreeMap<String, Vec<String>>,
     /// The details sheet asked its Host for the app list since it opened.
     apps_asked: bool,
+    desktop: desktop::Desktop,
 }
 
 /// What the slide between the list and the Settings screen is kept under.
@@ -155,6 +162,9 @@ impl HostsScreen {
         rows: &[HostRow],
         settings: &mut Settings,
     ) -> Option<HostsAction> {
+        if mac2012::fits(ui.ctx()) {
+            return self.desktop(ui, rows, settings, true);
+        }
         let safe = ui.max_rect();
         let page = self.page;
         let mut action = transition::pages(
@@ -190,6 +200,8 @@ impl HostsScreen {
             None => None,
             Some(Sheet::Add { focused }) => self.add_sheet(ui, safe, focused),
             Some(Sheet::Details(key)) => self.details_sheet(ui, safe, rows, &key, settings),
+            // The window got smaller while it was up.
+            Some(Sheet::Forget(key)) => self.forget_sheet(ui, safe, rows, &key),
         };
         if sheet_action.is_some() {
             action = sheet_action;
@@ -198,8 +210,12 @@ impl HostsScreen {
     }
 
     /// The list alone, under the pairing sheet or while lumen connects. It takes no taps.
-    pub fn show_behind(&mut self, ui: &mut egui::Ui, rows: &[HostRow]) {
+    pub fn show_behind(&mut self, ui: &mut egui::Ui, rows: &[HostRow], settings: &Settings) {
         let id = pages_id();
+        if mac2012::fits(ui.ctx()) {
+            let _ = self.desktop(ui, rows, &mut settings.clone(), false);
+            return transition::shield(ui, id);
+        }
         transition::pages(
             ui,
             id,
@@ -368,11 +384,9 @@ impl HostsScreen {
         self.searching && !self.looked && !row.online
     }
 
-    /// One Host's row. Its tap does what [`row_tap`] says; ⋯, a long press or a right click opens its details.
-    fn host_row(&mut self, g: &mut look::Group<'_>, row: &HostRow) -> Option<HostsAction> {
-        let unknown = self.unknown(row);
-        let detail = row_detail(row, unknown);
-        let mark = if row.online && row.forgot_us {
+    /// What says at a glance whether a Host is on.
+    fn mark(&self, row: &HostRow) -> Mark {
+        if row.online && row.forgot_us {
             Mark::Dot(look::FORGOT_US)
         } else if row.online {
             Mark::Dot(look::ONLINE)
@@ -380,7 +394,14 @@ impl HostsScreen {
             Mark::Spinner
         } else {
             Mark::Dot(egui::Color32::GRAY)
-        };
+        }
+    }
+
+    /// One Host's row. Its tap does what [`row_tap`] says; ⋯, a long press or a right click opens its details.
+    fn host_row(&mut self, g: &mut look::Group<'_>, row: &HostRow) -> Option<HostsAction> {
+        let unknown = self.unknown(row);
+        let detail = row_detail(row, unknown);
+        let mark = self.mark(row);
         let tap = row_tap(row, unknown);
         let mut more = false;
         let response = g.marked_row(
@@ -618,22 +639,25 @@ fn app_host_ui(
     app_choice::set_app(s, &host.unique_id, own)
 }
 
+/// The words for a Host's `own` Virtual display choice.
+fn virtual_display_text(s: &Settings, own: Option<bool>) -> String {
+    match own {
+        None => format!("Default ({})", if s.virtual_display { "on" } else { "off" }),
+        Some(true) => "On".to_string(),
+        Some(false) => "Off".to_string(),
+    }
+}
+
 /// A paired Host's own Virtual display choice: Default (the Settings screen's switch), On or Off. True when it
 /// changed.
 fn virtual_display_host_ui(ui: &mut egui::Ui, s: &mut Settings, host: &HostRow) -> bool {
     let mut own = s.virtual_display_hosts.get(&host.unique_id).copied();
-    let default = format!("Default ({})", if s.virtual_display { "on" } else { "off" });
-    let text = match own {
-        None => default.clone(),
-        Some(true) => "On".to_string(),
-        Some(false) => "Off".to_string(),
-    };
     egui::ComboBox::from_id_salt(("virtual-display-host", &host.unique_id))
-        .selected_text(text)
+        .selected_text(virtual_display_text(s, own))
         .show_ui(ui, |ui| {
-            ui.selectable_value(&mut own, None, default);
-            ui.selectable_value(&mut own, Some(true), "On");
-            ui.selectable_value(&mut own, Some(false), "Off");
+            for choice in [None, Some(true), Some(false)] {
+                ui.selectable_value(&mut own, choice, virtual_display_text(s, choice));
+            }
         });
     if own != s.virtual_display_hosts.get(&host.unique_id).copied() {
         s.set_virtual_display_for(&host.unique_id, own);
@@ -644,6 +668,8 @@ fn virtual_display_host_ui(ui: &mut egui::Ui, s: &mut Settings, host: &HostRow) 
 
 #[cfg(test)]
 mod add_sheet_tests;
+#[cfg(test)]
+mod desktop_tests;
 
 #[cfg(test)]
 mod tests {

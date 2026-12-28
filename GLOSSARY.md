@@ -309,16 +309,16 @@ _In code_: lumen_proto::pair_otp, pair_otp, otp_auth, ui::pair::Action::UseOneTi
 _Avoid_: OTP, one-time password
 
 **Settings screen**:
-The screen with every setting, in groups (Display, Quality, Input, Sound and clipboard, Finding computers), opened with the gear on the Host list.
+The screen with every setting, in groups (Display, Quality, Input, Sound and clipboard, Finding computers), opened with the gear on the Host list. On a computer in a larger window, the same settings show in the pane beside the Source list instead, as Stream, Keys, Clipboard and Finding computers.
 _Said_: settings
 _On screen_: Settings
 _In code_: shell/ui/settings.rs, SettingsOutcome
 _Avoid_: preferences, options, More
 
 **Host details**:
-A sheet with one Host's addresses, how it was found, its own Virtual display choice, and Connect, Pair, Wake and Forget; opened with the dots on its row or a long press.
+A sheet with one Host's addresses, how it was found, its own Virtual display choice, and Connect, Pair, Wake and Forget; opened with the dots on its row or a long press. On a computer in a larger window, the same details show in the pane beside the Source list, with no sheet.
 _Said_: details
-_On screen_: the ⋯ button on a row
+_On screen_: the ⋯ button on a row (a phone or a small window)
 _In code_: Sheet::Details, details_sheet
 _Avoid_: info, properties
 
@@ -446,7 +446,7 @@ _Avoid_: glyph (in text for people), symbol, emoji
 **App choice**:
 The app of a Host's applist that a Connect to that Host starts; Desktop when none is chosen or the chosen one is gone
 _Said_: which app a Host streams
-_On screen_: App (Host details), Desktop (default)
+_On screen_: App (Host details on a phone or in a small window), Desktop (default); in the Source list's pane, Streams <app> with Use Desktop, when a choice is saved
 _In code_: app_choice, Settings::app_hosts, app_host_ui, HostsAction::ListApps
 _Avoid_: game, program, title
 
@@ -523,3 +523,10 @@ _Said_: the Host keeps the first try's session
 _On screen_: (none)
 _In code_: held_session, HeldSession
 _Avoid_: stale session, zombie session
+
+**Source list**:
+The column at the left of lumen's window on a computer, listing the Hosts (My computers, Found nearby) and the settings; what is chosen in it shows in the pane beside it.
+_Said_: source list
+_On screen_: MY COMPUTERS, FOUND NEARBY, SETTINGS
+_In code_: shell/ui/hosts/desktop.rs, look::mac2012
+_Avoid_: sidebar, navigation

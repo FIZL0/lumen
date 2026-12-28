@@ -9,7 +9,7 @@
 #      MAC address the Host gives, then ends the Stream.
 #   2. Puts a LAN in lumen's network namespace: a virtual Ethernet cable whose far end, in a namespace of its own, is
 #      the computer's network card, with the saved MAC and no IP address (scripts/wake-check/sleeping_nic.py).
-#   3. Wake: stops the Test host (asleep), presses Look again once so its row says Offline, and clicks the row. The
+#   3. Wake: stops the Test host (asleep), presses Look again once so its row says Offline, and double-clicks it. The
 #      card must get the magic packet from the LAN. Only then, and after BOOT_SECONDS, does the Test host start. The
 #      row must turn online with nothing pressed.
 #   4. Restart: Connects again, stops the Test host during the Stream and starts it after BOOT_SECONDS. The row must
@@ -51,21 +51,16 @@ check() { if [ "$1" = 1 ]; then echo "   pass: $2"; else echo "   FAIL: $2"; ok=
 # The text lumen shows, read from a screenshot kept as $1.png.
 screen_text() {
   "$app" shot "$out/$1.png" >/dev/null
-  magick "$out/$1.png" -crop 640x480+640+0 +repage -colorspace gray -resize 300% "$out/read.png"
+  # The pane beside the source list: the only Host's name, and under it "Paired" and how it is reached.
+  magick "$out/$1.png" -crop 680x300+220+44 +repage -colorspace gray -resize 300% "$out/read.png"
   tesseract "$out/read.png" - --psm 6 2>/dev/null
 }
-# Clicks the Host's row, or Look again below it. A message on top moves both down, so they are found from the
-# heading My computers above them.
+# Double-clicks the Host's row, the first in the source list, or clicks Look again at the right of the status bar.
 click() {
-  local y
-  "$app" shot "$out/click.png" >/dev/null
-  magick "$out/click.png" -crop 640x480+640+0 +repage -colorspace gray -resize 300% "$out/read.png"
-  y="$(tesseract "$out/read.png" - --psm 6 tsv 2>/dev/null |
-    awk -F'\t' 'last == "My" && $12 == "computers" { print int(($8 + $10 / 2) / 3); exit } { last = $12 }')"
-  [ -n "$y" ] || fail "the Host list does not show (picture: $out/click.png)"
+  screen_text click | grep -q "Paired" || fail "the Host list does not show (picture: $out/click.png)"
   case "$1" in
-    row) "$app" input "click:850,$((y + 46))" ;;
-    look-again) "$app" input "click:960,$((y + 282))" ;;
+    row) "$app" input doubleclick:100,82 ;;
+    look-again) "$app" input click:1868,1067 ;;
   esac
 }
 # Waits up to $2 seconds until the Host list says the Host is $1 (online or offline); screenshots go to $3.png.
@@ -73,12 +68,10 @@ row_turns() {
   local text end=$((SECONDS + $2))
   while [ "$SECONDS" -lt "$end" ]; do
     text="$(screen_text "$3")"
-    if grep -q "My computers" <<<"$text"; then
-      case "$1" in
-        offline) ! grep -q "Offline" <<<"$text" || return 0 ;;
-        online) ! grep -q "Added by address" <<<"$text" || return 0 ;;
-      esac
-    fi
+    case "$1" in
+      offline) ! grep -q "Paired.*Offline" <<<"$text" || return 0 ;;
+      online) ! grep -q "Paired.*Added by address" <<<"$text" || return 0 ;;
+    esac
     sleep 1
   done
   return 1
