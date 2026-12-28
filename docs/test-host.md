@@ -517,6 +517,12 @@ launches the moment its Pairing ends (`audio_tone_live`, `clipboard_live`) can b
 examples wait up to 10 s for the grant after a fresh Pairing and retry the launch. The other Apollo checks in this page
 (`clipboard_live`, `audio_tone_live`) work against it with `APOLLO_HOST_ADDR` and port 27989.
 
+One-time PIN, without a person: `scripts/apollo-host/otp.sh <passphrase> [device-name]` does what a person does in Apollo's
+web UI under PIN, OTP Pairing. It logs in to the web UI and POSTs `/api/otp`, then prints only the 4-digit PIN (the default
+device name is `lumen-live-check`). The PIN lasts 3 minutes, and a new one replaces it. Use a throwaway passphrase, since it
+is on the command line. A Client paired this way does not get every permission, because `pin.sh`'s grant does not run. Its
+Stream launch gets 403 until the permissions are set in Apollo's web UI. Unpair it afterwards with `scripts/apollo-host/unpair.sh <device-name>`.
+
 Shared tool: `[run.tools.apollo]` in `runner.toml`. `scripts/apollo-host/tool.sh` exits 0 (free) when serverinfo
 answers, and also when the test host is set up but `windows-vm` is stopped: its first line is then
 `free (stopped: run scripts/apollo-host/up.sh)`. It exits 69 (missing), with the reason on its first line, when the

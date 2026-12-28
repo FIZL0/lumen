@@ -160,8 +160,8 @@ Built:
 - Pairing with Apollo's one-time PIN when nobody sits at the Host (F46): the link "Nobody there? Use Apollo's
   one-time PIN" on the pairing sheet swaps the PIN and steps for a two-field form in a grouped table, with the
   passphrase and the one-time PIN (F55, F64c), and pairs over the same address (`pair_otp.rs` in
-  `crates/lumen-proto`, `shell/ui/pair.rs`). Checked against an Apollo-like mock Host only; not yet against a real
-  Apollo Host.
+  `crates/lumen-proto`, `shell/ui/pair.rs`). Checked against a real Apollo Host on the desktop
+  (T52); not yet from a phone.
 - Wake (F50, F55): an offline saved Host whose MAC address is saved shows a Wake pill on its row, and a Wake
   button in Host details, where the note "Wake works on a LAN only" is. lumen saves the MAC the first time it Connects to
   the paired Host (only the HTTPS serverinfo gives it; pairing reads plain HTTP, which hides it), in lumen.toml as
