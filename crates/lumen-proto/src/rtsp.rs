@@ -633,14 +633,33 @@ pub struct StreamSetup {
     pub announce_sdp: String,
 }
 
+/// Seals the Client's RTSP messages with one key. AES-GCM breaks when two different messages share a key and a
+/// sequence number, so whoever runs the handshake again with the same key keeps the same sealer: its numbers go on.
+#[derive(Debug)]
+pub struct RtspSealer {
+    key: AesKey,
+    /// The sequence number of the last message sealed.
+    last_seq: u32,
+}
+
+impl RtspSealer {
+    /// For a key that has sealed no RTSP message yet.
+    pub fn new(key: AesKey) -> Self {
+        RtspSealer { key, last_seq: 0 }
+    }
+
+    fn seal(&mut self, plain: &[u8]) -> Vec<u8> {
+        self.last_seq += 1;
+        seal_rtsp(&self.key, self.last_seq, Origin::Client, plain)
+    }
+}
+
 /// Runs RTSP requests against one Host, numbering them and sealing them when encrypted.
 struct RtspClient<'a> {
     addr: SocketAddr,
     url: &'a SessionUrl,
-    key: &'a AesKey,
+    sealer: &'a mut RtspSealer,
     cseq: u32,
-    /// Client sequence number for encrypted messages; runs across the whole handshake.
-    seal_seq: u32,
 }
 
 impl RtspClient<'_> {
@@ -673,8 +692,7 @@ impl RtspClient<'_> {
         }
         let mut wire = message.to_bytes();
         if self.url.encrypted {
-            self.seal_seq += 1;
-            wire = seal_rtsp(self.key, self.seal_seq, Origin::Client, &wire);
+            wire = self.sealer.seal(&wire);
         }
         let reply = tokio::time::timeout(REQUEST_TIMEOUT, self.exchange(step, &wire))
             .await
@@ -708,7 +726,7 @@ impl RtspClient<'_> {
             let mut frame = head.to_vec();
             frame.resize(ENCRYPTED_HEADER_LEN + len, 0);
             stream.read_exact(&mut frame[ENCRYPTED_HEADER_LEN..]).await.map_err(io)?;
-            let (_, plain) = open_rtsp(self.key, Origin::Host, &frame)?;
+            let (_, plain) = open_rtsp(&self.sealer.key, Origin::Host, &frame)?;
             Ok(plain)
         } else {
             read_plain_reply(&mut stream, step).await
@@ -751,16 +769,27 @@ fn ping_payload(reply: &RtspMessage) -> Option<[u8; 16]> {
 }
 
 /// Run the RTSP handshake (section 4.2) with the Host at `host` (the address the Client already uses for it;
-/// the port comes from `session_url`), sealing messages with `key` when the URL is `rtspenc://`.
+/// the port comes from `session_url`), sealing messages with `key` when the URL is `rtspenc://`. Only once per key:
+/// to ask again with the same one, use [`setup_stream_with`].
 pub async fn setup_stream(
     host: IpAddr,
     session_url: &str,
     key: &AesKey,
     config: &StreamConfig,
 ) -> Result<StreamSetup, RtspError> {
+    setup_stream_with(host, session_url, &mut RtspSealer::new(key.clone()), config).await
+}
+
+/// [`setup_stream`] for a Client that may ask the Host again with the same key: every try takes the same `sealer`.
+pub async fn setup_stream_with(
+    host: IpAddr,
+    session_url: &str,
+    sealer: &mut RtspSealer,
+    config: &StreamConfig,
+) -> Result<StreamSetup, RtspError> {
     config.validate()?;
     let url = SessionUrl::parse(session_url)?;
-    let mut client = RtspClient { addr: SocketAddr::new(host, url.port), url: &url, key, cseq: 0, seal_seq: 0 };
+    let mut client = RtspClient { addr: SocketAddr::new(host, url.port), url: &url, sealer, cseq: 0 };
 
     client.request("OPTIONS", "OPTIONS", &url.url, &[], &[]).await?;
     let describe = client
