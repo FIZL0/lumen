@@ -25,6 +25,8 @@ pub(super) struct Desktop {
     pub(super) chosen: Option<Place>,
     /// What is typed in Search computers.
     pub(super) search: String,
+    /// The arrow keys chose a row: the source list scrolls to it.
+    scroll: bool,
 }
 
 /// Where the four parts of the window are.
@@ -54,10 +56,10 @@ fn matches(row: &HostRow, search: &str) -> bool {
     has(row_name(row)) || row.addresses.iter().any(|a| has(a))
 }
 
-/// "3 computers, 1 found nearby".
+/// "3 computers, 1 found nearby". A saved address that does not answer is not found.
 fn count_text(rows: &[HostRow]) -> String {
     let mine = rows.iter().filter(|r| r.paired).count();
-    let nearby = rows.len() - mine;
+    let nearby = rows.iter().filter(|r| !r.paired && r.online).count();
     let computers = if mine == 1 { "computer" } else { "computers" };
     format!("{mine} {computers}, {nearby} found nearby")
 }
@@ -175,6 +177,8 @@ impl HostsScreen {
         let at = all.iter().position(|p| Some(p) == now.as_ref());
         let next = at.map_or(0, |at| at.saturating_add_signed(step).min(all.len() - 1));
         self.desktop.chosen = Some(all[next].clone());
+        self.desktop.scroll = true;
+        host_combos::set_open(ctx, None);
     }
 
     fn toolbar(&mut self, ui: &mut Ui, bar: Rect, row: Option<&HostRow>) -> Option<HostsAction> {
@@ -189,6 +193,7 @@ impl HostsScreen {
         }
         if mac::picture_button(&mut left, Picture::Kit(Icon::Gear), "Settings").clicked() {
             self.desktop.chosen = Some(Place::Settings(Section::Stream));
+            host_combos::set_open(ui.ctx(), None);
         }
         let wake = row.and_then(|r| row_tap(r, self.unknown(r)));
         let wake = wake.filter(|tap| matches!(tap, HostsAction::Wake(_)));
@@ -262,7 +267,11 @@ impl HostsScreen {
                 mac::side_head(ui, "SETTINGS");
                 for section in Section::ALL {
                     let chosen = place == Some(&Place::Settings(section));
-                    if mac::side_row(ui, None, section.title(), None, chosen).clicked() {
+                    let row = mac::side_row(ui, None, section.title(), None, chosen);
+                    if chosen && std::mem::take(&mut self.desktop.scroll) {
+                        row.scroll_to_me(None);
+                    }
+                    if row.clicked() {
                         self.desktop.chosen = Some(Place::Settings(section));
                         host_combos::set_open(ui.ctx(), None);
                     }
@@ -284,6 +293,9 @@ impl HostsScreen {
         let here = Place::Host(row_key(row));
         let chosen = place == Some(&here);
         let response = mac::side_row(ui, Some(self.mark(row)), row_name(row), badge, chosen);
+        if chosen && std::mem::take(&mut self.desktop.scroll) {
+            response.scroll_to_me(None);
+        }
         if response.clicked() || response.secondary_clicked() {
             self.desktop.chosen = Some(here);
         }
@@ -370,7 +382,7 @@ impl HostsScreen {
             ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
                 let label = tap_label(tap.as_ref());
                 ui.add_enabled_ui(tap.is_some(), |ui| {
-                    if mac::button_at_least(ui, label, Kind::Aqua, 96.0).clicked() {
+                    if mac::button_at_least(ui, label, Kind::Round, 96.0).clicked() {
                         action = tap.clone();
                     }
                 });

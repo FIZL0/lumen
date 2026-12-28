@@ -243,6 +243,27 @@ fn the_arrow_keys_go_through_the_source_list() {
         desk.key(egui::Key::ArrowUp);
     }
     assert_eq!(desk.chosen(), host("omarchy-desktop"));
+    // In a list longer than the window, the chosen row comes into view.
+    let many = (0..60).map(|i| HostRow {
+        name: format!("host-{i}"),
+        unique_id: format!("id-host-{i}"),
+        ..sample_rows()[0].clone()
+    });
+    desk.rows = many.collect();
+    for _ in 0..50 {
+        desk.key(egui::Key::ArrowDown);
+    }
+    desk.settle();
+    let at = desk.side("host-50");
+    assert!(at.y < WINDOW.y - mac2012::STATUS, "host-50 is at {at:?}");
+}
+
+#[test]
+fn a_saved_address_that_does_not_answer_is_not_counted_as_found() {
+    let mut rows = sample_rows();
+    rows[3].online = false;
+    let desk = Desk::new(rows);
+    assert_eq!(desk.all("3 computers, 0 found nearby").len(), 1);
 }
 
 #[test]

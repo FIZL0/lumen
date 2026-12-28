@@ -277,6 +277,8 @@ pub enum Kind {
     Plain,
     /// What the person most likely wants: blue.
     Aqua,
+    /// [`Kind::Aqua`] with round ends: the pane's Connect.
+    Round,
     /// It takes something away: red words.
     Danger,
 }
@@ -313,17 +315,18 @@ pub fn button_at_least(ui: &mut Ui, text: &str, kind: Kind, least: f32) -> Respo
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
     let held = response.is_pointer_button_down_on();
-    let aqua = kind == Kind::Aqua;
-    paint_button(ui, rect, 4.0, aqua, held);
+    let aqua = matches!(kind, Kind::Aqua | Kind::Round);
+    let radius = if kind == Kind::Round { CONTROL / 2.0 - 1.0 } else { 4.0 };
+    paint_button(ui, rect, radius, aqua, held);
     let p = palette(ui);
     let (colour, emboss) = match kind {
-        Kind::Aqua => (Color32::WHITE, ON_BLUE),
+        Kind::Aqua | Kind::Round => (Color32::WHITE, ON_BLUE),
         Kind::Danger => (p.danger, p.emboss),
         Kind::Plain => (p.text, p.emboss),
     };
     ios5::embossed(ui.painter(), rect.center(), galley, colour, emboss);
     if response.has_focus() {
-        focus_ring(ui, rect, 4.0);
+        focus_ring(ui, rect, radius);
     }
     response
 }
