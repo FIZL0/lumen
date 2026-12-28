@@ -228,13 +228,25 @@ jobs:
           "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "$dir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
       - run: cargo build --release --locked -p lumen-app --bin lumen
+      # lumen.exe to try on a Windows computer, as the "lumen-windows" artifact: unzip it and open lumen.exe.
+      - name: Put lumen.exe in a folder with its DLLs
+        shell: pwsh
+        run: scripts\windows-package.ps1 target\release\lumen.exe $env:FFMPEG_DIR "$env:RUNNER_TEMP\lumen-windows"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lumen-windows
+          path: ${{ runner.temp }}/lumen-windows
+          if-no-files-found: error
       - run: cargo test --release --locked -p lumen-app --test windows_check_host --no-run
       - name: Check it
         shell: pwsh
         timeout-minutes: 8
         run: |
-          $test = Get-ChildItem target\release\deps\windows_check_host-*.exe | Select-Object -First 1
-          & scripts\windows-check.ps1 target\release\lumen.exe $test.FullName "$env:RUNNER_TEMP\windows-check"
+          # Cargo says where the test is: the folder depends on the Rust version.
+          $test = cargo test --release --locked -p lumen-app --test windows_check_host --no-run --message-format json |
+            ConvertFrom-Json | Where-Object { $_.executable -and $_.target.name -eq "windows_check_host" }
+          if (-not $test) { throw "cargo named no windows_check_host" }
+          & scripts\windows-check.ps1 "$env:RUNNER_TEMP\lumen-windows\lumen.exe" $test.executable "$env:RUNNER_TEMP\windows-check"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
