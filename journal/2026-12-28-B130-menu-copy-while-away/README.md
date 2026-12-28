@@ -53,7 +53,13 @@ In `crates/lumen-app/src/clipboard.rs`:
   with the crate wl-clipboard-rs, on a connection of its own. A thread serves the text until something else is
   copied.
 - When that fails (no such protocol), it falls back to the old path, so B127's put-on-return still applies.
-- X11, Windows, macOS, iOS and Android: unchanged.
+- X11, Windows, macOS, iOS and Android set the clipboard as before.
+- A text copied here after focus left and before the Host's reply is kept, on every system, and goes to the Host on
+  return. Not when the Host refuses texts from this Client: then the Host's text is put here, as before.
+
+The spec review found the last point (the first version replaced such a text on Wayland, where the late set used to be
+dropped), and that reading back right after the set could be too early. Now a set that data-control took counts as
+landed, without reading back. The live checks were run again after both changes.
 
 Decision: wl-clipboard-rs directly, not arboard as the task suggested. It is the crate that arboard's Wayland backend
 is built on, and it was already in Cargo.lock; only lumen-app's dependency line is new. arboard silently falls back
@@ -61,15 +67,15 @@ to X11 when the protocol is missing, and lumen could not tell.
 
 ## After the fix
 
-`live.sh`, with the fix:
+`live.sh`, on the final version:
 
 ```
-A sent: Host="A from here 9710" here="A from here 9710"
-B copied on the Host: Host="B from the Host 16195" here="A from here 9710"
-left the window: Host="B from the Host 16195" here="B from the Host 16195"
-came back: Host="B from the Host 16195" here="B from the Host 16195"
-left again: Host="B from the Host 16195" here="B from the Host 16195"
-came back again: Host="B from the Host 16195" here="B from the Host 16195"
+A sent: Host="A from here 6689" here="A from here 6689"
+B copied on the Host: Host="B from the Host 16995" here="A from here 6689"
+left the window: Host="B from the Host 16995" here="B from the Host 16995"
+came back: Host="B from the Host 16995" here="B from the Host 16995"
+left again: Host="B from the Host 16995" here="B from the Host 16995"
+came back again: Host="B from the Host 16995" here="B from the Host 16995"
 ```
 
 It also passes with the two-line CRLF text
@@ -78,7 +84,9 @@ It also passes with the two-line CRLF text
 `repeat.sh` (B127's script): 20 of 20 rounds right.
 
 Offline: the new test `a_menu_copy_is_here_while_away_where_wayland_can_set_without_focus` in
-`crates/lumen-app/tests/clipboard.rs`: 35 passed in that file. `scripts/check-targets.sh` (Linux, iOS, Android,
+`crates/lumen-app/tests/clipboard.rs`, and
+`a_text_copied_here_before_the_late_reply_is_kept` and `a_host_text_still_lands_where_the_host_takes_none_from_here`:
+37 passed in that file. `scripts/check-targets.sh` (Linux, iOS, Android,
 Windows and macOS cross-checks) passed.
 
 ## Known limits
@@ -92,7 +100,8 @@ Windows and macOS cross-checks) passed.
 - KDE (KWin): filed already as T186, which waits for B130.
 - A compositor without the data-control protocol, live: GNOME is not installed here, and no such compositor is on
   this machine. Only the offline tests cover that fallback.
-- X11, Windows, macOS, iOS and Android, live: their path is unchanged.
+- X11, Windows, macOS, iOS and Android, live: the set is unchanged there; keeping a text copied
+  here before the late reply is covered offline only.
 
 ## Put back
 

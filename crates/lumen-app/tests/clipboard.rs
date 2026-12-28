@@ -216,11 +216,12 @@ impl Clipboard for WaylandClipboard {
         }
     }
 
-    fn set_text_unfocused(&mut self, text: &str) {
+    fn set_text_unfocused(&mut self, text: &str) -> bool {
         assert!(!self.focused, "only for a window without focus");
         if self.sets_unfocused {
             self.text = Some(text.into());
         }
+        self.sets_unfocused
     }
 }
 
@@ -296,7 +297,7 @@ fn a_host_text_wayland_dropped_is_put_here_on_return_not_overwritten() {
 
 #[test]
 fn a_menu_copy_is_here_while_away_where_wayland_can_set_without_focus() {
-    // B130. Readable without focus or not (then it is not known to have landed).
+    // B130. Readable without focus or not.
     for reads_unfocused in [true, false] {
         for text in ["B", "one\r\ntwo"] {
             let mut s = WaylandStream::start(Some("A"), reads_unfocused);
@@ -312,8 +313,42 @@ fn a_menu_copy_is_here_while_away_where_wayland_can_set_without_focus() {
             s.local.text = Some("C".into());
             s.come_back();
             s.both_hold("C");
+            // So does the old text, copied here again after the Host's landed.
+            s.host = text.into();
+            s.leave();
+            s.both_hold(text);
+            s.local.text = Some("C".into());
+            s.come_back();
+            s.both_hold("C");
         }
     }
+}
+
+#[test]
+fn a_text_copied_here_before_the_late_reply_is_kept() {
+    let mut s = WaylandStream::start(Some("A"), true);
+    s.local.sets_unfocused = true;
+    s.host = "B".into();
+    s.local.focused = false;
+    assert_eq!(s.sync.focus_lost(), Some(HostRequest::Fetch));
+    s.local.text = Some("C".into());
+    s.fetch();
+    assert_eq!(s.local.text.as_deref(), Some("C"));
+    s.come_back();
+    s.both_hold("C");
+}
+
+#[test]
+fn a_host_text_still_lands_where_the_host_takes_none_from_here() {
+    let mut sync = apollo();
+    let mut local = FakeClipboard::with("A");
+    sync.focus_gained(&mut local);
+    sync.sent("A".into(), Err(refused(ClipboardRefusal::NoPermission)));
+    sync.focus_lost();
+    // Copied here on an earlier visit elsewhere: it never goes to the Host, so it does not hold the Host's back.
+    local.text = Some("C".into());
+    sync.fetched(Ok("B".into()), &mut local);
+    assert_eq!(local.text.as_deref(), Some("B"));
 }
 
 #[test]

@@ -67,9 +67,10 @@ pub trait Clipboard {
     /// Puts `text` on the clipboard.
     fn set_text(&mut self, text: &str);
     /// Puts `text` on the clipboard while the window has no focus. The same as [`Clipboard::set_text`], except on
-    /// Wayland.
-    fn set_text_unfocused(&mut self, text: &str) {
+    /// Wayland. True when the text is known to be there; false when only reading it back can tell.
+    fn set_text_unfocused(&mut self, text: &str) -> bool {
         self.set_text(text);
+        false
     }
 }
 
@@ -249,16 +250,28 @@ impl ClipboardSync {
             tracing::info!(bytes = text.len(), "Host clipboard text too long to take");
             return;
         }
-        if local.text().as_deref() != Some(text.as_str()) {
+        let here = local.text();
+        // Copied here after the window lost focus and before this reply: keep it. It goes to the Host on return.
+        if !self.focused
+            && self.can_send()
+            && let (Some(here), Some(known)) = (&here, &self.last_local)
+            && !same_text(Some(known), here)
+            && !same_text(Some(&text), here)
+        {
+            self.unplaced = None;
+            return;
+        }
+        let mut landed = self.focused;
+        if here.as_deref() != Some(text.as_str()) {
             if self.focused {
                 local.set_text(&text);
             } else {
-                local.set_text_unfocused(&text);
+                landed = local.set_text_unfocused(&text);
             }
         }
-        // Without focus, only reading the same text back tells that it landed: Wayland may let such a window read
+        // Without focus, reading the same text back also tells that it landed: Wayland may let such a window read
         // the clipboard while it drops what that window sets.
-        if self.focused || same_text(local.text().as_deref(), &text) {
+        if landed || same_text(local.text().as_deref(), &text) {
             self.last_local = Some(text.clone());
             self.unplaced = None;
         } else {
@@ -425,10 +438,12 @@ impl Clipboard for EguiClipboard<'_> {
     }
 
     #[cfg(target_os = "linux")]
-    fn set_text_unfocused(&mut self, text: &str) {
-        if !wayland::set_text(text) {
+    fn set_text_unfocused(&mut self, text: &str) -> bool {
+        let landed = wayland::set_text(text);
+        if !landed {
             self.set_text(text);
         }
+        landed
     }
 }
 
