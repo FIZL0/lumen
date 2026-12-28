@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, OnceLock, mpsc as std_mpsc};
 use std::time::{Duration, Instant};
 
 use lumen_crypto::AesKey;
-use lumen_decode::{Acceleration, Codec, CpuFrame, DecoderConfig};
+use lumen_decode::{Acceleration, Codec, CpuFrame, DecodeError, DecoderConfig, VideoDecoder};
 use lumen_proto::audio::{AudioDepacketizer, AudioEvent, AudioKey};
 use lumen_proto::control::{ControlConfig, ControlEvent, ControlStream, TerminationReason};
 use lumen_proto::displays::HostDisplay;
@@ -68,6 +68,21 @@ pub const DECODER_TAKES_444: &[VideoCodec] = if cfg!(any(target_os = "macos", ta
 
 /// Encoded frames waiting for the decoder; more than this and the decoder is behind.
 const DECODE_QUEUE: usize = 4;
+
+/// The codecs whose 4:4:4 this device's decoder refused. Clones share it, so a Stream started again (a new window
+/// size, a dropped network) asks for 4:2:0 at once.
+#[derive(Clone, Debug, Default)]
+pub struct Refused444(Arc<Mutex<Vec<VideoCodec>>>);
+
+impl Refused444 {
+    fn remember(&self, codec: VideoCodec) {
+        self.0.lock().unwrap().push(codec);
+    }
+
+    fn has(&self, codec: VideoCodec) -> bool {
+        self.0.lock().unwrap().contains(&codec)
+    }
+}
 
 /// What to stream and how.
 #[derive(Clone)]
@@ -202,6 +217,10 @@ pub struct Session {
 /// known which one runs.
 type RunningApp = Arc<OnceLock<Option<HostApp>>>;
 
+/// Makes the decoder of a Stream: [`lumen_decode::open`], or a fake one in tests.
+pub type OpenDecoder =
+    Arc<dyn Fn(DecoderConfig) -> Result<Box<dyn VideoDecoder>, DecodeError> + Send + Sync>;
+
 impl Session {
     /// Starts a Stream on `runtime`.
     pub fn start(
@@ -209,11 +228,21 @@ impl Session {
         request: StreamRequest,
         sink: Arc<dyn SessionSink>,
     ) -> Session {
+        Self::start_with_decoder(runtime, request, sink, Arc::new(lumen_decode::open))
+    }
+
+    /// [`Session::start`], with the decoders `open_decoder` makes.
+    pub fn start_with_decoder(
+        runtime: &tokio::runtime::Handle,
+        request: StreamRequest,
+        sink: Arc<dyn SessionSink>,
+        open_decoder: OpenDecoder,
+    ) -> Session {
         let (commands, rx) = mpsc::unbounded_channel();
         let running = RunningApp::default();
         let started = running.clone();
         runtime.spawn(async move {
-            let end = run(request, sink.clone(), rx, started).await;
+            let end = run_with_fallback(request, sink.clone(), rx, started, open_decoder).await;
             sink.event(end.unwrap_or_else(|why| SessionEvent::Ended(Err(why))));
         });
         Session { commands, running }
@@ -408,7 +437,8 @@ pub fn stream_config(
     config.encrypt_media = true;
     config.remote = is_remote(request.connected.ip);
     let support = request.connected.info.codec_mode_support;
-    config.yuv444 = choose_yuv444(chroma, codec, support, DECODER_TAKES_444);
+    config.yuv444 = choose_yuv444(chroma, codec, support, DECODER_TAKES_444)
+        && !request.connected.refused_444.has(codec);
     config
 }
 
@@ -421,7 +451,7 @@ async fn launch(
     app_runs: Option<HostApp>,
     started: &RunningApp,
 ) -> Result<Launched, String> {
-    let Connected { client, info, ip } = &request.connected;
+    let Connected { client, info, ip, .. } = &request.connected;
     let (key, key_id) = random_key();
     let launch = launch_request(request, key.clone(), key_id);
     let running_id = app_runs.as_ref().map(|a| a.id);
@@ -463,13 +493,21 @@ async fn launch(
     }
 }
 
+/// Whether the app with this id is known to run on the Host.
+fn is_running(started: &RunningApp, id: u32) -> bool {
+    matches!(started.get(), Some(Some(app)) if app.id == id)
+}
+
 /// Waits until the person ends the Stream; other commands have no Stream to go to. `true` to end the app too.
-async fn asked_to_stop(commands: &mut mpsc::UnboundedReceiver<Command>) -> bool {
+async fn asked_to_stop(
+    commands: &mut mpsc::UnboundedReceiver<Command>,
+    started: &RunningApp,
+) -> bool {
     while let Some(command) = commands.recv().await {
         match command {
             Command::Stop { quit_app } => return quit_app,
-            // No Stream runs, so it is not known which app does.
-            Command::StopApp(_) => return false,
+            // Before the first Stream it is not known which app runs.
+            Command::StopApp(id) => return is_running(started, id),
             _ => {}
         }
     }
@@ -481,26 +519,66 @@ async fn cancel_once(client: &HostClient) {
     let _ = tokio::time::timeout(Duration::from_secs(1), client.cancel()).await;
 }
 
-/// Runs the Stream to its end, and gives the event that says how it ended (`Err`: it never got going).
-async fn run(
+/// Time for the first audio ping to leave and reach the Host, before a Stream the decoder refused is taken down.
+const PING_ARRIVES: Duration = Duration::from_millis(150);
+
+/// What the decode thread asks of the session.
+enum DecoderAsk {
+    /// The decoder lost its reference frames: an IDR frame.
+    Idr,
+    /// The decoder cannot decode this 4:4:4 Stream: the same one at 4:2:0.
+    Yuv420,
+}
+
+/// How one run of a Stream ended.
+enum RunEnd {
+    /// The Stream is over, as this event says.
+    Over(SessionEvent),
+    /// This device's decoder refused the 4:4:4 Stream, and it was taken down.
+    Refused444(VideoCodec),
+}
+
+/// Runs the Stream to its end, and gives the event that says how it ended (`Err`: it never got going). When this
+/// device's decoder refuses 4:4:4, the Stream is set up again at 4:2:0 (a `/resume`: the app stays open).
+async fn run_with_fallback(
     request: StreamRequest,
     sink: Arc<dyn SessionSink>,
     mut commands: mpsc::UnboundedReceiver<Command>,
     started: RunningApp,
+    open_decoder: OpenDecoder,
 ) -> Result<SessionEvent, String> {
+    loop {
+        match run(&request, sink.clone(), &mut commands, &started, &open_decoder).await? {
+            RunEnd::Over(event) => return Ok(event),
+            RunEnd::Refused444(codec) => {
+                tracing::warn!(%codec, "this device's decoder cannot decode the 4:4:4 Stream; starting it again at 4:2:0");
+                request.connected.refused_444.remember(codec);
+            }
+        }
+    }
+}
+
+/// One run of the Stream, from asking the Host for it until it is taken down.
+async fn run(
+    request: &StreamRequest,
+    sink: Arc<dyn SessionSink>,
+    commands: &mut mpsc::UnboundedReceiver<Command>,
+    started: &RunningApp,
+    open_decoder: &OpenDecoder,
+) -> Result<RunEnd, String> {
     // The Host may take a while to answer: the person can end the Stream meanwhile, and then nothing starts.
     let client = &request.connected.client;
     let app_runs = tokio::select! {
         biased;
-        quit_app = asked_to_stop(&mut commands) => {
+        quit_app = asked_to_stop(commands, started) => {
             if quit_app {
                 cancel_once(client).await;
             }
-            return Ok(SessionEvent::Ended(Ok(())));
+            return Ok(RunEnd::Over(SessionEvent::Ended(Ok(()))));
         }
         app_runs = launch_or_resume::running_app(client) => app_runs?,
     };
-    let (setup, key, key_id, codec, yuv444) = launch(&request, app_runs, &started).await?;
+    let (setup, key, key_id, codec, yuv444) = launch(request, app_runs, started).await?;
     let ip = request.connected.ip;
     let control_config = ControlConfig {
         addr: (ip, setup.control_port).into(),
@@ -534,22 +612,23 @@ async fn run(
     ));
     let (decode_tx, decode_rx) = frame_queue(DECODE_QUEUE);
     let (decoder_name_tx, decoder_name_rx) = tokio::sync::oneshot::channel();
-    // The decode thread asks for an IDR frame when the decoder lost its reference frames.
-    let (decoder_idr_tx, mut decoder_idr_rx) = mpsc::unbounded_channel::<()>();
+    let (decoder_ask_tx, mut decoder_ask_rx) = mpsc::unbounded_channel::<DecoderAsk>();
     let decode_thread = {
         let sink = sink.clone();
         let stats = stats.clone();
+        let open_decoder = open_decoder.clone();
         std::thread::Builder::new()
             .name("lumen-decode".into())
             .spawn(move || {
                 decode_loop(
+                    open_decoder,
                     codec,
                     yuv444,
                     decode_rx,
                     sink,
                     stats,
                     decoder_name_tx,
-                    decoder_idr_tx,
+                    decoder_ask_tx,
                 )
             })
             .map_err(|e| format!("decode thread: {e}"))?
@@ -567,6 +646,7 @@ async fn run(
     let audio = udp_to((ip, setup.audio_port).into())
         .await
         .map_err(|e| format!("audio socket: {e}"))?;
+    let audio_started = tokio::time::Instant::now();
     let audio = start_audio(
         audio,
         audio_key,
@@ -606,6 +686,7 @@ async fn run(
     let mut waiting_for_idr = false;
     let mut quit_app = false;
     let mut starved = None;
+    let mut refused_444 = false;
     // The Host closed the Stream: it is stopping, or its app was ended.
     let mut ended_by_host = false;
     let mut typing = TypingPace::new();
@@ -637,7 +718,7 @@ async fn run(
                 }
                 Some(Command::Stop { quit_app: q }) => { quit_app = q; break Ok(()); }
                 Some(Command::StopApp(id)) => {
-                    quit_app = matches!(started.get(), Some(Some(app)) if app.id == id);
+                    quit_app = is_running(started, id);
                     break Ok(());
                 }
                 None => break Ok(()),
@@ -687,10 +768,20 @@ async fn run(
                 }
                 None => break Err("the video stream stopped".into()),
             },
-            // The decode thread drops predicted frames itself until the IDR frame comes.
-            Some(()) = decoder_idr_rx.recv() => {
-                stats.lock().unwrap().idr_requested();
-                let _ = control.request_idr();
+            Some(ask) = decoder_ask_rx.recv() => match ask {
+                // The decode thread drops predicted frames itself until the IDR frame comes.
+                DecoderAsk::Idr => {
+                    stats.lock().unwrap().idr_requested();
+                    let _ = control.request_idr();
+                }
+                DecoderAsk::Yuv420 => {
+                    refused_444 = true;
+                    // Sunshine waits 10 s for a session's first audio ping even when the Client has left, and
+                    // answers no `/resume` until then: leave only after that ping.
+                    let pinged = lumen_proto::audio::AUDIO_PING_DELAY + PING_ARRIVES;
+                    tokio::time::sleep_until(audio_started + pinged).await;
+                    break Ok(());
+                }
             },
             () = tokio::time::sleep_until(typing_at.unwrap_or_else(Instant::now).into()), if typing_at.is_some() => {
                 send_input(&control, typing.due(Instant::now()));
@@ -715,6 +806,9 @@ async fn run(
     );
     drop(decode_tx);
     let _ = decode_thread.join();
+    if refused_444 {
+        return Ok(RunEnd::Refused444(codec));
+    }
     if quit_app {
         // Sunshine answers /cancel once the session is gone; a few tries cover its shutdown.
         for _ in 0..3 {
@@ -733,32 +827,34 @@ async fn run(
             },
         );
         let quit = async {
-            if asked_to_stop(&mut commands).await {
+            // Another app may run by the time the Host is back, so none counts as known here.
+            if asked_to_stop(commands, &RunningApp::default()).await {
                 cancel_once(client).await;
             }
         };
-        return Ok(host_stop::end(watch, quit, why.clone()).await);
+        return Ok(RunEnd::Over(host_stop::end(watch, quit, why.clone()).await));
     }
-    Ok(match (result, starved) {
+    Ok(RunEnd::Over(match (result, starved) {
         (Err(_), Some(stalled)) => SessionEvent::Dropped { stalled },
         (result, _) => SessionEvent::Ended(result),
-    })
+    }))
 }
 
 fn decode_loop(
+    open_decoder: OpenDecoder,
     codec: VideoCodec,
     yuv444: bool,
     mut frames: FrameReceiver,
     sink: Arc<dyn SessionSink>,
     stats: Arc<Mutex<StatsCounter>>,
     ready: tokio::sync::oneshot::Sender<Result<String, String>>,
-    idr_requests: mpsc::UnboundedSender<()>,
+    asks: mpsc::UnboundedSender<DecoderAsk>,
 ) {
     let config = DecoderConfig {
         codec: decoder_codec(codec),
         acceleration: decoder_acceleration(yuv444),
     };
-    let mut open = || lumen_decode::open(config);
+    let mut open = || open_decoder(config);
     let mut decoder = match open() {
         Ok(d) => {
             let _ = ready.send(Ok(d.backend().to_string()));
@@ -793,9 +889,11 @@ fn decode_loop(
         if fed.dropped {
             stats.lock().unwrap().frame_dropped();
         }
-        if fed.request_idr {
-            // The session asks the Host; it is gone when the Stream is ending.
-            let _ = idr_requests.send(());
+        // The session asks the Host; it is gone when the Stream is ending.
+        if fed.refused && yuv444 {
+            let _ = asks.send(DecoderAsk::Yuv420);
+        } else if fed.request_idr {
+            let _ = asks.send(DecoderAsk::Idr);
         }
     }
 }

@@ -21,6 +21,7 @@ fn request(ip: IpAddr) -> StreamRequest {
             client: HostClient::new("127.0.0.1", 47989, UniqueId::random()).unwrap(),
             info,
             ip,
+            refused_444: Default::default(),
         },
         app: App {
             id: 1,
