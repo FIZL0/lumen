@@ -3,7 +3,8 @@
 #   t490.sh pair HOST:PORT PIN    pair a fresh Client identity
 #   t490.sh serve HOST:PORT       a headless sway with lumen streaming in it, until stopped
 #   t490.sh drop NAME SECONDS     Wi-Fi off for SECONDS and on again, with a screenshot about every 0.5 s
-# serve and drop run as systemd user services, so they outlive the ssh connection that the drop cuts.
+#   t490.sh roam NAME BSSID...    move between access points of the same network, 15 s apart
+# serve, drop and roam run as systemd user services, so they outlive the ssh connection that the drop cuts.
 set -euo pipefail
 
 dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

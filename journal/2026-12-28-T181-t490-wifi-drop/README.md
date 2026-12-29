@@ -5,6 +5,7 @@ real Wi-Fi of the ThinkPad T490 off and on during a Stream. A second part moves 
 of its own network (a roam).
 
 Result: drops passed, 4 of 4. Each drop lasted 2 s or 8 s, and each was run twice. All four were reconnects.
+The last one (round 2, 8 s) began with a picture that already stood still after a roam, so it shows less.
 Found on the way: a roam leaves the picture still for seconds and lowers the bitrate for good. Filed as B133
 (the bitrate stays low) and B134 (the IDR requests come late). No product code changed.
 
@@ -33,12 +34,14 @@ Found on the way: a roam leaves the picture still for seconds and lowers the bit
 
 ## Pictures
 
-Each picture is a contact sheet of screenshots taken on the T490. The label under each shot is the T490's
+Each picture is a contact sheet of some of the screenshots taken on the T490. The label under each shot is the T490's
 time. The clock in the picture is the Test host's, in UTC, which is 5 hours ahead of the T490's time.
 
 ![Round 1, 2 s drop: contact sheet of screenshots taken on the T490](drop-2s.jpg)
 
 ![Round 1, 8 s drop: contact sheet of screenshots taken on the T490](drop-8s.jpg)
+
+![Round 2, 2 s drop: contact sheet of screenshots taken on the T490](drop-2s-round-2.jpg)
 
 ![Roam at 20:32:28.8 (round 2, before its 8 s drop): the picture stands still from 20:32:28.9 to 20:32:48.7, while the clock in the picture stays at 01:32:28.5](still-after-roam.jpg)
 
@@ -61,8 +64,30 @@ was back.
 
 The kernel refused the sends with "Network is unreachable (os error 101)", as in T165. While the link was
 down, the picture froze and the Reconnect notice showed. Afterwards the clock and the colour kept changing.
-The Reconnect notice was still on screen in screenshots up to about 1.6 s after the Stream started again.
-This was seen, not looked into.
+The Reconnect notice stays for some seconds after the picture is back. That is meant: `NOTICE_FOR` in
+crates/lumen-app/src/stats.rs is 6 s.
+
+lumen's log (UTC), cut to the lines about each drop:
+
+```
+01:29:54.524 WARN the Host stopped answering (...): the Stream is lost silent_seconds=4.0
+01:29:56.883 INFO the Stream started
+01:30:40.287 WARN the Host stopped answering (...): the Stream is lost silent_seconds=4.0
+01:30:48.443 INFO the Stream started
+01:31:54.643 WARN the Host stopped answering (...)
+01:31:57.236 INFO the Stream started
+01:32:40.335 WARN the Host stopped answering (...)
+01:32:48.713 INFO the Stream started
+```
+
+The last line of each drop's own log, 40 s after Wi-Fi was turned on (T490's clock):
+
+```
+20:30:33.034 end: radio enabled, wlp0s20f3:connected
+20:31:24.672 end: radio enabled, wlp0s20f3:connected
+20:32:33.187 end: radio enabled, wlp0s20f3:connected
+20:33:24.800 end: radio enabled, wlp0s20f3:connected
+```
 
 ## Roam at 20:32:28.8 (round 2)
 
