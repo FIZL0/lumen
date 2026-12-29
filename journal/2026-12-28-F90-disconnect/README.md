@@ -23,7 +23,9 @@ Disconnect is a new action: it leaves the Stream, goes back to the Host list, an
   - `cheat-sheet.png` (live), in this folder.
   - The sideways button was looked at too, but no picture of it is kept in this folder.
 - Found: after a Disconnect the Host list says "streaming to someone" though nobody is streaming. This is the same bug as B54 (already open, so not filed again); its text says serverinfo's busy state only means an app is running.
-- Bindings: a bindings file that already gives D to another action is now refused with a message naming the clash, as for any earlier new default key.
+- Bindings: a bindings file that already gives D to another action keeps it, and Disconnect then has no Key combo until the file gives it one (test in `lumen-input/tests/combos.rs`). Found by the spec review: the file was refused at first.
+- Also from the review: a restart asked for (a resize, a lower bitrate, another display) or a drop just after Disconnect or End Stream could start the Stream again. Once the person left, the Stream now never starts again (`Leave::after`). The restart part is in the window's handler and was checked by reading only.
+- Left as it is: on Apollo with a Virtual display, a resize first closes the app to change the display's size. Disconnect pressed in that moment comes too late to keep the app open.
 
 ## Not verified
 

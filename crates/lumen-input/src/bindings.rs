@@ -231,6 +231,13 @@ fn parse_combos(table: &toml::Table) -> Result<Bindings, ConfigError> {
         };
         keys.insert(action, key);
     }
+    // A file from before Disconnect was there may give its default key to another action: that one keeps it.
+    let default = keys[&Action::Disconnect];
+    if !in_file.contains(&Action::Disconnect)
+        && in_file.iter().any(|action| keys[action] == default)
+    {
+        keys.insert(Action::Disconnect, None);
+    }
     Bindings::new(prefix, keys)
 }
 

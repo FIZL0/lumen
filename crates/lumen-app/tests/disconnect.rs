@@ -1,6 +1,6 @@
 //! Disconnect (F90): out of the Stream with the Host's app left open, so the next Stream resumes it. End Stream
-//! closes the app. Each way out is taken as the person takes it, by its Key combo or its Edge menu button, against
-//! the mock Host.
+//! closes the app. The actions of the Key combos, run against the mock Host as the shell runs them, and the Edge menu's
+//! button.
 
 mod mock_host;
 
@@ -10,7 +10,7 @@ use std::time::Duration;
 use lumen_app::config::{ChromaChoice, CodecChoice};
 use lumen_app::frame_times::FrameTimes;
 use lumen_app::leave::Leave;
-use lumen_app::session::{Session, SessionEvent, SessionSink, StreamRequest};
+use lumen_app::session::{AfterStream, Session, SessionEvent, SessionSink, StreamRequest};
 use lumen_app::shell::phone_shots;
 use lumen_decode::CpuFrame;
 use lumen_input::{Action, Bindings, Key};
@@ -102,6 +102,15 @@ fn the_edge_menu_has_a_disconnect_button() {
             Some(Action::Disconnect),
             "at {size:?}"
         );
+    }
+}
+
+#[test]
+fn a_stream_dropped_while_the_person_leaves_does_not_start_again() {
+    let dropped = SessionEvent::Dropped { stalled: Duration::from_secs(6) };
+    for leave in [Leave::End, Leave::Disconnect] {
+        assert_eq!(leave.after(&dropped), AfterStream::End(None));
+        assert_eq!(leave.after(&SessionEvent::Ended(Ok(()))), AfterStream::End(None));
     }
 }
 

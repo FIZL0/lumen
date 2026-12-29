@@ -3,6 +3,8 @@
 
 use lumen_input::Action;
 
+use crate::session::{AfterStream, SessionEvent};
+
 /// How the person left the Stream.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Leave {
@@ -25,6 +27,14 @@ impl Leave {
     /// Whether the Host closes its app: what [`crate::session::Session::stop`] takes.
     pub fn quits_app(self) -> bool {
         self == Leave::End
+    }
+
+    /// What follows once the session the person left has ended with `event`: never a restart.
+    pub fn after(self, event: &SessionEvent) -> AfterStream {
+        AfterStream::End(match event {
+            SessionEvent::Ended(Err(why)) => Some(why.clone()),
+            _ => None,
+        })
     }
 
     /// The Stream's status until its session has ended.

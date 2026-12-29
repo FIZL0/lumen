@@ -428,7 +428,13 @@ impl LumenApp {
                     }
                     OnEnd::AsUsual => {}
                 }
-                let after = s.restarts.after(&ended, Instant::now());
+                let after = if s.leaving.is_some() {
+                    // Whatever asked for a restart meanwhile, or dropped the Stream: the person left it.
+                    s.restart_at = None;
+                    s.leaving.map(|leave| leave.after(&ended))
+                } else {
+                    s.restarts.after(&ended, Instant::now())
+                };
                 let size = match (s.restart_at.take(), after) {
                     (Some(size), _) => Some(size),
                     // The Host dropped the Stream while this computer was too busy: start it again (the app

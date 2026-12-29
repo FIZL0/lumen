@@ -504,3 +504,14 @@ fn x11_release_press_repeat_pairs_would_run_a_combo_again() {
     let ev = [down(Key::X), up(Key::X), down(Key::X), up(Key::X), down(Key::X)];
     assert_eq!(actions(&feed(&mut e, &ev)).len(), 3);
 }
+
+#[test]
+fn a_file_that_gives_d_to_another_action_still_loads() {
+    let b = InputConfig::from_toml_str("[combos]\nstats = \"D\"\n").unwrap().combos;
+    assert_eq!(b.action_for(Key::D), Some(Action::ToggleStats));
+    assert_eq!(b.key_for(Action::Disconnect), None);
+    // Both given by the file: a mistake to report.
+    let both = "[combos]\nstats = \"D\"\ndisconnect = \"D\"\n";
+    let err = InputConfig::from_toml_str(both).unwrap_err();
+    assert!(matches!(err, ConfigError::Conflict { key: Key::D, .. }), "{err}");
+}
