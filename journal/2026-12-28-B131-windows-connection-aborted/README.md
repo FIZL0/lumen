@@ -29,6 +29,15 @@ B124 was tested on Linux only, where this close gives other errors. Only Windows
   `a_second_try_works_when_the_host_lets_go_at_once` and the new unit test passing. `git push` is refused by the git
   fence, so `done --blocked` pushed the branch for this run.
 
+## Reopened 2026-12-29
+
+- The fix was already on main (merged 2026-12-28); no code changed in this session.
+- CI run 52410793934 read again on GitHub: success, on d86c5b6f, with "test (windows-latest)" green.
+- On main at 777cb318, on Linux: the 5 held_session unit tests and the 3 a_second_try_* tests in
+  retry_after_failed_connect pass.
+- The newest CI run on main, 52454314029, is red only in "Window remembered (macos-latest)": that is
+  T172's check and bug B116, not this bug. Its test jobs were skipped, so it says nothing about B131.
+
 ## Not verified
 
 none
