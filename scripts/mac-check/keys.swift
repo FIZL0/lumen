@@ -1,4 +1,5 @@
-// Posts key presses on the Mac as if typed on its keyboard, for scripts/mac-check.sh.
+// Posts key presses and mouse clicks on the Mac as if made on its keyboard and mouse, for scripts/mac-check.sh and
+// scripts/source-list-check.sh.
 // They enter at the HID event tap, so they pass through every session event tap (lumen's input grab
 // included) and macOS's own shortcuts (Cmd+Tab) exactly as real key presses do.
 //
@@ -7,6 +8,7 @@
 //   up:CODE     release it
 //   tap:CODE    press and release
 //   type:TEXT   type TEXT as Unicode, one key press per character
+//   click:X,Y   move the pointer to X,Y (points from the screen's top left) and click; doubleclick:X,Y clicks twice
 //   wait:MS     wait MS milliseconds
 // Modifier keys held with down: stay in the flags of the keys that follow, as on a real keyboard.
 import CoreGraphics
@@ -32,6 +34,26 @@ func post(_ code: CGKeyCode, down: Bool) {
     event.flags = held
     event.post(tap: .cghidEventTap)
     usleep(40_000)
+}
+
+func click(_ text: Substring, times: Int) {
+    let n = text.split(separator: ",").compactMap { Double($0) }
+    guard n.count == 2 else {
+        FileHandle.standardError.write("keys: not a place: \(text)\n".data(using: .utf8)!)
+        exit(2)
+    }
+    func mouse(_ type: CGEventType, _ count: Int) {
+        guard let e = CGEvent(mouseEventSource: source, mouseType: type,
+                              mouseCursorPosition: CGPoint(x: n[0], y: n[1]), mouseButton: .left) else { exit(1) }
+        e.setIntegerValueField(.mouseEventClickState, value: Int64(count))
+        e.post(tap: .cghidEventTap)
+        usleep(60_000)
+    }
+    mouse(.mouseMoved, 0)
+    for count in 1...times {
+        mouse(.leftMouseDown, count)
+        mouse(.leftMouseUp, count)
+    }
 }
 
 func code(_ text: Substring) -> CGKeyCode {
@@ -64,6 +86,8 @@ for step in CommandLine.arguments.dropFirst() {
                 usleep(40_000)
             }
         }
+    case "click": click(parts[1], times: 1)
+    case "doubleclick": click(parts[1], times: 2)
     case "wait": usleep(UInt32(code(parts[1])) * 1000)
     default:
         FileHandle.standardError.write("keys: bad step \(step)\n".data(using: .utf8)!)
