@@ -48,8 +48,9 @@
   - The test is `keys_and_clicks_made_in_a_gap_reach_the_host_once_in_order_and_soon_after_it`
     (crates/lumen-proto/tests/control_gap.rs, limit 200 ms). One of its three gaps took 357 ms in attempt 1 and
     524 ms in attempt 3. Attempt 2 got no macOS machine from GitHub.
-  - Released all the same: crates/lumen-proto has not changed since 0.6.1, whose CI run (52482600086) passed this
-    test on macOS, so 0.6.2 is no worse here than 0.6.1. The test passes 8 of 8 times on the Linux desktop.
+  - Decision, to release all the same: crates/lumen-proto has not changed since 0.6.1, whose CI run (52482600086) passed this
+    test on macOS, so nothing in 0.6.2 is known to make this
+    worse than 0.6.1. The test passes 8 of 8 times on the Linux desktop.
   - Not known: whether the test is too strict for a slow shared machine, or keys really can go out late on macOS.
     Filed as B151 (critical).
 
