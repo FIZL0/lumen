@@ -135,8 +135,10 @@ for _ in $(seq 60); do
   [ -n "$id" ] && break
   sleep 0.5
 done
-body="$(jq -nc --arg pin "$pin" --arg id "$id" '{pin: $pin, name: "lumen-live-check"} + (if $id == "" then {} else {pairing_id: $id} end)')"
-curl -sS -k -m 10 -u "$user:$pass" -H 'Content-Type: application/json' -d "$body" "$api" >/dev/null
+# Through jq's environment and curl's stdin, so the process list shows neither command with the PIN.
+NESTED_HOST_PIN="$pin" jq -nc --arg id "$id" \
+  '{pin: env.NESTED_HOST_PIN, name: "lumen-live-check"} + (if $id == "" then {} else {pairing_id: $id} end)' |
+  curl -sS -k -m 10 -u "$user:$pass" -H 'Content-Type: application/json' --data-binary @- "$api" >/dev/null
 wait "$pair_pid" || { pair_pid=""; cat "$work/pair.log" >&2; exit 1; }
 pair_pid=""
 echo "paired, first Stream done"
