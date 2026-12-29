@@ -33,7 +33,7 @@ pub enum Tap {
 }
 
 /// A row's height and a button's least width: big enough for a finger.
-const ROW_HEIGHT: f32 = 44.0;
+pub const ROW_HEIGHT: f32 = 44.0;
 /// How much smaller than its place a button is drawn, on each side. It takes taps over the whole place, so no
 /// tap falls between two buttons.
 const INSET: egui::Vec2 = egui::vec2(2.0, 4.0);

@@ -55,6 +55,7 @@ impl LumenApp {
             follows_device(),
             strategy,
         );
+        let plan = self.uncovered_plan(plan);
         let size = plan.size;
         if let Some(w) = &mut self.win {
             w.gpu.presenter.rotation = plan.rotation;

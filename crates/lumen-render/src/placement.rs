@@ -1,6 +1,8 @@
 //! Where the stream's picture goes in the window: 1:1, integer-scaled or fitted, letterboxed and
 //! optionally rotated.
 
+use std::ops::Range;
+
 /// How the picture is turned on screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Rotation {
@@ -176,8 +178,8 @@ impl Zoom {
         let (w, h) = (fw * self.factor, fh * self.factor);
         let axis = |start: f64, fitted: f64, size: f64, window: f64, centre: f64| {
             if size <= window {
-                // Still smaller than the window: centred where the fit was.
-                start + (fitted - size) / 2.0
+                // Still smaller than the window: centred where the fit was, and inside the window.
+                (start + (fitted - size) / 2.0).clamp(0.0, window - size)
             } else {
                 (window / 2.0 - centre * size).clamp(window - size, 0.0)
             }
@@ -345,6 +347,28 @@ impl Placement {
         };
         centred(w, h, filter)
     }
+
+    /// [`Placement::compute`] in a window with something lying over all but its `clear` rows (pixels from the top):
+    /// a picture that would reach under it is fitted into those rows instead, and any other stays where it is.
+    pub fn compute_clear(
+        stream: (u32, u32),
+        window: (u32, u32),
+        clear: Range<u32>,
+        mode: ScalingMode,
+        rotation: Rotation,
+    ) -> Placement {
+        let whole = Placement::compute(stream, window, mode, rotation);
+        let clear = clear.start..clear.end.min(window.1);
+        if clear.is_empty() || (whole.y >= clear.start && whole.y + whole.height <= clear.end) {
+            return whole;
+        }
+        let rows = (window.0, clear.end - clear.start);
+        let fit = Placement::compute(stream, rows, mode, rotation);
+        Placement {
+            y: fit.y + clear.start,
+            ..fit
+        }
+    }
 }
 
 #[cfg(test)]
@@ -468,6 +492,41 @@ mod tests {
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-6
+    }
+
+    #[test]
+    fn a_picture_that_would_be_covered_goes_into_the_clear_rows() {
+        let window = (1080, 2400);
+        let fit = |stream, clear| {
+            Placement::compute_clear(stream, window, clear, ScalingMode::Linear, Rotation::None)
+        };
+        let at = |p: Placement| (p.x, p.y, p.width, p.height);
+        // As tall as the window: scaled into the rows, its shape kept.
+        assert_eq!(at(fit((1080, 2400), 128..2400)), (29, 128, 1022, 2272));
+        // As large as the rows: 1:1 there.
+        let p = fit((1080, 2160), 128..2288);
+        assert_eq!((at(p), p.filter), ((0, 128, 1080, 2160), Filter::Nearest));
+        // Clear already: left in the middle of the window.
+        assert_eq!(at(fit((1920, 1080), 128..2160)), (0, 896, 1080, 608));
+        // Nothing is clear: the whole window.
+        assert_eq!(at(fit((1080, 2400), 300..300)), (0, 0, 1080, 2400));
+    }
+
+    #[test]
+    fn a_picture_fitted_off_the_middle_zooms_without_a_jump() {
+        let window = (1080, 2400);
+        let fit = Placement::compute_clear(
+            (1080, 2032),
+            window,
+            128..2160,
+            ScalingMode::Linear,
+            Rotation::None,
+        );
+        let top = |factor| Zoom::new(factor, (0.5, 0.0)).rect(&fit, window).1;
+        assert!((top(1.0001) - 128.0).abs() < 1.0);
+        // Around the size that fills the window's height.
+        let full = 2400.0 / 2032.0;
+        assert!(top(full - 1e-4).abs() < 1.0 && top(full + 1e-4).abs() < 1.0);
     }
 
     #[test]
