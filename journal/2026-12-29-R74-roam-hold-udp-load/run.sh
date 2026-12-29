@@ -38,5 +38,5 @@ done
 "$runner" device copy "t490:lumen-r74/$name/roam.log" "$out/$name.roam"
 case "$kind" in
 udp) "$runner" device copy "t490:lumen-r74/$name/load.log" "$out/$name.load" ;;
-stream | check | unmarked)"$runner" device copy "t490:lumen-r74/$name/lumen.log" "$out/$name.lumen" ;;
+stream | check | unmarked) "$runner" device copy "t490:lumen-r74/$name/lumen.log" "$out/$name.lumen" ;;
 esac

@@ -2,7 +2,7 @@
 
 Date: 2026-12-29. Branch `task/R74`.
 
-Result: it is not decoding, drawing or CPU/GPU. It is the Wi-Fi priority mark on the downlink packets. lumen, on a local network, asks the Host to mark video and audio. Plain UDP marked the same way, with no lumen at all, gives the same hold. Unmarked, the Stream holds about as plain UDP does. Filed B152 to stop asking for the mark on a local network. Why the marked traffic holds is not known.
+Result: it is not decoding, drawing or CPU/GPU. It is the Wi-Fi priority mark on the downlink packets. lumen, on a local network, asks the Host to mark video and audio. Plain UDP marked like the video (0xa0), with no lumen at all, gives a similar hold (median 4.2 s, a Stream 5.5 s). Unmarked, the Stream holds about as plain UDP does. Filed B152 to stop asking for the mark on a local network. Why the marked traffic holds is not known.
 
 ## Question
 
@@ -18,7 +18,7 @@ Task R74: on the T490, a roam to the farther access point (AP) holds the packets
 
 ## Results
 
-"Hold" is, for each far roam that left the AP, the time from a send until it, or anything sent after it, got through. Lost packets are counted.
+"Hold" is, for each far roam that left the AP, the time from a send until it, or anything sent after it, got through. Lost packets are counted. Each load had 16 far roams; those where the T490 was still on the same AP 2 s after the command are left out (0 to 3 per load). `analyze.py` also prints all far roams, the roams back and the longest waits.
 
 | load | roams | received, median | hold, median | 90th pct | worst | over 2 s | lost, median |
 |---|---|---|---|---|---|---|---|
@@ -32,9 +32,10 @@ Task R74: on the T490, a roam to the farther access point (AP) holds the packets
 
 CPU busy was 2-8 % in every load.
 
-- Plain UDP is not quite the same as no load. About a third of its far roams also held over 2 s (worst about 4 s), but the median stays about 1.2 s. It never holds as consistently as marked traffic (16 of 16 and 14 of 14 over 2 s).
+- Plain UDP is not quite the same as no load. About a third of its far roams also held over 2 s (worst about 4 s), but the median stays about 1.2 s. It does not hold as consistently as marked traffic (over 2 s: marked UDP 16 of 16, Stream 14 of 14, windowless Stream 12 of 16).
+- A Stream lost many more packets than marked UDP (median 152 against 6). Why was not looked into.
 - The unmarked Stream looks like plain UDP (5 of 16 over 2 s).
-- 9 of the 224 roams (both directions, over loads none, udp3, udp15, udp15m and unmarked) were long dropouts of 11-18 s, where the T490 received next to nothing for most of it. They are in the worst and 90th percentile columns and in `roams.csv`. The cause was not looked into.
+- 9 of the 224 roams (both directions, over loads none, udp3, udp15, udp15m and unmarked) were long dropouts of 11-18 s, where the T490 received next to nothing for most of it. Most are roams back, or far roams that did not leave the AP, so the table above has only the unmarked Stream's 17.35 s; all are in `roams.csv`. The cause was not looked into.
 - In one smoke run, during a Stream, the far AP asked the T490 to move back (wpa_supplicant "WNM: Preferred List Available"). Not followed up.
 
 ## Which part of lumen
