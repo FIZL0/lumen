@@ -100,8 +100,8 @@ JS
 host_text() { bash "$apollo" state | jq -j .clipboard; }
 here_text() { timeout 10 wl-paste --no-newline 2>/dev/null || true; }
 copy_here() { printf '%s' "$1" | timeout 10 wl-copy --type 'text/plain;charset=utf-8' >/dev/null 2>&1; }
-# As one JSON string, line ends as LF: Windows has CRLF, and Wayland gives LF back.
-quoted() { tr -d '\r' | jq -Rsc .; }
+# As one JSON string, so that line ends show.
+quoted() { jq -Rsc .; }
 # Puts $1 in the Host's clipboard and waits until the Host says that it holds it (the probe can be slow).
 copy_on_host() {
   bash "$apollo" setclip "$1"
@@ -111,11 +111,13 @@ copy_on_host() {
   done
   fail "the Host never held: $1"
 }
-# Passes when both clipboards hold $2; $1 says when.
+# Passes when both clipboards hold $2; $1 says when. The Host's must be the same to the byte; here a line may end in
+# LF for the Host's CRLF.
 both_hold() {
-  local want host local_text
-  want="$(printf '%s' "$2" | quoted)" host="$(host_text | quoted)" local_text="$(here_text | quoted)"
-  [ "$host" = "$want" ] && [ "$local_text" = "$want" ] && hit=1 || hit=0
+  local want want_lf host local_text
+  want="$(printf '%s' "$2" | quoted)" want_lf="$(printf '%s' "$2" | tr -d '\r' | quoted)"
+  host="$(host_text | quoted)" local_text="$(here_text | quoted)"
+  [ "$host" = "$want" ] && { [ "$local_text" = "$want" ] || [ "$local_text" = "$want_lf" ]; } && hit=1 || hit=0
   check "$hit" "$1: Host=$host here=$local_text"
 }
 
@@ -188,7 +190,7 @@ check "$hit" "both clipboards hold the Host's text in $good of $rounds rounds"
 grep -q 'clipboard cannot be set without focus\|could not set the Wayland clipboard' "$out/lumen.log" && hit=0 || hit=1
 check "$hit" "KWin let lumen set the clipboard without focus"
 kill -0 "$lumen_pid" 2>/dev/null && hit=1 || hit=0
-check "$hit" "lumen ran the whole Stream (log: $out/lumen.log)"
+check "$hit" "lumen was still running at the end (log: $out/lumen.log)"
 
 [ "$ok" = 1 ] || fail "some steps failed; logs in $out"
 say "kwin-clipboard-check: OK"

@@ -9,8 +9,7 @@ Branch: task/T186
 
 ## What was checked
 
-B127 and B130 checked this on sway. T186 checks it on KDE's compositor, KWin, which B130 was waiting for. The check is
-live, with the Apollo 0.4.6 test host, and headless.
+B127 and B130 checked this on sway. T186 checks it on KDE's compositor, KWin. The check is live, with the Apollo 0.4.6 test host, and headless.
 
 ## Setup
 
@@ -28,7 +27,7 @@ The clipboard is set and read with wl-copy and wl-paste, in KWin.
 
 ## Result
 
-Two runs, both exit 0. The first ran with 3 quick rounds (3 of 3). The second ran with 20 (20 of 20). These are the
+Two runs, both exit 0 (and a third on the final script, below). The first ran with 3 quick rounds (3 of 3). The second ran with 20 (20 of 20). These are the
 second run's result lines:
 
 ```
@@ -42,13 +41,17 @@ pass: came back again: Host="B from the Host 14525" here="B from the Host 14525"
 
 The two-line CRLF text "line one Grüße\r\nline two N" gave the same five passes.
 
+The spec review found that the script dropped CR before it compared, so a changed line end on the Host would have
+passed. It now compares the Host's text to the byte. A third run, on that final script, passed too: exit 0, 20 of 20,
+22 set requests, and CRLF kept in both clipboards (`Host="line one Grüße\r\nline two 19859"`, and the same here).
+
 lumen's log in the 20-round run has 22 requests that set the Host's clipboard. That is exactly the 22 texts copied
 here (2 slow, 20 quick), so nothing overwrote the Host's text. The log has no line saying the clipboard could not be
 set without focus. So KWin's data-control protocol took the set.
 
 ## What failed on the way
 
-Nothing.
+No run failed. The first version's comparison was too loose (see above).
 
 ## Decisions
 
