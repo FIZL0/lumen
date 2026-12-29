@@ -69,6 +69,7 @@ pub mod slow_link;
 pub mod snapshot;
 pub mod soft_keyboard;
 pub mod stats;
+pub mod uncovered;
 
 /// Install rustls's process-wide crypto provider (ring). Call once at start-up, before any
 /// `lumen_proto::HostClient` is built: lumen-proto picks no crypto backend itself.

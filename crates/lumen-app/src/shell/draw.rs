@@ -83,6 +83,11 @@ impl LumenApp {
         if let Some(insets) = super::lab_window::phone_insets() {
             raw.safe_area_insets = Some(insets);
         }
+        win.gpu.presenter.clear = status_bar::clear_rows(
+            (size.width, size.height),
+            raw.safe_area_insets,
+            win.window.scale_factor() as f32,
+        );
         if soft_keys::PHONE {
             raw.system_theme = system_theme::of(&win.window).map(|theme| match theme {
                 Theme::Light => egui::Theme::Light,

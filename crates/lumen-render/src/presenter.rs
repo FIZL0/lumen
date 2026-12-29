@@ -1,6 +1,7 @@
 //! The wgpu presenter: uploads a [`YuvFrame`], converts it to RGB and draws it into a target.
 
 use std::collections::HashMap;
+use std::ops::Range;
 
 use bytemuck::{Pod, Zeroable};
 
@@ -65,6 +66,9 @@ pub struct Presenter {
     pub zoom: Zoom,
     /// The picture slid above a phone's soft keyboard; [`Slide::NONE`] leaves it in the full window.
     pub slide: Slide,
+    /// The rows of the target nothing lies over, for a picture that would reach under it
+    /// ([`Placement::compute_clear`]); `None` when the whole target is clear.
+    pub clear: Option<Range<u32>>,
 }
 
 impl Presenter {
@@ -161,6 +165,7 @@ impl Presenter {
             auto_rotate: false,
             zoom: Zoom::FIT,
             slide: Slide::NONE,
+            clear: None,
         }
     }
 
@@ -261,12 +266,10 @@ impl Presenter {
         } else {
             self.rotation
         };
-        Some(Placement::compute(
-            size,
-            target_size,
-            self.scaling,
-            rotation,
-        ))
+        Some(match self.clear.clone() {
+            Some(clear) => Placement::compute_clear(size, target_size, clear, self.scaling, rotation),
+            None => Placement::compute(size, target_size, self.scaling, rotation),
+        })
     }
 
     /// Records drawing the current picture into `target` (a view of a texture of `target_format` and

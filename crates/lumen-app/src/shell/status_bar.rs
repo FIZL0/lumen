@@ -1,9 +1,27 @@
 //! Android's status bar: hidden while a Stream is up on a phone held sideways, shown everywhere else.
 //!
 //! lumen's window runs edge to edge, so the status bar lies over it. Sideways, the picture at its fit reaches the top
-//! edge, and the bar would cover the top of the Host's desktop (its title bars or menu bar). Upright, a
-//! wide desktop at its fit stays clear of the bar, which then shows as on the Host list (a desktop as tall as the
-//! screen may still reach under it: R72). A swipe down from the top edge brings a hidden bar back for a moment. iOS hides its status bar sideways by itself; on other platforms this does nothing.
+//! edge, and the bar would cover the top of the Host's desktop (its title bars or menu bar). Upright, the bar shows
+//! as on the Host list: a wide desktop at its fit stays clear of it, and one as tall as the screen is fitted into the
+//! rows below it ([`clear_rows`]). Hiding it there would gain nothing on a phone with a camera cutout, which covers
+//! those rows too. A swipe down from the top edge brings a hidden bar back for a moment. iOS hides its status bar
+//! sideways by itself; on other platforms this does nothing.
+
+use std::ops::Range;
+
+use egui::SafeAreaInsets;
+
+use crate::uncovered;
+
+/// The rows of an upright phone's window (`size`, in pixels at `scale` per point) that the status bar and a camera
+/// cutout leave clear for the Host's picture. `None`: the picture has the whole window, as sideways and off Android.
+pub(super) fn clear_rows(size: (u32, u32), insets: Option<SafeAreaInsets>, scale: f32) -> Option<Range<u32>> {
+    if !cfg!(target_os = "android") {
+        return None;
+    }
+    let px = |points: f32| (points * scale).round() as u32;
+    uncovered::rows(size, px(insets?.0.top), 0)
+}
 
 /// What lumen last asked of the status bar, so the system is only told when that changes.
 #[derive(Debug, Default)]
@@ -40,6 +58,8 @@ fn apply(_hidden: bool) {}
 
 #[cfg(test)]
 mod tests {
+    use lumen_render::{Placement, Rotation, ScalingMode};
+
     use super::*;
 
     #[test]
@@ -48,6 +68,21 @@ mod tests {
         assert!(!hides(true, (1080, 2400)), "upright");
         assert!(!hides(false, (2400, 1080)), "the Host list, sideways");
         assert!(!hides(false, (1080, 2400)));
+    }
+
+    #[test]
+    fn upright_the_bar_stays_and_a_tall_desktop_starts_below_it() {
+        // The emulator hst34 with Apollo's Virtual display (R72, B147).
+        let window = (1080, 2400);
+        assert!(!hides(true, window));
+        let clear = uncovered::rows(window, 128, 0).expect("the bar covers the top");
+        let fit = |stream| {
+            Placement::compute_clear(stream, window, clear.clone(), ScalingMode::Linear, Rotation::None)
+        };
+        assert_eq!(fit((1080, 2400)).y, 128, "the desktop's top row is right below the bar");
+        assert_eq!(fit((1920, 1080)).y, 896, "a 16:9 desktop stays in the middle");
+        // Sideways the bar is hidden, and the picture has the whole window.
+        assert_eq!(uncovered::rows((2400, 1080), 0, 0), None);
     }
 
     #[test]
