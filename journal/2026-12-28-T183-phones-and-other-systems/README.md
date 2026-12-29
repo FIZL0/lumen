@@ -1,6 +1,6 @@
 # T183: everyday tasks on the phones, the iPad, Android and Windows
 
-On 2026-12-28 the everyday tasks worked on the iPhone 15 Pro, the iPad Pro 13 Simulator, the Android 14 emulator and lumen.exe under Wine, all against the Test host. Three bugs were filed (B135 to B137). Nothing was used by hand on macOS: the MacBook Air did not answer ssh, but GitHub's CI passed there.
+On 2026-12-28 the everyday tasks worked on the iPhone 15 Pro, the iPad Pro 13 Simulator and the Android 14 emulator, all against the Test host. Under Wine, lumen.exe passed its narrower check: a Stream and the keys. Three bugs were filed (B135 to B137). Nothing was used by hand on macOS: the MacBook Air did not answer ssh, but GitHub's CI passed there.
 
 R69 used only the Linux desktop app after 122 landed changes. This task tried the same everyday tasks on the phone, iPad, macOS and Windows paths, on every machine reachable here.
 
@@ -66,6 +66,10 @@ Run from this branch's start: main 1f1dd642, version 0.5.2, against the Test hos
 - A real Android phone: none on USB. The emulator's decoder is software. T74a waits for one.
 - A real iPad: none here. T163 asks the person.
 - Real Windows with a graphics card: none reachable. Wine is not Windows, and hardware decoding was not run. The Windows VM is only for the Apollo Host.
+- Resizing the window and the Host going off and on, under Wine: not tried. The Wine check pairs with lumen's `live-check` command, not in the window.
+- The Apollo test host: not used in this pass, only the Test host. T177 turned the iPhone against it earlier the same day.
+- Turning the iPhone: not repeated here. T157 and T177 did it on this phone the same day; the iPad and Android were turned here.
+- The T490 and the other Linux machines were not used: they add no phone, Mac or Windows path.
 - Hearing the sound on any device: needs a person. Logs show audio started on the iPhone, iPad and Android.
 - Clipboard copy under Wine (needs the Apollo test host): not run again. T162 passed it on 2026-12-27.
 - Ending the Stream from the Edge menu on the phones: not tried in this pass.
