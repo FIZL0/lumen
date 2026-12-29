@@ -40,7 +40,7 @@ Run on main's code at a840bde7, with the check failing:
 
 Same emulator and Apollo test host as before the fix:
 
-- Turned sideways, lumen asked for 2272x964, and the whole taskbar is right above the Keyboard toolbar (bottom picture in
+- Turned sideways, lumen asked for 2272x964, and the taskbar is right above the Keyboard toolbar (bottom picture in
   before-after.jpg).
 - Soft keyboard up, the picture stays at the top edge, and its lower part is behind the keyboard. When the Soft keyboard
   is hidden again, the taskbar is back (after-soft-keyboard.jpg).
@@ -61,7 +61,7 @@ B153 and B148b were worked in one session. That session finished B148b, then par
 Simulator. So B148b's work had not landed, and the runner started B148b again.
 
 This session brought over only B148b's parts: code commit 6db794c3 (cherry-picked; `crates/` is identical to that
-commit's), this journal, and the line in `docs/checks.md`. B153's iPhone changes stay on its branch.
+commit's), this journal, and the line in `docs/checks.md`. It added a sentence to `docs/ux.md`. B153's iPhone changes stay on its branch.
 
 This session did not repeat the emulator check after the fix. The pictures here are the first session's. The before
 picture is on a840bde7, the same main commit this branch starts from.
