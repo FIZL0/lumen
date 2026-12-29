@@ -284,10 +284,20 @@ wda() { curl -s -m 30 "$@"; }
 wda_sid() {
   wda http://127.0.0.1:8100/status | python3 -c 'import json,sys; print(json.load(sys.stdin).get("sessionId") or "")'
 }
+# wda_session: the session's id, for every call under /session/<id>. A WebDriverAgent that was started again in mid-run
+# answers with no session (T196), so open one then; that launches nothing. Fails, and says so, when there is none.
+wda_session() {
+  local sid
+  sid="$(wda_sid 2>/dev/null)" || { u up >&2 && sid="$(wda_sid 2>/dev/null)"; } || sid=
+  [ -n "$sid" ] || sid="$(wda -X POST -H 'Content-Type: application/json' -d '{"capabilities":{}}' \
+    http://127.0.0.1:8100/session |
+    python3 -c 'import json,sys; print(json.load(sys.stdin).get("sessionId") or "")' 2>/dev/null)" || sid=
+  [ -n "$sid" ] || { echo "   WebDriverAgent gave no session" >&2; return 1; }
+  echo "$sid"
+}
 alert_accept() {
   local sid
-  sid="$(wda_sid)"
-  [ -n "$sid" ] || return 0
+  sid="$(wda_session)" || return 0
   wda -X POST -H 'Content-Type: application/json' -d '{"name":"Allow"}' \
     "http://127.0.0.1:8100/session/$sid/alert/accept" >/dev/null || true
 }
@@ -295,8 +305,7 @@ alert_accept() {
 # the launch, or only later (T182). Any other alert is left up, for the screenshots to show.
 local_network_accept() {
   local sid
-  sid="$(wda_sid)" || return 1
-  [ -n "$sid" ] || return 1
+  sid="$(wda_session)" || return 1
   wda "http://127.0.0.1:8100/session/$sid/alert/text" | grep -qi 'local network' || return 1
   say "accepting the Local Network prompt"
   alert_accept
@@ -306,11 +315,7 @@ local_network_accept() {
 # cannot give, through WebDriverAgent's app launch; ui-15.sh's own launch only brings the app forward.
 launch_logged() {
   local sid level="${LUMEN_LOG:-debug}" res
-  sid="$(wda_sid)"
-  [ -n "$sid" ] || { u up; sid="$(wda_sid)"; }
-  [ -n "$sid" ] || sid="$(wda -X POST -H 'Content-Type: application/json' -d '{"capabilities":{}}' \
-    http://127.0.0.1:8100/session 2>/dev/null |
-    python3 -c 'import json,sys; print(json.load(sys.stdin)["sessionId"])' 2>/dev/null)" || sid=
+  sid="$(wda_session)" || sid=
   res=
   [ -z "$sid" ] || res="$(wda -X POST -H 'Content-Type: application/json' \
     "http://127.0.0.1:8100/session/$sid/wda/apps/launch" \
@@ -341,8 +346,7 @@ device_log_stop() {
 # land in one frame: winit's touch end also takes the pointer away, so the release has no widget under it.
 tap() {
   local sid
-  sid="$(wda_sid)"
-  [ -n "$sid" ] || { u up; sid="$(wda_sid)"; }
+  sid="$(wda_session)" || return 1
   wda -X POST -H 'Content-Type: application/json' "http://127.0.0.1:8100/session/$sid/actions" -d "{\"actions\":[
     {\"type\":\"pointer\",\"id\":\"f\",\"parameters\":{\"pointerType\":\"touch\"},\"actions\":[
     {\"type\":\"pointerMove\",\"duration\":0,\"x\":$(($1 / 3)),\"y\":$(($2 / 3))},{\"type\":\"pointerDown\"},
