@@ -103,6 +103,9 @@ pub struct Placement {
     pub filter: Filter,
     /// The part of the picture drawn in the rectangle; [`Crop::FULL`] unless zoomed in.
     pub crop: Crop,
+    /// The window's clear rows (first, end) when something lies over the others ([`Placement::compute_clear`]):
+    /// a picture zoomed in or slid stops at them. `None`: the whole window is clear.
+    pub clear: Option<(u32, u32)>,
 }
 
 /// The most a picture can be zoomed in, over its fit.
@@ -110,8 +113,9 @@ pub const MAX_ZOOM: f64 = 8.0;
 
 /// Picture zoom: how far the picture is zoomed in over its fit in the window, and which part of it is
 /// shown. [`Zoom::FIT`] (the default) is the plain fit. The factor stays between 1 (the fit) and
-/// [`MAX_ZOOM`]; the picture is never panned off the window: a zoomed picture larger than the window
-/// always covers it along that axis, and one still smaller is centred.
+/// [`MAX_ZOOM`]; the picture is never panned off the window: a zoomed picture larger than the window's clear
+/// rows ([`Placement::clear_rows`]), or wider than the window, always covers them along that axis, and one still
+/// smaller is centred.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Zoom {
     factor: f64,
@@ -167,8 +171,8 @@ impl Zoom {
     }
 
     /// The zoomed picture's rectangle (x, y, width, height) in window pixels, for the picture `fit` placed
-    /// in a `window` (width, height). It may stick out of the window; it never leaves a gap at an edge the
-    /// picture could cover.
+    /// in a `window` (width, height). It may stick out of the window; it never leaves a gap in the clear rows
+    /// that the picture could cover, and each of its edges can be brought into them.
     pub fn rect(self, fit: &Placement, window: (u32, u32)) -> (f64, f64, f64, f64) {
         let (fx, fy) = (f64::from(fit.x), f64::from(fit.y));
         let (fw, fh) = (f64::from(fit.width), f64::from(fit.height));
@@ -176,17 +180,19 @@ impl Zoom {
             return (fx, fy, fw, fh);
         }
         let (w, h) = (fw * self.factor, fh * self.factor);
-        let axis = |start: f64, fitted: f64, size: f64, window: f64, centre: f64| {
-            if size <= window {
-                // Still smaller than the window: centred where the fit was, and inside the window.
-                (start + (fitted - size) / 2.0).clamp(0.0, window - size)
+        // `lo` to `hi` is the clear part of the window along the axis.
+        let axis = |start: f64, fitted: f64, size: f64, window: u32, (lo, hi): (f64, f64), centre: f64| {
+            if size <= hi - lo {
+                // Still smaller than the clear part: centred where the fit was, and inside that part.
+                (start + (fitted - size) / 2.0).clamp(lo, hi - size)
             } else {
-                (window / 2.0 - centre * size).clamp(window - size, 0.0)
+                (f64::from(window) / 2.0 - centre * size).clamp(hi - size, lo)
             }
         };
+        let across = (0.0, f64::from(window.0));
         (
-            axis(fx, fw, w, f64::from(window.0), self.centre.0),
-            axis(fy, fh, h, f64::from(window.1), self.centre.1),
+            axis(fx, fw, w, window.0, across, self.centre.0),
+            axis(fy, fh, h, window.1, fit.clear_rows(window), self.centre.1),
             w,
             h,
         )
@@ -259,6 +265,14 @@ impl Zoom {
 }
 
 impl Placement {
+    /// The rows (first, end) of the `window` that nothing lies over, in pixels from the top: all of them unless
+    /// [`Placement::compute_clear`] was told otherwise.
+    pub fn clear_rows(&self, window: (u32, u32)) -> (f64, f64) {
+        let (start, end) = self.clear.unwrap_or((0, window.1));
+        let end = end.min(window.1);
+        (f64::from(start.min(end)), f64::from(end))
+    }
+
     /// This picture drawn at the rectangle (x, y, width, height), which may stick out of the `window`: the part
     /// of the window it covers, and the part of the picture shown there.
     pub(crate) fn shown_at(
@@ -284,6 +298,7 @@ impl Placement {
                 width: ((x1 - x0) / w) as f32,
                 height: ((y1 - y0) / h) as f32,
             },
+            clear: self.clear,
         }
     }
 
@@ -311,6 +326,7 @@ impl Placement {
             rotation,
             filter,
             crop: Crop::FULL,
+            clear: None,
         };
         if sw == 0 || sh == 0 || ww == 0 || wh == 0 {
             return Placement {
@@ -321,6 +337,7 @@ impl Placement {
                 rotation,
                 filter: Filter::Nearest,
                 crop: Crop::FULL,
+                clear: None,
             };
         }
         if (sw, sh) == (ww, wh) {
@@ -350,6 +367,7 @@ impl Placement {
 
     /// [`Placement::compute`] in a window with something lying over all but its `clear` rows (pixels from the top):
     /// a picture that would reach under it is fitted into those rows instead, and any other stays where it is.
+    /// Zoomed in or slid, both stop at those rows ([`Placement::clear`]).
     pub fn compute_clear(
         stream: (u32, u32),
         window: (u32, u32),
@@ -359,13 +377,18 @@ impl Placement {
     ) -> Placement {
         let whole = Placement::compute(stream, window, mode, rotation);
         let clear = clear.start..clear.end.min(window.1);
-        if clear.is_empty() || (whole.y >= clear.start && whole.y + whole.height <= clear.end) {
+        if clear.is_empty() {
             return whole;
+        }
+        let held = Some((clear.start, clear.end));
+        if whole.y >= clear.start && whole.y + whole.height <= clear.end {
+            return Placement { clear: held, ..whole };
         }
         let rows = (window.0, clear.end - clear.start);
         let fit = Placement::compute(stream, rows, mode, rotation);
         Placement {
             y: fit.y + clear.start,
+            clear: held,
             ..fit
         }
     }
@@ -524,9 +547,8 @@ mod tests {
         );
         let top = |factor| Zoom::new(factor, (0.5, 0.0)).rect(&fit, window).1;
         assert!((top(1.0001) - 128.0).abs() < 1.0);
-        // Around the size that fills the window's height.
-        let full = 2400.0 / 2032.0;
-        assert!(top(full - 1e-4).abs() < 1.0 && top(full + 1e-4).abs() < 1.0);
+        // Larger than the clear rows, its top row stays at the first of them.
+        assert!(close(top(1.5), 128.0) && close(top(MAX_ZOOM), 128.0));
     }
 
     #[test]

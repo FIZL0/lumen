@@ -16,6 +16,7 @@ const PICTURE: Placement = Placement {
     rotation: Rotation::None,
     filter: Filter::Linear,
     crop: Crop::FULL,
+    clear: None,
 };
 
 fn mouse(on: bool, choice: MouseChoice) -> GrabMouse {

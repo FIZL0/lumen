@@ -617,13 +617,13 @@ impl TouchTrackpad {
         // slides, this goes by where it is going, so the pointer ends up in that part and does not jump.
         let slid = !self.slide.is_none();
         let (x, y, w, h) = self.wholly_slid().rect(self.zoom, &fit, window);
-        let shown = if slid { self.slide.area.clamp(1, window.1.max(1)) } else { window.1 };
-        let (ww, wh) = (f64::from(window.0), f64::from(shown));
+        let rows = if slid { self.slide.rows(&fit, window) } else { fit.clear_rows(window) };
+        let ww = f64::from(window.0);
         // The picture stands still at the fit, unless it is slid.
         let moves = !self.zoom.is_fit() || slid;
-        // The shown part of the picture, in window pixels.
+        // The shown part of the picture, in window pixels: what is under Android's bars is not.
         let (left, right) = (x.max(0.0), (x + w).min(ww));
-        let (top, bottom) = (y.max(0.0), (y + h).min(wh));
+        let (top, bottom) = (y.max(rows.0), (y + h).min(rows.1));
         let mut before = self.cursor.unwrap_or_else(|| {
             // Nothing known yet: start in the middle of what is shown.
             (((left + right) / 2.0 - x) / w, ((top + bottom) / 2.0 - y) / h)
@@ -775,17 +775,19 @@ impl TouchTrackpad {
         };
         let (_, y, _, h) = self.wholly_slid().rect(self.zoom, &fit, window);
         // A pixel of play: at the picture's own edge the sum may come out a hair past the area.
-        if !(-1.0..=f64::from(self.slide.area) + 1.0).contains(&(y + v * h)) {
+        let (top, end) = self.slide.rows(&fit, window);
+        if !(top - 1.0..=end + 1.0).contains(&(y + v * h)) {
             return slide;
         }
         let up = Slide { share: 1.0, ..slide };
         let (x, y, w, h) = up.rect(self.zoom, &fit, window);
-        let (area, at) = (f64::from(slide.area), y + v * h);
-        let held = at.clamp(area * FOLLOW_MARGIN, area * (1.0 - FOLLOW_MARGIN));
+        let ((top, end), at) = (slide.rows(&fit, window), y + v * h);
+        let margin = (end - top) * FOLLOW_MARGIN;
+        let held = at.clamp(top + margin, end - margin);
         if held == at {
             return slide;
         }
-        slide.anchored((w, h), window, (u, v), (x + u * w, held))
+        slide.anchored(&fit, (w, h), window, (u, v), (x + u * w, held))
     }
 
     /// How the picture is slid above the soft keyboard, to draw with.
@@ -832,7 +834,7 @@ impl TouchTrackpad {
         let (x, y, w, h) = self.wholly_slid().rect(self.zoom, &fit, window);
         let (_, _, new_w, new_h) = zoom.rect(&fit, window);
         let at = ((from.0 - x) / w, (from.1 - y) / h);
-        self.slide.anchored((new_w, new_h), window, at, to)
+        self.slide.anchored(&fit, (new_w, new_h), window, at, to)
     }
 
     /// Shows the picture with this zoom and slide; true when that is another view.
