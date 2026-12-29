@@ -17,7 +17,8 @@ as tall as the phone's screen? Does the Keyboard toolbar cover the bottom?
 ## Setup
 
 - Device: iOS 27.2 Simulator on this desktop (simbox/x86sim), own device lumen-r75, iPhone 18 Pro preset
-  (1206x2622, with a Dynamic Island).
+  (1206x2622, with a Dynamic Island). The Simulator lock was taken with iFizBox's `tools/ui-sim.sh lock lumen-R75`;
+  the device was driven with `simbox` and `x86sim` directly, as docs/iphone.md describes for a device of one's own.
 - Build: `IOS_SDK=~/.local/share/hst-ios/iPhoneSimulator.sdk scripts/build-ios-linux.sh --simulator` on the branch
   (main's code).
 - Host: the Apollo test host (Apollo 0.4.6), added by address and paired with `scripts/apollo-host/pin.sh`.
