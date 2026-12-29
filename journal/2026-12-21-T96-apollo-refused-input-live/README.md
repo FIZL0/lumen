@@ -1,38 +1,50 @@
-# T96: the Apollo test host refusing input, checked live: not run, blocked on T46
+# T96: the Apollo test host refusing input, checked live
 
-Result: not run. The live check waits for the Apollo test host on the T490, which is offline, and T46 has to bring it back first.
+Result: passed, on 2026-12-28. A Client that Apollo's owner has refused keyboard, mouse, touch or clipboard gets lumen's notice "The Host does not let this device use: ..." (Host permissions, F61). Refused keys, clicks and clipboard text did not reach the Host; refused touch was not tried (see Not verified). No product code changed.
 
-The task was to stream from a real Apollo Host that refuses input, and see that lumen says so: the notice "The Host does not let this device use: ..." (Host permissions, F61).
+History: on 2026-12-21 this check could not run. The Apollo test host was then on the T490, which was offline, so `scripts/apollo-host/up.sh` could not start it. T116 moved the Apollo test host to this desktop's Windows VM, and the check ran there on 2026-12-28.
 
-## What was done
+## What was run
 
-- Nothing changed for T96. No code, no scripts.
+- Host: the Apollo 0.4.6 test host, started with `scripts/apollo-host/up.sh`. The Windows side was read by the probe window of journal/2026-12-28-T58-apollo-checks/apollo.sh (setup, state, setclip, teardown).
+- Client: a release build of this branch, started with `LUMEN_LOG=debug scripts/app-user.sh start apollo` in a headless sway (Wayland, 1920x1080).
+- `perm.sh NAME MASK` sets a Client's permission bitmask through Apollo's web API (`/api/clients/update`).
+- `round.sh NAME MASK` runs one Stream with that bitmask. It types, clicks, copies both ways and does Paste as typing, then prints what Windows got.
 
-## Problem
+## Rounds
 
-- On 2026-12-21 the Apollo test host was not reachable:
-  - `scripts/apollo-host/tool.sh` says Apollo does not answer.
-  - `agent-runner device ssh t490 -- uptime` and `ssh tp uptime` both time out.
-  - tailscale shows the T490 offline, last seen 3 days ago. Ping gets no reply.
-- So `scripts/apollo-host/up.sh` cannot run.
-- `docs/test-host.md` also says `up.sh` has not been verified end to end yet. That is T46, which waits by itself for the T490.
-- The desktop's windows-vm was not started: agents are not allowed to start it.
+| Permissions (mask) | Line lumen said | Keys reached Windows | Clicks reached Windows | Clipboard to Host | Clipboard from Host | Paste as typing |
+|---|---|---|---|---|---|---|
+| all, 0x71f1f00 (control) | none | yes | yes | yes | yes | typed |
+| none but list, view, launch, 0x7000000 | "The Host does not let this device use: keyboard, mouse, touch, clipboard" | no | no | no | no | not typed: "Cannot type the clipboard: the Host does not let this device use the keyboard" |
+| no keyboard, 0x71f0f00 | "...: keyboard" | no | yes | yes | yes | not typed |
+| no mouse, 0x71f1700 | "...: mouse" | yes | no | yes | yes | typed |
+| no clipboard set, 0x71e1f00 | "...: clipboard (to the Host)" | yes | yes | no | yes | typed |
+| no clipboard read, 0x71d1f00 | "...: clipboard (from the Host)" | yes | yes | yes | no | typed |
 
-## When it goes on
+The control round had no line. Its two clicks counted as one, since they were quick enough to be a double click. `round.sh` now waits between clicks.
 
-1. Take the Apollo test host and run `scripts/apollo-host/up.sh`.
-2. Pair a fresh Client in a throwaway config with `pin.sh`. Pairing is the one-time PIN step.
-3. A newly paired Client by default only has view and list (`docs/protocol.md` 9.2), so input and clipboard should be refused without changing anything. This is from the protocol notes, not tried. The first paired Client may get everything, so check the Permission field in serverinfo first.
-   To change it, log in as `pin.sh` does and `POST /api/clients/update` with the Client's `uuid`, `name` and a `perm`
-   number (read in Apollo's `confighttp.cpp updateClient`, not tried); `/api/clients/list` gives the `uuid`.
-4. Open lumen in the headless sway of `scripts/desktop-check/session.sh`. Take a screenshot of the notice "The Host does not let this device use: ...", and of the Key combo cheat sheet.
-5. Check that keys do not reach the Host.
-6. Run `down.sh`.
+A new Client gets list and view only (0x3000000). It starts no Stream. Lumen shows "Cannot Connect to ...: The computer has not allowed this device to start a Stream", and says to turn on Launch Apps for it in Apollo's PIN page. The older journal guessed that such a Client could stream with input refused. That was wrong: launch is refused, so the Stream gets 403.
 
-## Checked
+In the refused directions lumen's log showed no clipboard request at all.
 
-- Nothing for T96. The reachability checks above are the only ones run.
+## Pictures
+
+- `notice.jpg`: the notice on the nothing-allowed Stream. It was on screen from connecting until about 5 to 6 s later (seen in 7 screenshots about 0.9 s apart; the first two came before the picture). The first screenshots, 7 s after connecting, were too late for it, so a burst was taken. `round.sh` now takes its picture after 4 s; it was not run again with that. The text in the Windows box is left over from the round before: this Stream typed nothing.
+- `cheat-sheet.jpg`: with Ctrl+Alt+Shift held in the nothing-allowed round, Type the clipboard and Send Ctrl+Alt+Del are greyed, the notice line shows, and no Host commands are listed. The control round lists one Host command, "Bubbles".
+- `paste-as-typing.jpg`: the refused Paste as typing.
+- `default-permissions.jpg`: the dialog for a new Client with list and view only.
+
+For the other rounds the notice line was read in lumen's log. It was also read in each round's cheat sheet picture (not kept here).
+
+## Put back
+
+The Client was unpaired. The probe and its scheduled task were removed. `sunshine.conf` was put back. The Windows VM was stopped.
 
 ## Not verified
 
-- The live check itself, all of it. The reason is above: the Apollo test host is offline and T46 is not done.
+- Refused touch. The headless session has no touch device. The line names touch, but touch input being dropped was not seen.
+- The Edge menu and More keys on a phone against a refusing Host.
+- Clicking the permissions in Apollo's web page. They were set through its API.
+- A permission changed during a Stream. Lumen reads it at connect only.
+- The Send Ctrl+Alt+Del key combo with the keyboard refused. It was not pressed.
