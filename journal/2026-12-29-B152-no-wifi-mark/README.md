@@ -40,7 +40,7 @@ Setup: Test host container on the desktop, 1920x1080 H.264, 20 Mbps asked, R71's
 
 - lumen logged "the Stream is lost" (Host silent for 4 s) 10 times over the 32 roams before, 1 time after.
 - After, one far roam is 17 s: a long dropout, the T490 received almost nothing (0.1 Mbps). R74 also saw this with several loads, including none. Cause unknown; not from this change as far as known.
-- This table counts all 16 far roams, including those where `analyze.py`'s "moved" was empty 2 s after the command (between access points). The script's filter treats empty as left. R74's table did not count them.
+- Counted as in R74: a far roam where the T490 was between access points 2 s after the command ("moved" is empty in `roams.csv`) counts as having left. None was left out here.
 
 ## Marks on the wire
 
@@ -69,6 +69,7 @@ Nothing.
 
 ## Not verified
 
+- Whether the mark lowered picture delay on a busy Wi-Fi: the task left it as a known trade-off, and no busy Wi-Fi was set up here.
 - Apollo; other Wi-Fi cards, phones, systems and networks.
 - Why marked packets are held.
 - The still time of the picture as a person sees it.
