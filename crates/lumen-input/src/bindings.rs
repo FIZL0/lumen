@@ -69,10 +69,11 @@ pub struct Bindings {
 }
 
 /// The default key for each action (moonlight-qt's letters where it has the action).
-pub const DEFAULT_KEYS: [(Action, Key); 9] = [
+pub const DEFAULT_KEYS: [(Action, Key); 10] = [
     (Action::ToggleGrab, Key::Z),
     (Action::ToggleFullscreen, Key::X),
     (Action::Quit, Key::Q),
+    (Action::Disconnect, Key::D),
     (Action::NextDisplay, Key::N),
     (Action::ToggleStats, Key::S),
     (Action::PasteAsTyping, Key::V),

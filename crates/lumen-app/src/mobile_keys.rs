@@ -172,6 +172,7 @@ fn combo_label(action: Action) -> &'static str {
         Action::ToggleGrab => "Input grab",
         Action::ToggleFullscreen => "Fullscreen",
         Action::Quit => "End Stream",
+        Action::Disconnect => "Disconnect",
         Action::NextDisplay => "Next display",
         Action::ToggleStats => "Stats",
         Action::PasteAsTyping => "Paste as typing",

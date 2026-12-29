@@ -290,7 +290,7 @@ _Avoid_: colour mode, YUV mode
 **Edge menu**:
 The list of lumen actions a swipe in from the left edge of the phone Stream screen opens
 _Said_: edge menu
-_On screen_: panel from the left edge with End Stream, Next display, Stats, Paste as typing, Ctrl+Alt+Del, Portrait, Fit picture and Cancel
+_On screen_: panel from the left edge with End Stream, Disconnect, Next display, Stats, Paste as typing, Ctrl+Alt+Del, Portrait, Fit picture and Cancel
 _In code_: EdgeSwipe, shell::overlay::edge_menu, EdgeMenuTap, shell::ui::look::ios5::left_panel
 _Avoid_: action drawer, side menu
 
@@ -537,3 +537,10 @@ _Said_: two-display Foundation-Sunshine Host
 _On screen_: Foundation test host
 _In code_: scripts/apollo-host/foundation.sh
 _Avoid_: Foundation VM, two-display host, Foundation-Sunshine test host
+
+**Disconnect**:
+Leaving a Stream while the app stays open on the Host, so the next Stream goes on where it stopped; End Stream closes the app
+_Said_: leave the stream but keep the app open
+_On screen_: Disconnect
+_In code_: Action::Disconnect, leave::Leave
+_Avoid_: quit, suspend

@@ -21,6 +21,7 @@ fn plain_keys() -> Vec<MoreKey> {
 fn more_keys_are_the_persons_combos_then_the_plain_keys() {
     let mut want = vec![
         MoreKey::Combo(Action::Quit),
+        MoreKey::Combo(Action::Disconnect),
         MoreKey::Combo(Action::NextDisplay),
         MoreKey::Combo(Action::ToggleStats),
         MoreKey::Combo(Action::PasteAsTyping),
@@ -35,9 +36,10 @@ fn more_keys_are_the_persons_combos_then_the_plain_keys() {
         .map(|k| k.label())
         .collect();
     assert_eq!(
-        &labels[..7],
+        &labels[..8],
         [
             "End Stream",
+            "Disconnect",
             "Next display",
             "Stats",
             "Paste as typing",
@@ -46,8 +48,8 @@ fn more_keys_are_the_persons_combos_then_the_plain_keys() {
             "Fit picture"
         ]
     );
-    assert_eq!(labels[14], "F1");
-    assert_eq!(labels[25], "F12");
+    assert_eq!(labels[15], "F1");
+    assert_eq!(labels[26], "F12");
 }
 
 #[test]
@@ -58,6 +60,7 @@ fn more_keys_follow_the_bindings_file() {
     )
     .unwrap();
     let mut want = vec![
+        MoreKey::Combo(Action::Disconnect),
         MoreKey::Combo(Action::NextDisplay),
         MoreKey::Combo(Action::ToggleStats),
         MoreKey::Combo(Action::PasteAsTyping),

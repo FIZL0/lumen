@@ -12,6 +12,7 @@ use super::{
     LumenApp, Screen, field_keys, home_indicator, overlay, pacing, safe_area, screen_time, soft_keys, status_bar,
     system_theme, ui,
 };
+use crate::leave::Leave;
 use crate::stats::StatusNotice;
 
 impl LumenApp {
@@ -208,8 +209,9 @@ impl LumenApp {
                             );
                         }
                     }
-                    // From End until the Stream screen closes.
-                    overlay::end_confirm::show_over_stream(&ctx, &s.end_confirm, s.asked_to_end);
+                    // From End until the Stream screen closes. Disconnect waits for no Host, so it shows none.
+                    let ending = s.leaving == Some(Leave::End);
+                    overlay::end_confirm::show_over_stream(&ctx, &s.end_confirm, ending);
                 }
             });
             if let Some(connect) = &mut self.connect {

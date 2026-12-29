@@ -9,8 +9,10 @@ pub enum Action {
     /// Turn input grab on or off (while on, Super, Alt+Tab and every other key go to the Host).
     ToggleGrab,
     ToggleFullscreen,
-    /// End the stream.
+    /// End the stream, and the Host's app with it.
     Quit,
+    /// Leave the stream and keep the Host's app open.
+    Disconnect,
     /// Show the next of the Host's displays.
     NextDisplay,
     ToggleStats,
@@ -25,10 +27,11 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Action; 9] = [
+    pub const ALL: [Action; 10] = [
         Action::ToggleGrab,
         Action::ToggleFullscreen,
         Action::Quit,
+        Action::Disconnect,
         Action::NextDisplay,
         Action::ToggleStats,
         Action::PasteAsTyping,
@@ -43,6 +46,7 @@ impl Action {
             Action::ToggleGrab => "toggle_grab",
             Action::ToggleFullscreen => "fullscreen",
             Action::Quit => "quit",
+            Action::Disconnect => "disconnect",
             Action::NextDisplay => "next_display",
             Action::ToggleStats => "stats",
             Action::PasteAsTyping => "paste_as_typing",

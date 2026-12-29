@@ -89,6 +89,7 @@ impl LumenApp {
         s.generation = self.generation;
         s.size = size;
         s.started = false;
+        s.leaving = None;
         s.status = format!("Setting up {}x{}…", size.0, size.1);
         tracing::info!(width = size.0, height = size.1, fps, screen_millihertz, rotation = ?plan.rotation, "setting up the Stream");
         explain_portrait(s, virtual_display, self.window_size());
@@ -178,7 +179,7 @@ impl LumenApp {
     /// Host's app goes on: the size is the same, so not even Apollo needs a new `/launch`.
     pub(super) fn stream_to_front(&mut self) {
         let session = match &self.screen {
-            Screen::Stream(s) if s.asked_to_end => SessionNow::AskedToEnd,
+            Screen::Stream(s) if s.leaving.is_some() => SessionNow::AskedToEnd,
             Screen::Stream(s) if s.session.is_some() => SessionNow::Runs,
             _ => SessionNow::Ended,
         };
@@ -262,7 +263,7 @@ impl LumenApp {
             size: (0, 0),
             started: false,
             restart_at: None,
-            asked_to_end: false,
+            leaving: None,
             restarts: StreamRestarts::new(),
             portrait: self.config.settings.portrait,
             displays: HostDisplays::default(),
@@ -415,7 +416,7 @@ impl LumenApp {
             ended @ (SessionEvent::Ended(_) | SessionEvent::Dropped { .. }) => {
                 s.running = s.running_app();
                 s.session = None;
-                match self.background.on_end(&ended, s.asked_to_end, Instant::now()) {
+                match self.background.on_end(&ended, s.leaving.is_some(), Instant::now()) {
                     OnEnd::Wait => {
                         tracing::info!("the Stream ended in the back; it starts again in the front");
                         return;

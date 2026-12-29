@@ -746,6 +746,15 @@ mod tests {
     #[test]
     fn a_refused_more_key_takes_no_tap() {
         let paste = Tap::MoreKey(MoreKey::Combo(lumen_input::Action::PasteAsTyping));
+        // The only Key combo button, so that it is on the screen whatever other actions there are.
+        let bindings = Bindings::new(
+            [lumen_input::Modifier::Ctrl],
+            [
+                (lumen_input::Action::ToggleGrab, Some(lumen_input::Key::Z)),
+                (lumen_input::Action::PasteAsTyping, Some(lumen_input::Key::V)),
+            ],
+        )
+        .unwrap();
         let mut keys = MobileKeys::new();
         keys.toggle_soft_keyboard();
         keys.toggle_more();
@@ -758,14 +767,13 @@ mod tests {
             let draw = |events| {
                 let mut got = (None, Vec::new(), egui::Rect::NOTHING);
                 let mut out = ctx.run_ui(input(events), |ui| {
-                    got = show_buttons(ui.ctx(), &keys, &Bindings::default(), &[], 336.0, &refused);
+                    got = show_buttons(ui.ctx(), &keys, &bindings, &[], 336.0, &refused);
                 });
                 out.textures_delta.clear();
                 got
             };
             draw(vec![]);
-            // Its left end: the rest is scrolled off the screen.
-            let at = rect_of(&draw(vec![]).1, paste).left_center() + egui::vec2(20.0, 0.0);
+            let at = rect_of(&draw(vec![]).1, paste).center();
             let mut tap = None;
             for events in [
                 vec![egui::Event::PointerMoved(at)],

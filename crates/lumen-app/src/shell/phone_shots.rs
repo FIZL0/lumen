@@ -362,7 +362,10 @@ fn show_refused(ctx: &egui::Context, part: RefusedPart, refused: &Refused) {
             let mut keys = MobileKeys::new();
             keys.toggle_soft_keyboard();
             keys.toggle_more();
-            extra_keys::show(ctx, &keys, &bindings, &[], 336.0, refused);
+            // Without the ways out of the Stream, which come first and take no refusal: the refused ones show then.
+            let left = "[combos]\nquit = \"none\"\ndisconnect = \"none\"\n";
+            let bindings = lumen_input::InputConfig::from_toml_str(left).expect("a bindings file");
+            extra_keys::show(ctx, &keys, &bindings.combos, &[], 336.0, refused);
         }
     }
 }

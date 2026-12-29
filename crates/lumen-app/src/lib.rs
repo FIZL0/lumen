@@ -16,6 +16,7 @@
 //! * [`host_combos`]: the person's own Host key combos (Super+D, Alt+F4), sent from a button or a digit.
 //! * [`hosts`]: the Host list, discovery, pairing and the pinned HTTPS client.
 //! * [`session`]: one Stream: launch, RTSP, control, video, audio and input.
+//! * [`leave`]: the ways out of a Stream: End Stream, and Disconnect, which keeps the Host's app open.
 //! * [`launch_or_resume`]: whether a Stream starts the app on the Host or resumes the running one.
 //! * [`grab`]: the system-key grab (Super, Alt+Tab, … go to the Host while input grab is on).
 //! * [`keymap`], [`stats`]: key packets with modifiers, and the Stream's statistics.
@@ -48,6 +49,7 @@ pub mod keymap;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub mod lab;
 pub mod launch_or_resume;
+pub mod leave;
 pub mod live_check;
 pub mod mobile_keys;
 pub mod more_settings;
