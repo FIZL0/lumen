@@ -144,8 +144,8 @@ const AQUA_HELD: [(f32, Color32); 2] = [(0.0, rgb(0x2f62b0)), (1.0, rgb(0x4482d0
 const AQUA_EDGE: Color32 = rgb(0x2a5ea5);
 /// White text's dark line over it.
 const ON_BLUE: (f32, Color32) = (-1.0, black(90));
-/// How opaque the words of a greyed-out blue button are.
-const GREYED_WORDS: f32 = 0.75;
+/// How opaque the words of a greyed-out blue button are, here and in the phone's look.
+pub(super) const GREYED_WORDS: f32 = 0.75;
 
 /// The desktop's type, colours and control sizes for `ui` and its children.
 pub fn style(ui: &mut Ui) {
@@ -708,4 +708,4 @@ pub fn sheet_title(ui: &mut Ui, title: &str) {
 }
 
 #[cfg(test)]
-mod contrast_tests;
+pub(super) mod contrast_tests;
