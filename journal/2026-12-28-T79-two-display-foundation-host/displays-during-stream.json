@@ -1,0 +1,25 @@
+{
+  "count": 1,
+  "displays": [
+    {
+      "current_scale_percent": 100,
+      "device_id": "{9e8d2720-f31e-5288-8744-33f1faf806a3}",
+      "display_name": "\\\\.\\DISPLAY2",
+      "friendly_name": "QEMU Monitor",
+      "index": 0,
+      "is_primary": false,
+      "recommended_scale_percent": 100,
+      "scale_set_supported": true,
+      "supported_scale_percents": [
+        100,
+        125
+      ]
+    }
+  ],
+  "status_code": 200,
+  "status_message": "OK",
+  "vdd": {
+    "capability_version": 1,
+    "state": "driver_missing"
+  }
+}

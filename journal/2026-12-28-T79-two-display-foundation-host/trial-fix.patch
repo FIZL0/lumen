@@ -1,0 +1,31 @@
+diff --git i/crates/lumen-app/src/session.rs w/crates/lumen-app/src/session.rs
+index 33857845..a465d459 100644
+--- i/crates/lumen-app/src/session.rs
++++ w/crates/lumen-app/src/session.rs
+@@ -379,6 +379,13 @@ pub fn next_display<'a>(
+     displays: &'a [HostDisplay],
+     current: Option<&str>,
+ ) -> Option<&'a HostDisplay> {
++    let hidden = match current {
++        Some(id) => !displays.iter().any(|d| d.id == id),
++        None => !displays.iter().any(|d| d.primary),
++    };
++    if hidden {
++        return displays.first();
++    }
+     if displays.len() < 2 {
+         return None;
+     }
+diff --git i/crates/lumen-app/src/shell/stream.rs w/crates/lumen-app/src/shell/stream.rs
+index f04c5d31..cd127663 100644
+--- i/crates/lumen-app/src/shell/stream.rs
++++ w/crates/lumen-app/src/shell/stream.rs
+@@ -526,7 +526,7 @@ impl LumenApp {
+         match &s.session {
+             Some(session) => {
+                 s.restart_at = Some(base);
+-                session.stop(true);
++                session.stop(false);
+             }
+             None => self.restart_stream(base),
+         }
