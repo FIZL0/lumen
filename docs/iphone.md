@@ -226,6 +226,7 @@ Commands for `x86sim`:
 - After a drag, the keyboard notifications still give the old frame. The root view's `keyboardLayoutGuide` with
   `followsUndockedKeyboard` gives the new one (B93).
 - If the Soft keyboard stops coming up after lumen crashes, `shutdown` and `boot` the device.
+- If the Soft keyboard does not show at all, run `keyboard hardware disconnect`. If the screen stays black and its clock stands still, `shutdown` and `boot` the device (B153).
 - Right after `install`, lumen can take 20 s or more to answer. Look at a screenshot before tapping.
 - lumen can crash in the Simulator during a Stream, in Apple's Simulator Metal driver. After a check, run
   `app-state com.ryha.lumen` and confirm it says running before believing a missing key packet.

@@ -8,8 +8,9 @@
 //! gone, Android keeps the window out of a camera cutout's rows, so the picture would gain nothing. A swipe down from
 //! the top edge brings a hidden bar back for a moment.
 //!
-//! iOS hides its status bar sideways by itself, and nothing is asked of it. Upright, its status bar and Dynamic Island
-//! lie over the window as Android's bar does, and the picture is fitted the same way. Other platforms have neither.
+//! On iOS nothing is asked of the status bar. Sideways, the picture has the whole window; the iOS 27.2 Simulator still
+//! draws the clock over it (B153). Upright, the status bar and Dynamic Island lie over the window as Android's bar does,
+//! and the picture is fitted the same way. Other platforms have neither.
 
 use std::ops::Range;
 
