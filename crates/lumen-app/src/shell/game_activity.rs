@@ -1,5 +1,6 @@
 //! Android only: what GameActivity's C API knows and winit 0.30 does not hand over: whether the soft keyboard
-//! is up, and the window insets (status bar, navigation bar, camera cutout). Also the window's keep-screen-on flag.
+//! is up, and the window insets (status bar, navigation bar, camera cutout). Also the window's keep-screen-on and
+//! fullscreen (no status bar) flags.
 //!
 //! The C calls take GameActivity's native struct, which the Java activity keeps in its static `nativeHandle`.
 //! `AndroidApp::activity_as_ptr` is the Java object (a JNI reference), not that struct: passing it in read a
@@ -30,6 +31,8 @@ const INSETS_SYSTEM_BARS: u8 = 6;
 
 // `WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON`.
 const FLAG_KEEP_SCREEN_ON: u32 = 0x80;
+// `WindowManager.LayoutParams.FLAG_FULLSCREEN`: no status bar; a swipe down from the top shows it for a moment.
+const FLAG_FULLSCREEN: u32 = 0x400;
 
 unsafe extern "C" {
     // GameActivity's C API, built into the app by android-activity (GameActivity.h). Both read state the
@@ -104,13 +107,23 @@ pub fn ui_mode() -> Option<i32> {
 /// `AndroidApp::set_window_flags`: android-activity 0.6 hands its flags to add and to remove to a C call that takes
 /// values and a mask (the header names them wrongly), so adding a flag changes nothing.
 pub fn keep_screen_on(on: bool) {
+    set_window_flag(FLAG_KEEP_SCREEN_ON, on);
+}
+
+/// Hides the status bar while the activity's window shows, or shows it again.
+pub fn hide_status_bar(hidden: bool) {
+    set_window_flag(FLAG_FULLSCREEN, hidden);
+}
+
+/// Sets or clears one of the window's flags.
+fn set_window_flag(flag: u32, on: bool) {
     let Some(activity) = native_activity() else {
-        tracing::warn!("keep awake: no activity");
+        tracing::warn!("window flag {flag:#x}: no activity");
         return;
     };
-    let values = if on { FLAG_KEEP_SCREEN_ON } else { 0 };
+    let values = if on { flag } else { 0 };
     // SAFETY: as in `keyboard_visible`; the call only queues the change for the activity's UI thread.
-    unsafe { GameActivity_setWindowFlags(activity, values, FLAG_KEEP_SCREEN_ON) };
+    unsafe { GameActivity_setWindowFlags(activity, values, flag) };
 }
 
 /// How much of the window's bottom the docked soft keyboard covers, in physical pixels: 0 when it is hidden,

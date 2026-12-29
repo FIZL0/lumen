@@ -9,7 +9,8 @@ use super::pacing::Pacer;
 use super::stream_input::{TOUCH_AS_TRACKPAD, slide_picture};
 use super::ui::connecting::Answer;
 use super::{
-    LumenApp, Screen, field_keys, home_indicator, overlay, pacing, safe_area, screen_time, soft_keys, system_theme, ui,
+    LumenApp, Screen, field_keys, home_indicator, overlay, pacing, safe_area, screen_time, soft_keys, status_bar,
+    system_theme, ui,
 };
 use crate::stats::StatusNotice;
 
@@ -68,6 +69,9 @@ impl LumenApp {
         // Every screen change asks for a redraw, so the home indicator follows the screen from here.
         let defer = home_indicator::defers_on(&self.screen) && !waiting;
         win.home_indicator.follow(&win.window, defer);
+        let size = win.window.inner_size();
+        win.status_bar
+            .follow(status_bar::hides(generation.is_some() && !waiting, (size.width, size.height)));
 
         let mut raw = win.egui.take_egui_input(&win.window);
         raw.events.extend(self.field_keys.take_events());
