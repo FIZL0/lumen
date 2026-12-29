@@ -280,8 +280,8 @@ Found on the phone:
   and the pairing step taps Pair again when the PIN has not shown.
 - Stale pairing requests pile up on the Test host after cancelled tries. Then `pin.sh` refuses: "More than one
   pairing request is waiting". The host step starts a fresh Test host, which clears them.
-- Sunshine streams a wide desktop. On an upright phone, lumen turns the picture a quarter turn (Portrait mode, by
-  design for Sunshine).
+- Sunshine streams a wide desktop. On an upright phone, lumen shows the wide picture unturned across the phone's
+  width, with black above and below (B25 changed this; T183's log shows rotation=None).
 - The first Soft keyboard of a launch takes a moment to show. The script waits 2 s, and retries typing up to 3 times,
   clearing the field first.
 - The PIN is read with tesseract from a black-on-white crop of the tallest text band, scaled to about 100 px high.
