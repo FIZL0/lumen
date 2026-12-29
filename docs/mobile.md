@@ -75,7 +75,9 @@ Android always uses GameActivity, so there is no `android` feature to pass. A pl
 `llvm-ar` from `$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin`.
 
 The emulator (`x86_64` system image already here) runs the debug APK for UI and touch checks; decoder checks
-need a real phone, as the emulator's MediaCodec is a software codec.
+need a real phone, as the emulator's MediaCodec is a software codec. The hst34 image holds an old lumen 0.1.0 signed
+with another key, so run `adb uninstall app.lumen` before the first `adb install`, and read the install's output.
+Two-finger gestures can be sent with journal/2026-12-29-B148a-zoomed-clear-rows/pinch.sh (it needs adb root).
 
 lumen logs to logcat under the tag `lumen`, at warn by default. For more, set the level without root and restart
 lumen: `adb shell setprop debug.lumen.log debug` (or `info`, `trace`); clear it with

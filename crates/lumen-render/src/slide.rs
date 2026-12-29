@@ -4,7 +4,8 @@
 use crate::placement::{Placement, Zoom};
 
 /// How the picture is slid from its place in the full window ([`Zoom::rect`]) into the top `area` pixels of
-/// the window. It keeps its size: larger than the area it always covers it, and smaller it is centred there.
+/// the window, below what lies over the window's top ([`Placement::clear_rows`]). It keeps its size: larger than
+/// that part it always covers it, and smaller it is centred there.
 /// [`Slide::NONE`] (the default) leaves it where it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Slide {
@@ -35,9 +36,12 @@ impl Slide {
         self.share <= 0.0
     }
 
-    fn area_size(self, window: (u32, u32)) -> (f64, f64) {
-        let height = self.area.clamp(1, window.1.max(1));
-        (f64::from(window.0.max(1)), f64::from(height))
+    /// The rows (first, end) of the `window` the picture, placed by its `fit`, is slid into: the area below what lies
+    /// over the window's top.
+    pub fn rows(self, fit: &Placement, window: (u32, u32)) -> (f64, f64) {
+        let end = f64::from(self.area.clamp(1, window.1.max(1)));
+        let (top, _) = fit.clear_rows(window);
+        (if top < end { top } else { 0.0 }, end)
     }
 
     /// The picture's rectangle (x, y, width, height) in window pixels, zoomed by `zoom` over its `fit` in
@@ -47,16 +51,16 @@ impl Slide {
         if self.is_none() {
             return (x, y, w, h);
         }
-        let area = self.area_size(window);
-        let held = |size: f64, area: f64, centre: f64| {
-            (area / 2.0 - centre * size).clamp(area - size, 0.0)
+        let (across, rows) = ((0.0, f64::from(window.0.max(1))), self.rows(fit, window));
+        let held = |size: f64, (lo, hi): (f64, f64), centre: f64| {
+            ((lo + hi) / 2.0 - centre * size).clamp(hi - size, lo)
         };
         // The area is as wide as the window: a picture that fits across it is centred already.
-        let to_x = if w <= area.0 { x } else { held(w, area.0, self.centre.0) };
-        let to_y = if h <= area.1 {
-            (area.1 - h) / 2.0
+        let to_x = if w <= across.1 { x } else { held(w, across, self.centre.0) };
+        let to_y = if h <= rows.1 - rows.0 {
+            (rows.0 + rows.1 - h) / 2.0
         } else {
-            held(h, area.1, self.centre.1)
+            held(h, rows, self.centre.1)
         };
         let share = self.share.min(1.0);
         (
@@ -67,28 +71,29 @@ impl Slide {
         )
     }
 
-    /// The same slide with the picture, `size` pixels large, placed so that its point `at` (fractions of it)
-    /// is at `point` (window pixels) once wholly slid, as far as its edges allow.
+    /// The same slide with the picture of this `fit`, zoomed to `size` pixels, placed so that its point `at`
+    /// (fractions of it) is at `point` (window pixels) once wholly slid, as far as its edges allow.
     pub fn anchored(
         self,
+        fit: &Placement,
         size: (f64, f64),
         window: (u32, u32),
         at: (f64, f64),
         point: (f64, f64),
     ) -> Slide {
-        let area = self.area_size(window);
-        let axis = |size: f64, area: f64, at: f64, point: f64| {
-            if size <= area {
+        let (across, rows) = ((0.0, f64::from(window.0.max(1))), self.rows(fit, window));
+        let axis = |size: f64, (lo, hi): (f64, f64), at: f64, point: f64| {
+            if size <= hi - lo {
                 return 0.5;
             }
             // Held to where the edges stop the picture, so a move past one is not stored up.
-            let edge = area / 2.0 / size;
-            ((area / 2.0 - point) / size + at).clamp(edge, 1.0 - edge)
+            let edge = (hi - lo) / 2.0 / size;
+            (((lo + hi) / 2.0 - point) / size + at).clamp(edge, 1.0 - edge)
         };
         Slide {
             centre: (
-                axis(size.0, area.0, at.0, point.0),
-                axis(size.1, area.1, at.1, point.1),
+                axis(size.0, across, at.0, point.0),
+                axis(size.1, rows, at.1, point.1),
             ),
             ..self
         }

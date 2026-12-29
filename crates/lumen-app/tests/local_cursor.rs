@@ -18,6 +18,7 @@ const PICTURE: Placement = Placement {
     rotation: Rotation::None,
     filter: Filter::Linear,
     crop: Crop::FULL,
+    clear: None,
 };
 
 /// A 192x108 picture of a grey Host desktop with a black bar of `bar` pixels left and right.
