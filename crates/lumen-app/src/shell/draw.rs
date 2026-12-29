@@ -83,11 +83,12 @@ impl LumenApp {
         if let Some(insets) = super::lab_window::phone_insets() {
             raw.safe_area_insets = Some(insets);
         }
-        if cfg!(target_os = "android") {
+        if soft_keys::PHONE {
             win.gpu.presenter.clear = status_bar::clear_rows(
-                (size.width, size.height),
+                win.gpu.size(),
                 raw.safe_area_insets,
                 win.window.scale_factor() as f32,
+                status_bar::FITS_SIDEWAYS,
             );
         }
         if soft_keys::PHONE {

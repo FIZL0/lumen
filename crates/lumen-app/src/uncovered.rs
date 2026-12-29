@@ -1,7 +1,8 @@
 //! The part of a phone's window that the bars over it leave free for the Host's picture.
 //!
 //! On Android the window runs under the status bar and the navigation bar, and the Keyboard toolbar is docked above the
-//! latter. A desktop as tall as the window would have its top and its bottom (Windows' taskbar) there. So a Stream that
+//! latter; on iOS it runs under the status bar and the Dynamic Island, and the toolbar is docked above the home
+//! indicator. A desktop as tall as the window would have rows of its top and its bottom there. So a Stream that
 //! would ask for a desktop of the window's size asks for one of the free part's size ([`plan`]), and any picture that
 //! would still reach under the bars is fitted between them ([`lumen_render::Placement::compute_clear`]).
 
