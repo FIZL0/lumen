@@ -1,7 +1,9 @@
 # T172: lumen opens as its window was left, on Windows and macOS
 
-Outcome: checked on both. Real Windows passes every check. Real macOS passes all but one: a lumen opened fullscreen
-loses its ordinary size when you leave fullscreen (bug B116, filed from this task, still open).
+Outcome: checked on both. Real Windows passes every check. On real macOS the size, fullscreen and
+zoomed come back, with one bug: a lumen opened fullscreen loses its ordinary size when you leave fullscreen (B116,
+filed from this task, still open). The last macOS run also failed a second line, by 2 points of height (see "Second
+run"); the script was loosened for it afterwards.
 
 ## What was done
 
@@ -24,8 +26,9 @@ loses its ordinary size when you leave fullscreen (bug B116, filed from this tas
   run 4's, so for run 4 there is only the script's number.
 - macOS: 820x588 came back; opened fullscreen as left; zoomed came back; zoomed back to 820x588. One real failure:
   leaving fullscreen in a lumen that opened fullscreen gives 1004x657, not 820x588 (B116, open). A second failing line:
-  opened zoomed at 1024x675 where 1024x677 was left (the first run had 677 both times). The pictures show the window
-  filling the space between the menu bar and the Dock both times, so the state was remembered.
+  opened zoomed at 1024x675 where 1024x677 was left (the first run had 677 both times). Run 5's picture shows the
+  window filling the space between the menu bar and the Dock, and it zoomed back to 820x588, so the zoomed state was
+  remembered. The 677 one has no picture: they are taken as lumen opens.
 - Probable cause of the height, not proven: the Dock's height changes a little when lumen's icon joins it. The script
   now allows 8 points of height there (width exact) and prints the screen's usable height, so the next run shows the
   cause. The comparison was tried on this desktop with four size pairs; the changed script has not run on macOS.
@@ -42,10 +45,12 @@ to. Likely fix (not tried): on macOS open the window without fullscreen, then ca
 
 - The MacBook Air: scripts/mac-tool.sh exited 69 (it does not answer ssh: asleep, or off the network).
 - `git push` of this branch is refused by a hook; `done --blocked` pushed it, so the job could run before the merge.
-- The windows-vm was not used: AGENTS.md allows it only as the Apollo test host.
+- The windows-vm was not used: AGENTS.md allows it only as the Apollo test host. The NAS runs neither system, and the
+  Simulator is iOS, where lumen remembers no window.
 
 ## Not verified
 
 - The changed macOS script, on a Mac.
 - The Dock cause (above).
-- A screen with a scale other than 1, more than one screen, and a lumen started from Finder or the .dmg.
+- A screen with a scale other than 1, more than one screen, and a lumen started from Finder or the .dmg:
+  GitHub's machines have one screen at scale 1, and the MacBook Air does not answer. Noted on T75a, the Mac group's task.

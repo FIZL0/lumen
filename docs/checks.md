@@ -126,7 +126,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Keep awake during a Stream (F67; T75a): leave a Stream untouched past the Mac's screen timeout and the screen stays on; leave the Stream and it sleeps.
 - The build and host steps of `scripts/iphone-check.sh`, with the Mac answering (T97; T75a).
 - Click through `lumen --lab` on the Mac: switch Phone/Desktop, pair a Fake Host, see its Stream (F79; T75a). Opening it in both layouts, and its tests, passed on GitHub's macOS (T140).
-- The window opens as it was left (F84): `gh workflow run ci.yml -R FIZL0/lumen --ref main -f window_remembered_only=true` opens lumen five times on GitHub's macOS. Run https://github.com/FIZL0/lumen/actions/runs/52454314029 (at 40ecb95d) passed the size, fullscreen and zoomed checks, except one open failure: a lumen opened fullscreen comes back at 1004x657, not 820x588, after leaving fullscreen (B116).
+- The window opens as it was left (F84): `gh workflow run ci.yml -R FIZL0/lumen --ref main -f window_remembered_only=true` opens lumen five times on GitHub's macOS. Run https://github.com/FIZL0/lumen/actions/runs/52454314029 (at 40ecb95d) passed for the size and for opening fullscreen, and failed two lines. A lumen opened fullscreen comes back at 1004x657, not 820x588, after leaving fullscreen (B116, open). A lumen left zoomed opened zoomed, but 2 points shorter (675, not 677); the script now allows 8 points there, and that change has not run on macOS yet (B116's check runs it).
 
 ## Windows computer (a real one with a GPU; not the windows-vm, and not CI's runner, which has no GPU)
 

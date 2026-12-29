@@ -119,7 +119,7 @@ echo "        usable height $(usable)"
 close_lumen quit
 
 open_lumen
-# Not to the point: run 52454314029 had 677 and then 675 high, both filling the space above the Dock.
+# Not exact: run 52454314029 had 677 and then 675 high. Likely the Dock changing height; the usable height tells.
 near "it opens zoomed, as it was left" "$zoomed" "$(size)"
 echo "        usable height $(usable)"
 zoom
