@@ -1,4 +1,5 @@
 //! B146: on an upright Android phone the whole desktop shows between the status bar and the docked Keyboard toolbar.
+//! B148b: sideways it shows above the toolbar.
 //!
 //! The numbers are the emulator hst34's: a 1080x2400 window with 128 rows under the status bar and 242 under the
 //! docked toolbar and the navigation bar.
@@ -58,8 +59,6 @@ fn every_other_stream_asks_for_the_same_size_as_before() {
     let follow = ResolutionChoice::FollowWindow;
     let fixed = ResolutionChoice::Fixed { width: 1080, height: 2400 };
     let device = PortraitChoice::FollowDevice;
-    // Sideways, where the picture has the whole window.
-    assert_eq!(asked(follow, device, (2272, 1080), Strategy::HostDisplay).size, (2272, 1080));
     // Portrait off: a wide desktop.
     assert_eq!(asked(follow, PortraitChoice::Off, UPRIGHT, Strategy::HostDisplay).size, (2400, 1080));
     // A Host that cannot turn its display.
@@ -69,6 +68,25 @@ fn every_other_stream_asks_for_the_same_size_as_before() {
     // No bars over the window.
     let base = StreamPlan { size: UPRIGHT, rotation: Rotation::None };
     assert_eq!(uncovered::plan(base, follow, UPRIGHT, None), base);
+}
+
+#[test]
+fn sideways_the_desktop_has_the_size_of_the_part_above_the_toolbar() {
+    // The status bar is hidden and the navigation bar stands at the side: only the toolbar's 116 rows are covered.
+    let window = (2272, 1080);
+    let rows = uncovered::rows(window, 0, 116).expect("the toolbar covers the window");
+    let follow = ResolutionChoice::FollowWindow;
+    for host in [Strategy::HostDisplay, Strategy::RotateLocally] {
+        let base = stream_size(follow, window, Limits::DEFAULT);
+        let plan = PortraitChoice::FollowDevice.plan(base, window, true, host);
+        let plan = uncovered::plan(plan, follow, window, Some(rows.clone()));
+        assert_eq!((plan.size, plan.rotation), ((2272, 964), Rotation::None));
+        let p = Placement::compute_clear(plan.size, window, rows.clone(), ScalingMode::Linear, plan.rotation);
+        assert_eq!((p.x, p.y, p.width, p.height, p.filter), (0, 0, 2272, 964, Filter::Nearest));
+    }
+    // A desktop that keeps the window's height is fitted there.
+    let p = Placement::compute_clear((1920, 1080), window, rows, ScalingMode::Linear, Rotation::None);
+    assert_eq!((p.y, p.height), (0, 964));
 }
 
 #[test]

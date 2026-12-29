@@ -1,7 +1,8 @@
 //! Android's status bar: hidden while a Stream is up on a phone held sideways, shown everywhere else.
 //!
 //! lumen's window runs edge to edge, so the status bar lies over it. Sideways, the picture at its fit reaches the top
-//! edge, and the bar would cover the top of the Host's desktop (its title bars or menu bar). Upright, the bar shows
+//! edge, and the bar would cover the top of the Host's desktop (its title bars or menu bar). There the picture only
+//! stays above the docked Keyboard toolbar ([`clear_rows`]). Upright, the bar shows
 //! as on the Host list: a wide desktop at its fit stays clear of it, and one as tall as the screen is fitted into the
 //! rows between it and the docked Keyboard toolbar ([`clear_rows`]). It is not hidden there: with the bar gone,
 //! Android keeps the window out of a camera cutout's rows, so the picture would gain nothing. A swipe down from the
@@ -15,13 +16,15 @@ use egui::SafeAreaInsets;
 use super::overlay::extra_keys::ROW_HEIGHT;
 use crate::uncovered;
 
-/// The rows of an upright phone's window (`size`, in pixels at `scale` per point) that the status bar, a camera cutout,
-/// the docked Keyboard toolbar and the navigation bar leave clear for the Host's picture. `None`: the picture has the
-/// whole window, as sideways. The rows stay the same while the Soft keyboard or the More keys are up.
+/// The rows of a phone's window (`size`, in pixels at `scale` per point) that the status bar, a camera cutout, the
+/// docked Keyboard toolbar and the navigation bar leave clear for the Host's picture. Sideways the top row is always
+/// clear: a Stream hides the status bar there ([`hides`]), which may still show while the Stream's size is picked.
+/// `None`: the picture has the whole window. The rows stay the same while the Soft keyboard or the More keys are up.
 pub(super) fn clear_rows(size: (u32, u32), insets: Option<SafeAreaInsets>, scale: f32) -> Option<Range<u32>> {
     let insets = insets?.0;
     let px = |points: f32| (points * scale).round() as u32;
-    uncovered::rows(size, px(insets.top), px(insets.bottom + ROW_HEIGHT))
+    let top = if hides(true, size) { 0 } else { px(insets.top) };
+    uncovered::rows(size, top, px(insets.bottom + ROW_HEIGHT))
 }
 
 /// What lumen last asked of the status bar, so the system is only told when that changes.
@@ -87,9 +90,20 @@ mod tests {
         };
         assert_eq!(fit((1080, 2400)).y, 128, "the desktop's top row is right below the bar");
         assert_eq!(fit((1920, 1080)).y, 896, "a 16:9 desktop stays in the middle");
-        // Sideways the bar is hidden, and the picture has the whole window.
-        assert_eq!(clear_rows((2272, 1080), insets(0.0, 48.0, 0.0), 2.625), None);
         assert_eq!(clear_rows(window, None, 2.625), None, "no insets known yet");
+    }
+
+    #[test]
+    fn sideways_the_desktop_ends_above_the_keyboard_toolbar() {
+        // The emulator hst34 again, with its navigation bar on the right (B148b).
+        let window = (2272, 1080);
+        let insets = |top| Some(SafeAreaInsets(MarginF32 { left: 0.0, top, right: 48.0, bottom: 0.0 }));
+        let clear = clear_rows(window, insets(0.0), 2.625).expect("the toolbar covers it");
+        assert_eq!(clear, 0..964, "from the top edge to the docked Keyboard toolbar");
+        let fit = Placement::compute_clear(window, window, clear.clone(), ScalingMode::Linear, Rotation::None);
+        assert!(fit.y + fit.height <= 964, "{fit:?}");
+        // The Host list still shows the status bar when the Stream's size is picked.
+        assert_eq!(clear_rows(window, insets(24.0), 2.625), Some(clear));
     }
 
     #[test]
