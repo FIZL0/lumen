@@ -9,7 +9,8 @@
 #   1. Starts sway headless (1920x1080) in a runtime folder of its own, with three shortcuts of its own:
 #      Super+T, Alt+Tab and Super+Esc each touch a marker file when sway acts on them.
 #   2. Builds lumen, starts its own Test host (debug log) and pairs a fresh Client identity in a throwaway
-#      config folder. lumen.toml there sets Input grab to Always and sound off.
+#      config folder. lumen.toml there sets Input grab to Always and sound off, and leaves the mouse when
+#      grabbed at its default, Absolute (grab_mouse = "absolute").
 #   3. First Stream: a screenshot at 4 s (the one-time hint naming the Key combo prefix must show), then the
 #      stats Key combo (prefix + S) three times with a screenshot after each: the short line, the Full overlay,
 #      then nothing. Then keys from scripts/desktop-check/vkbd.py, a virtual keyboard with the standard keymap:
@@ -19,9 +20,12 @@
 #      digit 0 (read back with tesseract); press 0, and the Host must get Super down, D down, D up, Super up
 #      once, no 0 key, and nothing left held.
 #      Then the mouse from scripts/desktop-check/vpointer.py, one virtual pointer made before the Stream and put
-#      on the window: relative motion, a left click and a wheel scroll. With Input grab on (the pointer locked),
-#      the Host's debug log must show relative mouse moves, a left button down and up, and a scroll.
-#   4. Second Stream: a screenshot at 4 s, where the hint must not show.
+#      on the window: 40 right and 30 up, a left click and a wheel scroll. With Input grab on and the default
+#      mouse, the Host's debug log must show absolute mouse positions that end 40 right and 30 up of the start,
+#      no relative move, a left button down and up, and a scroll.
+#   4. Second Stream, with grab_mouse = "relative" in lumen.toml from here on: a screenshot at 4 s, where the hint
+#      must not show. Then the same mouse steps: with the pointer locked, the Host must get relative moves that
+#      add up to (40, -30), no absolute position, the click and the scroll.
 #   5. X11: a third Stream with no Wayland display, so lumen opens its window through sway's Xwayland and grabs
 #      the keys with XGrabKeyboard. Xwayland can only hold back sway's shortcuts when sway offers it the
 #      xwayland-keyboard-grab protocol, so the check reads what sway offers. Offered: as in the first Stream.
@@ -31,7 +35,7 @@
 #      Keys and the mouse go in through XTEST (scripts/desktop-check/x11input.py); a passive key grab on the
 #      root window stands in for a window manager's Super+T, Alt+Tab and Super+Esc. First, with no Stream,
 #      those stand-in shortcuts must fire; then, with lumen's grab on, they must not, the keys must reach the
-#      Host, and so must relative moves (40, -30), a left click and a scroll down.
+#      Host, and so must relative moves (40, -30) with no absolute position, a left click and a scroll down.
 #   7. Quits lumen, Xvfb and sway and stops the Test host.
 #
 # Exit status 0 when every step passed, 1 otherwise. Screenshots and logs go to target/desktop-check/.
@@ -156,6 +160,8 @@ audio = false
 keys = "Super+D"'
 grep -q 'input_grab = "always"' "$cfg/lumen/lumen.toml" || fail "lumen.toml lost the input_grab setting"
 grep -q 'keys = "Super+D"' "$cfg/lumen/lumen.toml" || fail "lumen.toml lost the Host key combo"
+# Not set above: pairing wrote the whole file, so this is lumen's own default.
+grep -q '^grab_mouse = "absolute"$' "$cfg/lumen/lumen.toml" || fail "the default mouse when grabbed is not absolute"
 
 keys() { timeout 60 uv run -q --no-project --with pywayland python -I "$here/desktop-check/vkbd.py" "$@"; }
 shot() { grim "$out/$1.png"; }
@@ -273,31 +279,46 @@ check "$none" "nothing is left held on the Host (held: ${held:-none})"
 
 # Steps for the virtual pointer; returns once it has run them (it prints "done" per line).
 pointer() { feed vpointer "$*" || true; }
-# vkbd.py's keyboard goes when it ends, and with no keyboard on the seat the window loses keyboard focus, so
-# lumen rightly lets go of Input grab. A desk always has a keyboard: keep one there while the pointer runs.
-keys wait:10000 &
-holder=$!
-sleep 1.5
-since="$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)"
-# 40 right and 30 up in steps, a left click (BTN_LEFT 272), then two wheel notches down.
-pointer move:10,0 move:10,0 move:10,0 move:10,-10 move:0,-10 move:0,-10 wait:300 click:272 wait:300 scroll:2 wait:800
-wait "$holder" || true
+# The mouse steps on Wayland: 40 right and 30 up in steps, a left click (BTN_LEFT 272), then two wheel notches
+# down. Sets since, the time they began.
+pointer_part() {
+  local holder
+  # vkbd.py's keyboard goes when it ends, and with no keyboard on the seat the window loses keyboard focus, so
+  # lumen rightly lets go of Input grab. A desk always has a keyboard: keep one there while the pointer runs.
+  keys wait:10000 &
+  holder=$!
+  sleep 1.5
+  since="$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)"
+  pointer move:10,0 move:10,0 move:10,0 move:10,-10 move:0,-10 move:0,-10 wait:300 click:272 wait:300 scroll:2 wait:800
+  wait "$holder" || true
+}
 # The mouse packets the Host got since $3 (40 right, 30 up, a left click, a scroll down), kept in $2; $1 tags
-# the pass lines.
+# the pass lines. $4 is the mouse when grabbed: "absolute" (positions only, from the middle of the 1920x1080
+# screen, 960,540) or "relative" (moves only).
 mouse_part() {
-  local tag="$1" file="$2" since="$3"
+  local tag="$1" file="$2" since="$3" mouse="$4" relative absolute last
   docker logs --since "$since" "$TEST_HOST_NAME" 2>&1 |
-    grep -A3 -E -- '--begin (relative mouse move|mouse button|mouse scroll) packet--' |
-    grep -E 'begin|deltaX|deltaY|action|button|scrollAmt1' >"$file" || true
+    grep -A4 -E -- '--begin (relative mouse move|absolute mouse move|mouse button|mouse scroll) packet--' |
+    grep -E '^(x|y|width|height) |begin|deltaX|deltaY|action|button|scrollAmt1' >"$file" || true
   sum() { sed -n "s/^$1 \[\(-\{0,1\}[0-9]*\)\]/\1/p" "$file" | awk '{ s += $1 } END { print s + 0 }'; }
-  dx="$(sum deltaX)"
-  dy="$(sum deltaY)"
-  grep -q 'begin relative mouse move' "$file" && moved=1 || moved=0
-  check "$moved" "${tag}with Input grab on, the Host got relative mouse moves (sum $dx, $dy)"
-  # Neither pointer is accelerated (the virtual pointer has none, and the XTEST steps stay under X's threshold),
-  # so the Host must get exactly what was sent.
-  [ "$dx" = 40 ] && [ "$dy" = -30 ] && exact=1 || exact=0
-  check "$exact" "${tag}the moves add up to 40 right and 30 up, as sent (got $dx, $dy)"
+  relative="$(grep -c 'begin relative mouse move' "$file" || true)"
+  absolute="$(grep -c 'begin absolute mouse move' "$file" || true)"
+  if [ "$mouse" = absolute ]; then
+    check "$(above "$absolute" 0)" "${tag}with Input grab on and the default mouse, the Host got absolute mouse positions ($absolute)"
+    check "$(above 1 "$relative")" "${tag}the Host got no relative mouse move ($relative)"
+    last="$(sed -n 's/^\(x\|y\|width\|height\) *\[\([0-9]*\)\]/\2/p' "$file" | tail -n4 | paste -sd' ' -)"
+    [ "$last" = "1000 510 1919 1079" ] && exact=1 || exact=0
+    check "$exact" "${tag}the last position is 40 right and 30 up of the middle, 1000 510 of 1919 1079 (got ${last:-none})"
+  else
+    dx="$(sum deltaX)"
+    dy="$(sum deltaY)"
+    check "$(above "$relative" 0)" "${tag}with Input grab on and grab_mouse relative, the Host got relative mouse moves (sum $dx, $dy)"
+    check "$(above 1 "$absolute")" "${tag}the Host got no absolute mouse position ($absolute)"
+    # Neither pointer is accelerated (the virtual pointer has none, and the XTEST steps stay under X's threshold),
+    # so the Host must get exactly what was sent.
+    [ "$dx" = 40 ] && [ "$dy" = -30 ] && exact=1 || exact=0
+    check "$exact" "${tag}the moves add up to 40 right and 30 up, as sent (got $dx, $dy)"
+  fi
   # action is the packet's magic: 0x08 button down, 0x09 button up; button 1 is the left button.
   grep -A1 -E 'action \[0*8\]' "$file" | grep -q -E 'button \[0*1\]' && down=1 || down=0
   grep -A1 -E 'action \[0*9\]' "$file" | grep -q -E 'button \[0*1\]' && up=1 || up=0
@@ -306,15 +327,21 @@ mouse_part() {
   scroll="$(sum scrollAmt1)"
   check "$(above 0 "$scroll")" "${tag}the Host got the scroll down (scrollAmt1 sum $scroll < 0)"
 }
-mouse_part "" "$out/host-mouse.txt" "$since"
+pointer_part
+mouse_part "" "$out/host-mouse.txt" "$since" absolute
 kill "$lumen_pid"
 wait "$lumen_pid" 2>/dev/null || true
 lumen_pid=""
 
-say "second Stream"
+say "second Stream (grab_mouse relative)"
+# Between Streams, so no lumen has the file open; the later Streams keep it.
+sed -i 's/^grab_mouse = "absolute"$/grab_mouse = "relative"/' "$cfg/lumen/lumen.toml"
+grep -q '^grab_mouse = "relative"$' "$cfg/lumen/lumen.toml" || fail "lumen.toml did not take grab_mouse relative"
 stream stream2
 sleep 4
 shot hint-second
+pointer_part
+mouse_part "Relative: " "$out/host-mouse-relative.txt" "$since" relative
 kill "$lumen_pid"
 wait "$lumen_pid" 2>/dev/null || true
 lumen_pid=""
@@ -390,15 +417,14 @@ else
   grep -q 'system-key grab' "$out/stream-xvfb.log" && failed=1 || failed=0
   check "$((1 - failed))" "Xvfb: lumen logged no system-key grab failure"
   # The mouse, which the Xwayland run cannot drive: steps of 2, under X's acceleration threshold. Known: the
-  # moves arrive doubled (B34: lumen's pointer grab makes the X server send each raw motion twice), and the
-  # scroll too, which is XTEST's alone (its wheel click is a real button with an emulated scroll motion, and
-  # winit drops only emulated buttons), so only the scroll's direction is checked.
+  # scroll arrives doubled, which is XTEST's alone (its wheel click is a real button with an emulated scroll
+  # motion, and winit drops only emulated buttons), so only the scroll's direction is checked.
   since="$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)"
   steps=()
   for _ in $(seq 1 20); do steps+=(move:2,0); done
   for _ in $(seq 1 15); do steps+=(move:0,-2); done
   xin "${steps[@]}" wait:300 click:1 wait:300 scroll:2 wait:800 >"$out/xvfb-mouse.txt" 2>&1 || true
-  mouse_part "Xvfb: " "$out/host-mouse-xvfb.txt" "$since"
+  mouse_part "Xvfb: " "$out/host-mouse-xvfb.txt" "$since" relative
   kill -0 "$lumen_pid" 2>/dev/null && alive=1 || alive=0
   check "$alive" "Xvfb: lumen ran the whole Stream (log: $out/stream-xvfb.log)"
   kill "$lumen_pid" 2>/dev/null || true
