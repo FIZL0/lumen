@@ -1,12 +1,13 @@
-//! Greyed-out blue buttons can be read: their words against the blue behind them, in light and dark.
+//! Greyed-out blue buttons can be read: their words against the blue behind them, in light and dark. The phone's
+//! look measures its own with [`least_contrast`] too.
 
-use egui::{Color32, Rect, Shape, vec2};
+use egui::{Color32, Rect, Shape, Ui, vec2};
 
 use super::{DARK, Kind, LIGHT, button_at_least};
 use crate::shell::ui::shots::input_with;
 
 /// The least contrast between a greyed-out button's words and its blue.
-const LEAST: f32 = 3.0;
+pub(in super::super) const LEAST: f32 = 3.0;
 
 /// `top` painted over `under`, blended as the window's surface does (it is not sRGB).
 fn over(top: Color32, under: Color32) -> Color32 {
@@ -25,14 +26,17 @@ fn contrast(a: Color32, b: Color32) -> f32 {
 }
 
 /// What a greyed-out button paints: its fill's colours by height, and its words' colour and where their ink is.
-fn greyed_out(kind: Kind, theme: egui::Theme) -> (Vec<(f32, Color32)>, Color32, Rect) {
+fn greyed_out(
+    theme: egui::Theme,
+    button: impl Fn(&mut Ui),
+) -> (Vec<(f32, Color32)>, Color32, Rect) {
     let ctx = egui::Context::default();
     ctx.set_theme(theme);
     let mut shapes = Vec::new();
     for time in 0..2 {
         let raw = input_with(vec2(700.0, 420.0), None, f64::from(time), vec![]);
         let mut out = ctx.run_ui(raw, |ui| {
-            ui.add_enabled_ui(false, |ui| button_at_least(ui, "Connect", kind, 96.0));
+            ui.add_enabled_ui(false, &button);
         });
         std::mem::take(&mut out.textures_delta).clear();
         shapes = out.shapes;
@@ -62,20 +66,31 @@ fn at(fill: &[(f32, Color32)], y: f32) -> Color32 {
     c0.lerp_to_gamma(c1, (y - y0) / (y1 - y0))
 }
 
+/// The least contrast, over the height of its words, of what `button` draws greyed out on `ground`.
+pub(in super::super) fn least_contrast(
+    theme: egui::Theme,
+    ground: Color32,
+    button: impl Fn(&mut Ui),
+) -> f32 {
+    let (fill, words, ink) = greyed_out(theme, button);
+    let steps = (ink.height() * 2.0) as usize;
+    (0..=steps)
+        .map(|i| {
+            let behind = over(at(&fill, ink.top() + i as f32 / 2.0), ground);
+            contrast(over(words, behind), behind)
+        })
+        .fold(f32::MAX, f32::min)
+}
+
 #[test]
 fn a_greyed_out_blue_button_can_be_read_in_light_and_dark() {
     let mut pale = Vec::new();
     for (theme, p) in [(egui::Theme::Light, &LIGHT), (egui::Theme::Dark, &DARK)] {
         // Connect is on the pane, Pair on a sheet.
         for (kind, ground) in [(Kind::Round, p.pane), (Kind::Aqua, p.sheet)] {
-            let (fill, words, ink) = greyed_out(kind, theme);
-            let steps = (ink.height() * 2.0) as usize;
-            let least = (0..=steps)
-                .map(|i| {
-                    let behind = over(at(&fill, ink.top() + i as f32 / 2.0), ground);
-                    contrast(over(words, behind), behind)
-                })
-                .fold(f32::MAX, f32::min);
+            let least = least_contrast(theme, ground, |ui| {
+                button_at_least(ui, "Connect", kind, 96.0);
+            });
             eprintln!("{theme:?} {kind:?}: {least:.2}:1");
             if least < LEAST {
                 pale.push(format!("{theme:?} {kind:?} {least:.2}:1"));
