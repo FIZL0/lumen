@@ -2,8 +2,8 @@
 
 Result: yes. With Portrait on, held upright, and the Virtual display 1080x2400 (as tall as the phone's screen), the
 Android status bar covers the top 128 px of the Host's desktop, and the Keyboard toolbar with the navigation bar
-covers its bottom 240 px. Filed as B147 (status bar) and B146 (toolbar and navigation bar). The Windows taskbar
-cannot be seen. Checked on the Android 14 emulator only.
+covers its bottom 240 px. Filed as B147 (status bar) and B146 (toolbar and navigation bar). A Windows taskbar at the
+foot of the desktop would be inside that strip. Checked on the Android 14 emulator only.
 
 Date: 2026-12-29
 Branch: task/R72 (main's code)
@@ -35,7 +35,8 @@ The picture is upright-marks.jpg in this folder.
 
 - Top: the first visible label is at y=128, so the top 128 px are hidden under the status bar.
 - Bottom: only the 320 and 280 px labels show, so the bottom 240 px are hidden: 114 px under the docked Keyboard
-  toolbar, and 126 px under the navigation bar. The Windows taskbar cannot be seen.
+  toolbar, and 126 px under the navigation bar. A Windows taskbar at the foot of the desktop would be inside this
+  strip. That is inferred from the measurement: the marks themselves lie over the taskbar.
 
 The bottom cover was not part of the question. It is filed as B146 for the record.
 
