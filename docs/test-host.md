@@ -105,6 +105,8 @@ Do not use `http://127.0.0.1:47989/serverinfo` in a check: that is the person's 
 
 State survives `down.sh`. `down.sh --purge` deletes it. Never commit or log the contents of the state folder.
 
+Gotcha: two Test hosts started from one worktree share `state/host.env`, and the last one started wins. `pin.sh` and the other helpers then talk to that one, even after it has stopped. `scripts/windows-wine-check.sh` starts its own Test host, so run such a check first, or restart the first Test host after it.
+
 ## Pairing without a person
 
 Pairing needs a PIN, which normally a person types into Sunshine's web UI. A live check does this itself:

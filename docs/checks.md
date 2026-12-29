@@ -84,6 +84,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Keep awake during a Stream (F67; T74a): leave a Stream untouched past the phone's screen timeout and the screen stays on; leave the Stream and it sleeps.
 - Switch the phone between light and dark with lumen open; lumen follows at once (B70; T74a).
 - Not run yet: a real MediaCodec failure, where every picture fails, resets and then replaces the decoder during a Stream (B77). T104 showed the method works on VideoToolbox (damaged frames fail with an error, they are not hidden), and T112 runs the same on the Android phone.
+- T183 (2026-12-28) ran the everyday tasks on the Android 14 emulator: Pairing, a Stream, pointer, Soft keyboard, hardware keys, turning, Home, and the Host going off and on all passed. Bugs B135 to B137 were filed (B135: the status bar hides the top of the picture when held sideways). A real phone is still wanted (T74a).
 
 ## Apollo (a Windows Host running Apollo; the Apollo test host in this desktop's windows-vm, started only with `scripts/apollo-host/up.sh`)
 
