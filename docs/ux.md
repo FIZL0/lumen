@@ -155,8 +155,10 @@ Built:
 - Edge menu (F43, F71): a swipe in from the left edge of the phone Stream screen opens a panel against that edge,
   the screen's full height and 300 points wide (at most 85% of the screen's width). It slides in from the left, and
   out the same way, over the dimmed Stream (F71; it was an iOS 5 action sheet from the bottom edge, F64e). It lists
-  End Stream, Next display, Stats, Paste as typing, Ctrl+Alt+Del, Portrait and Fit picture, one to a row in both
-  orientations, and Cancel, whether or not the person's bindings give each a Key combo. A tap on a row runs it and
+  End Stream, Disconnect, Next display, Stats, Paste as typing, Ctrl+Alt+Del, Portrait and Fit picture, one to a row
+  in both orientations, and Cancel, whether or not the person's bindings give each a Key combo. Disconnect goes
+  back to the Host list but keeps the Host's app open, so the next Stream resumes it; End Stream also
+  closes the app (F90). Disconnect runs at once, with no question, as nothing is lost. A tap on a row runs it and
   closes the menu; Cancel closes it, and so does a tap beside the panel. A tap on the panel between buttons does
   nothing. Rows scroll when they do not fit (B42); Cancel stays pinned at the bottom of the safe area, or just above
   the Soft keyboard. Rows stay clear of the Dynamic Island, home indicator and Soft keyboard, the panel's ground

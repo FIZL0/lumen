@@ -12,6 +12,7 @@ use super::{LumenApp, Screen, UserEvent};
 use crate::clipboard;
 use crate::host_combos::HostCombo;
 use crate::keymap::HostKeyboard;
+use crate::leave::Leave;
 use crate::session::no_display_list;
 use crate::stats::StatusNotice;
 
@@ -83,14 +84,16 @@ impl LumenApp {
                     self.apply_grab_choice(on);
                 }
             }
-            Action::Quit => {
+            Action::Quit | Action::Disconnect => {
+                // Its session takes the first way out only: a second changes nothing.
                 if let Screen::Stream(s) = &mut self.screen
                     && let Some(session) = &s.session
+                    && let (None, Some(leave)) = (s.leaving, Leave::by(action))
                 {
                     s.restart_at = None;
-                    s.asked_to_end = true;
-                    session.stop(true);
-                    s.status = "Ending the Stream…".into();
+                    s.leaving = Some(leave);
+                    session.stop(leave.quits_app());
+                    s.status = leave.status().into();
                 }
             }
             Action::ToggleStats => {
@@ -215,7 +218,7 @@ impl LumenApp {
         if let Some(action) = action {
             self.run_action(action);
             if let Screen::Stream(s) = &mut self.screen {
-                let ended = s.asked_to_end;
+                let ended = s.leaving == Some(Leave::End);
                 s.end_confirm.after_end(ended);
             }
         }

@@ -10,6 +10,8 @@ use egui::{Color32, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2, pos2, vec2};
 pub enum Glyph {
     /// End Stream: the power symbol.
     Power,
+    /// Disconnect: an arrow out of a doorway.
+    Leave,
     /// Next display: a monitor on its stand.
     Monitor,
     /// Stats: three bars of a chart.
@@ -28,8 +30,9 @@ pub enum Glyph {
 
 #[cfg(test)]
 impl Glyph {
-    pub const ALL: [Glyph; 8] = [
+    pub const ALL: [Glyph; 9] = [
         Glyph::Power,
+        Glyph::Leave,
         Glyph::Monitor,
         Glyph::Chart,
         Glyph::Clipboard,
@@ -82,6 +85,18 @@ pub fn paint(painter: &Painter, rect: Rect, glyph: Glyph, colour: Color32) {
             let ring = arc(c, s * 0.38, -FRAC_PI_2 + gap, 3.0 * FRAC_PI_2 - gap);
             painter.add(PathShape::line(ring, line));
             painter.line_segment([at(0.0, -0.92), at(0.0, -0.1)], line);
+        }
+        Glyph::Leave => {
+            // A doorway open at the right, and an arrow out through it.
+            let door = [(0.1, -0.84), (-0.8, -0.84), (-0.8, 0.84), (0.1, 0.84)];
+            let door = door.map(|(x, y)| at(x, y)).to_vec();
+            painter.add(PathShape::line(door, line));
+            painter.line_segment([at(-0.3, 0.0), at(0.5, 0.0)], line);
+            painter.add(PathShape::convex_polygon(
+                vec![at(0.4, -0.42), at(0.92, 0.0), at(0.4, 0.42)],
+                colour,
+                Stroke::NONE,
+            ));
         }
         Glyph::Monitor => {
             outline(painter, at(-0.9, -0.78), at(0.9, 0.42), s * 0.06, line);

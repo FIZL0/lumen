@@ -107,7 +107,7 @@ impl Streaming {
     /// again or ends.
     fn live(&self) -> bool {
         let picture_back = self.notice.as_ref().is_none_or(|n| n.until().is_some());
-        self.started && self.session.is_some() && self.restart_at.is_none() && !self.asked_to_end && picture_back
+        self.started && self.session.is_some() && self.restart_at.is_none() && self.leaving.is_none() && picture_back
     }
 }
 

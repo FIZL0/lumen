@@ -33,7 +33,7 @@ pub enum OnEnd {
 pub enum SessionNow {
     Runs,
     Ended,
-    /// The person pressed End Stream, and it is still ending: it must not come back.
+    /// The person pressed End Stream or Disconnect, and it is still ending: it must not come back.
     AskedToEnd,
 }
 

@@ -122,6 +122,7 @@ use crate::host_displays::HostDisplays;
 use crate::hosts::{self, Connected, HostRow};
 use crate::keymap::HostKeyboard;
 use crate::launch_or_resume::HostApp;
+use crate::leave::Leave;
 use crate::permissions::Refused;
 use crate::portrait::{OrientationWatch, PortraitChoice, PortraitNotice};
 use crate::resolution::{Limits, ResizeTracker};
@@ -194,8 +195,8 @@ struct Streaming {
     started: bool,
     /// Set the Stream up again at this size once the running one has ended (after a window resize).
     restart_at: Option<(u32, u32)>,
-    /// The person ended it (End Stream), and its session is still ending.
-    asked_to_end: bool,
+    /// The person left it (End Stream or Disconnect), and its session is still ending.
+    leaving: Option<Leave>,
     /// The times the Host dropped this Stream for a busy computer and lumen started it again.
     restarts: StreamRestarts,
     /// Portrait mode for this Stream (the setting at the start, then its Key combo).

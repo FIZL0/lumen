@@ -20,6 +20,7 @@ fn describe(action: Action) -> &'static str {
         Action::ToggleGrab => "Input grab on/off",
         Action::ToggleFullscreen => "Fullscreen",
         Action::Quit => "End the Stream",
+        Action::Disconnect => "Disconnect (the app stays open)",
         Action::NextDisplay => "Next Host display",
         Action::ToggleStats => "Stats overlay",
         Action::PasteAsTyping => "Type the clipboard",
