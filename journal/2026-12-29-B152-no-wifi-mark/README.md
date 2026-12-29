@@ -40,7 +40,8 @@ Setup: Test host container on the desktop, 1920x1080 H.264, 20 Mbps asked, R71's
 
 - lumen logged "the Stream is lost" (Host silent for 4 s) 10 times over the 32 roams before, 1 time after.
 - After, one far roam is 17 s: a long dropout, the T490 received almost nothing (0.1 Mbps). R74 also saw this with several loads, including none. Cause unknown; not from this change as far as known.
-- Counted as in R74: a far roam where the T490 was between access points 2 s after the command ("moved" is empty in `roams.csv`) counts as having left. None was left out here.
+- Counted as in R74: a far roam where the T490 was between access points 2 s after the command ("moved" is empty in `roams.csv`) counts as having left. None was left out here. Without those, the medians are 5.01 s before (13 roams) and 1.19 s after (14 roams).
+- The roams back count every command, also those where the T490 was on the same access point before and after (5 before, 3 after): it had gone back by itself, or did not leave. Only the roams back that changed access point: median about 2.2 s before and 1.0 s after.
 
 ## Marks on the wire
 
