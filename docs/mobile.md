@@ -76,7 +76,7 @@ Android always uses GameActivity, so there is no `android` feature to pass. A pl
 
 The emulator (`x86_64` system image already here) runs the debug APK for UI and touch checks; decoder checks
 need a real phone, as the emulator's MediaCodec is a software codec. The hst34 image holds an old lumen 0.1.0 signed
-with another key, so run `adb uninstall app.lumen` before the first `adb install`, and read the install's output.
+with another key, so run `adb uninstall app.lumen` before the first `adb install`, and read the install's output. This desktop often has too little memory for windows-vm and the emulator together, and the runner's memory guard then ends the emulator. B154 ran the emulator on the T490 instead: copy the SDK's emulator, platform-tools and `system-images/android-34/default/x86_64` folders and the AVD's `config.ini` (2.6 GB, about two minutes), with the Apollo test host published on this desktop's LAN address by `APOLLO_HOST_BIND` (docs/test-host.md); a Stream works over it. `adb shell monkey` turns auto-rotate back on, so after starting lumen with it, run `adb shell settings put system accelerometer_rotation 0` and `adb shell settings put system user_rotation 1` (sideways; 3 is the other way).
 Two-finger gestures can be sent with journal/2026-12-29-B148a-zoomed-clear-rows/pinch.sh (it needs adb root).
 
 lumen logs to logcat under the tag `lumen`, at warn by default. For more, set the level without root and restart

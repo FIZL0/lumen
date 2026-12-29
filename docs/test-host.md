@@ -481,7 +481,7 @@ port 27989 (`APOLLO_HOST_PORT`), below the ephemeral range (32768 and up):
 The web UI (27990) is published on 127.0.0.1 only. The other ports are published on `APOLLO_HOST_BIND` (default
 127.0.0.1). Add a tailnet or LAN address there, space separated, for a phone or the Mac. T129 (2026-12-25) tried a LAN
 address (`APOLLO_HOST_BIND="127.0.0.1 192.168.0.x"`): serverinfo answered there from this desktop. A tailnet address is not
-tried. A later `up.sh` without that address drops its ports again. It recreates the container (a few minutes), since it
+tried. B154 (2026-12-29) paired and streamed over a LAN address from the T490. A later `up.sh` without that address drops its ports again. It recreates the container (a few minutes), since it
 removes the Apollo port bindings that `APOLLO_HOST_BIND` no longer lists.
 
 Stream from the container's Docker bridge address (172.17.0.x), which `up.sh` writes to `host.env`. dockurr/windows

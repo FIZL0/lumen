@@ -41,8 +41,8 @@ impl Streaming {
 impl LumenApp {
     /// `plan` for the part of the window that the bars over it leave free, as last drawn ([`uncovered::plan`]).
     pub(super) fn uncovered_plan(&self, plan: StreamPlan) -> StreamPlan {
-        let rows = self.win.as_ref().and_then(|w| w.gpu.presenter.clear.clone());
-        uncovered::plan(plan, self.config.settings.resolution, self.window_size(), rows)
+        let part = self.win.as_ref().and_then(|w| w.gpu.presenter.clear);
+        uncovered::plan(plan, self.config.settings.resolution, self.window_size(), part)
     }
 
     /// Follows a new `base` size or orientation (a window resize, a turned phone, Portrait mode turned on or

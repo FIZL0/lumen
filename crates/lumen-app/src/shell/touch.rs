@@ -618,11 +618,11 @@ impl TouchTrackpad {
         let slid = !self.slide.is_none();
         let (x, y, w, h) = self.wholly_slid().rect(self.zoom, &fit, window);
         let rows = if slid { self.slide.rows(&fit, window) } else { fit.clear_rows(window) };
-        let ww = f64::from(window.0);
+        let columns = fit.clear_columns(window);
         // The picture stands still at the fit, unless it is slid.
         let moves = !self.zoom.is_fit() || slid;
         // The shown part of the picture, in window pixels: what is under Android's bars is not.
-        let (left, right) = (x.max(0.0), (x + w).min(ww));
+        let (left, right) = (x.max(columns.0), (x + w).min(columns.1));
         let (top, bottom) = (y.max(rows.0), (y + h).min(rows.1));
         let mut before = self.cursor.unwrap_or_else(|| {
             // Nothing known yet: start in the middle of what is shown.

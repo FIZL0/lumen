@@ -14,6 +14,6 @@ pub mod slide;
 
 pub use color::{ColorMatrix, ColorRange, ConversionMatrix, yuv_to_rgb};
 pub use frame::{FrameError, PixelLayout, Plane, YuvFrame};
-pub use placement::{Crop, Filter, MAX_ZOOM, Placement, Rotation, ScalingMode, Zoom};
+pub use placement::{ClearPart, Crop, Filter, MAX_ZOOM, Placement, Rotation, ScalingMode, Zoom};
 pub use presenter::Presenter;
 pub use slide::Slide;
