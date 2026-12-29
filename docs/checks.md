@@ -182,8 +182,9 @@ covered**. Each line left here says why the rig could not finish it, or names th
 - Switch Host displays during a Stream with the next_display Key combo, from a Foundation-Sunshine Host (F25).
   Agents run it now with `scripts/apollo-host/foundation.sh check` (T79, 2026-12-28), on the Foundation test host on
   the T490 (docs/test-host.md, "Foundation test host on the T490"). No person needs to run it by hand. The display
-  list passes: it lists two displays, neither virtual. The Key combo step fails: the picture stays on display 1. That
-  is bug B132; this item passes once B132 is fixed.
+  list passes: it lists two displays, neither virtual. The Key combo step passes too, since B132 was fixed (2026-12-28):
+  the picture goes from display 1 to display 2 and back. Three or more displays still wait on B132a (the full display
+  list is not remembered yet).
 
 ## A Host on the same LAN that sleeps with Wake-on-LAN on
 
@@ -232,7 +233,7 @@ left off where an agent can run the check once its tool is back.
 6. This desktop at the keyboard: in a Stream, input grab keeps Super and Alt+Tab on this desktop's own Hyprland. The rest of the group, the mouse and X11 (Xwayland and a standalone Xvfb) included, runs headless now (`scripts/desktop-check.sh`, T75, T81, T83), and Hyprland runs with `scripts/hyprland-check.sh` (T164), so nothing is left by hand for it but the running session with a real keyboard, which no script types into.
 7. This desktop's speakers: a Stream's sound plays and keeps playing after the desktop was busy; the test tone; is a 0.5 % speed change on music heard? (Ears group).
 8. Wake a sleeping Host on the same LAN with the Wake button in the Host list (Wake-on-LAN group): on a phone, its row's button; on a computer, the Wake button in the toolbar or the Host's pane.
-9. ~~A Host with two or more displays: switch displays with the next display Key combo (two Host displays group).~~ T79 (2026-12-28) moves it to agents: `scripts/apollo-host/foundation.sh check` runs it on the Foundation test host, and the display list passes. The Key combo step fails until B132 is fixed.
+9. ~~A Host with two or more displays: switch displays with the next display Key combo (two Host displays group).~~ T79 (2026-12-28) moves it to agents: `scripts/apollo-host/foundation.sh check` runs it on the Foundation test host, and the display list passes. The Key combo step passed once B132 was fixed (2026-12-28).
 10. ~~A Host that offers 4:4:4: the Stream shows sharp coloured text in the right colours (4:4:4 group).~~ T74 runs it with the Test host (`scripts/test-host/yuv444-live.sh`), so it is no longer on this list.
 
 T60 (2026-12-15) cut the list back to these ten: F22's Tailscale check went into the iPhone and Android phone

@@ -521,12 +521,12 @@ impl LumenApp {
         tracing::info!(display = %next.name, "switching the Host display");
         s.display = Some(next.id.clone());
         s.status = format!("Switching to {}…", next.name);
-        // End the app too, so the Stream comes back with `/launch`: the Host picks its display when the app
-        // starts, and `/resume` may keep the old one.
+        // Leave the app running, so the Stream comes back with `/resume`, which takes the display too. After a
+        // `/cancel` Foundation-Sunshine is still ending the app when the new Stream comes, and ends that as well.
         match &s.session {
             Some(session) => {
                 s.restart_at = Some(base);
-                session.stop(true);
+                session.stop(false);
             }
             None => self.restart_stream(base),
         }

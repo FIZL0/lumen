@@ -374,21 +374,24 @@ async fn udp_to(addr: SocketAddr) -> std::io::Result<UdpSocket> {
 
 /// The Host display the next display Key combo switches to: the one after `current` in the Host's list
 /// (wrapping), or after the primary display when the Stream has not picked one yet (the Host streams its
-/// primary by default). `None` when there is nothing to switch to (fewer than two displays).
+/// primary by default). Foundation-Sunshine leaves the display it streams out of the list, so a list without
+/// the current display still holds the other one. `None` when there is nothing to switch to.
 pub fn next_display<'a>(
     displays: &'a [HostDisplay],
     current: Option<&str>,
 ) -> Option<&'a HostDisplay> {
-    if displays.len() < 2 {
-        return None;
-    }
     let at = match current {
         Some(id) => displays.iter().position(|d| d.id == id),
-        None => displays.iter().position(|d| d.primary).or(Some(0)),
+        None => match displays.iter().position(|d| d.primary) {
+            // Several displays and none marked primary: take the first as the one the Host streams.
+            None if displays.len() > 1 => Some(0),
+            at => at,
+        },
     };
     match at {
+        Some(_) if displays.len() < 2 => None,
         Some(i) => displays.get((i + 1) % displays.len()),
-        // The picked display is gone from the list: start again at the top.
+        // The current display is not listed (it is being streamed, or it is gone): start at the top.
         None => displays.first(),
     }
 }
