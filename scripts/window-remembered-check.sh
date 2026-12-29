@@ -41,6 +41,8 @@ delay 0.5
 key code 7 using {control down, option down, shift down}'
   sleep 4
 }
+# What lumen and winit logged of fullscreen in this run: whether the Key combo arrived, and what macOS did with it.
+steps() { grep -aiE 'full_?screen|DidBecomeKey|DidResignKey' "$out/run-$n.log" | cut -c1-160 | sed 's/^/        /' || true; }
 resize() {
   ax 'set position of window 1 to {20, 40}
 set size of window 1 to {820, 588}'
@@ -53,7 +55,7 @@ zoom() {
 open_lumen() {
   n=$((n + 1))
   echo "== run $n"
-  HOME="$home" LUMEN_LOG=info "$lumen" >"$out/run-$n.log" 2>&1 &
+  HOME="$home" LUMEN_LOG=trace "$lumen" >"$out/run-$n.log" 2>&1 &
   pid=$!
   for _ in $(seq 1 60); do size >/dev/null 2>&1 && break; sleep 0.5; done
   sleep 5
@@ -98,6 +100,12 @@ combo
 check "the Key combo makes it fullscreen" true "$(full)"
 whole="$(size)"
 echo "        fullscreen it is $whole"
+combo
+check "the Key combo leaves fullscreen again" false "$(full)"
+check "with its size from before" "$left" "$(size)"
+combo
+check "and makes it fullscreen once more" true "$(full)"
+steps
 close_lumen quit
 
 open_lumen
@@ -105,6 +113,7 @@ check "it opens fullscreen, as it was left" true "$(full)"
 check "with the whole screen" "$whole" "$(size)"
 combo
 check "the Key combo leaves fullscreen" false "$(full)"
+steps
 check "with its size from before" "$left" "$(size)"
 resize # so that a failure here does not fail the runs after it
 close_lumen button

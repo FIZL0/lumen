@@ -13,6 +13,7 @@ impl LumenApp {
     pub(super) fn on_about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         // iOS delivers this in its redraw phase too: a redraw asked for here would be dropped.
         self.redraw_later.begin();
+        self.fullscreen_once_open();
         self.take_soft_keyboard(event_loop);
         let now = Instant::now();
         // A window that kept its new size long enough: set the Stream up again at that size.
