@@ -1,5 +1,7 @@
 package app.lumen;
 
+import android.view.KeyEvent;
+
 import com.google.androidgamesdk.GameActivity;
 
 /**
@@ -8,6 +10,25 @@ import com.google.androidgamesdk.GameActivity;
  * NativeActivity, because it delivers soft-keyboard text (docs/mobile.md).
  */
 public class MainActivity extends GameActivity {
+    /**
+     * Hands Left, Right, Home and End straight to GameActivity's key handling, and so to the Rust shell. While
+     * the Soft keyboard is up, the key listener of GameActivity's editor (gametextinput's InputConnection)
+     * takes their presses to move its own cursor, and neither the Host nor lumen's own text fields get them.
+     * That cursor is of no use: the shell keeps only a placeholder in the editor (shell/soft_keys.rs).
+     */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        switch (event.getKeyCode()) {
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+            case KeyEvent.KEYCODE_MOVE_HOME:
+            case KeyEvent.KEYCODE_MOVE_END:
+                return event.dispatch(this, null, null);
+            default:
+                return super.dispatchKeyEvent(event);
+        }
+    }
+
     /**
      * Ends the process when Android destroys the activity ("Don't keep activities", the system reclaiming it
      * while the process lives on, or the activity finishing). The manifest's configChanges lists every
