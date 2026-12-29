@@ -1,5 +1,5 @@
 //! B146: on an upright Android phone the whole desktop shows between the status bar and the docked Keyboard toolbar.
-//! B148b: sideways it shows above the toolbar.
+//! B148b: sideways it shows above the toolbar. B154: and beside a navigation bar at the window's side.
 //!
 //! The numbers are the emulator hst34's: a 1080x2400 window with 128 rows under the status bar and 242 under the
 //! docked toolbar and the navigation bar.
@@ -18,14 +18,14 @@ const TOOLBAR: u32 = 2400 - BOTTOM;
 /// What lumen asks the Host for.
 fn asked(resolution: ResolutionChoice, portrait: PortraitChoice, window: (u32, u32), host: Strategy) -> StreamPlan {
     let base = stream_size(resolution, window, Limits::DEFAULT);
-    let rows = uncovered::rows(window, TOP, BOTTOM);
-    uncovered::plan(portrait.plan(base, window, true, host), resolution, window, rows)
+    let part = uncovered::part(window, (0, TOP, 0, BOTTOM));
+    uncovered::plan(portrait.plan(base, window, true, host), resolution, window, part)
 }
 
 /// Where a picture of `stream` goes in the upright window.
 fn shown(stream: (u32, u32), rotation: Rotation) -> Placement {
-    let rows = uncovered::rows(UPRIGHT, TOP, BOTTOM).expect("bars cover the window");
-    Placement::compute_clear(stream, UPRIGHT, rows, ScalingMode::Linear, rotation)
+    let part = uncovered::part(UPRIGHT, (0, TOP, 0, BOTTOM)).expect("bars cover the window");
+    Placement::compute_clear(stream, UPRIGHT, part, ScalingMode::Linear, rotation)
 }
 
 #[test]
@@ -72,25 +72,44 @@ fn every_other_stream_asks_for_the_same_size_as_before() {
 
 #[test]
 fn sideways_the_desktop_has_the_size_of_the_part_above_the_toolbar() {
-    // The status bar is hidden and the navigation bar stands at the side: only the toolbar's 116 rows are covered.
+    // Gesture navigation: the status bar is hidden, and only the toolbar's 116 rows are covered.
     let window = (2272, 1080);
-    let rows = uncovered::rows(window, 0, 116).expect("the toolbar covers the window");
+    let part = uncovered::part(window, (0, 0, 0, 116)).expect("the toolbar covers the window");
     let follow = ResolutionChoice::FollowWindow;
     for host in [Strategy::HostDisplay, Strategy::RotateLocally] {
         let base = stream_size(follow, window, Limits::DEFAULT);
         let plan = PortraitChoice::FollowDevice.plan(base, window, true, host);
-        let plan = uncovered::plan(plan, follow, window, Some(rows.clone()));
+        let plan = uncovered::plan(plan, follow, window, Some(part));
         assert_eq!((plan.size, plan.rotation), ((2272, 964), Rotation::None));
-        let p = Placement::compute_clear(plan.size, window, rows.clone(), ScalingMode::Linear, plan.rotation);
+        let p = Placement::compute_clear(plan.size, window, part, ScalingMode::Linear, plan.rotation);
         assert_eq!((p.x, p.y, p.width, p.height, p.filter), (0, 0, 2272, 964, Filter::Nearest));
     }
     // A desktop that keeps the window's height is fitted there.
-    let p = Placement::compute_clear((1920, 1080), window, rows, ScalingMode::Linear, Rotation::None);
+    let p = Placement::compute_clear((1920, 1080), window, part, ScalingMode::Linear, Rotation::None);
     assert_eq!((p.y, p.height), (0, 964));
 }
 
 #[test]
+fn sideways_the_desktop_is_as_wide_as_the_part_beside_the_navigation_bar() {
+    // Three-button navigation: its bar covers 126 columns, on the right or, turned the other way, on the left.
+    let window = (2272, 1080);
+    let follow = ResolutionChoice::FollowWindow;
+    for (bars, first) in [((0, 0, 126, 116), 0), ((126, 0, 0, 116), 126)] {
+        let part = uncovered::part(window, bars).expect("the bars cover the window");
+        let base = StreamPlan { size: window, rotation: Rotation::None };
+        let plan = uncovered::plan(base, follow, window, Some(part));
+        assert_eq!(plan.size, (2146, 964));
+        let p = Placement::compute_clear(plan.size, window, part, ScalingMode::Linear, plan.rotation);
+        assert_eq!((p.x, p.y, p.width, p.height, p.filter), (first, 0, 2146, 964, Filter::Nearest));
+        // A desktop that keeps the window's size is fitted there.
+        let p = Placement::compute_clear(window, window, part, ScalingMode::Linear, Rotation::None);
+        assert!(p.x >= first && p.x + p.width <= first + 2146 && p.y + p.height <= 964, "{p:?}");
+    }
+}
+
+#[test]
 fn a_window_the_bars_would_fill_is_left_whole() {
-    assert_eq!(uncovered::rows((200, 300), 128, 242), None);
-    assert_eq!(uncovered::rows(UPRIGHT, 0, 0), None);
+    assert_eq!(uncovered::part((200, 300), (0, 128, 0, 242)), None);
+    assert_eq!(uncovered::part((200, 300), (120, 0, 80, 0)), None);
+    assert_eq!(uncovered::part(UPRIGHT, (0, 0, 0, 0)), None);
 }

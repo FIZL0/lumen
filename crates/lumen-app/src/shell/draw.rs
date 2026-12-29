@@ -84,7 +84,7 @@ impl LumenApp {
             raw.safe_area_insets = Some(insets);
         }
         if soft_keys::PHONE {
-            win.gpu.presenter.clear = status_bar::clear_rows(
+            win.gpu.presenter.clear = status_bar::clear_part(
                 win.gpu.size(),
                 raw.safe_area_insets,
                 win.window.scale_factor() as f32,

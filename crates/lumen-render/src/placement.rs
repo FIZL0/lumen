@@ -1,8 +1,6 @@
 //! Where the stream's picture goes in the window: 1:1, integer-scaled or fitted, letterboxed and
 //! optionally rotated.
 
-use std::ops::Range;
-
 /// How the picture is turned on screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Rotation {
@@ -90,6 +88,22 @@ impl Default for Crop {
     }
 }
 
+/// The part of a window that nothing lies over, in pixels: its columns from the left and its rows from the top,
+/// each as (first, end).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClearPart {
+    pub columns: (u32, u32),
+    pub rows: (u32, u32),
+}
+
+impl ClearPart {
+    /// Its width and height.
+    pub fn size(self) -> (u32, u32) {
+        let length = |(first, end): (u32, u32)| end.saturating_sub(first);
+        (length(self.columns), length(self.rows))
+    }
+}
+
 /// The picture's rectangle in the window, in pixels, and how to sample it. The rest of the window is
 /// black (letterbox or pillarbox). Zoomed in ([`Zoom`]), the rectangle is the part of the window the picture
 /// covers and [`Placement::crop`] the part of the picture shown there.
@@ -103,9 +117,9 @@ pub struct Placement {
     pub filter: Filter,
     /// The part of the picture drawn in the rectangle; [`Crop::FULL`] unless zoomed in.
     pub crop: Crop,
-    /// The window's clear rows (first, end) when something lies over the others ([`Placement::compute_clear`]):
-    /// a picture zoomed in or slid stops at them. `None`: the whole window is clear.
-    pub clear: Option<(u32, u32)>,
+    /// The window's clear part when something lies over the rest ([`Placement::compute_clear`]): a picture zoomed
+    /// in or slid stops at its edges. `None`: the whole window is clear.
+    pub clear: Option<ClearPart>,
 }
 
 /// The most a picture can be zoomed in, over its fit.
@@ -113,9 +127,8 @@ pub const MAX_ZOOM: f64 = 8.0;
 
 /// Picture zoom: how far the picture is zoomed in over its fit in the window, and which part of it is
 /// shown. [`Zoom::FIT`] (the default) is the plain fit. The factor stays between 1 (the fit) and
-/// [`MAX_ZOOM`]; the picture is never panned off the window: a zoomed picture larger than the window's clear
-/// rows ([`Placement::clear_rows`]), or wider than the window, always covers them along that axis, and one still
-/// smaller is centred.
+/// [`MAX_ZOOM`]; the picture is never panned off the window: along each axis, a zoomed picture larger than the
+/// window's clear part ([`Placement::clear`]) always covers it, and one still smaller is centred.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Zoom {
     factor: f64,
@@ -171,8 +184,8 @@ impl Zoom {
     }
 
     /// The zoomed picture's rectangle (x, y, width, height) in window pixels, for the picture `fit` placed
-    /// in a `window` (width, height). It may stick out of the window; it never leaves a gap in the clear rows
-    /// that the picture could cover, and each of its edges can be brought into them.
+    /// in a `window` (width, height). It may stick out of the window; it never leaves a gap in the clear part
+    /// that the picture could cover, and each of its edges can be brought into it.
     pub fn rect(self, fit: &Placement, window: (u32, u32)) -> (f64, f64, f64, f64) {
         let (fx, fy) = (f64::from(fit.x), f64::from(fit.y));
         let (fw, fh) = (f64::from(fit.width), f64::from(fit.height));
@@ -189,9 +202,8 @@ impl Zoom {
                 (f64::from(window) / 2.0 - centre * size).clamp(hi - size, lo)
             }
         };
-        let across = (0.0, f64::from(window.0));
         (
-            axis(fx, fw, w, window.0, across, self.centre.0),
+            axis(fx, fw, w, window.0, fit.clear_columns(window), self.centre.0),
             axis(fy, fh, h, window.1, fit.clear_rows(window), self.centre.1),
             w,
             h,
@@ -265,12 +277,16 @@ impl Zoom {
 }
 
 impl Placement {
-    /// The rows (first, end) of the `window` that nothing lies over, in pixels from the top: all of them unless
+    /// The columns (first, end) of the `window` that nothing lies over, in pixels from the left: all of them unless
     /// [`Placement::compute_clear`] was told otherwise.
+    pub fn clear_columns(&self, window: (u32, u32)) -> (f64, f64) {
+        within(self.clear.map(|clear| clear.columns), window.0)
+    }
+
+    /// The rows (first, end) of the `window` that nothing lies over, in pixels from the top, as
+    /// [`Placement::clear_columns`].
     pub fn clear_rows(&self, window: (u32, u32)) -> (f64, f64) {
-        let (start, end) = self.clear.unwrap_or((0, window.1));
-        let end = end.min(window.1);
-        (f64::from(start.min(end)), f64::from(end))
+        within(self.clear.map(|clear| clear.rows), window.1)
     }
 
     /// This picture drawn at the rectangle (x, y, width, height), which may stick out of the `window`: the part
@@ -365,33 +381,44 @@ impl Placement {
         centred(w, h, filter)
     }
 
-    /// [`Placement::compute`] in a window with something lying over all but its `clear` rows (pixels from the top):
-    /// a picture that would reach under it is fitted into those rows instead, and any other stays where it is.
-    /// Zoomed in or slid, both stop at those rows ([`Placement::clear`]).
+    /// [`Placement::compute`] in a window with something lying over all but its `clear` part: a picture that would
+    /// reach under it is fitted into that part instead, and any other stays where it is. Zoomed in or slid, both stop
+    /// at that part's edges ([`Placement::clear`]).
     pub fn compute_clear(
         stream: (u32, u32),
         window: (u32, u32),
-        clear: Range<u32>,
+        clear: ClearPart,
         mode: ScalingMode,
         rotation: Rotation,
     ) -> Placement {
         let whole = Placement::compute(stream, window, mode, rotation);
-        let clear = clear.start..clear.end.min(window.1);
-        if clear.is_empty() {
+        let clear = ClearPart {
+            columns: (clear.columns.0, clear.columns.1.min(window.0)),
+            rows: (clear.rows.0, clear.rows.1.min(window.1)),
+        };
+        let part = clear.size();
+        if part.0 == 0 || part.1 == 0 {
             return whole;
         }
-        let held = Some((clear.start, clear.end));
-        if whole.y >= clear.start && whole.y + whole.height <= clear.end {
-            return Placement { clear: held, ..whole };
+        let inside = |start: u32, size: u32, (first, end): (u32, u32)| start >= first && start + size <= end;
+        if inside(whole.x, whole.width, clear.columns) && inside(whole.y, whole.height, clear.rows) {
+            return Placement { clear: Some(clear), ..whole };
         }
-        let rows = (window.0, clear.end - clear.start);
-        let fit = Placement::compute(stream, rows, mode, rotation);
+        let fit = Placement::compute(stream, part, mode, rotation);
         Placement {
-            y: fit.y + clear.start,
-            clear: held,
+            x: fit.x + clear.columns.0,
+            y: fit.y + clear.rows.0,
+            clear: Some(clear),
             ..fit
         }
     }
+}
+
+/// The `clear` pixels (first, end) along an axis of a window `size` pixels long; all of them for `None`.
+fn within(clear: Option<(u32, u32)>, size: u32) -> (f64, f64) {
+    let (first, end) = clear.unwrap_or((0, size));
+    let end = end.min(size);
+    (f64::from(first.min(end)), f64::from(end))
 }
 
 #[cfg(test)]
@@ -520,7 +547,8 @@ mod tests {
     #[test]
     fn a_picture_that_would_be_covered_goes_into_the_clear_rows() {
         let window = (1080, 2400);
-        let fit = |stream, clear| {
+        let fit = |stream, rows: std::ops::Range<u32>| {
+            let clear = ClearPart { columns: (0, 1080), rows: (rows.start, rows.end) };
             Placement::compute_clear(stream, window, clear, ScalingMode::Linear, Rotation::None)
         };
         let at = |p: Placement| (p.x, p.y, p.width, p.height);
@@ -541,7 +569,7 @@ mod tests {
         let fit = Placement::compute_clear(
             (1080, 2032),
             window,
-            128..2160,
+            ClearPart { columns: (0, 1080), rows: (128, 2160) },
             ScalingMode::Linear,
             Rotation::None,
         );

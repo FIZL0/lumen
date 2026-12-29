@@ -3,11 +3,12 @@
 //!
 //! The numbers are the emulator hst34's: a 1080x2400 window, clear between the status bar and the docked toolbar.
 
-use lumen_render::{Placement, Rotation, ScalingMode, Slide, Zoom};
+use lumen_render::{ClearPart, Placement, Rotation, ScalingMode, Slide, Zoom};
 
 const WINDOW: (u32, u32) = (1080, 2400);
 const TOP: u32 = 128;
 const TOOLBAR: u32 = 2158;
+const CLEAR: ClearPart = ClearPart { columns: (0, WINDOW.0), rows: (TOP, TOOLBAR) };
 /// The first row the Keyboard toolbar covers with the Soft keyboard up.
 const AREA: u32 = 1300;
 
@@ -15,7 +16,7 @@ const AREA: u32 = 1300;
 const STREAMS: [(u32, u32); 3] = [(1080, 2030), (1080, 2400), (1920, 1080)];
 
 fn fit(stream: (u32, u32)) -> Placement {
-    Placement::compute_clear(stream, WINDOW, TOP..TOOLBAR, ScalingMode::Linear, Rotation::None)
+    Placement::compute_clear(stream, WINDOW, CLEAR, ScalingMode::Linear, Rotation::None)
 }
 
 fn close(a: f64, b: f64) -> bool {

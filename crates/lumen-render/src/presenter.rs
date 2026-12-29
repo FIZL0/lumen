@@ -1,7 +1,6 @@
 //! The wgpu presenter: uploads a [`YuvFrame`], converts it to RGB and draws it into a target.
 
 use std::collections::HashMap;
-use std::ops::Range;
 
 use bytemuck::{Pod, Zeroable};
 
@@ -9,7 +8,7 @@ use wgpu::util::DeviceExt;
 
 use crate::color::ConversionMatrix;
 use crate::frame::{FrameError, PixelLayout, YuvFrame};
-use crate::placement::{Filter, Placement, Rotation, ScalingMode, Zoom};
+use crate::placement::{ClearPart, Filter, Placement, Rotation, ScalingMode, Zoom};
 use crate::slide::Slide;
 
 /// Format of the converted picture: 16-bit float keeps 10-bit sources exact enough.
@@ -66,9 +65,9 @@ pub struct Presenter {
     pub zoom: Zoom,
     /// The picture slid above a phone's soft keyboard; [`Slide::NONE`] leaves it in the full window.
     pub slide: Slide,
-    /// The rows of the target nothing lies over, for a picture that would reach under it
+    /// The part of the target nothing lies over, for a picture that would reach under it
     /// ([`Placement::compute_clear`]); `None` when the whole target is clear.
-    pub clear: Option<Range<u32>>,
+    pub clear: Option<ClearPart>,
 }
 
 impl Presenter {
@@ -266,7 +265,7 @@ impl Presenter {
         } else {
             self.rotation
         };
-        Some(match self.clear.clone() {
+        Some(match self.clear {
             Some(clear) => Placement::compute_clear(size, target_size, clear, self.scaling, rotation),
             None => Placement::compute(size, target_size, self.scaling, rotation),
         })

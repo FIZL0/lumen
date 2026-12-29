@@ -4,7 +4,7 @@
 use lumen_app::more_settings::TouchChoice;
 use lumen_app::shell::touch::TouchTrackpad;
 use lumen_input::GestureMap;
-use lumen_render::{Placement, Rotation, ScalingMode};
+use lumen_render::{ClearPart, Placement, Rotation, ScalingMode};
 use winit::dpi::PhysicalPosition;
 use winit::event::{DeviceId, Touch, TouchPhase};
 
@@ -13,6 +13,7 @@ use winit::event::{DeviceId, Touch, TouchPhase};
 const WINDOW: (u32, u32) = (1080, 2400);
 const TOP: u32 = 128;
 const TOOLBAR: u32 = 2158;
+const CLEAR: ClearPart = ClearPart { columns: (0, WINDOW.0), rows: (TOP, TOOLBAR) };
 const AREA: u32 = 1300;
 const STREAM: (u32, u32) = (1080, 2030);
 
@@ -27,7 +28,7 @@ fn touch(id: u64, phase: TouchPhase, x: f64, y: f64) -> Touch {
 }
 
 fn fit() -> Placement {
-    Placement::compute_clear(STREAM, WINDOW, TOP..TOOLBAR, ScalingMode::Linear, Rotation::None)
+    Placement::compute_clear(STREAM, WINDOW, CLEAR, ScalingMode::Linear, Rotation::None)
 }
 
 fn handler() -> TouchTrackpad {
@@ -105,4 +106,31 @@ fn with_the_soft_keyboard_up_the_pointer_brings_both_edges_into_view() {
         h.set_keyboard(300.0, 300.0, AREA);
         assert_reaches_both_edges(&mut h, AREA);
     }
+}
+
+/// B154: held sideways, the emulator's three-button navigation bar covers the window's last 126 columns.
+#[test]
+fn zoomed_in_sideways_the_pointer_brings_the_clock_out_from_the_navigation_bar() {
+    let window = (2272, 1080);
+    let clear = ClearPart { columns: (0, 2146), rows: (0, 964) };
+    let fit = Placement::compute_clear((2146, 964), window, clear, ScalingMode::Linear, Rotation::None);
+    let mut h = TouchTrackpad::for_choice(TouchChoice::Trackpad, GestureMap::default(), 2.625);
+    h.set_stream_size(Some((2146, 964)));
+    h.set_picture(Some(fit), window);
+    pinch_out(&mut h);
+    for i in 0..60 {
+        let start = 1000 + 1000 * i;
+        h.touch_at(&touch(7, TouchPhase::Started, 500.0, 500.0), start);
+        for step in 1..=10 {
+            h.touch_at(&touch(7, TouchPhase::Moved, 500.0 + 80.0 * step as f64, 500.0), start + 10 * step);
+            if let Some((u, _)) = h.cursor() {
+                let (x, _, width, _) = h.slide().rect(h.zoom(), &fit, window);
+                let at = x + u * width;
+                assert!(at <= 2146.5, "the pointer at {at} is under the navigation bar");
+            }
+        }
+        h.touch_at(&touch(7, TouchPhase::Ended, 1300.0, 500.0), start + 110);
+    }
+    let (x, _, width, _) = h.slide().rect(h.zoom(), &fit, window);
+    assert!((x + width - 2146.0).abs() < 0.5, "the desktop's right side is at {}", x + width);
 }

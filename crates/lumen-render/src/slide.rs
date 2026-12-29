@@ -4,12 +4,13 @@
 use crate::placement::{Placement, Zoom};
 
 /// How the picture is slid from its place in the full window ([`Zoom::rect`]) into the top `area` pixels of
-/// the window, below what lies over the window's top ([`Placement::clear_rows`]). It keeps its size: larger than
-/// that part it always covers it, and smaller it is centred there.
+/// the window, below what lies over the window's top and beside what lies over its sides ([`Placement::clear`]).
+/// It keeps its size: larger than that part it always covers it, and smaller it is centred there.
 /// [`Slide::NONE`] (the default) leaves it where it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Slide {
-    /// The height of the visible area, in pixels from the top of the window; it is as wide as the window.
+    /// The height of the visible area, in pixels from the top of the window; it is as wide as the window's clear
+    /// columns.
     pub area: u32,
     /// The point of the picture (fractions of its on-screen width and height) to show in the middle of the
     /// area, as far as the picture's edges allow.
@@ -51,12 +52,12 @@ impl Slide {
         if self.is_none() {
             return (x, y, w, h);
         }
-        let (across, rows) = ((0.0, f64::from(window.0.max(1))), self.rows(fit, window));
+        let (across, rows) = (fit.clear_columns(window), self.rows(fit, window));
         let held = |size: f64, (lo, hi): (f64, f64), centre: f64| {
             ((lo + hi) / 2.0 - centre * size).clamp(hi - size, lo)
         };
-        // The area is as wide as the window: a picture that fits across it is centred already.
-        let to_x = if w <= across.1 { x } else { held(w, across, self.centre.0) };
+        // The area is as wide as the clear columns: a picture that fits across them is in place already.
+        let to_x = if w <= across.1 - across.0 { x } else { held(w, across, self.centre.0) };
         let to_y = if h <= rows.1 - rows.0 {
             (rows.0 + rows.1 - h) / 2.0
         } else {
@@ -81,7 +82,7 @@ impl Slide {
         at: (f64, f64),
         point: (f64, f64),
     ) -> Slide {
-        let (across, rows) = ((0.0, f64::from(window.0.max(1))), self.rows(fit, window));
+        let (across, rows) = (fit.clear_columns(window), self.rows(fit, window));
         let axis = |size: f64, (lo, hi): (f64, f64), at: f64, point: f64| {
             if size <= hi - lo {
                 return 0.5;
