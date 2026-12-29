@@ -1,6 +1,8 @@
 //! The window's size and fullscreen are remembered from one run to the next (F84).
 
-use lumen_app::shell::window_state::WindowState;
+use std::time::{Duration, Instant};
+
+use lumen_app::shell::window_state::{FullscreenOnceOpen, WindowState};
 
 fn written(text: &str) -> WindowState {
     let dir = tempfile::tempdir().unwrap();
@@ -132,4 +134,49 @@ fn the_window_opens_no_larger_than_the_screen() {
         WindowState::default().opening_size(Some((1920, 1080))),
         None
     );
+}
+
+#[test]
+fn fullscreen_waits_for_the_focus_and_settles() {
+    let start = Instant::now();
+    let mut once_open = FullscreenOnceOpen::WaitsForFocus;
+    assert!(!once_open.ask(start, false, false));
+    assert_eq!(once_open.deadline(false), None);
+    assert!(once_open.ask(start, true, false));
+    // Asked for once, not again while it is fullscreen.
+    let settled = start + FullscreenOnceOpen::SETTLES;
+    assert_eq!(once_open.deadline(true), Some(settled));
+    assert!(!once_open.ask(settled - Duration::from_millis(1), true, true));
+    assert_ne!(once_open, FullscreenOnceOpen::Settled);
+    assert!(!once_open.ask(settled, true, true));
+    assert_eq!(once_open, FullscreenOnceOpen::Settled);
+    // Leaving fullscreen later is the person's choice.
+    assert!(!once_open.ask(settled + FullscreenOnceOpen::RETRY, true, false));
+}
+
+#[test]
+fn a_try_after_a_refusal_settles_too() {
+    let start = Instant::now();
+    let mut once_open = FullscreenOnceOpen::WaitsForFocus;
+    assert!(once_open.ask(start, true, false));
+    let again = start + FullscreenOnceOpen::RETRY;
+    assert!(once_open.ask(again, true, false));
+    assert!(!once_open.ask(again + FullscreenOnceOpen::SETTLES, true, true));
+    assert_eq!(once_open, FullscreenOnceOpen::Settled);
+}
+
+#[test]
+fn refused_fullscreen_is_asked_for_again_but_not_for_ever() {
+    let mut now = Instant::now();
+    let mut once_open = FullscreenOnceOpen::WaitsForFocus;
+    assert!(once_open.ask(now, true, false));
+    assert!(!once_open.ask(now, true, false), "not before the retry time");
+    for _ in 1..FullscreenOnceOpen::TRIES {
+        now = once_open.deadline(false).unwrap();
+        // The other app may have the focus back by now.
+        assert!(once_open.ask(now, false, false));
+    }
+    now = once_open.deadline(false).unwrap();
+    assert!(!once_open.ask(now, true, false));
+    assert_eq!(once_open, FullscreenOnceOpen::Settled);
 }

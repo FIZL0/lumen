@@ -65,7 +65,8 @@ pub fn is_fullscreen_combo(bindings: &Bindings, held: ModifiersState, code: KeyC
 impl LumenApp {
     /// Takes the window into or out of fullscreen: whether it is fullscreen now, `None` with no window. The window
     /// may report the new state only later (Wayland).
-    pub(super) fn toggle_fullscreen(&self) -> Option<bool> {
+    pub(super) fn toggle_fullscreen(&mut self) -> Option<bool> {
+        self.fullscreen_chosen();
         let window = &self.win.as_ref()?.window;
         let on = window.fullscreen().is_none();
         tracing::debug!("fullscreen toggled: {on}");

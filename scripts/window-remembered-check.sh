@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Opens lumen again and again on a real macOS, with nobody at it, and checks that each window opens as the last one
-# was left (F84, T172). For the CI workflow's "Window remembered" job
+# was left (F84, T172), also while another app is fullscreen (T191). For the CI workflow's "Window remembered" job
 # (gh workflow run ci.yml -f window_remembered_only=true); scripts/window-remembered-check.ps1 is the same for Windows.
 #
 # Usage: scripts/window-remembered-check.sh LUMEN OUT_DIR
@@ -51,6 +51,17 @@ set size of window 1 to {820, 588}'
 zoom() {
   ax 'perform action "AXZoomWindow" of (first button of window 1 whose subrole is "AXFullScreenButton")' >/dev/null
   sleep 2
+}
+# TextEdit's window, for a lumen that opens while another app is fullscreen.
+textedit() { osascript -e 'tell application "System Events" to tell process "TextEdit"' -e "$1" -e "end tell"; }
+textedit_fullscreen() {
+  echo "another app is fullscreen" >"$home/other.txt"
+  open -a TextEdit "$home/other.txt"
+  for _ in $(seq 1 60); do textedit 'return size of window 1' >/dev/null 2>&1 && break; sleep 0.5; done
+  textedit 'set frontmost to true
+set value of attribute "AXFullScreen" of window 1 to true'
+  sleep 4
+  screencapture -x "$out/textedit.png"
 }
 open_lumen() {
   n=$((n + 1))
@@ -133,7 +144,23 @@ near "it opens zoomed, as it was left" "$zoomed" "$(size)"
 echo "        usable height $(usable)"
 zoom
 check "zoomed back it has its size from before" "$left" "$(size)"
-close_lumen button
+combo
+check "the Key combo makes it fullscreen" true "$(full)"
+close_lumen quit
+
+textedit_fullscreen
+check "TextEdit is fullscreen" true "$(textedit 'return value of attribute "AXFullScreen" of window 1')"
+check "and is the front app" true "$(textedit 'return frontmost')"
+open_lumen
+for _ in $(seq 1 10); do [ "$(full)" = true ] && break; sleep 1; done # macOS may refuse it at first
+sleep 2
+steps
+check "it opens fullscreen while TextEdit is fullscreen" true "$(full)"
+check "with the whole screen" "$whole" "$(size)"
+screencapture -x "$out/run-$n-settled.png"
+close_lumen quit
+check "and is remembered as fullscreen" "fullscreen = true" "$(grep fullscreen "$config/window.toml")"
+killall TextEdit
 
 [ "$bad" = 1 ] || echo "all passed"
 exit "$bad"
