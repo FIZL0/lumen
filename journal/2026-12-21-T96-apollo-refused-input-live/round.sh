@@ -21,7 +21,7 @@ state() { sleep 1.5; echo "-- $1"; "$host" state | jq -c '{text, clipboard, touc
 state "before"
 "$app" clipboard set "local-$name"
 "$app" input click:840,105
-sleep 7
+sleep 4 # the picture is there after about 3 s, and the notice goes about 7 s after the click
 shot notice
 "$app" input click:320,330 wait:500 "type:typed-$name" wait:500 click:320,505 wait:900 click:320,505
 state "after connecting with local-$name copied here, typing typed-$name and two clicks on the pad"
