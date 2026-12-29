@@ -144,6 +144,8 @@ const AQUA_HELD: [(f32, Color32); 2] = [(0.0, rgb(0x2f62b0)), (1.0, rgb(0x4482d0
 const AQUA_EDGE: Color32 = rgb(0x2a5ea5);
 /// White text's dark line over it.
 const ON_BLUE: (f32, Color32) = (-1.0, black(90));
+/// How opaque the words of a greyed-out blue button are.
+const GREYED_WORDS: f32 = 0.75;
 
 /// The desktop's type, colours and control sizes for `ui` and its children.
 pub fn style(ui: &mut Ui) {
@@ -319,12 +321,18 @@ pub fn button_at_least(ui: &mut Ui, text: &str, kind: Kind, least: f32) -> Respo
     let radius = if kind == Kind::Round { CONTROL / 2.0 - 1.0 } else { 4.0 };
     paint_button(ui, rect, radius, aqua, held);
     let p = palette(ui);
+    let mut painter = ui.painter().clone();
     let (colour, emboss) = match kind {
+        Kind::Aqua | Kind::Round if !ui.is_enabled() => {
+            // The blue is pale now: white words would be lost on it in light mode. They fade less than the blue.
+            painter.set_opacity(painter.opacity() * GREYED_WORDS / ui.visuals().disabled_alpha());
+            (p.text, p.emboss)
+        }
         Kind::Aqua | Kind::Round => (Color32::WHITE, ON_BLUE),
         Kind::Danger => (p.danger, p.emboss),
         Kind::Plain => (p.text, p.emboss),
     };
-    ios5::embossed(ui.painter(), rect.center(), galley, colour, emboss);
+    ios5::embossed(&painter, rect.center(), galley, colour, emboss);
     if response.has_focus() {
         focus_ring(ui, rect, radius);
     }
@@ -698,3 +706,6 @@ pub fn sheet_title(ui: &mut Ui, title: &str) {
     let label = ui.add(egui::Label::new(text).truncate());
     label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, title));
 }
+
+#[cfg(test)]
+mod contrast_tests;
