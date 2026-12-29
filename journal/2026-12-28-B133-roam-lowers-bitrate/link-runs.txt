@@ -1,0 +1,48 @@
+04:24:48
+== hold old
+2026-12-29T04:24:43.832597Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:24:51.832991Z  WARN lumen_app::shell::stream: the picture stands still: the link loses every IDR frame; starting the Stream again at a lower bitrate from_kbps=20000 to_kbps=10000
+2026-12-29T04:24:52.898732Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:25:06.899464Z  WARN lumen_app::shell::stream: the picture stands still: the link loses every IDR frame; starting the Stream again at a lower bitrate from_kbps=10000 to_kbps=5000
+2026-12-29T04:25:07.951223Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:25:21.951683Z  WARN lumen_app::shell::stream: the picture stands still: the link loses every IDR frame; starting the Stream again at a lower bitrate from_kbps=5000 to_kbps=2500
+2026-12-29T04:25:22.500149Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:25:37.501308Z  WARN lumen_app::shell::stream: the picture stands still: the link loses every IDR frame; starting the Stream again at a lower bitrate from_kbps=2500 to_kbps=2000
+2026-12-29T04:25:37.705276Z  INFO lumen_app::shell::stream: the Stream started
+04:26:28
+== hold new
+2026-12-29T04:26:24.052614Z  INFO lumen_app::shell::stream: the Stream started
+04:28:08
+== slow old
+2026-12-29T04:28:03.365063Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:28:12.365476Z  WARN lumen_app::shell::stream: the picture stands still: the link loses every IDR frame; starting the Stream again at a lower bitrate from_kbps=20000 to_kbps=10000
+2026-12-29T04:28:13.267814Z  INFO lumen_app::shell::stream: the Stream started
+04:29:07
+== slow new
+2026-12-29T04:29:02.856860Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:29:11.856736Z  WARN lumen_app::shell::stream: the picture stands still: the link loses every IDR frame; starting the Stream again at a lower bitrate from_kbps=20000 to_kbps=10000
+2026-12-29T04:29:12.596221Z  INFO lumen_app::shell::stream: the Stream started
+04:30:08
+== hold old
+2026-12-29T04:30:01.401745Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:30:11.403345Z  WARN lumen_app::shell::stream: the picture stands still: the link loses every IDR frame; starting the Stream again at a lower bitrate from_kbps=20000 to_kbps=10000
+2026-12-29T04:30:11.993197Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:30:25.994020Z  WARN lumen_app::shell::stream: the picture stands still: the link loses every IDR frame; starting the Stream again at a lower bitrate from_kbps=10000 to_kbps=5000
+2026-12-29T04:30:27.066202Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:30:41.066696Z  WARN lumen_app::shell::stream: the picture stands still: the link loses every IDR frame; starting the Stream again at a lower bitrate from_kbps=5000 to_kbps=2500
+2026-12-29T04:30:42.137402Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:30:56.137965Z  WARN lumen_app::shell::stream: the picture stands still: the link loses every IDR frame; starting the Stream again at a lower bitrate from_kbps=2500 to_kbps=2000
+2026-12-29T04:30:57.210117Z  INFO lumen_app::shell::stream: the Stream started
+04:31:47
+== hold new
+2026-12-29T04:31:41.384775Z  INFO lumen_app::shell::stream: the Stream started
+04:33:27
+== slow old
+2026-12-29T04:33:21.312533Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:33:31.312709Z  WARN lumen_app::shell::stream: the picture stands still: the link loses every IDR frame; starting the Stream again at a lower bitrate from_kbps=20000 to_kbps=10000
+2026-12-29T04:33:31.961680Z  INFO lumen_app::shell::stream: the Stream started
+04:34:27
+== slow new
+2026-12-29T04:34:20.605056Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:34:30.606989Z  WARN lumen_app::shell::stream: the picture stands still: the link loses every IDR frame; starting the Stream again at a lower bitrate from_kbps=20000 to_kbps=10000
+2026-12-29T04:34:31.514833Z  INFO lumen_app::shell::stream: the Stream started

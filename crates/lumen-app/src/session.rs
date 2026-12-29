@@ -814,7 +814,7 @@ async fn run(
             window = windows.next() => {
                 let link = control.stats();
                 let mut snapshot = stats.lock().unwrap().take(window, link.round_trip_time);
-                snapshot.link_gap = link.last_long_gap.is_some_and(|at| at.elapsed() <= window);
+                snapshot.link_gap = link.last_gap.is_some_and(|at| at.elapsed() <= window);
                 frames_decoded += u64::from(snapshot.frames_decoded);
                 sink.event(SessionEvent::Stats(snapshot));
             }

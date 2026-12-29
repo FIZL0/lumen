@@ -52,7 +52,7 @@ fn a_still_desktop_and_a_short_loss_leave_the_bitrate_alone() {
     assert_eq!(link.bitrate(20_000), 20_000);
 }
 
-/// A window in which the Host was silent for a second or more.
+/// A window in which nothing lumen sent got to the Host for a second or more.
 fn gap(frames_decoded: u32, lost: u32) -> StreamStats {
     StreamStats {
         link_gap: true,

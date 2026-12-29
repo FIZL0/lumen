@@ -106,7 +106,7 @@ pub struct StreamStats {
     pub idr_requests: u32,
     /// Those of them asked for because the link lost packets, not because the decoder failed or fell behind.
     pub idr_requests_for_loss: u32,
-    /// The Host was silent for a second or more, up to some time in this window: the link had a gap.
+    /// Nothing lumen sent got to the Host for a second or more, up to some time in this window: the link had a gap.
     pub link_gap: bool,
     /// Control link round trip (ENet's estimate).
     pub rtt: Duration,

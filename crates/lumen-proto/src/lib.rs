@@ -11,6 +11,7 @@
 //! * [`wake`]: waking an offline Host with a Wake-on-LAN magic packet (works on its LAN only).
 //! * [`input`]: keyboard, text, mouse, scroll, touch and pen packets sent over the control stream.
 
+pub mod ack_watch;
 pub mod audio;
 pub mod bonjour;
 pub mod control;
