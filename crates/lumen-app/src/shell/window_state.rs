@@ -6,6 +6,7 @@
 //! position is not kept: Wayland tells no window its own.
 
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use winit::dpi::{LogicalSize, PhysicalSize};
@@ -95,12 +96,62 @@ impl WindowState {
     }
 }
 
+/// Making a window that opened in its ordinary size fullscreen (`FULLSCREEN_ONCE_OPEN`). macOS can refuse it: while it
+/// slides away from another app's fullscreen Space it lets no window become fullscreen. winit asks again only for a
+/// window that opened with fullscreen in its attributes, so lumen asks again itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FullscreenOnceOpen {
+    WaitsForFocus,
+    /// Asked for `tries` times, the last at `at`; macOS may still refuse.
+    Asked { at: Instant, tries: u32 },
+    /// It is fullscreen, or is not to be.
+    Settled,
+}
+
+impl FullscreenOnceOpen {
+    /// How long after a refused try the next one comes.
+    pub const RETRY: Duration = Duration::from_millis(500);
+    /// Fullscreen for this long after the last try, the window was not refused.
+    pub const SETTLES: Duration = Duration::from_secs(3);
+    pub const TRIES: u32 = 10;
+
+    /// Whether to ask for fullscreen now. `fullscreen` is what winit says of the window: true from the moment it is
+    /// asked for, and false again once macOS has refused.
+    pub fn ask(&mut self, now: Instant, focused: bool, fullscreen: bool) -> bool {
+        let tries = match *self {
+            FullscreenOnceOpen::WaitsForFocus if focused => 0,
+            FullscreenOnceOpen::Asked { at, .. } if fullscreen => {
+                if now >= at + Self::SETTLES {
+                    *self = FullscreenOnceOpen::Settled;
+                }
+                return false;
+            }
+            FullscreenOnceOpen::Asked { at, tries } if now >= at + Self::RETRY => tries,
+            _ => return false,
+        };
+        if tries == Self::TRIES {
+            *self = FullscreenOnceOpen::Settled;
+            return false;
+        }
+        *self = FullscreenOnceOpen::Asked { at: now, tries: tries + 1 };
+        true
+    }
+
+    /// When to call `ask` again, whatever else happens.
+    pub fn deadline(&self, fullscreen: bool) -> Option<Instant> {
+        match self {
+            FullscreenOnceOpen::Asked { at, .. } if fullscreen => Some(*at + Self::SETTLES),
+            FullscreenOnceOpen::Asked { at, .. } => Some(*at + Self::RETRY),
+            _ => None,
+        }
+    }
+}
+
 /// The state of the open window, and where it is saved.
 pub(super) struct WindowMemory {
     dir: PathBuf,
     state: WindowState,
-    /// The window opened in its ordinary size and is still to become fullscreen (`FULLSCREEN_ONCE_OPEN`).
-    fullscreen_next: bool,
+    fullscreen_once_open: FullscreenOnceOpen,
 }
 
 impl WindowMemory {
@@ -113,14 +164,20 @@ impl WindowMemory {
         Some(WindowMemory {
             dir: dir.to_path_buf(),
             state,
-            fullscreen_next: FULLSCREEN_ONCE_OPEN && state.fullscreen,
+            fullscreen_once_open: if FULLSCREEN_ONCE_OPEN && state.fullscreen {
+                FullscreenOnceOpen::WaitsForFocus
+            } else {
+                FullscreenOnceOpen::Settled
+            },
         })
     }
 
     fn see(&mut self, window: &Window) {
         let size = window.inner_size();
         let maximized = !cfg!(target_os = "linux") && window.is_maximized();
-        let fullscreen = self.fullscreen_next || window.fullscreen().is_some();
+        // One still to become fullscreen counts as fullscreen, so that closing it early loses nothing.
+        let fullscreen = self.fullscreen_once_open != FullscreenOnceOpen::Settled
+            || window.fullscreen().is_some();
         self.state.seen(
             (size.width, size.height),
             window.scale_factor(),
@@ -164,15 +221,26 @@ impl LumenApp {
     }
 
     /// Makes a window that opened in its ordinary size fullscreen, as it was left, once it has the focus. For
-    /// `about_to_wait`: the window has drawn by then.
-    pub(super) fn fullscreen_once_open(&mut self) {
-        if let (Some(memory), Some(w)) = (&mut self.window_memory, &self.win)
-            && memory.fullscreen_next
-            && w.window.has_focus()
-        {
-            tracing::debug!("fullscreen, as the window was left");
+    /// `about_to_wait`: the window has drawn by then. Returns when to call it again at the latest.
+    pub(super) fn fullscreen_once_open(&mut self, now: Instant) -> Option<Instant> {
+        let (Some(memory), Some(w)) = (&mut self.window_memory, &self.win) else {
+            return None;
+        };
+        let once_open = &mut memory.fullscreen_once_open;
+        if *once_open == FullscreenOnceOpen::Settled {
+            return None;
+        }
+        if once_open.ask(now, w.window.has_focus(), w.window.fullscreen().is_some()) {
+            tracing::debug!("fullscreen, as the window was left: {once_open:?}");
             w.window.set_fullscreen(Some(Fullscreen::Borderless(None)));
-            memory.fullscreen_next = false;
+        }
+        once_open.deadline(w.window.fullscreen().is_some())
+    }
+
+    /// The person chose fullscreen or not themselves: how the window was left no longer matters.
+    pub(super) fn fullscreen_chosen(&mut self) {
+        if let Some(memory) = &mut self.window_memory {
+            memory.fullscreen_once_open = FullscreenOnceOpen::Settled;
         }
     }
 

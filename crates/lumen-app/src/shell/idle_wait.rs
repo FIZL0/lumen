@@ -13,9 +13,9 @@ impl LumenApp {
     pub(super) fn on_about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         // iOS delivers this in its redraw phase too: a redraw asked for here would be dropped.
         self.redraw_later.begin();
-        self.fullscreen_once_open();
         self.take_soft_keyboard(event_loop);
         let now = Instant::now();
+        let fullscreen_retry = self.fullscreen_once_open(now);
         // A window that kept its new size long enough: set the Stream up again at that size.
         if let Some(size) = self.resize.poll(now)
             && matches!(self.screen, Screen::Stream(_))
@@ -23,6 +23,9 @@ impl LumenApp {
             self.follow_stream(size, format!("Resizing to {}x{}…", size.0, size.1));
         }
         let mut deadline = self.resize.deadline();
+        if let Some(t) = fullscreen_retry {
+            deadline = Some(deadline.map_or(t, |d| d.min(t)));
+        }
         // A held redraw that no newer frame has replaced.
         if screen_time::retry_at().is_some_and(|t| t <= now) {
             self.draw_now(Pacer::ask);
