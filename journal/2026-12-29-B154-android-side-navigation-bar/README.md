@@ -35,6 +35,9 @@ Run on main's code at ae7f62f3, with both checks failing:
 Decision: the free part's width is asked for and fitted in every position, not only sideways. Upright, the emulator
 has no bars at the sides, so nothing changes there.
 
+The insets at the sides also count a camera cutout. On the emulator Android keeps the window out of the cutout's columns,
+so it adds nothing there. On a phone whose window runs under a side cutout, the picture now stays clear of it too.
+
 ## Checks after the fix (passing)
 
 Same emulator and Host as before the fix:
