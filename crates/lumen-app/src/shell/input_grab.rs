@@ -1,5 +1,5 @@
-//! Input grab: the pointer, raw mouse motion on X11 and the system keys. The cursor hides with it in
-//! [`super::local_cursor`].
+//! Input grab: the system keys and, with the Relative mouse, the pointer and raw mouse motion on X11. A locked
+//! cursor hides in [`super::local_cursor`].
 
 use std::sync::Arc;
 
@@ -10,12 +10,13 @@ use crate::grab::{self, SystemKeyGrab};
 
 impl LumenApp {
     pub(super) fn set_grab(&mut self, on: bool) {
-        self.grabbed = on;
-        if !on {
+        self.grab_mouse.set_grab(on, self.config.settings.grab_mouse);
+        let lock = self.grab_mouse.locked();
+        if !lock {
             self.raw_motion = None;
         }
         if let Some(w) = &self.win {
-            if on {
+            if lock {
                 // Before the grab, so the reader's selection is in place for the first move.
                 if self.raw_motion.is_none() {
                     let proxy = self.proxy.clone();
@@ -60,7 +61,7 @@ impl LumenApp {
         let Some(on) = on else {
             return;
         };
-        if self.grabbed != on {
+        if self.grab_mouse.grabbed() != on {
             self.set_grab(on);
         }
     }

@@ -97,7 +97,7 @@ Built:
   first), the counts and Look again. A Host's pane has Connect, Pair or Wake, how it was found, its addresses, its
   Virtual display choice and Forget…; it has no app list and lumen does not launch apps from this screen. A Host
   with an App choice saved on this computer (in a small window, or before F78) shows "Streams <app>" with Use Desktop, because Connect still uses that choice.
-  The Settings panes are Stream (display, quality, sound), Keys (Key combo prefix, Input grab, Touch, Host key combos),
+  The Settings panes are Stream (display, quality, sound), Keys (Key combo prefix, Input grab, Mouse when grabbed, Touch, Host key combos),
   Clipboard and Finding computers. Add a computer, Forget and Pairing are sheets that drop from under the toolbar; the
   Connecting HUD, the connect alert and the Stream are as on phones. Phones, iPads, the UI lab's Phone layout and
   smaller windows keep the iOS 5 kit. Light and dark follow the system. Checked by pictures and a live run on Linux
@@ -113,14 +113,14 @@ Built:
   Host to pair, because the Host refuses a PIN typed before that. Until then the boxes hold a grey skeleton and the
   line says "Making a PIN…" (`Pin::Making` in `shell/ui/pair.rs`, `UserEvent::PinReady`).
 - Settings screen (F55, F64c; phones and small windows) in groups, as above. On a computer the settings are the source list's panes. ON/OFF switches. Short choices (Portrait, Scaling mode, Codec,
-  Colour, Input grab) are segmented controls in their row. Long ones (Resolution, Frame rate, Touch, Key combo
+  Colour, Input grab, Mouse when grabbed) are segmented controls in their row. Long ones (Resolution, Frame rate, Touch, Key combo
   prefix) show their value and a chevron, and open a list of their own with a checkmark on the chosen one and a
   pointed back button, "Settings". Escape or Back goes from a list to Settings, then to the Host list. The settings
   are: Resolution (Follow window or fixed sizes), Portrait (Follow device, Off or Always; shown on phones too), Frame
   rate (Match this screen, 30, 60 or 120; 60 by default; Match this screen not on Android, as winit cannot read the
   refresh rate there), Scaling mode, Virtual display, Codec (Auto, H.264, HEVC or AV1) and Colour (4:4:4 when able
   or 4:2:0 only; F47), Automatic bitrate (or a slider when off, with a round knob and a value that can be typed),
-  Touch, Input grab (desktop only), Key combo prefix, Host key combos (a list of the person's own combos, each
+  Touch, Input grab (desktop only), Mouse when grabbed (Absolute, the default, or Relative; desktop only: Absolute grabs only the keyboard, so the pointer can leave the window; Relative locks it to the window and sends how far the mouse moved; F89), Key combo prefix, Host key combos (a list of the person's own combos, each
   with its own page; F69), Clipboard sync, and Local network and Tailscale.
 - Key combo cheat sheet, shown after the prefix is held for 0.5 s (`combo_sheet::HOLD`). It also lists the Host
   key combos, each with a digit: prefix + digit sends it. Digits count down from 0 (0, 9, 8...), so a combo keeps

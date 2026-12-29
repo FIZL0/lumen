@@ -544,3 +544,10 @@ _Said_: leave the stream but keep the app open
 _On screen_: Disconnect
 _In code_: Action::Disconnect, leave::Leave
 _Avoid_: quit, suspend
+
+**Mouse when grabbed**:
+What the mouse does while Input grab is on: Absolute leaves the pointer free, as with no grab; Relative locks it to the window and sends the Host how far it moved
+_Said_: absolute or relative mouse, mouse under grab
+_On screen_: Mouse when grabbed: Absolute, Relative
+_In code_: MouseChoice, GrabMouse, grab_mouse
+_Avoid_: pointer lock mode, mouse capture

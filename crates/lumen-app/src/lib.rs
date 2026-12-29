@@ -40,6 +40,7 @@ pub mod failed_connect;
 pub mod frame_rate;
 pub mod frame_times;
 pub mod grab;
+pub mod grab_mouse;
 pub mod hardware_keys;
 pub mod held_session;
 pub mod host_combos;

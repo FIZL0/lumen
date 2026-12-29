@@ -118,6 +118,7 @@ use crate::background::Background;
 use crate::clipboard::ClipboardSync;
 use crate::config::{AppConfig, ConfigStore, SavedHost};
 use crate::grab::{GrabBackend, SystemKeyGrab};
+use crate::grab_mouse::GrabMouse;
 use crate::host_displays::HostDisplays;
 use crate::hosts::{self, Connected, HostRow};
 use crate::keymap::HostKeyboard;
@@ -175,7 +176,7 @@ enum UserEvent {
     Redraw,
     /// A redraw of the Stream is held ([`pacing`]): wakes `about_to_wait`, which sets its time.
     Held,
-    /// X11, while grabbed: a relative mouse move read by [`x11_motion::RawMotion`].
+    /// X11, while the pointer is locked: a relative mouse move read by [`x11_motion::RawMotion`].
     RawMotion(i32, i32),
     /// The UI lab: a fake Host's state changed, or a prompt was filed; the Lab window draws again.
     #[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
@@ -311,10 +312,11 @@ struct LumenApp {
     orientation_watch: OrientationWatch,
     generation: u64,
     modifiers: ModifiersState,
-    grabbed: bool,
+    /// Input grab, and whether it locks the pointer.
+    grab_mouse: GrabMouse,
     /// Hides the local cursor over the Host's picture.
     local_cursor: local_cursor::LocalCursor,
-    /// X11, while grabbed: relative mouse moves read on lumen's own X connection, which come once where
+    /// X11, while the pointer is locked: relative mouse moves read on lumen's own X connection, which come once where
     /// winit's come twice ([`x11_motion`]). `None` elsewhere, and winit's `MouseMotion` is used.
     raw_motion: Option<x11_motion::RawMotion>,
     /// The system-key grab for the window, made at the first input grab; dropped before the window goes.
@@ -415,7 +417,7 @@ fn run_with(
         orientation_watch: OrientationWatch::default(),
         generation: 0,
         modifiers: ModifiersState::empty(),
-        grabbed: false,
+        grab_mouse: GrabMouse::default(),
         local_cursor: local_cursor::LocalCursor::default(),
         raw_motion: None,
         system_grab: None,

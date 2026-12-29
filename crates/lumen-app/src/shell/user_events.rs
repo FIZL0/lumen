@@ -1,6 +1,5 @@
 //! What the background work and the platform's hooks tell the app (`UserEvent`), and raw device motion.
 
-use lumen_proto::input as proto_input;
 use winit::event::DeviceEvent;
 
 use super::pacing::Pacer;
@@ -9,15 +8,12 @@ use super::{LumenApp, UserEvent};
 
 impl LumenApp {
     pub(super) fn on_device_event(&mut self, event: DeviceEvent) {
-        // On X11 the moves come from `raw_motion` instead: winit gets each one twice while it grabs the pointer.
+        // On X11 the moves come from `raw_motion` instead: winit gets each one twice while it locks the pointer.
         if let DeviceEvent::MouseMotion { delta } = event
-            && self.grabbed
             && self.raw_motion.is_none()
         {
-            self.send(proto_input::mouse_motion_packets(
-                delta.0.round() as i32,
-                delta.1.round() as i32,
-            ));
+            let (dx, dy) = (delta.0.round() as i32, delta.1.round() as i32);
+            self.send(self.grab_mouse.moved_by(dx, dy));
         }
     }
 
@@ -38,9 +34,7 @@ impl LumenApp {
             UserEvent::Held => {}
             UserEvent::SoftKeys => {}
             UserEvent::RawMotion(dx, dy) => {
-                if self.grabbed {
-                    self.send(proto_input::mouse_motion_packets(dx, dy));
-                }
+                self.send(self.grab_mouse.moved_by(dx, dy));
             }
             UserEvent::GrabKeys => {
                 let keys = self
