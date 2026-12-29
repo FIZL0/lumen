@@ -152,7 +152,7 @@ Built:
   the person's Host key combos (F69), one for each Key combo, then Home, End, PgUp, PgDn, Insert, Delete,
   PrintScreen and F1 to F12, with the
   latched modifiers applied to these keys (`extra_keys.rs`).
-- Status bar (B135): on Android held sideways, the status bar is hidden during a Stream, and a swipe down from the top shows it for a moment.
+- Status bar (B135): on Android held sideways, the status bar is hidden during a Stream, and a swipe down from the top shows it for a moment. Held upright, the bar stays, and a desktop as tall as the screen is fitted below it (B147).
 - Edge menu (F43, F71): a swipe in from the left edge of the phone Stream screen opens a panel against that edge,
   the screen's full height and 300 points wide (at most 85% of the screen's width). It slides in from the left, and
   out the same way, over the dimmed Stream (F71; it was an iOS 5 action sheet from the bottom edge, F64e). It lists

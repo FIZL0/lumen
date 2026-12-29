@@ -1,7 +1,7 @@
 //! The part of an upright phone's window that the bars over it leave free for the Host's picture.
 //!
-//! On Android the window runs under the status bar and the navigation bar. A desktop as tall as the screen would have
-//! its top and its bottom under them, so its picture is fitted between them.
+//! On Android the window runs under the status bar. A desktop as tall as the screen would have its top there, so its
+//! picture is fitted into the rows below it.
 
 use std::ops::Range;
 
