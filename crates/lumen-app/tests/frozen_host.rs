@@ -1,5 +1,6 @@
 //! B128: Apollo loses its Virtual display while it is frozen, and a `/resume` does not bring it back. A Stream started
 //! again after such a freeze launches Desktop again; after a network outage, and for any other app, it resumes.
+//! B143: so does a Stream that lives through a shorter freeze.
 
 // Only a part of the mock is used here.
 #[allow(dead_code)]
@@ -113,4 +114,77 @@ async fn a_host_that_keeps_the_app_gets_a_resume() {
     host.refuse_cancels(1);
     let paths = paths(&host, request(&host, "Desktop"), Session::start_after_silence).await;
     assert_eq!(paths, ["/serverinfo", "/serverinfo", "/cancel", "/resume"]);
+}
+
+/// A running Stream of the app `title`, once the Host resumed it.
+async fn running(host: &MockHost, title: &str) -> (Session, mpsc::UnboundedReceiver<SessionEvent>) {
+    let (tx, mut events) = mpsc::unbounded_channel();
+    let session = Session::start(&tokio::runtime::Handle::current(), request(host, title), Arc::new(Events(tx)));
+    assert!(matches!(next(&mut events).await, SessionEvent::Started { .. }));
+    assert_eq!(host.paths(), ["/serverinfo", "/resume"]);
+    (session, events)
+}
+
+/// The Stream's next event but statistics.
+async fn next(events: &mut mpsc::UnboundedReceiver<SessionEvent>) -> SessionEvent {
+    let next = async {
+        loop {
+            match events.recv().await.expect("the Stream says how it ended") {
+                SessionEvent::Stats(_) => {}
+                event => return event,
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(25), next).await.expect("an event in time")
+}
+
+/// Freezes the Host for less than the 4 s that lose a Stream.
+async fn freeze_briefly(host: &MockHost) {
+    host.freeze(true);
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    host.freeze(false);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_running_stream_launches_desktop_again_after_a_short_freeze() {
+    let host = MockHost::start(&[Info::Running, Info::Free], true);
+    let (_session, mut events) = running(&host, "Desktop").await;
+    freeze_briefly(&host).await;
+    let event = next(&mut events).await;
+    assert!(matches!(event, SessionEvent::Started { .. }), "got {event:?}");
+    assert_eq!(host.paths(), ["/serverinfo", "/resume", "/cancel", "/serverinfo", "/launch"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_running_stream_of_another_app_goes_on_after_a_short_freeze() {
+    let host = MockHost::start(&[Info::Running], true);
+    let (_session, mut events) = running(&host, "Notepad").await;
+    freeze_briefly(&host).await;
+    let quiet = tokio::time::timeout(Duration::from_secs(2), next(&mut events)).await;
+    assert!(quiet.is_err(), "got {quiet:?}");
+    assert_eq!(host.paths(), ["/serverinfo", "/resume"]);
+}
+
+/// The Stream is lost after 4 s, and the Host goes on before the next one asks it anything.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_freeze_that_ends_as_the_stream_is_lost_is_remembered() {
+    let host = MockHost::start(&[Info::Running], true);
+    let (_session, mut events) = running(&host, "Desktop").await;
+    host.freeze(true);
+    let event = next(&mut events).await;
+    assert!(matches!(event, SessionEvent::Dropped { .. }), "got {event:?}");
+    host.freeze(false);
+    let paths = paths(&host, request(&host, "Desktop"), Session::start_after_silence).await;
+    assert_eq!(paths[2..], ["/serverinfo", "/cancel", "/launch"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_that_first_keeps_the_app_after_a_short_freeze_is_asked_again() {
+    let host = MockHost::start(&[Info::Running], true);
+    let (_session, mut events) = running(&host, "Desktop").await;
+    host.refuse_cancels(3);
+    freeze_briefly(&host).await;
+    let event = next(&mut events).await;
+    assert!(matches!(event, SessionEvent::Started { .. }), "got {event:?}");
+    assert_eq!(host.paths()[2..], ["/cancel", "/cancel", "/cancel", "/serverinfo", "/cancel", "/launch"]);
 }

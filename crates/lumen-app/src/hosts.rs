@@ -10,6 +10,7 @@ use rand_core::{OsRng, RngCore};
 
 use crate::config::{AppConfig, ConfigStore, SavedHost};
 use crate::failed_connect::UnseenApp;
+use crate::frozen_host::FrozeBefore;
 use crate::session::Refused444;
 
 /// The name the Host lists for this Client after pairing.
@@ -385,6 +386,8 @@ pub struct Connected {
     pub refused_444: Refused444,
     /// The app lumen started on this Host and has shown no picture of yet.
     pub unseen_app: UnseenApp,
+    /// Set when the Host was frozen as its Stream was lost.
+    pub froze_before: FrozeBefore,
 }
 
 /// Why a Host gave no Stream.
@@ -448,7 +451,7 @@ pub async fn connect(
                 return Err(ConnectError::ForgotUs);
             }
             let ip = resolve(&name, port).await?;
-            Ok::<_, ConnectError>(Connected { client, info, ip, refused_444: Refused444::default(), unseen_app: UnseenApp::default() })
+            Ok::<_, ConnectError>(Connected { client, info, ip, refused_444: Refused444::default(), unseen_app: UnseenApp::default(), froze_before: FrozeBefore::default() })
         };
         match attempt.await {
             Ok(c) => return Ok(c),
