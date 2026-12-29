@@ -3,7 +3,7 @@
 use std::time::Instant;
 
 use lumen_proto::input as proto_input;
-use winit::event::{ElementState, MouseScrollDelta, WindowEvent};
+use winit::event::{ElementState, WindowEvent};
 use winit::keyboard::{ModifiersState, PhysicalKey};
 
 use super::keys::{self, MappedKey};
@@ -252,24 +252,7 @@ impl LumenApp {
                 true
             }
             WindowEvent::MouseWheel { delta, .. } => {
-                let (dx, dy) = match delta {
-                    MouseScrollDelta::LineDelta(x, y) => (
-                        x * f32::from(proto_input::WHEEL_DELTA),
-                        y * f32::from(proto_input::WHEEL_DELTA),
-                    ),
-                    // About 40 pixels per notch, as browsers scroll.
-                    MouseScrollDelta::PixelDelta(p) => (p.x as f32 * 3.0, p.y as f32 * 3.0),
-                };
-                let to16 =
-                    |v: f32| v.round().clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16;
-                let mut packets = Vec::new();
-                if to16(dy) != 0 {
-                    packets.push(proto_input::scroll_packet(to16(dy)));
-                }
-                if to16(dx) != 0 {
-                    packets.push(proto_input::horizontal_scroll_packet(to16(dx)));
-                }
-                self.send(packets);
+                self.send(crate::scroll::packets(delta));
                 true
             }
             WindowEvent::Touch(t) if TOUCH_AS_TRACKPAD || super::phone_layout() => {

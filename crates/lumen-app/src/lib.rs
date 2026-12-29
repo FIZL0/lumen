@@ -6,6 +6,7 @@
 //! * [`clipboard`]: clipboard sync with Apollo's Host clipboard, and Paste as typing for any Host.
 //! * [`config`]: settings, saved Hosts and the paired identity in the platform config dir.
 //! * [`resolution`]: which Stream size to ask for, and when a window resize asks for a new one.
+//! * [`scroll`]: a mouse wheel or touchpad scroll as packets for the Host, each axis with the Host's sign.
 //! * [`frame_rate`]: which frame rate to ask for: a fixed one, or the screen's.
 //! * [`frame_times`]: where each frame's time goes, from its first packet to the window.
 //! * [`more_settings`]: the choices under More: Scaling mode, Input grab, touch mode, Key combo prefix.
@@ -55,6 +56,7 @@ pub mod permissions;
 pub mod portrait;
 pub mod remote;
 pub mod resolution;
+pub mod scroll;
 pub mod server_commands;
 pub mod session;
 pub mod shell;
