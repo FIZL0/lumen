@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The Foundation test host: Foundation-Sunshine in a Windows VM with two displays (dockurr/windows in Docker, on
+# The Foundation test host: Foundation-Sunshine in a Windows VM with two or three displays (dockurr/windows in Docker, on
 # the T490), the one kind of Host that lets a Client pick its display. For the next display Key combo (F25).
 # Run it on the desktop; it drives the T490 over ssh and never touches this desktop's own windows-vm.
 # See docs/test-host.md, "Foundation test host on the T490".
@@ -11,7 +11,7 @@
 #   displays DIR   print the Host's /displays, asked with curl as the paired Client whose client-cert.pem and
 #                  client-key.pem are in DIR
 #   check          run lumen's window in a headless sway against it: pair, Stream, press the next display Key
-#                  combo, and save the picture before and after in target/foundation-check/
+#                  combo once for each display, and save each picture in target/foundation-check/
 #   down [--purge] stop the VM and let the T490 sleep again. --purge also deletes the VM, its image, and the
 #                  state here and on the T490.
 #
@@ -20,6 +20,7 @@
 #   FOUNDATION_HOST_STATE  this desktop's state folder (default ~/.local/share/lumen-foundation-host): web UI
 #                          login, the VM's ssh key, host.env. Mode 700, never committed or logged.
 #   FOUNDATION_HOST_PORT   base port (default 27989): the T490's own Sunshine has the stock 47989
+#   FOUNDATION_HOST_DISPLAYS  how many displays up gives the VM: 2 (the default) or 3
 #   FOUNDATION_HOST_WAIT   seconds up waits for serverinfo (default 5400)
 set -euo pipefail
 
@@ -29,6 +30,7 @@ read -ra tp <<<"${FOUNDATION_HOST_RUN:-agent-runner device ssh t490 --}"
 state="${FOUNDATION_HOST_STATE:-$HOME/.local/share/lumen-foundation-host}"
 port="${FOUNDATION_HOST_PORT:-27989}"
 wait_s="${FOUNDATION_HOST_WAIT:-5400}"
+count="${FOUNDATION_HOST_DISPLAYS:-2}"
 name="lumen-foundation-host"
 awake="lumen-foundation-awake" # the T490's unit that holds off sleep while the VM runs
 rdir=".local/share/lumen-foundation-host" # on the T490, relative to its user's home
@@ -44,9 +46,10 @@ usage() { sed -n '/^# Usage/,/^# Settings/p' "${BASH_SOURCE[0]}" | sed '$d; s/^#
 
 case "$port" in ''|*[!0-9]*) die "FOUNDATION_HOST_PORT must be a number" ;; esac
 [ "$port" -ge 1030 ] && [ "$port" -le 65500 ] || die "FOUNDATION_HOST_PORT must be between 1030 and 65500"
+case "$count" in 2|3) ;; *) die "FOUNDATION_HOST_DISPLAYS must be 2 or 3" ;; esac
 
 up() {
-  local addr running fresh p publish deadline next_note url body last
+  local addr running fresh p publish gpus had deadline next_note url body last
   on_tp true </dev/null || die "the T490 does not answer ssh"
   on_tp 'test -c /dev/kvm && sudo -n true' </dev/null || die "the T490 needs /dev/kvm and sudo without a password"
   # It suspended in the middle of an install once, on a low battery (T46).
@@ -81,6 +84,8 @@ up() {
 
   running="$(on_tp "sudo -n docker inspect -f '{{.State.Running}}' $name 2>/dev/null || true" </dev/null)"
   if [ "$running" = true ]; then
+    had="$(sed -n 's/^FOUNDATION_HOST_DISPLAYS=//p' "$state/host.env" 2>/dev/null || true)"
+    [ "${had:-2}" = "$count" ] || die "the VM is running with ${had:-2} displays, not $count: down first"
     say "the VM is already running"
   else
     # down removes the container and keeps the VM's disk: each start publishes on the LAN address of the day.
@@ -102,16 +107,18 @@ up() {
     publish="-p $addr:2222:22"
     for p in $((port - 5)) "$port" $((port + 21)); do publish+=" -p $addr:$p:$p/tcp"; done
     publish+=" -p $addr:$((port + 9))-$((port + 21)):$((port + 9))-$((port + 21))/udp"
-    say "starting the VM (Windows Server 2025, two displays)"
-    # The second display: a second virtio GPU next to the image's own virtio-vga.
+    say "starting the VM (Windows Server 2025, $count displays)"
+    # The other displays: a virtio GPU each, next to the image's own virtio-vga.
+    gpus="-device virtio-gpu-pci,id=display2"
+    [ "$count" = 2 ] || gpus+=" -device virtio-gpu-pci,id=display3"
     on_tp "sudo -n docker pull -q $image >/dev/null && sudo -n docker run -d --name $name \
       --device /dev/kvm --device /dev/net/tun --cap-add NET_ADMIN --stop-timeout 120 \
       --env-file \$HOME/$rdir/vm.env -e VERSION=2025 -e RAM_SIZE=6G -e CPU_CORES=4 -e DISK_SIZE=40G \
-      -e ARGUMENTS='-device virtio-gpu-pci,id=display2' \
+      -e ARGUMENTS='$gpus' \
       -v \$HOME/$rdir/storage:/storage -v \$HOME/$rdir/oem:/oem \
       -p 127.0.0.1:8006:8006 $publish $image >/dev/null" </dev/null
   fi
-  printf 'FOUNDATION_HOST_ADDR=%s\nFOUNDATION_HOST_PORT=%s\n' "$addr" "$port" >"$state/host.env"
+  printf 'FOUNDATION_HOST_ADDR=%s\nFOUNDATION_HOST_PORT=%s\nFOUNDATION_HOST_DISPLAYS=%s\n' "$addr" "$port" "$count" >"$state/host.env"
 
   url="http://$addr:$port/serverinfo"
   say "waiting up to $wait_s s for $url"
@@ -128,7 +135,33 @@ up() {
   done
   # The login is in the VM now; drop the copies on the T490.
   on_tp "rm -f $rdir/oem/creds.txt $rdir/vm.env" </dev/null
+  marks
   say "up: $url"
+}
+
+# Runs PowerShell from stdin in the VM.
+in_vm() {
+  ssh -q -i "$state/key" -p 2222 -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new \
+    -o UserKnownHostsFile="$state/known_hosts" -o HostKeyAlias=lumen-foundation-host "runner@$addr" \
+    'powershell -NoProfile -Command -'
+}
+
+# Puts this repo's marks.ps1 in a VM installed with another version of it, and starts it on the VM's desktop.
+marks() {
+  local new
+  new="$(base64 -w0 "$here/foundation/marks.ps1")"
+  in_vm <<EOF || die "could not bring marks.ps1 up to date in the VM"
+\$new = '$new'
+\$old = [Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\OEM\marks.ps1'))
+if (\$new -ceq \$old) { exit 0 }
+[IO.File]::WriteAllBytes('C:\OEM\marks.ps1', [Convert]::FromBase64String(\$new))
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { \$_.CommandLine -like '*-File C:\OEM\marks.ps1*' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force }
+\$run = New-ScheduledTaskAction -Execute powershell -Argument '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\OEM\marks.ps1'
+\$who = New-ScheduledTaskPrincipal -UserId runner -LogonType Interactive
+Register-ScheduledTask -TaskName lumen-marks -Action \$run -Principal \$who -Force | Out-Null
+Start-ScheduledTask -TaskName lumen-marks
+'marks.ps1 updated'
+EOF
 }
 
 load_state() {
@@ -137,6 +170,7 @@ load_state() {
   . "$state/credentials.env"
   # shellcheck disable=SC1091
   . "$state/host.env"
+  count="${FOUNDATION_HOST_DISPLAYS:-2}" # what up gave the VM
 }
 
 pin() {
@@ -167,16 +201,16 @@ displays() {
     "https://$FOUNDATION_HOST_ADDR:$((FOUNDATION_HOST_PORT - 5))/displays?uniqueid=0123456789ABCDEF" | jq .
 }
 
-# Which display a screenshot shows, by marks.ps1's colour left of its text: 1 (blue), 2 (orange), or none of them
+# Which display a screenshot shows, by marks.ps1's colour left of its text: 1 (blue), 2 (orange), 3 (green), or none of them
 # with the colour, such as lumen's Host list after a Stream that ended.
 shown() {
   magick "$1" -crop 40x40+400+300 +repage -resize 1x1! -format '%[fx:255*r] %[fx:255*g] %[fx:255*b]' info: |
     awk 'function near(r, g, b) { return ($1 - r) ^ 2 + ($2 - g) ^ 2 + ($3 - b) ^ 2 < 900 }
-      { print near(65, 105, 225) ? 1 : near(255, 140, 0) ? 2 : "none (colour " $0 ")" }'
+      { print near(65, 105, 225) ? 1 : near(255, 140, 0) ? 2 : near(46, 139, 87) ? 3 : "none (colour " $0 ")" }'
 }
 
 check() {
-  local out run cfg address lumen pin client identity before after again list
+  local out run cfg address lumen pin client identity list want got i
   load_state
   out="$root/target/foundation-check"
   here="$root/scripts" # session.sh's own
@@ -210,39 +244,38 @@ check() {
   for _ in 1 2 3 4 5 6; do
     displays "$identity" >"$out/displays.json"
     list="$(jq '[.displays[] | select((.is_virtual // false) or (.friendly_name | test("zako"; "i")) | not)] | length' "$out/displays.json")"
-    [ "$list" != 2 ] || break
+    [ "$list" != "$count" ] || break
     sleep 4
   done
   jq -r '.displays[] | "   \(.display_name)  \(.friendly_name)  \(.device_id)  primary \(.is_primary)"' "$out/displays.json"
   # Foundation sends no is_virtual: that its virtual display driver is missing says both are the VM's own.
   [ "$(jq -r .vdd.state "$out/displays.json")" = driver_missing ] ||
     fail "the Host has a virtual display driver, so a listed display may be virtual ($out/displays.json)"
-  [ "$list" = 2 ] || fail "/displays lists $list displays that are not virtual, not 2 ($out/displays.json)"
+  [ "$list" = "$count" ] || fail "/displays lists $list displays that are not virtual, not $count ($out/displays.json)"
+  # The round lumen must make: from the primary display through the Host's list, and back to it.
+  want="$(jq -r '[.displays[] | {n: (.display_name | gsub("[^0-9]"; "")), p: .is_primary}] | (map(.p) | index(true)) as $i |
+    (.[$i:] + .[:$i] + [.[$i]]) | map(.n) | join(" ")' "$out/displays.json")"
 
-  say "a Stream in lumen's window, then the next display Key combo twice"
+  say "a Stream in lumen's window, then the next display Key combo $count times"
   sleep 4 # past the 3 s Foundation repeats an answer: lumen's own request before the Stream gets a fresh one
   LUMEN_LOG=info NO_COLOR=1 "$lumen" connect "$address" >"$out/lumen.log" 2>&1 &
   lumen_pid=$!
   sleep 15
-  grim "$out/before.png"
-  displays "$identity" >"$out/displays-during-stream.json"
-  say "/displays during the Stream lists: $(jq -r '[.displays[].display_name] | join(" ")' "$out/displays-during-stream.json")"
-  feed vkbd key:ctrl+alt+shift+n || fail "the Key combo was not typed"
-  sleep 20
-  grim "$out/after.png"
-  feed vkbd key:ctrl+alt+shift+n || fail "the Key combo was not typed"
-  sleep 20
-  grim "$out/again.png"
-  before="$(shown "$out/before.png")"
-  after="$(shown "$out/after.png")"
-  again="$(shown "$out/again.png")"
-  say "display in the picture before: $before; after the Key combo: $after; after a second one: $again"
-  grep "displays before the Stream" "$out/lumen.log" | grep -q "count=2" ||
-    fail "lumen did not get both displays before the Stream ($out/lumen.log)"
-  [ "$before" = 1 ] || fail "the Stream did not start on the first display (see $out)"
-  [ "$after" = 2 ] || fail "the Key combo did not bring the second display (see $out)"
-  [ "$again" = 1 ] || fail "a second Key combo did not bring the first display back (see $out)"
-  say "pass: the Stream came back on the other display, both ways (pictures: $out)"
+  grim "$out/start.png"
+  got="$(shown "$out/start.png")"
+  for ((i = 1; i <= count; i++)); do
+    displays "$identity" >"$out/displays-during-stream-$i.json"
+    say "/displays during the Stream lists: $(jq -r '[.displays[].display_name] | join(" ")' "$out/displays-during-stream-$i.json")"
+    feed vkbd key:ctrl+alt+shift+n || fail "the Key combo was not typed"
+    sleep 20
+    grim "$out/press-$i.png"
+    got+=" $(shown "$out/press-$i.png")"
+  done
+  say "display in each picture: $got; the Host's order: $want"
+  grep "displays before the Stream" "$out/lumen.log" | grep -q "count=$count" ||
+    fail "lumen did not get all $count displays before the Stream ($out/lumen.log)"
+  [ "$got" = "$want" ] || fail "the Key combo did not go round the displays in the Host's order (see $out)"
+  say "pass: the Key combo went round all $count displays and back to the first (pictures: $out)"
 }
 
 down() {

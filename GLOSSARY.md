@@ -532,7 +532,7 @@ _In code_: shell/ui/hosts/desktop.rs, look::mac2012
 _Avoid_: sidebar, navigation
 
 **Foundation test host**:
-The Test host for the next display Key combo: Foundation-Sunshine in a Windows VM with two displays, run on the T490 with scripts/apollo-host/foundation.sh. It is the one Host that lets a Stream switch between its displays.
+The Test host for the next display Key combo: Foundation-Sunshine in a Windows VM with two or three displays, run on the T490 with scripts/apollo-host/foundation.sh. It is the one Host that lets a Stream switch between its displays.
 _Said_: two-display Foundation-Sunshine Host
 _On screen_: Foundation test host
 _In code_: scripts/apollo-host/foundation.sh

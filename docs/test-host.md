@@ -587,10 +587,15 @@ A project that takes no lock is seen only through an open ssh connection to 127.
 ## Foundation test host on the T490
 
 The Foundation test host is Foundation-Sunshine v2026.1202 (AlkaidLab/foundation-sunshine, where GitHub redirects qiin2333/foundation-sunshine) in a Windows Server 2025 VM
-with two displays, on the T490 test bench. It is the one kind of Host that lets a Client pick its display for each
-Stream, so it is for the next display Key combo (F25, B132). dockurr/windows runs the VM in Docker on the T490: 6 GB
-RAM, 4 CPUs and a 40 GB disk. The second display is a second virtio GPU (`-device virtio-gpu-pci`) beside the image's
-own. Apollo is not in this VM; the Apollo test host above is another VM, on this desktop.
+with two or three displays, on the T490 test bench. It is the one kind of Host that lets a Client pick its display for each
+Stream, so it is for the next display Key combo (F25, B132, B132a). dockurr/windows runs the VM in Docker on the T490: 6 GB
+RAM, 4 CPUs and a 40 GB disk. Each display beyond the first is another virtio GPU (`-device virtio-gpu-pci`) beside the
+image's own. Apollo is not in this VM; the Apollo test host above is another VM, on this desktop.
+
+Two or three displays: set `FOUNDATION_HOST_DISPLAYS=3` (default `2`) at `up`. The count is kept in `host.env`, and
+`check` reads it from there, so changing it needs `down` first. An installed VM's disk took the third display with no
+reinstall. An `up` on an installed VM also brings marks.ps1 up to date over the VM's ssh (key auth, `known_hosts` in the
+state folder) and restarts it through the scheduled task `lumen-marks` in the VM.
 
 Start and stop. Run these on this desktop: they drive the T490 over ssh.
 
@@ -620,15 +625,17 @@ The web UI (27990) is not published. `pin` asks it from the T490 itself. The VM'
 on the T490.
 
 The check, `scripts/apollo-host/foundation.sh check`, runs lumen's window on this desktop in a headless sway. It builds
-lumen, pairs a fresh Client identity with a PIN, and asks `/displays` until it lists two displays that are not
-virtual. It waits 4 s before lumen connects, because Foundation repeats a `/displays` answer for 3 s. It also requires
-that lumen got both displays before the Stream. Then it streams into lumen's window and presses the next display Key
-combo (Ctrl+Alt+Shift+N) twice. The
-pictures go to `target/foundation-check/`: `before.png`, `after.png` and `again.png`, with `displays.json`,
-`displays-during-stream.json`, `pair.log` and `lumen.log` beside them. marks.ps1 fills display 1 (the primary one)
-blue and display 2 orange, so each picture says which display it shows. The check passes only when the Stream goes
-from display 1 to display 2 and back to display 1, and then prints `pass: the Stream came back on the other display,
-both ways`.
+lumen, pairs a fresh Client identity with a PIN, and asks `/displays` until it lists every display of the VM (2 or 3),
+none virtual. It waits 4 s before lumen connects, because Foundation repeats a `/displays` answer for 3 s. It also
+requires that lumen got all the displays before the Stream. Then it streams into lumen's window and presses the next
+display Key combo (Ctrl+Alt+Shift+N) once per display, N presses. The expected order comes from `/displays`, starting
+at the primary display. The check passes only when the pictures go round in that order and back to the first.
+The Host's order can differ from the number order: with three displays T189 got 1 -> 3 -> 2 -> 1.
+The pictures go to `target/foundation-check/`: `start.png`, `press-1.png`, `press-2.png` and, with three displays,
+`press-3.png`, with `displays.json`, `displays-during-stream-N.json`, `pair.log` and `lumen.log` beside them.
+marks.ps1 fills display 1 (the primary one) blue, display 2 orange and display 3 green, so each picture says which
+display it shows. The check passes only when it prints `pass: the Key combo went round all N displays and back to the
+first`.
 
 Lessons from the install (`scripts/apollo-host/foundation/`):
 
@@ -644,11 +651,11 @@ Limits:
 
 - No sound device in the VM. Software H.264 only.
 - The Windows evaluation lasts 180 days.
-- Not verified: a Host with two physical monitors and a GPU, three displays, and sound.
+- Not verified: a Host with two physical monitors and a GPU, and sound.
 
 State: `~/.local/share/lumen-foundation-host` on this desktop (`FOUNDATION_HOST_STATE`), mode 700. It holds
-`credentials.env` (the web UI login and the VM's Windows password), `key` and `key.pub` (the ssh key for the VM) and
-`host.env` (the T490's LAN address and the port). On the T490, the folder of the same name holds the VM's disk
+`credentials.env` (the web UI login and the VM's Windows password), `key` and `key.pub` (the ssh key for the VM),
+`known_hosts` (the VM's ssh host key) and `host.env` (the T490's LAN address, the port and the display count). On the T490, the folder of the same name holds the VM's disk
 (`storage/`, about 11 GB) and its `oem/` folder. `up` removes its copies of the logins there once the VM answers.
 Never log or commit any of these.
 
@@ -656,7 +663,9 @@ Status: verified on 2026-12-28 (T79). A purged `up` installed the VM unattended 
 `\\.\DISPLAY1` (primary) and `\\.\DISPLAY2`, neither virtual, so the display list passes. Since B132 was
 fixed, `check` passes the Key combo step both ways, 1 -> 2 -> 1
 (journal/2026-12-28-B132-next-display-foundation/README.md). B132a made it go round three or more displays too, unit
-tested only (journal/2026-12-28-B132a-next-display-three/README.md). The VM is stopped and its disk is kept on the T490.
+tested only (journal/2026-12-28-B132a-next-display-three/README.md). On 2026-12-29 (T189) the third display was run
+live: `check` with `FOUNDATION_HOST_DISPLAYS=3` passed, and the pictures went 1 -> 3 -> 2 -> 1, the Host's order
+(journal/2026-12-29-T189-three-displays/README.md). The VM is stopped and its disk is kept on the T490.
 
 ## Optional: Apollo in the `windows-vm` container (verified for pairing, clipboard and a decoded Stream only)
 
