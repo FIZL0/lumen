@@ -367,9 +367,10 @@ pub fn announce_attributes(
 
     put("x-nv-vqos[0].fec.enable", "1".into());
     put("x-nv-vqos[0].videoQualityScoreUpdateTime", "5000".into());
-    let (video_qos, audio_qos) = if config.remote { ("0", "0") } else { ("5", "4") };
-    put("x-nv-vqos[0].qosTrafficType", video_qos.into());
-    put("x-nv-aqos.qosTrafficType", audio_qos.into());
+    // No Wi-Fi priority mark on video or audio, on a local network too: with it, a laptop held the packets it
+    // sends for about 5 s after a Wi-Fi roam (measured in R74 and B152).
+    put("x-nv-vqos[0].qosTrafficType", "0".into());
+    put("x-nv-aqos.qosTrafficType", "0".into());
 
     // Gen 5+ options at 7.1.431: RI encryption always (0x80), audio encryption (0x20) when on.
     let mut nv_flags = 0x07 | 0x80;
@@ -894,6 +895,20 @@ mod tests {
         assert_eq!(config.host_bitrate_kbps(), 15_500);
         config.bitrate_kbps = 500_000;
         assert_eq!(config.host_bitrate_kbps(), 100_000);
+    }
+
+    #[test]
+    fn no_wifi_priority_mark_is_asked_for() {
+        let mut config = StreamConfig::new(1920, 1080, 60, 20_000, VideoCodec::H264);
+        for remote in [false, true] {
+            config.remote = remote;
+            let attributes = announce_attributes(&config, &HostCapabilities::default(), EncryptionFlags(1));
+            let sdp = announce_sdp(&attributes, IpAddr::from([192, 0, 2, 1]), 47998);
+            for name in ["x-nv-vqos[0].qosTrafficType", "x-nv-aqos.qosTrafficType"] {
+                let line = sdp.lines().find(|l| l.contains(name)).expect(name);
+                assert_eq!(line.trim_end(), format!("a={name}:0"), "remote: {remote}");
+            }
+        }
     }
 
     #[test]
