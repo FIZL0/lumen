@@ -1,6 +1,8 @@
 # B116: on macOS, leaving fullscreen in a lumen that opened fullscreen lost the window's size
 
-Outcome: the first fix landed on main (c6561dfc), but its check on GitHub's macOS FAILED with a new, worse problem: the Key combo does not leave fullscreen. A second fix is written; its check on GitHub's macOS is still to run. Until the second fix lands, main on macOS has this regression.
+Outcome: fixed on GitHub's macOS. The first fix (c6561dfc) failed its check: the Key combo did not leave
+fullscreen. The second fix is on main (cfff4839). Its check passed twice on GitHub's macOS, and Windows passed
+both times. Release 0.6.0 does not have it; it goes in the next release.
 
 ## Reproduced (before the fix)
 
@@ -26,7 +28,7 @@ Second fix: on macOS the window opens in its ordinary size (zoomed if left so). 
 crates/lumen-app/src/shell/window_state.rs, called from `on_about_to_wait` (idle_wait.rs), makes it fullscreen once it
 has the focus and has drawn: the same as a person pressing the Key combo in an open window. Until then
 `WindowMemory::see` counts the window as fullscreen, so closing it early loses neither the size nor fullscreen.
-Windows and Linux are unchanged. That this cures the Key combo is an expectation, not something seen.
+Windows and Linux are unchanged. That this cures the Key combo was seen in both green runs.
 
 scripts/window-remembered-check.sh: run 2 now also leaves fullscreen with the Key combo and enters it again (never
 checked on a Mac before). lumen logs at trace, and `steps` prints lumen's and winit's fullscreen lines in runs 2 and 3,
@@ -49,6 +51,34 @@ height from T172, and the usable height lines) have still not run on macOS.
 Why the Key combo did nothing is not known: the log was at info. Either winit still thought it was in the change to
 fullscreen, or the key did not reach lumen.
 
+## Check of the second fix (after)
+
+Runs https://github.com/FIZL0/lumen/actions/runs/52462857618 and
+https://github.com/FIZL0/lumen/actions/runs/52463583814 ran scripts/window-remembered-check.sh on main cfff4839,
+on GitHub's macOS, twice. Both passed, and Windows passed in both too. Run 3 of 5 in both:
+
+    ok      it opens fullscreen, as it was left (true)
+    ok      with the whole screen (1024x768)
+    ok      the Key combo leaves fullscreen (false)
+    ok      with its size from before (820x588)
+
+The saved size after closing is still [820, 556] (inside the title bar). The picture of run 3 shows lumen filling
+the whole screen.
+
+Run 2 in both: the Key combo enters, leaves (820x588 again) and re-enters fullscreen.
+
+Log of the first of these runs: the window got the focus at 06:19:06.702, lumen asked for fullscreen at 06:19:06.773.
+
+Zoomed runs 4 and 5 (the 8 points of height from T172, first time on macOS): zoomed 1024x677, reopened 1024x675,
+usable height 677 both times, in both runs. So the Dock is not why it is 2 points shorter. The cause is not known;
+it is within the 8 points allowed. Un-zooming gives 820x588. The comment in scripts/window-remembered-check.sh that
+guessed the Dock is corrected.
+
+Two earlier runs told nothing: 52460082145 (main 28cb45c4) got no free macOS machine and was cancelled after 15
+minutes; 52460332745 was not this check and also got no macOS machine.
+
+Why the Key combo did nothing with the first fix is still not known; only that with the second fix it works.
+
 ## Tried that failed
 
 - The MacBook Air: ssh answered once, then scripts/mac-tool.sh said it does not answer; ssh timed out again since.
@@ -59,14 +89,13 @@ fullscreen, or the key did not reach lumen.
 
 ## Not verified
 
-- The second fix on macOS at all, including that it compiles there.
 - winit retries when macOS refuses fullscreen at the start (lumen started from another fullscreen app's Space), but
   only for a window opened with fullscreen in its attributes. The second fix does not do that, so such a lumen would
   stay in its ordinary window, and closing it then saves `fullscreen = false`. Read in winit's code, not seen: it needs
   a Mac with another app in fullscreen.
-- Whether waiting for the focus is late enough: winit makes the window key as it opens it, so the change to fullscreen
-  can come after a single draw, close to the first fix's moment. If run 3 of the check fails again, read its `steps`
-  lines first.
+- Whether waiting for the focus is late enough: it passed twice, on GitHub's macOS only, not on a real Mac of another
+  speed. winit makes the window key as it opens it, so the change to fullscreen can come after a single draw, close
+  to the first fix's moment. If run 3 of the check fails on a real Mac, read its `steps` lines first.
 - A lumen started without the focus goes fullscreen only when it first gets the focus, by design, not seen. The
   ordinary window shows briefly before fullscreen.
 - More than one screen, or a scale other than 1: GitHub's macOS has one screen at scale 1.
