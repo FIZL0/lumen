@@ -7,7 +7,8 @@
 #               paired Hosts, studio-pc (on) and sleeping-pc (never answers)
 #
 # Exit status 1 when a step changes nothing in the window, lumen exits, or the double click on studio-pc starts no
-# Stream. How it looks is for a look at the pictures in OUT_DIR. lumen gets a throwaway HOME.
+# Stream. Whether the right pane or sheet opened, and how it looks, is for a look at the pictures in OUT_DIR. lumen gets
+# a throwaway HOME.
 set -euo pipefail
 [ -n "${CI:-}" ] || { echo "source-list-check: only for CI: it takes the screen, the mouse and the keyboard" >&2; exit 1; }
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
