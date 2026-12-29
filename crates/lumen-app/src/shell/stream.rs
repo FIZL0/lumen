@@ -460,7 +460,10 @@ impl LumenApp {
                             }));
                             return;
                         }
-                        self.end_stream(why.map(|e| format!("Stream with {name} ended: {e}")));
+                        self.end_stream(why.map(|why| {
+                            tracing::warn!("the Stream ended: {why}");
+                            super::connecting::stream_ended(&name, &why)
+                        }));
                         return;
                     }
                 };
