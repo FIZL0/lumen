@@ -20,19 +20,7 @@ out="$(cd "$3" && pwd)"
 home="$(mktemp -d)"
 keys="$home/keys"
 swiftc -O -o "$keys" "$here/mac-check/keys.swift"
-# Prints the id of a process's largest window, for screencapture -l.
-cat >"$home/window-id.swift" <<'SWIFT'
-import CoreGraphics
-let pid = Int(CommandLine.arguments[1])!
-let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-func area(_ w: [String: Any]) -> Double {
-    let b = w[kCGWindowBounds as String] as? [String: Double] ?? [:]
-    return (b["Width"] ?? 0) * (b["Height"] ?? 0)
-}
-let own = all.filter { $0[kCGWindowOwnerPID as String] as? Int == pid }
-print(own.max { area($0) < area($1) }?[kCGWindowNumber as String] as? Int ?? 0)
-SWIFT
-swiftc -O -o "$home/window-id" "$home/window-id.swift"
+swiftc -O -o "$home/window-id" "$here/mac-check/window-id.swift"
 
 pid="" host="" bad=0 last=""
 trap 'for p in $pid $host; do kill "$p" 2>/dev/null || true; done' EXIT

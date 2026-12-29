@@ -29,6 +29,10 @@ on:
         description: "Only click through the source list in lumen's window on macOS (skip the other jobs)"
         type: boolean
         default: false
+      everyday_tasks_only:
+        description: "Only pair, type, resize and switch the Host off and on in lumen's window on macOS (skip the other jobs)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -39,7 +43,7 @@ env:
 jobs:
   test:
     name: test (${{ matrix.os }})
-    if: ${{ !inputs.app_run_only && !inputs.macos_dmg_only && !inputs.lab_only && !inputs.windows_check_only && !inputs.window_remembered_only && !inputs.source_list_only }}
+    if: ${{ !inputs.app_run_only && !inputs.macos_dmg_only && !inputs.lab_only && !inputs.windows_check_only && !inputs.window_remembered_only && !inputs.source_list_only && !inputs.everyday_tasks_only }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -77,7 +81,7 @@ jobs:
   # 10x here); `app_run_only` skips the test jobs so this check stays cheap.
   app-run:
     name: app run (windows-latest)
-    if: ${{ !inputs.macos_dmg_only && !inputs.lab_only && !inputs.windows_check_only && !inputs.window_remembered_only && !inputs.source_list_only }}
+    if: ${{ !inputs.macos_dmg_only && !inputs.lab_only && !inputs.windows_check_only && !inputs.window_remembered_only && !inputs.source_list_only && !inputs.everyday_tasks_only }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -131,7 +135,7 @@ jobs:
   # Homebrew's libraries are built for it: change README.md, "macOS", with it.
   macos-dmg:
     name: macOS .dmg (macos-15)
-    if: ${{ !inputs.app_run_only && !inputs.lab_only && !inputs.windows_check_only && !inputs.window_remembered_only && !inputs.source_list_only }}
+    if: ${{ !inputs.app_run_only && !inputs.lab_only && !inputs.windows_check_only && !inputs.window_remembered_only && !inputs.source_list_only && !inputs.everyday_tasks_only }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -271,6 +275,32 @@ jobs:
           path: |
             ${{ runner.temp }}/source-list
             !${{ runner.temp }}/source-list/host
+
+  # The everyday tasks in lumen's window on real macOS: Pairing, typing, resizing, and the Host off and on
+  # (scripts/everyday-tasks-check.sh). Built without FFmpeg: VideoToolbox decodes the Streams.
+  everyday-tasks:
+    name: Everyday tasks (macOS)
+    if: ${{ inputs.everyday_tasks_only }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked --no-default-features -p lumen-app --test everyday_tasks_host --no-run
+      - run: cargo build --locked --no-default-features -p lumen-app --bin lumen
+      - name: Check it
+        timeout-minutes: 10
+        run: |
+          # Cargo says where the test is: the folder depends on the Rust version.
+          test="$(cargo test --locked --no-default-features -p lumen-app --test everyday_tasks_host --no-run --message-format json |
+            jq -r 'select(.executable and .target.name == "everyday_tasks_host").executable')"
+          scripts/everyday-tasks-check.sh target/debug/lumen "$test" "$RUNNER_TEMP/everyday-tasks"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: everyday-tasks-macos
+          path: ${{ runner.temp }}/everyday-tasks
 
   # A release lumen.exe on real Windows: which windows a double-click opens, the icon, the spinner, a Stream's frame
   # rate and keep awake, and --help in a terminal (scripts/windows-check.ps1). No GPU and no real keyboard here.
