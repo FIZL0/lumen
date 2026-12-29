@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 
 use lumen_proto::HostError;
 use lumen_proto::discover::{
-    Candidate, DiscoverConfig, Source, TailscaleSource, discover, probe, tailscale_candidates,
+    Candidate, DiscoverConfig, Source, TAILSCALE_APP_CLI, TailscaleSource, discover, probe, tailscale_candidates,
+    tailscale_clis,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -341,4 +342,26 @@ async fn magicdns_finds_a_saved_host_by_name() {
     // Off skips the names.
     let off = DiscoverConfig { tailscale: TailscaleSource::Off, ..config };
     assert!(discover(&off).await.is_empty());
+}
+
+/// An app started from Finder has no `tailscale` on its PATH, so on macOS the Tailscale app's own command is next.
+#[test]
+fn macos_also_tries_the_tailscale_app() {
+    assert_eq!(tailscale_clis("macos"), ["tailscale", TAILSCALE_APP_CLI]);
+    for os in ["linux", "windows"] {
+        assert_eq!(tailscale_clis(os), ["tailscale"], "{os}");
+    }
+}
+
+/// The CLI on the PATH is missing: the next one is asked, as a command and not as the app.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_missing_tailscale_cli_falls_back_to_the_app() {
+    use lumen_proto::discover::tailscale_cli_status;
+    let app = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/fake-tailscale-app.sh");
+    let json = tailscale_cli_status(&["lumen-test-no-such-tailscale", app]).await.unwrap();
+    assert_eq!(json, FIXTURE);
+
+    let err = tailscale_cli_status(&["lumen-test-no-such-tailscale", "/nonexistent/Tailscale"]).await.unwrap_err();
+    assert!(err.contains("lumen-test-no-such-tailscale: ") && err.contains("/nonexistent/Tailscale: "), "{err}");
 }
