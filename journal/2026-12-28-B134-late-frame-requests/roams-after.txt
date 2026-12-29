@@ -1,0 +1,86 @@
+2497 datagrams sent, 49 lost, 9 gaps; trip = above the quickest one
+
+gap 1: no video at the Client for 0.83 s; t=0 is when video is back
+  control datagrams sent from -0.3 to +6 s: slowest trip 0.378 s, lost after 0: 0
+
+gap 2: no video at the Client for 0.40 s; t=0 is when video is back
+  control datagrams sent from -0.3 to +6 s: slowest trip 0.378 s, lost after 0: 0
+
+gap 3: no video at the Client for 0.70 s; t=0 is when video is back
+  control datagrams sent from -0.3 to +6 s: slowest trip 0.966 s, lost after 0: 0
+  request ch  6 seq   3: made +1.257, sent 4x, at the Host +2.197 (that copy sent +1.257, trip 0.940)
+  request ch  7 seq   1: made +1.257, sent 4x, at the Host +2.198 (that copy sent +1.257, trip 0.941)
+  request ch  7 seq   2: made +1.257, sent 3x, at the Host +2.218 (that copy sent +1.257, trip 0.962)
+  request ch  7 seq   3: made +1.257, sent 3x, at the Host +2.223 (that copy sent +1.257, trip 0.966)
+  request ch  7 seq   4: made +1.661, sent 1x, at the Host +2.284 (that copy sent +1.661, trip 0.623)
+  request ch  7 seq   5: made +2.160, sent 1x, at the Host +2.301 (that copy sent +2.160, trip 0.141)
+
+gap 4: no video at the Client for 3.34 s; t=0 is when video is back
+  control datagrams sent from -0.3 to +6 s: slowest trip 0.016 s, lost after 0: 0
+  request ch  8 seq   2: made +0.982, sent 1x, at the Host +0.985 (that copy sent +0.982, trip 0.003)
+  request ch  9 seq   1: made +0.982, sent 1x, at the Host +0.986 (that copy sent +0.982, trip 0.004)
+  request ch  9 seq   2: made +0.982, sent 1x, at the Host +0.994 (that copy sent +0.982, trip 0.011)
+
+gap 5: no video at the Client for 0.68 s; t=0 is when video is back
+  control datagrams sent from -0.3 to +6 s: slowest trip 1.219 s, lost after 0: 39
+  request ch 11 seq   1: made +0.713, sent 3x, at the Host +0.721 (that copy sent +0.713, trip 0.008)
+  request ch 11 seq   2: made +0.713, sent 3x, at the Host +1.931 (that copy sent +0.713, trip 1.218)
+  request ch 11 seq   3: made +1.034, sent 3x, at the Host +4.919 (that copy sent +4.905, trip 0.014)
+  request ch 12 seq   1: made +1.319, sent 3x, at the Host +5.253 (that copy sent +5.253, trip 0.000)
+  request ch 12 seq   2: made +2.095, sent 2x, at the Host +3.477 (that copy sent +3.476, trip 0.001)
+  request ch 12 seq   3: made +3.206, sent 1x, at the Host +3.207 (that copy sent +3.206, trip 0.001)
+  request ch  1 seq   2: made +3.206, sent 1x, at the Host +3.207 (that copy sent +3.206, trip 0.001)
+
+gap 6: no video at the Client for 2.02 s; t=0 is when video is back
+  control datagrams sent from -0.3 to +6 s: slowest trip 0.034 s, lost after 0: 0
+  request ch  1 seq   5: made +0.073, sent 2x, at the Host +0.107 (that copy sent +0.073, trip 0.034)
+  request ch  6 seq   4: made +0.103, sent 1x, at the Host +0.110 (that copy sent +0.103, trip 0.007)
+
+gap 7: no video at the Client for 2.01 s; t=0 is when video is back
+  control datagrams sent from -0.3 to +6 s: slowest trip 3.473 s, lost after 0: 1
+  request ch  6 seq   7: made +0.401, sent 3x, at the Host +3.868 (that copy sent +0.401, trip 3.467)
+  request ch  7 seq   7: made +0.401, sent 3x, at the Host +3.872 (that copy sent +0.401, trip 3.471)
+  request ch  8 seq   3: made +0.525, sent 3x, at the Host +3.875 (that copy sent +0.525, trip 3.349)
+  request ch  9 seq   4: made +1.085, sent 1x, at the Host +3.917 (that copy sent +1.085, trip 2.831)
+  request ch  9 seq   5: made +1.113, sent 1x, at the Host +3.917 (that copy sent +1.113, trip 2.804)
+  request ch  9 seq   6: made +1.619, sent 1x, at the Host +3.928 (that copy sent +1.619, trip 2.309)
+  request ch 10 seq   3: made +1.790, sent 1x, at the Host +3.929 (that copy sent +1.790, trip 2.139)
+  request ch 10 seq   4: made +2.275, sent 1x, at the Host +3.937 (that copy sent +2.275, trip 1.662)
+  request ch  1 seq   1: made +4.364, sent 1x, at the Host +4.364 (that copy sent +4.364, trip 0.001)
+  request ch  1 seq   2: made +4.573, sent 1x, at the Host +4.575 (that copy sent +4.573, trip 0.001)
+  request ch  1 seq   3: made +4.773, sent 1x, at the Host +4.773 (that copy sent +4.773, trip 0.001)
+  request ch  1 seq   4: made +4.976, sent 1x, at the Host +4.977 (that copy sent +4.976, trip 0.001)
+  request ch  1 seq   5: made +5.181, sent 1x, at the Host +5.182 (that copy sent +5.181, trip 0.001)
+  request ch  1 seq   6: made +5.395, sent 1x, at the Host +5.396 (that copy sent +5.395, trip 0.001)
+
+gap 8: no video at the Client for 0.34 s; t=0 is when video is back
+  control datagrams sent from -0.3 to +6 s: slowest trip 3.246 s, lost after 0: 1
+  request ch  6 seq   7: made -0.539, sent 3x, at the Host +2.928 (that copy sent -0.539, trip 3.467)
+  request ch  7 seq   7: made -0.539, sent 3x, at the Host +2.932 (that copy sent -0.539, trip 3.471)
+  request ch  8 seq   3: made -0.415, sent 3x, at the Host +2.934 (that copy sent -0.415, trip 3.349)
+  request ch  9 seq   4: made +0.145, sent 1x, at the Host +2.977 (that copy sent +0.145, trip 2.831)
+  request ch  9 seq   5: made +0.173, sent 1x, at the Host +2.977 (that copy sent +0.173, trip 2.804)
+  request ch  9 seq   6: made +0.679, sent 1x, at the Host +2.988 (that copy sent +0.679, trip 2.309)
+  request ch 10 seq   3: made +0.850, sent 1x, at the Host +2.989 (that copy sent +0.850, trip 2.139)
+  request ch 10 seq   4: made +1.335, sent 1x, at the Host +2.997 (that copy sent +1.335, trip 1.662)
+  request ch  1 seq   1: made +3.424, sent 1x, at the Host +3.424 (that copy sent +3.424, trip 0.001)
+  request ch  1 seq   2: made +3.633, sent 1x, at the Host +3.635 (that copy sent +3.633, trip 0.001)
+  request ch  1 seq   3: made +3.833, sent 1x, at the Host +3.833 (that copy sent +3.833, trip 0.001)
+  request ch  1 seq   4: made +4.036, sent 1x, at the Host +4.037 (that copy sent +4.036, trip 0.001)
+  request ch  1 seq   5: made +4.241, sent 1x, at the Host +4.242 (that copy sent +4.241, trip 0.001)
+  request ch  1 seq   6: made +4.455, sent 1x, at the Host +4.456 (that copy sent +4.455, trip 0.001)
+  request ch  1 seq   7: made +5.398, sent 3x, at the Host +5.400 (that copy sent +5.398, trip 0.002)
+  request ch  6 seq   1: made +5.398, sent 3x, at the Host +5.402 (that copy sent +5.398, trip 0.004)
+  request ch  6 seq   2: made +5.398, sent 1x, at the Host +5.409 (that copy sent +5.398, trip 0.011)
+
+gap 9: no video at the Client for 0.35 s; t=0 is when video is back
+  control datagrams sent from -0.3 to +6 s: slowest trip 0.099 s, lost after 0: 1
+  request ch  1 seq   1: made +0.154, sent 1x, at the Host +0.154 (that copy sent +0.154, trip 0.001)
+  request ch  1 seq   2: made +0.363, sent 1x, at the Host +0.365 (that copy sent +0.363, trip 0.001)
+  request ch  1 seq   3: made +0.563, sent 1x, at the Host +0.563 (that copy sent +0.563, trip 0.001)
+  request ch  1 seq   4: made +0.766, sent 1x, at the Host +0.767 (that copy sent +0.766, trip 0.001)
+  request ch  1 seq   5: made +0.971, sent 1x, at the Host +0.972 (that copy sent +0.971, trip 0.001)
+  request ch  1 seq   6: made +1.185, sent 1x, at the Host +1.186 (that copy sent +1.185, trip 0.001)
+  request ch  1 seq   7: made +2.128, sent 3x, at the Host +2.130 (that copy sent +2.128, trip 0.002)
+  request ch  6 seq   1: made +2.128, sent 3x, at the Host +2.132 (that copy sent +2.128, trip 0.004)
+  request ch  6 seq   2: made +2.128, sent 1x, at the Host +2.139 (that copy sent +2.128, trip 0.011)

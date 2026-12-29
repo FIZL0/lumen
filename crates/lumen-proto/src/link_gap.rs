@@ -53,7 +53,8 @@ impl LinkGap {
         self.current = (self.current + 1) % REQUEST_CHANNELS.len();
         // The Host's last answer may have been on its way when the link broke, so a request from shortly before
         // that answer may be lost too.
-        self.last_request.is_some_and(|at| at + GAP >= before)
+        // Each request is sent again only once: on a link with gap after gap, more IDR frames would only add load.
+        self.last_request.take().is_some_and(|at| at + GAP >= before)
     }
 }
 
@@ -82,6 +83,7 @@ mod tests {
         assert!(gap.heard(start + 1000 * MS));
         assert_ne!(gap.channel(), channel::URGENT);
         assert!(!gap.heard(start + 1001 * MS));
+        assert!(!gap.heard(start + 1500 * MS), "the same request, after a second gap");
     }
 
     #[test]
