@@ -9,6 +9,7 @@
 //! * [`scroll`]: a mouse wheel or touchpad scroll as packets for the Host, each axis with the Host's sign.
 //! * [`frame_rate`]: which frame rate to ask for: a fixed one, or the screen's.
 //! * [`frame_times`]: where each frame's time goes, from its first packet to the window.
+//! * [`frozen_host`]: whether a Host that stopped answering was frozen, which costs Apollo its Virtual display.
 //! * [`more_settings`]: the choices under More: Scaling mode, Input grab, touch mode, Key combo prefix.
 //! * [`permissions`]: what an Apollo Host refuses this Client (keyboard, mouse, touch, clipboard).
 //! * [`portrait`]: Portrait mode: the turned Stream size, or a turned picture on Hosts that cannot.
@@ -39,6 +40,7 @@ pub mod decode_feed;
 pub mod failed_connect;
 pub mod frame_rate;
 pub mod frame_times;
+pub mod frozen_host;
 pub mod grab;
 pub mod grab_mouse;
 pub mod hardware_keys;
