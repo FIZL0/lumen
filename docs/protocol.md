@@ -509,7 +509,9 @@ Sources: `MCC ControlStream.c` (`startControlStream`, `sendMessageEnet`, `contro
 * Channels (`MCC Limelight-internal.h`): `0x00` generic, `0x01` urgent (IDR/RFI requests), `0x02` keyboard, `0x03` mouse, `0x04` pen,
   `0x05` touch, `0x10-0x1F` gamepads, `0x20-0x2F` sensors. The Host accepts anything on any channel; GFE requires channel 0.
   Packets are sent **reliable** except high-rate mouse/pen/touch moves (sent unsequenced) and the per-frame FEC status
-  (unsequenced).
+  (unsequenced). After a gap in the link, lumen moves its frame requests to the next of the channels `0x06` to `0x0C`
+  (back to `0x01` after the last). ENet's ordered delivery would hold them behind a lost packet on `0x01`
+  (`crates/lumen-proto/src/link_gap.rs`).
 * The Client sends a `0x0200` periodic ping every 100 ms (reliable) so ENet RTT stays fresh; the Host times out a Stream that
   stops sending (`SUN stream.cpp pingTimeout`, `config::stream.ping_timeout`).
 
