@@ -11,7 +11,7 @@ every one of the 77 is accounted for.
 
 T55 (2026-12-15) added the checks that landed since (F35 and F39 to F54a, T49, T53, B20) to these groups. The
 runner's own Try these by hand list now holds the checks under **On the runner's list** at the end (the newest
-count is the T180 paragraph there); everything else is here, and a task that unlocks a group (an iPhone rig, an Apollo Host) runs the group from this file.
+count is the T193 paragraph there); everything else is here, and a task that unlocks a group (an iPhone rig, an Apollo Host) runs the group from this file.
 
 Three queued tasks will let agents run whole groups without a person:
 
@@ -235,7 +235,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 
 ## On the runner's list
 
-The runner's Try these by hand list is what the T180 paragraph at the end of this section names. The numbered list below is the older one, from T55 and T60, kept for its history. Each of its items stands for a whole
+The runner's Try these by hand list is what the T193 paragraph at the end of this section names. The numbered list below is the older one, from T55 and T60, kept for its history. Each of its items stands for a whole
 group above (named after it), so whoever has the device works through that group. Phones and the Apollo Host are
 left off where an agent can run the check once its tool is back.
 
@@ -291,6 +291,8 @@ T164 (2026-12-27) ran the Hyprland check that T75 skipped, with `scripts/hyprlan
 T157 (2026-12-28) took the by-call part of the swipe, the pinch and the turn off T56's by-hand iPhone line, and runs them with `journal/2026-12-28-T157-iphone-rig-calls/phone.sh`. The pinch and the turn passed, and the hardware keys passed too (B94). The Home swipe failed: the first swipe leaves lumen, which is bug B118. B118 fixed it the same day. Of the home indicator's line, only its look stays with a person. `scripts/iphone-check.sh phone` passed too, with 69 pointer moves, which proves B99's fix on the phone. F82 is no longer on the list as its own line: T163's iPad line replaced it, and its iPhone keys passed (T157).
 
 T180 (2026-12-28) cut the runner's list from 11 checks to 5. Passed on the iPhone 15 Pro and dropped: V11, the released 0.5.0 IPA through `scripts/iphone-check.sh phone` (install, pairing, a changing picture, pointer moves, button events and typed text all passed), and B100, the Host's pointer after a turn in Trackpad mode, turned with WebDriverAgent's orientation call. Moved to agent tasks: T165's real Wi-Fi drop to T181 (on the T490, which did not answer today), and B109's mouse button over the Keyboard toolbar to the T74a line. Merged into T56's own-iPhone line: B118's dimmed line at the bottom edge (it needs a version after 0.5.0) and T157's Ctrl+C on a hardware keyboard. Left for a person: B7, T56, T106, T162 and B111a, each with its reason. Journal: journal/2026-12-28-T180-by-hand-list.
+
+T193 (2026-12-29) cut the runner's list from 15 checks to 8. Moved to agent tasks, on the android tool (no phone on adb today): B136, the raw error text on the Host list, B139, the swipe Back that opens the Edge menu, and B137, hardware keyboard arrows with the Soft keyboard up, to T195a; B147 and B146, upright with Portrait on, to T195b. Dropped: T182's Local Network prompt, which comes late by itself in a `scripts/iphone-check.sh` run and cannot be made to happen on demand, and T189's three physical monitors on a Windows computer (none in reach; the group "A Host with two or more Host displays" covers it if one turns up). Left for a person: B7, T56, T106, T162 and B111a. V18, F90 and T96 still wait for the iPhone 15 Pro, which another project holds. Journal: journal/2026-12-29-T193-by-hand-list.
 
 ## Already covered
 
