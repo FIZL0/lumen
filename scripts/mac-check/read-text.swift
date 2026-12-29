@@ -60,6 +60,6 @@ for i in 0..<4 {
     context.draw(digit, in: CGRect(x: Double(i) * cut.width * zoom, y: 0, width: cut.width * zoom, height: strip.height))
 }
 guard let joined = context.makeImage() else { stop("no strip") }
-let pin = lines(joined).map { $0.text }.joined().filter { $0.isASCII && $0.isNumber }
+let pin = lines(joined).sorted { $0.box.minX < $1.box.minX }.map { $0.text }.joined().filter { $0.isASCII && $0.isNumber }
 guard pin.count == 4 else { stop("read \(pin.count) digits, not 4") }
 print(pin)

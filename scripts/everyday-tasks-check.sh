@@ -52,6 +52,10 @@ set size of window 1 to {$w, $h}"
   echo "        window: $(ax 'return (position of window 1) & (size of window 1)')"
 }
 picture() { screencapture -x -o -l "$("$home/window-id" "$pid")" "$1"; }
+scale() { # pixels in a point: 2 on a Retina screen
+  picture "$home/scale.png"
+  echo $(($(sips -g pixelWidth "$home/scale.png" | sed -n 's/.*pixelWidth: //p') / w))
+}
 words() { picture "$home/words.png" && "$home/read-text" "$home/words.png"; }
 read_pin() { picture "$home/pin.png" && "$home/read-text" "$home/pin.png" pin "$w"; }
 # --- end of macOS
@@ -74,7 +78,15 @@ wait_for() { # wait_for SECONDS COMMAND...: until COMMAND succeeds
 }
 is() { [ "$(state "$1")" = "$2" ]; }
 says() { grep -qi -- "$1" <<<"$(words)"; }
-says_not() { ! says "$1"; }
+# Look again, then whether studio-pc is shown Offline. The button does nothing during a search, so each try clicks it.
+look_again() {
+  keys "click:$(at $((w - 52)) $((h - title - 13)))"
+  sleep 2
+  words >"$home/words.txt"
+  grep -qi studio-pc "$home/words.txt" # so that an empty reading is never taken for a Host that is on
+}
+shown_off() { look_again && grep -qi offline "$home/words.txt"; }
+shown_on() { look_again && ! grep -qi offline "$home/words.txt"; }
 streams() { # an app runs and its picture moves
   is running 1 || return 1
   local before
@@ -129,8 +141,9 @@ if is paired 1; then pass "Pairing through Add a computer, with lumen's PIN type
 else
   failed "Pairing with lumen's PIN"
   # The other tasks need a paired Host: Apollo's one-time PIN needs nothing read from the window.
-  shot 03-pairing-failed
+  # The sheet with the PIN is closed before the picture, which is kept.
   keys tap:53 wait:800 tap:53 wait:800
+  shot 03-pairing-failed
   order one-time lumen-check
   keys "click:$(at 25 22)" wait:800 "type:$address" wait:300
   keys "click:$(at 315 155)" wait:1000
@@ -153,7 +166,8 @@ typing "in the Stream"
 echo "== Resizing"
 before="$(state size)"
 resize 760 540
-want="$(((w) / 2 * 2))x$(((h - title) / 2 * 2))"
+s="$(scale)" # a Stream has the window's size in pixels
+want="$((w * s / 2 * 2))x$(((h - title) * s / 2 * 2))"
 if wait_for 20 is size "$want"; then pass "the Stream follows the window: $before, then $want"
 else failed "resizing: the Stream is $(state size), wanted $want"; fi
 if wait_for 20 streams; then pass "the picture moves after resizing"; else failed "no picture after resizing"; fi
@@ -180,13 +194,10 @@ echo "== The Host off and on, at the Host list"
 end_stream
 if wait_for 15 says studio-pc; then pass "Disconnect returns to the Host list"; else failed "no Host list after Disconnect"; fi
 order off
-look_again="$(at $((w - 52)) $((h - title - 13)))"
-keys "click:$look_again"
-if wait_for 20 says offline; then pass "the Host that is off is shown Offline"; else failed "the Host that is off is not shown Offline"; fi
+if wait_for 25 shown_off; then pass "the Host that is off is shown Offline"; else failed "the Host that is off is not shown Offline"; fi
 shot 09-off-in-list
 order on
-keys "click:$look_again"
-if wait_for 20 says_not offline; then pass "the Host that is on again is no longer Offline"; else failed "still Offline"; fi
+if wait_for 25 shown_on; then pass "the Host that is on again is no longer Offline"; else failed "still Offline"; fi
 shot 10-on-in-list
 connect
 if wait_for 20 streams; then pass "and it Streams again"; else failed "no Stream from the Host that is on again"; fi
