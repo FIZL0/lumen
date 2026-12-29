@@ -35,7 +35,12 @@ echo '[]'"#
     );
     for (name, body) in [
         ("jq", jq.as_str()),
-        ("curl", r#"echo "curl" $* >>"$CALLS""#),
+        // Like the real curl, it reads what jq sends it: else jq can die of a closed pipe, and the script gives up.
+        (
+            "curl",
+            r#"echo "curl" $* >>"$CALLS"
+case "$*" in *@-*) cat >/dev/null ;; esac"#,
+        ),
     ] {
         std::fs::write(at(name), format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(at(name), std::fs::Permissions::from_mode(0o755)).unwrap();
