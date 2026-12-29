@@ -17,8 +17,9 @@ use crate::launch_or_resume::HostApp;
 use crate::resolution::SizeChange;
 use crate::session::StreamRequest;
 
-/// A Host that takes a connection but needs longer than this to answer on it was frozen, on a quick link.
-const ANSWERS_WITHIN: Duration = Duration::from_millis(1500);
+/// A Host that takes a connection but needs longer than this to answer on it was frozen, on a quick link. Short, as
+/// lumen asks only after 4 s of silence and the freeze may end soon after; a live Host answers in far less.
+const ANSWERS_WITHIN: Duration = Duration::from_millis(500);
 /// On a slow link: this many times what opening a connection takes. An HTTPS answer takes about four of them.
 const ANSWERS_WITHIN_CONNECTS: u32 = 8;
 /// A connection that takes longer than this to open says nothing about the Host.
@@ -62,7 +63,7 @@ mod tests {
 
     #[test]
     fn only_a_host_that_takes_connections_and_holds_the_answer_was_frozen() {
-        assert!(held(2200 * MS, Some(MS)), "a freeze of 6 s, noticed after 4 s");
+        assert!(held(900 * MS, Some(MS)), "a freeze of 5 s, noticed after 4 s");
         assert!(held(5000 * MS, Some(50 * MS)));
         assert!(!held(300 * MS, Some(MS)), "it answers");
         assert!(!held(5000 * MS, None), "the network is away");
