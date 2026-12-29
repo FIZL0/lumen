@@ -120,16 +120,18 @@ fn skips_a_display_that_is_gone_and_adds_a_new_one() {
     assert_eq!(round(&mut displays, &all, "{left}", 2), ["{left}", "{middle}", "{right}"]);
 }
 
-/// Foundation-Sunshine repeats its answer for 3 s, so a quick second press gets the list from before the switch.
+/// Foundation-Sunshine repeats its answer for 3 s, so quick presses get the list from before the switch.
 #[test]
 fn a_repeated_answer_still_leads_on() {
     let all = parse_displays(DISPLAYS).unwrap();
-    for (all, third) in [(&all[..2], "{left}"), (&all[..], "{right}")] {
+    for (all, then) in [(&all[..2], ["{left}", "{middle}"]), (&all[..], ["{right}", "{left}"])] {
         let mut displays = HostDisplays::default();
         displays.listed_before_stream(all);
         let listed = without(all, "{left}");
         assert_eq!(next_id(&mut displays, &listed).unwrap(), "{middle}");
-        assert_eq!(next_id(&mut displays, &listed).unwrap(), third);
+        for next in then {
+            assert_eq!(next_id(&mut displays, &listed).unwrap(), next);
+        }
     }
 }
 

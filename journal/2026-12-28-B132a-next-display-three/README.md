@@ -26,7 +26,8 @@ failed. Three displays were listed, with the streamed one left out of each list:
 
 Read in Foundation-Sunshine's own source (src/nvhttp/display_control.cpp): on Windows it repeats a `/displays` answer
 for 3 s. So a quick second press gets the list from before the switch. That list has the current display in it and
-the earlier one missing. `HostDisplays` keeps the earlier one then. On Linux and macOS it marks no display primary.
+the earlier one missing. `HostDisplays` goes on by what it knows
+when the same answer comes again. On Linux and macOS it marks no display primary.
 
 ## After
 
@@ -57,3 +58,14 @@ which `up` had started, is stopped again.
 - A Key combo within 3 s of connecting on such a Host. The repeated answer still lists every display, so lumen takes
   the primary as the current one.
 - A real Host with physical monitors and a GPU.
+
+## Known limit
+
+With two displays, no list from before the Stream, and the Host set to stream the one that is not its primary, the
+only listed display is the primary. lumen cannot tell that from a Host with one display, and says so.
+
+## After the spec review
+
+Fixed: a third quick press on the same repeated answer skipped a display (the test `a_repeated_answer_still_leads_on`
+now presses three times, and failed before this fix). The live check was not run again after this: it presses once
+every 20 s, so it never gets a repeated answer.

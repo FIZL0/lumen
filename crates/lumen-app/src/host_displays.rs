@@ -11,8 +11,8 @@ pub struct HostDisplays {
     known: Vec<HostDisplay>,
     /// The id of the display picked last; `None` while the Host streams the one it chose.
     current: Option<String>,
-    /// The id of the display streamed before `current`.
-    left: Option<String>,
+    /// The Host's answer to the last press.
+    answer: Vec<HostDisplay>,
     /// The Host was seen to leave the streamed display out of its list.
     hides_streamed: bool,
 }
@@ -34,18 +34,15 @@ impl HostDisplays {
     /// `None` when there is nothing to switch to.
     pub fn next(&mut self, listed: &[HostDisplay]) -> Option<HostDisplay> {
         let current = self.current.clone().or_else(|| self.chosen_by_host(listed));
-        let is_listed = |id: &str| listed.iter().any(|d| d.id == id);
+        let hidden = current.as_deref().filter(|id| place(listed, id).is_none());
+        self.hides_streamed |= hidden.is_some();
         // Foundation-Sunshine gives the same answer for 3 s: with the current display in it, it is from before the
-        // last switch, and lacks the display streamed then.
-        let hidden = match &current {
-            Some(id) if !is_listed(id) => {
-                self.hides_streamed = true;
-                current.as_deref()
-            }
-            Some(_) if self.hides_streamed => self.left.as_deref().filter(|id| !is_listed(id)),
-            _ => None,
+        // last switch, and says nothing new.
+        let displays = if hidden.is_none() && self.hides_streamed && self.answer == listed {
+            self.known.clone()
+        } else {
+            with_hidden(listed, hidden, &self.known)
         };
-        let displays = with_hidden(listed, hidden, &self.known);
         let next = match current.as_deref().and_then(|id| place(&displays, id)) {
             Some(_) if displays.len() < 2 => None,
             Some(at) => Some(displays[(at + 1) % displays.len()].clone()),
@@ -53,8 +50,8 @@ impl HostDisplays {
             None => displays.first().cloned(),
         };
         self.known = displays;
+        self.answer = listed.to_vec();
         if let Some(next) = &next {
-            self.left = current;
             self.current = Some(next.id.clone());
         }
         next
