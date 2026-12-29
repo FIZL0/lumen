@@ -7,6 +7,7 @@ use lumen_app::config::{AppConfig, ConfigStore};
 use lumen_app::hosts::pair_host;
 use lumen_app::shell::connecting::{pairing_failed, stream_ended};
 use lumen_proto::http::{HostClient, HostError, LAUNCH_TIMEOUT, UniqueId};
+use lumen_proto::rtsp::RtspError;
 use tokio::net::TcpListener;
 
 const UNREACHABLE: &str = "Cannot reach the computer. Check that it is on and connected to the network, and that \
@@ -71,13 +72,29 @@ async fn a_stream_whose_host_went_away_says_so_in_plain_words() {
     }
 }
 
+/// The Host answered `/resume` and was gone before RTSP.
+#[tokio::test]
+async fn a_host_that_goes_away_before_rtsp_says_so_in_plain_words() {
+    let mut host = Gone::start().await;
+    host.stop().await;
+    let source = tokio::net::TcpStream::connect(("127.0.0.1", host.port)).await.unwrap_err();
+    // As session.rs says it.
+    let why = format!("RTSP: {}", RtspError::Io { step: "OPTIONS", source });
+    assert!(why.contains("os error"), "not the technical reason: {why}");
+    assert_eq!(
+        stream_ended("studio", &why),
+        format!("Stream with studio ended. {UNREACHABLE}")
+    );
+}
+
 /// "Check that it is on" would be wrong for these: the computer answered.
 #[test]
 fn other_reasons_keep_their_words() {
     let pin = "the PIN typed on the Host did not match";
     assert_eq!(pairing_failed(pin), format!("Pairing failed: {pin}"));
     let slow = format!("resume: {}", HostError::Timeout(LAUNCH_TIMEOUT));
-    for why in ["the Host stopped and did not come back", &slow] {
+    let rtsp = format!("RTSP: {}", RtspError::Timeout { step: "OPTIONS" });
+    for why in ["the Host stopped and did not come back", &slow, &rtsp] {
         assert_eq!(stream_ended("studio", why), format!("Stream with studio ended: {why}"));
     }
 }

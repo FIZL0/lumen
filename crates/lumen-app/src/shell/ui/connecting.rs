@@ -176,7 +176,9 @@ fn plain_words(why: &str) -> Option<String> {
     // A Host that is slow to launch its app was reached just before.
     let launching = why.starts_with("launch: ") || why.starts_with("resume: ");
     let silent = why.contains("the Host did not answer within") && !launching;
-    if no_answer || silent {
+    // RTSP's connection broke or was refused: the Host went away after it answered the launch.
+    let gone = why.starts_with("RTSP: RTSP ") && why.contains(" failed: ");
+    if no_answer || silent || gone {
         let plain = "Cannot reach the computer. Check that it is on and connected to the network, and that \
                      Sunshine or Apollo is running on it.";
         return Some(plain.into());
