@@ -512,6 +512,10 @@ Sources: `MCC ControlStream.c` (`startControlStream`, `sendMessageEnet`, `contro
   (unsequenced). After a gap in the link, lumen moves its frame requests to the next of the channels `0x06` to `0x0C`
   (back to `0x01` after the last). ENet's ordered delivery would hold them behind a lost packet on `0x01`
   (`crates/lumen-proto/src/link_gap.rs`).
+* ENet's resend wait doubles each time, so lumen also sends lost reliable packets again itself. When the Host acknowledges
+  a packet, every reliable command sent 50 ms or more before that one and still unacknowledged goes out again at once, with
+  the same ENet sequence numbers and a new sent time in the header. The Host still delivers each channel in order and ignores
+  doubles (`crates/lumen-proto/src/resend.rs`).
 * The Client sends a `0x0200` periodic ping every 100 ms (reliable) so ENet RTT stays fresh; the Host times out a Stream that
   stops sending (`SUN stream.cpp pingTimeout`, `config::stream.ping_timeout`).
 

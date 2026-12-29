@@ -25,6 +25,7 @@ pub mod link_watch;
 pub mod media_socket;
 pub mod pair;
 pub mod pair_otp;
+pub mod resend;
 pub mod rtsp;
 pub mod server_commands;
 pub mod video;
