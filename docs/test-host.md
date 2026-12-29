@@ -582,6 +582,77 @@ Another project does this over ssh to this desktop, before and after its VM use:
 
 A project that takes no lock is seen only through an open ssh connection to 127.0.0.1:2222 (the VM's ssh). Its connections have gaps between their commands, so it is not seen in those gaps. It is not seen at all while lumen holds the lock: ssh connections are then taken for lumen's own, and `down.sh` stops the VM. A forgotten hold lasts until its `release` or a reboot. If the holding process is ended, the lock is free. If `up.sh` fails with the VM stopped, it gives the lock back. With the VM running, it keeps the lock until `down.sh`.
 
+## Foundation test host on the T490
+
+The Foundation test host is Foundation-Sunshine v2026.1202 (AlkaidLab/foundation-sunshine) in a Windows Server 2025 VM
+with two displays, on the T490 test bench. It is the one kind of Host that lets a Client pick its display for each
+Stream, so it is for the next display Key combo (F25, B132). dockurr/windows runs the VM in Docker on the T490: 6 GB
+RAM, 4 CPUs and a 40 GB disk. The second display is a second virtio GPU (`-device virtio-gpu-pci`) beside the image's
+own. Apollo is not in this VM; the Apollo test host above is another VM, on this desktop.
+
+Start and stop. Run these on this desktop: they drive the T490 over ssh.
+
+```
+scripts/apollo-host/foundation.sh up             # first start: installs Windows and Foundation-Sunshine, ~13 min
+scripts/apollo-host/foundation.sh pin PIN [NAME] # enter a pairing PIN, as a person would in the web UI
+scripts/apollo-host/foundation.sh displays DIR   # print /displays, asked as the paired Client in DIR
+scripts/apollo-host/foundation.sh check          # the live check, below
+scripts/apollo-host/foundation.sh down           # stop the VM; the T490 may sleep again
+scripts/apollo-host/foundation.sh down --purge   # also delete the VM, its image and the state
+```
+
+`up` refuses when the T490 is not on mains power, or lacks ssh, `/dev/kvm` or passwordless sudo. It starts Docker
+if Docker is stopped (it is not enabled at boot), and `down` leaves Docker running. While the VM runs, it holds a
+sleep inhibitor, the transient unit `lumen-foundation-awake`, until `down`. Each `up` makes the container anew and
+keeps the VM's disk, so a later start takes a minute or two. `up` is done when serverinfo answers. The first start
+took about 13 minutes, unattended, from a purged state (2026-12-28).
+
+Ports: the T490's firewall (ufw-docker) lets LAN addresses reach a container but not tailnet ones, and it was not
+changed. So the ports are published on the T490's LAN address of the day, and this desktop must be on the same LAN.
+Base port 27989 (`FOUNDATION_HOST_PORT`):
+
+- TCP 27984 (HTTPS), 27989 (HTTP serverinfo), 28010 (RTSP), and 2222 (the VM's ssh),
+- UDP 27998-28010 (video, control, audio).
+
+The web UI (27990) is not published. `pin` asks it from the T490 itself. The VM's own screen is at 127.0.0.1:8006
+on the T490.
+
+The check, `scripts/apollo-host/foundation.sh check`, runs lumen's window on this desktop in a headless sway. It builds
+lumen, pairs a fresh Client identity with a PIN, and asks `/displays` until it lists two displays that are not
+virtual. Then it streams into lumen's window and presses the next display Key combo (Ctrl+Alt+Shift+N) twice. The
+pictures go to `target/foundation-check/`: `before.png`, `after.png` and `again.png`, with `displays.json`,
+`displays-during-stream.json`, `pair.log` and `lumen.log` beside them. marks.ps1 fills display 1 (the primary one)
+blue and display 2 orange, so each picture says which display it shows. The check passes only when the Stream goes
+from display 1 to display 2 and back to display 1, and then prints `pass: the Stream came back on the other display,
+both ways`.
+
+Lessons from the install (`scripts/apollo-host/foundation/`):
+
+- With `/VERYSILENT`, the installer ignores a component list, and it installs a virtual display driver. Windows then
+  waits for ever at an "install this device software?" prompt. `install.ps1` runs the installer's worker mode with
+  `--components` instead, without the driver.
+- Windows turns the second display on only after a restart. So `install.ps1` ends with one, and Foundation starts
+  after it.
+- `resolution_change` and `refresh_rate_change` are `no_operation`. The VM's displays refuse the modes Foundation
+  asks for, and each failed try left them half painted.
+
+Limits:
+
+- No sound device in the VM. Software H.264 only.
+- The Windows evaluation lasts 180 days.
+- Not verified: a Host with two physical monitors and a GPU, three displays, and sound.
+
+State: `~/.local/share/lumen-foundation-host` on this desktop (`FOUNDATION_HOST_STATE`), mode 700. It holds
+`credentials.env` (the web UI login and the VM's Windows password), `key` and `key.pub` (the ssh key for the VM) and
+`host.env` (the T490's LAN address and the port). On the T490, the folder of the same name holds the VM's disk
+(`storage/`, about 11 GB) and its `oem/` folder. `up` removes its copies of the logins there once the VM answers.
+Never log or commit any of these.
+
+Status: verified on 2026-12-28 (T79). A purged `up` installed the VM unattended in about 13 minutes. `check` lists
+`\\.\DISPLAY1` (primary) and `\\.\DISPLAY2`, neither virtual, so the display list passes. The Key combo step fails:
+the picture stays on display 1. That is B132, a lumen bug; lumen's trial fix passed both ways
+(journal/2026-12-28-T79-two-display-foundation-host/README.md). The VM is stopped and its disk is kept on the T490.
+
 ## Optional: Apollo in the `windows-vm` container (verified for pairing, clipboard and a decoded Stream only)
 
 This is the same VM that now runs the Apollo test host. Set it up and use it with
