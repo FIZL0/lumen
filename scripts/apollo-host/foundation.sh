@@ -181,13 +181,15 @@ load_state() {
 }
 
 pin() {
-  local pin="${1:-}" device="${2:-lumen-live-check}" body config until
+  local pin="${1:-}" device="${2:-lumen-live-check}" data config until
   case "$pin" in [0-9][0-9][0-9][0-9]) ;; *) die "the PIN must be 4 digits" ;; esac
   load_state
-  body="$(jq -nc --arg pin "$pin" --arg name "$device" '{pin: $pin, name: $name}')"
-  # curl's config on stdin: the login is on no command line. The web UI's certificate is self-signed.
+  # The PIN goes through jq's environment, and the login and PIN through curl's config on stdin, so no command this
+  # runs shows them (the PIN is still on this script's own command line). tojson: the config wants the JSON body as
+  # one quoted string. The web UI's certificate is self-signed.
+  data="$(FOUNDATION_PIN="$pin" jq -n --arg name "$device" '{pin: env.FOUNDATION_PIN, name: $name} | tojson')"
   config="$(printf 'user = "%s:%s"\nheader = "Content-Type: application/json"\ndata = %s\n' \
-    "$WEB_USER" "$WEB_PASS" "$(jq -n --arg b "$body" '$b')")"
+    "$WEB_USER" "$WEB_PASS" "$data")"
   until=$((SECONDS + 60))
   while [ "$SECONDS" -lt "$until" ]; do
     if on_tp "curl -sS -k -m 10 -K - https://\$(sudo -n docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' $name):$((FOUNDATION_HOST_PORT + 1))/api/pin" \
