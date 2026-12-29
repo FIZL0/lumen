@@ -69,3 +69,10 @@ check both ways (1 -> 2 -> 1), but the trial patch is not in the branch.
 - Sound: the VM has no sound device.
 - Whether Foundation leaves out the streamed display with its other capture method, WGC. WGC is not available when
   Foundation runs as a service, so this run used DXGI desktop duplication.
+
+## After the spec review
+
+Fixed: `down --purge` left the image when Docker was stopped; `check` now also requires `vdd.state` to be
+`driver_missing`, since Foundation sends no `is_virtual`; `up` refuses a port other than the installed one. Then a
+purge with Docker stopped (no image or folder left) and a third unattended install, with lumen as on main: the display
+list passed and the Key combo step failed on B132, as before.

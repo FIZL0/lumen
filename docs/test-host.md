@@ -584,7 +584,7 @@ A project that takes no lock is seen only through an open ssh connection to 127.
 
 ## Foundation test host on the T490
 
-The Foundation test host is Foundation-Sunshine v2026.1202 (AlkaidLab/foundation-sunshine) in a Windows Server 2025 VM
+The Foundation test host is Foundation-Sunshine v2026.1202 (AlkaidLab/foundation-sunshine, where GitHub redirects qiin2333/foundation-sunshine) in a Windows Server 2025 VM
 with two displays, on the T490 test bench. It is the one kind of Host that lets a Client pick its display for each
 Stream, so it is for the next display Key combo (F25, B132). dockurr/windows runs the VM in Docker on the T490: 6 GB
 RAM, 4 CPUs and a 40 GB disk. The second display is a second virtio GPU (`-device virtio-gpu-pci`) beside the image's

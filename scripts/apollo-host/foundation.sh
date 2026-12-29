@@ -52,6 +52,10 @@ up() {
   # It suspended in the middle of an install once, on a low battery (T46).
   [ "$(on_tp 'cat /sys/class/power_supply/AC/online' </dev/null)" = 1 ] || die "the T490 is not on mains power: plug it in"
 
+  # The port is set in the VM when it is installed.
+  if [ -f "$state/host.env" ] && ! grep -qx "FOUNDATION_HOST_PORT=$port" "$state/host.env"; then
+    die "the VM was installed with another port ($(grep PORT "$state/host.env")): use that, or down --purge first"
+  fi
   mkdir -p "$state"
   chmod 700 "$state"
   if [ ! -f "$state/credentials.env" ]; then
@@ -140,7 +144,7 @@ pin() {
   case "$pin" in [0-9][0-9][0-9][0-9]) ;; *) die "the PIN must be 4 digits" ;; esac
   load_state
   body="$(jq -nc --arg pin "$pin" --arg name "$device" '{pin: $pin, name: $name}')"
-  # curl's config on stdin: the login and the PIN are on no command line. The web UI's certificate is self-signed.
+  # curl's config on stdin: the login is on no command line. The web UI's certificate is self-signed.
   config="$(printf 'user = "%s:%s"\nheader = "Content-Type: application/json"\ndata = %s\n' \
     "$WEB_USER" "$WEB_PASS" "$(jq -n --arg b "$body" '$b')")"
   until=$((SECONDS + 60))
@@ -210,6 +214,9 @@ check() {
     sleep 4
   done
   jq -r '.displays[] | "   \(.display_name)  \(.friendly_name)  \(.device_id)  primary \(.is_primary)"' "$out/displays.json"
+  # Foundation sends no is_virtual: that its virtual display driver is missing says both are the VM's own.
+  [ "$(jq -r .vdd.state "$out/displays.json")" = driver_missing ] ||
+    fail "the Host has a virtual display driver, so a listed display may be virtual ($out/displays.json)"
   [ "$list" = 2 ] || fail "/displays lists $list displays that are not virtual, not 2 ($out/displays.json)"
 
   say "a Stream in lumen's window, then the next display Key combo twice"
@@ -244,7 +251,11 @@ down() {
   fi
   on_tp "sudo -n systemctl stop $awake 2>/dev/null || true" </dev/null
   if [ "${1:-}" = --purge ]; then
-    on_tp "systemctl is-active -q docker && sudo -n docker rmi $image >/dev/null 2>&1 || true" </dev/null
+    # The image needs Docker running to go: start it for that when it is stopped, and stop it again.
+    on_tp "was=\$(systemctl is-active docker); sudo -n systemctl start docker
+      if sudo -n docker image inspect $image >/dev/null 2>&1; then sudo -n docker rmi $image >/dev/null; fi; rc=\$?
+      [ \"\$was\" = active ] || sudo -n systemctl stop docker.socket docker; exit \$rc" </dev/null ||
+      die "could not delete the VM's image on the T490"
     # The container wrote the VM's files as root.
     on_tp "sudo -n rm -rf \$HOME/.local/share/lumen-foundation-host" </dev/null
     rm -f "$state/credentials.env" "$state/key" "$state/key.pub" "$state/known_hosts" "$state/host.env"
