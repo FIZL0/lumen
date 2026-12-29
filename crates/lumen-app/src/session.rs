@@ -35,7 +35,7 @@ use crate::frame_times::{FrameTimes, InDecoder};
 use crate::held_session::{self, Again, HeldSession};
 use crate::host_stop;
 use crate::hosts::Connected;
-use crate::frozen_host;
+use crate::frozen_host::{self, FreezeWatch};
 use crate::launch_or_resume::{self, HostApp};
 use crate::remote::is_remote;
 use crate::stats::{StatsCounter, StreamStats};
@@ -568,10 +568,13 @@ enum RunEnd {
     Over(SessionEvent),
     /// This device's decoder refused the 4:4:4 Stream, and it was taken down.
     Refused444(VideoCodec),
+    /// The Host was frozen, so it lost its Virtual display; the Stream was taken down and its app ended.
+    Frozen,
 }
 
 /// Runs the Stream to its end, and gives the event that says how it ended (`Err`: it never got going). When this
-/// device's decoder refuses 4:4:4, the Stream is set up again at 4:2:0 (a `/resume`: the app stays open). When it
+/// device's decoder refuses 4:4:4, the Stream is set up again at 4:2:0 (a `/resume`: the app stays open). After a
+/// freeze of the Host too short to lose the Stream, it is set up again for a new Virtual display. When it
 /// fails before its first picture, the app it started on the Host is closed.
 async fn run_with_fallback(
     request: StreamRequest,
@@ -598,23 +601,26 @@ async fn run_with_fallback(
                 tracing::warn!(%codec, "this device's decoder cannot decode the 4:4:4 Stream; starting it again at 4:2:0");
                 request.connected.refused_444.remember(codec);
             }
+            RunEnd::Frozen => {}
         }
     }
 }
 
 /// The app that runs on the Host. After a silence of the Host ([`Session::start_after_silence`]) that turns out to be a
-/// freeze, the app is ended where that closes nothing, so that none runs and the `/launch` makes a new Virtual display.
+/// freeze, or was known as one when the Stream was lost, the app is ended where that closes nothing, so that none runs and the `/launch` makes a new Virtual display.
 async fn app_to_resume(request: &StreamRequest, after_silence: bool) -> Result<Option<HostApp>, String> {
     let Connected { client, ip, .. } = &request.connected;
-    if !after_silence {
-        return launch_or_resume::running_app(client).await;
-    }
-    let addr = (*ip, client.https_port()).into();
-    let (running, was_frozen) = launch_or_resume::running_app_after_silence(client, addr).await?;
+    let froze_before = request.connected.froze_before.take();
+    let (running, was_frozen) = if after_silence && !froze_before {
+        let addr = (*ip, client.https_port()).into();
+        launch_or_resume::running_app_after_silence(client, addr).await?
+    } else {
+        (launch_or_resume::running_app(client).await?, froze_before)
+    };
     if !was_frozen || !frozen_host::needs_relaunch(request, running.as_ref()) {
         return Ok(running);
     }
-    tracing::info!("the Host was frozen and lost its Virtual display; launching the app again for a new one");
+    tracing::info!("the Host was frozen, which costs it its Virtual display; launching the app again for a new one");
     match client.cancel().await {
         Ok(true) => Ok(None),
         refused => {
@@ -758,6 +764,10 @@ async fn run(
     let mut quit_app = false;
     let mut starved = None;
     let mut refused_444 = false;
+    let mut freeze_watch = FreezeWatch::new(request, started.get().and_then(Option::as_ref));
+    let mut freeze_look = tokio::time::interval(frozen_host::LOOK_EVERY);
+    freeze_look.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut froze = false;
     // The Host closed the Stream: it is stopping, or its app was ended.
     let mut ended_by_host = false;
     let mut typing = TypingPace::new();
@@ -857,6 +867,14 @@ async fn run(
             () = tokio::time::sleep_until(typing_at.unwrap_or_else(Instant::now).into()), if typing_at.is_some() => {
                 send_input(&control, typing.due(Instant::now()));
             }
+            _ = freeze_look.tick() => {
+                if freeze_watch.as_mut().is_some_and(|w| w.look(&control.stats())) {
+                    tracing::info!("the Host was frozen, which costs it its Virtual display; launching the app again for a new one");
+                    froze = true;
+                    quit_app = true;
+                    break Ok(());
+                }
+            }
             window = windows.next() => {
                 let link = control.stats();
                 let mut snapshot = stats.lock().unwrap().take(window, link.round_trip_time);
@@ -867,6 +885,9 @@ async fn run(
         }
     };
 
+    if result.is_err() && freeze_watch.is_some_and(|w| w.is_frozen()) {
+        request.connected.froze_before.remember();
+    }
     stop.store(true, Ordering::Relaxed);
     control.disconnect();
     video_task.abort();
@@ -889,6 +910,9 @@ async fn run(
                 break;
             }
         }
+    }
+    if froze {
+        return Ok(RunEnd::Frozen);
     }
     if let (Err(why), true) = (&result, ended_by_host) {
         let client = &request.connected.client;

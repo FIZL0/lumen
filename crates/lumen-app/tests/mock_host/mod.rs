@@ -64,6 +64,7 @@ struct State {
 pub struct MockHost {
     state: Arc<Mutex<State>>,
     stop: Arc<AtomicBool>,
+    frozen: Arc<AtomicBool>,
     pub connected: Connected,
     // Not every test closes these ports.
     #[allow(dead_code)]
@@ -89,7 +90,8 @@ impl MockHost {
             announces_refused: 0,
             sealed: Vec::new(),
         }));
-        let control_port = serve_control(stop.clone());
+        let frozen = Arc::new(AtomicBool::new(false));
+        let control_port = serve_control(stop.clone(), frozen.clone());
         let (video, audio) = (MediaPort::open(), MediaPort::open());
         let rtsp_port = serve_rtsp(state.clone(), control_port, video.port(), audio.port());
 
@@ -97,11 +99,16 @@ impl MockHost {
         let tls = Arc::new(server_tls(host_identity));
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let https_port = listener.local_addr().unwrap().port();
-        let served = state.clone();
+        let (served, held) = (state.clone(), frozen.clone());
         thread::spawn(move || {
             for stream in listener.incoming() {
-                let (tls, state) = (tls.clone(), served.clone());
-                thread::spawn(move || serve_https(stream.unwrap(), tls, &state, rtsp_port));
+                let (tls, state, frozen) = (tls.clone(), served.clone(), held.clone());
+                thread::spawn(move || {
+                    while frozen.load(Ordering::Relaxed) {
+                        thread::sleep(Duration::from_millis(1));
+                    }
+                    serve_https(stream.unwrap(), tls, &state, rtsp_port)
+                });
             }
         });
 
@@ -112,16 +119,25 @@ impl MockHost {
         MockHost {
             state,
             stop,
+            frozen,
             connected: Connected {
                 client,
                 info: ServerInfo::parse(SERVER_INFO).unwrap(),
                 ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
                 refused_444: Default::default(),
                 unseen_app: Default::default(),
+                froze_before: Default::default(),
             },
             video,
             audio,
         }
+    }
+
+    /// Freezes the Host, or lets it go on: frozen, it takes HTTPS connections but answers nothing, there or on the
+    /// control stream.
+    #[allow(dead_code)]
+    pub fn freeze(&self, frozen: bool) {
+        self.frozen.store(frozen, Ordering::Relaxed);
     }
 
     /// Refuses the next `times` `/cancel` requests.
@@ -374,8 +390,8 @@ fn serve_rtsp(state: Arc<Mutex<State>>, control_port: u16, video_port: u16, audi
     port
 }
 
-/// The control stream: takes the Client and acknowledges what it sends, until `stop`. Returns its port.
-fn serve_control(stop: Arc<AtomicBool>) -> u16 {
+/// The control stream: takes the Client and acknowledges what it sends, until `stop`; not while `frozen`. Returns its port.
+fn serve_control(stop: Arc<AtomicBool>, frozen: Arc<AtomicBool>) -> u16 {
     let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
     let port = socket.local_addr().unwrap().port();
     thread::spawn(move || {
@@ -386,7 +402,7 @@ fn serve_control(stop: Arc<AtomicBool>) -> u16 {
         };
         let mut host = Host::new(socket, settings).unwrap();
         while !stop.load(Ordering::Relaxed) {
-            if let Ok(None) = host.service() {
+            if frozen.load(Ordering::Relaxed) || matches!(host.service(), Ok(None)) {
                 thread::sleep(Duration::from_millis(1));
             }
         }
