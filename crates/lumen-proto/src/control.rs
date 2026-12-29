@@ -24,6 +24,7 @@ use lumen_crypto::AesKey;
 use rusty_enet::{Event, Host, HostSettings, Packet, Socket};
 use tokio::sync::{mpsc, oneshot};
 
+use crate::link_gap::LinkGap;
 use crate::link_watch::{HOST_MAY_DROP, HOST_SILENT, LinkState, LinkWatch};
 use crate::rtsp::{Origin, gcm, gcm_iv};
 
@@ -43,7 +44,7 @@ const DISCONNECT_WAIT: Duration = Duration::from_millis(500);
 /// ENet channels (`CTRL_CHANNEL_*`).
 pub mod channel {
     pub const GENERIC: u8 = 0x00;
-    /// IDR and reference-invalidation requests.
+    /// IDR and reference-invalidation requests (after a gap in the link: see [`crate::link_gap`]).
     pub const URGENT: u8 = 0x01;
     pub const KEYBOARD: u8 = 0x02;
     pub const MOUSE: u8 = 0x03;
@@ -257,6 +258,9 @@ impl FrameFecStatus {
     }
 }
 
+/// The IDR request's payload.
+const IDR_PAYLOAD: [u8; 2] = [0, 0];
+
 /// The periodic ping payload: `u32 4` (its length), `u32 0`.
 pub fn periodic_ping_payload() -> [u8; 8] {
     let mut p = [0u8; 8];
@@ -363,7 +367,7 @@ impl ControlStream {
 
     /// Ask the Host for an IDR frame (after loss the decoder cannot recover from).
     pub fn request_idr(&self) -> Result<(), ControlError> {
-        self.send(channel::URGENT, message_type::REQUEST_IDR, vec![0, 0], true)
+        self.send(channel::URGENT, message_type::REQUEST_IDR, IDR_PAYLOAD.to_vec(), true)
     }
 
     /// Ask the Host to stop referencing frames `first..=last` (only when the Host offers it).
@@ -504,6 +508,7 @@ fn run<S: Socket<Address = SocketAddr, Error = std::io::Error>>(
     let mut next_ping = Instant::now();
     let mut disconnecting: Option<Instant> = None;
     let mut watch = LinkWatch::new(Instant::now());
+    let mut link_gap = LinkGap::new(Instant::now());
     loop {
         // A stretch where this thread did not run, and whether the Host is still there after it.
         let now = Instant::now();
@@ -537,6 +542,10 @@ fn run<S: Socket<Address = SocketAddr, Error = std::io::Error>>(
             match commands.try_recv() {
                 Ok(Command::Send { channel, msg_type, payload, reliable }) => {
                     if disconnecting.is_none() {
+                        let channel = if channel == channel::URGENT { link_gap.channel() } else { channel };
+                        if msg_type == message_type::REQUEST_IDR {
+                            link_gap.requested(now);
+                        }
                         let data = cipher.seal(msg_type, &payload);
                         if host.peer_mut(peer_id).send(channel, &packet(data, reliable)).is_err() {
                             tracing::debug!(msg_type, "control message not queued");
@@ -608,7 +617,13 @@ fn run<S: Socket<Address = SocketAddr, Error = std::io::Error>>(
 
         // ENet counts the bytes it gets from the Host and sets the count back to 0 every second.
         let data_after = host.get_peer(peer_id).map_or(0, |p| p.incoming_data_total());
-        watch.heard(data_after > data_before || (data_after < data_before && data_after > 0), now);
+        let heard = data_after > data_before || (data_after < data_before && data_after > 0);
+        watch.heard(heard, now);
+        if heard && link_gap.heard(now) && disconnecting.is_none() {
+            tracing::debug!("the link is back after a gap: asking for an IDR frame again");
+            let data = cipher.seal(message_type::REQUEST_IDR, &IDR_PAYLOAD);
+            let _ = host.peer_mut(peer_id).send(link_gap.channel(), &Packet::reliable(data));
+        }
 
         if let Some(peer) = host.get_peer(peer_id) {
             let mut s = stats.lock().unwrap_or_else(|e| e.into_inner());
