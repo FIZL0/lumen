@@ -220,7 +220,8 @@ check() {
   [ "$list" = 2 ] || fail "/displays lists $list displays that are not virtual, not 2 ($out/displays.json)"
 
   say "a Stream in lumen's window, then the next display Key combo twice"
-  LUMEN_LOG=info "$lumen" connect "$address" >"$out/lumen.log" 2>&1 &
+  sleep 4 # past the 3 s Foundation repeats an answer: lumen's own request before the Stream gets a fresh one
+  LUMEN_LOG=info NO_COLOR=1 "$lumen" connect "$address" >"$out/lumen.log" 2>&1 &
   lumen_pid=$!
   sleep 15
   grim "$out/before.png"
@@ -236,6 +237,8 @@ check() {
   after="$(shown "$out/after.png")"
   again="$(shown "$out/again.png")"
   say "display in the picture before: $before; after the Key combo: $after; after a second one: $again"
+  grep "displays before the Stream" "$out/lumen.log" | grep -q "count=2" ||
+    fail "lumen did not get both displays before the Stream ($out/lumen.log)"
   [ "$before" = 1 ] || fail "the Stream did not start on the first display (see $out)"
   [ "$after" = 2 ] || fail "the Key combo did not bring the second display (see $out)"
   [ "$again" = 1 ] || fail "a second Key combo did not bring the first display back (see $out)"

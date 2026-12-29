@@ -1,6 +1,6 @@
 //! The Stream's life: setting it up, its session events, setting it up again and ending it.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Instant, SystemTime};
 
 use lumen_input::ComboEngine;
@@ -14,6 +14,7 @@ use super::{LumenApp, Screen, Streaming, overlay, soft_keys, touch};
 use crate::background::{OnEnd, SessionNow};
 use crate::clipboard::{ClipboardMode, ClipboardSync};
 use crate::config::AppConfig;
+use crate::host_displays::HostDisplays;
 use crate::hosts::{self, Connected};
 use crate::keymap::HostKeyboard;
 use crate::launch_or_resume::HostApp;
@@ -23,7 +24,7 @@ use crate::portrait;
 use crate::resolution::{Limits, ResizeTracker, SizeChange, auto_bitrate_kbps};
 use crate::server_commands::HostCommands;
 use crate::session::{
-    AfterStream, Session, SessionEvent, StreamRequest, StreamRestarts, next_display,
+    AfterStream, Session, SessionEvent, StreamRequest, StreamRestarts,
 };
 use crate::slow_link::SlowLink;
 use crate::stats::{self, StatsLevel, StatusNotice};
@@ -76,7 +77,7 @@ impl LumenApp {
             chroma: settings.chroma,
             virtual_display,
             audio: settings.audio,
-            display: s.display.clone(),
+            display: s.displays.current().map(str::to_string),
         };
         s.bitrate_kbps = request.bitrate_kbps;
         let sink = Arc::new(Sink {
@@ -221,6 +222,23 @@ impl LumenApp {
         self.redraw();
     }
 
+    /// Asks for the Host's displays while it streams none of them: during the Stream, Foundation-Sunshine leaves out
+    /// the one it streams. The Stream does not wait for the answer, and starts the same without one.
+    fn ask_displays_before(&self, connected: &Connected) -> Arc<OnceLock<Vec<HostDisplay>>> {
+        let before = Arc::new(OnceLock::new());
+        let (client, answer) = (connected.client.clone(), before.clone());
+        self.runtime.spawn(async move {
+            match client.displays().await {
+                Ok(displays) => {
+                    tracing::info!(count = displays.len(), "the Host's displays before the Stream");
+                    let _ = answer.set(displays);
+                }
+                Err(e) => tracing::debug!("no display list before the Stream: {e}"),
+            }
+        });
+        before
+    }
+
     pub(super) fn begin_stream(&mut self, connected: Connected, app: App) {
         let host_name = connected.info.hostname.clone();
         let connected_kind = connected.info.kind();
@@ -233,6 +251,7 @@ impl LumenApp {
         }
         let clipboard_queue = self.clipboard_worker(connected.client.clone());
         let running = HostApp::running(&connected.info).or_else(|| Some(HostApp::from(&app)));
+        let displays_before = self.ask_displays_before(&connected);
         let mut s = Box::new(Streaming {
             host_name,
             connected,
@@ -246,7 +265,8 @@ impl LumenApp {
             asked_to_end: false,
             restarts: StreamRestarts::new(),
             portrait: self.config.settings.portrait,
-            display: None,
+            displays: HostDisplays::default(),
+            displays_before,
             stats: None,
             stats_level: StatsLevel::Off,
             bitrate_kbps: 0,
@@ -513,13 +533,15 @@ impl LumenApp {
                 return;
             }
         };
-        let Some(next) = next_display(&displays, s.display.as_deref()) else {
+        if let Some(before) = s.displays_before.get() {
+            s.displays.listed_before_stream(before);
+        }
+        let Some(next) = s.displays.next(&displays) else {
             s.status = "The Host has only one display".into();
             self.redraw();
             return;
         };
         tracing::info!(display = %next.name, "switching the Host display");
-        s.display = Some(next.id.clone());
         s.status = format!("Switching to {}…", next.name);
         // Leave the app running, so the Stream comes back with `/resume`, which takes the display too. After a
         // `/cancel` Foundation-Sunshine is still ending the app when the new Stream comes, and ends that as well.

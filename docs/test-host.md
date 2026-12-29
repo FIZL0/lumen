@@ -621,7 +621,9 @@ on the T490.
 
 The check, `scripts/apollo-host/foundation.sh check`, runs lumen's window on this desktop in a headless sway. It builds
 lumen, pairs a fresh Client identity with a PIN, and asks `/displays` until it lists two displays that are not
-virtual. Then it streams into lumen's window and presses the next display Key combo (Ctrl+Alt+Shift+N) twice. The
+virtual. It waits 4 s before lumen connects, because Foundation repeats a `/displays` answer for 3 s. It also requires
+that lumen got both displays before the Stream. Then it streams into lumen's window and presses the next display Key
+combo (Ctrl+Alt+Shift+N) twice. The
 pictures go to `target/foundation-check/`: `before.png`, `after.png` and `again.png`, with `displays.json`,
 `displays-during-stream.json`, `pair.log` and `lumen.log` beside them. marks.ps1 fills display 1 (the primary one)
 blue and display 2 orange, so each picture says which display it shows. The check passes only when the Stream goes
@@ -653,7 +655,8 @@ Never log or commit any of these.
 Status: verified on 2026-12-28 (T79). A purged `up` installed the VM unattended in about 13 minutes. `check` lists
 `\\.\DISPLAY1` (primary) and `\\.\DISPLAY2`, neither virtual, so the display list passes. Since B132 was
 fixed, `check` passes the Key combo step both ways, 1 -> 2 -> 1
-(journal/2026-12-28-B132-next-display-foundation/README.md). The VM is stopped and its disk is kept on the T490.
+(journal/2026-12-28-B132-next-display-foundation/README.md). B132a made it go round three or more displays too, unit
+tested only (journal/2026-12-28-B132a-next-display-three/README.md). The VM is stopped and its disk is kept on the T490.
 
 ## Optional: Apollo in the `windows-vm` container (verified for pairing, clipboard and a decoded Stream only)
 

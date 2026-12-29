@@ -243,7 +243,7 @@ _Avoid_: type clipboard, auto-type
 One physical screen of the Host that a Stream can show; the next display Key combo moves the Stream to the next one, on Hosts that list their displays
 _Said_: display
 _On screen_: Next Host display
-_In code_: HostDisplay, next_display, displays()
+_In code_: HostDisplay, HostDisplays, displays()
 _Avoid_: monitor, screen, output
 
 **Keyboard toolbar**:
