@@ -47,6 +47,9 @@ mod portrait_mode;
 pub(crate) mod safe_area;
 mod stream;
 mod stream_input;
+/// Public for tests/android_back.rs only.
+#[doc(hidden)]
+pub mod system_back;
 mod idle_wait;
 mod user_events;
 mod window_events;

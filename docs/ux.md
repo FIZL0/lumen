@@ -170,8 +170,10 @@ Built:
   hands it on, so edge taps still reach the Host (`crates/lumen-app/src/shell/overlay/edge_menu.rs`, tests in
   `crates/lumen-app/tests/edge_menu.rs`, and the panel's in `tests/transitions.rs` and `tests/phone_layout.rs`).
   The swipe opened the old sheet on the iPhone 15 Pro (B42a). The panel is checked by pictures and offline tests;
-  not yet on a phone. Not checked on an Android phone yet: Android may take the left-edge back swipe first on some
-  setups.
+  not yet on a phone. On Android the system Back opens the menu too, and Back again closes it (B139), because with
+  gesture navigation Android takes the left-edge swipe as Back. In the End confirm, Back cancels. The code is in
+  `shell/system_back.rs`, and its tests in `tests/android_back.rs`. Checked on the emulator, not yet on a real
+  Android phone.
 - Host permissions (F61): a notice for 6 seconds as the Stream's picture comes up, naming what the Host refuses
   (keyboard, mouse, touch, clipboard, with a direction where only one is refused). The Edge menu and the Key combo
   cheat sheet show the same line. Paste as typing is grey when the keyboard is refused, and by a Key combo or Touch
