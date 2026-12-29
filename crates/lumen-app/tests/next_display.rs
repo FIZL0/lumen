@@ -42,10 +42,23 @@ fn cycles_through_the_physical_displays() {
 
 #[test]
 fn nothing_to_switch_to_with_one_display_or_none() {
-    let one = &parse_displays(DISPLAYS).unwrap()[..1];
+    let one = &parse_displays(DISPLAYS).unwrap()[1..2];
     assert!(next_display(one, None).is_none());
-    assert!(next_display(one, Some("{left}")).is_none());
+    assert!(next_display(one, Some("{middle}")).is_none());
     assert!(next_display(&[], None).is_none());
+    assert!(next_display(&[], Some("{middle}")).is_none());
+}
+
+/// Foundation-Sunshine leaves the display it streams out of its list: with two displays, the listed one is the
+/// other one.
+#[test]
+fn switches_between_two_displays_when_the_streamed_one_is_not_listed() {
+    let displays = parse_displays(DISPLAYS).unwrap();
+    let (left, primary) = (&displays[..1], &displays[1..2]);
+    // Nothing picked yet: the Host streams its primary, which is the one missing.
+    assert_eq!(next_display(left, None).unwrap().id, "{left}");
+    assert_eq!(next_display(primary, Some("{left}")).unwrap().id, "{middle}");
+    assert_eq!(next_display(left, Some("{middle}")).unwrap().id, "{left}");
 }
 
 #[test]

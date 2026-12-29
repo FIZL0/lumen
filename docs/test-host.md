@@ -651,9 +651,9 @@ State: `~/.local/share/lumen-foundation-host` on this desktop (`FOUNDATION_HOST_
 Never log or commit any of these.
 
 Status: verified on 2026-12-28 (T79). A purged `up` installed the VM unattended in about 13 minutes. `check` lists
-`\\.\DISPLAY1` (primary) and `\\.\DISPLAY2`, neither virtual, so the display list passes. The Key combo step fails:
-the picture stays on display 1. That is B132, a lumen bug; lumen's trial fix passed both ways
-(journal/2026-12-28-T79-two-display-foundation-host/README.md). The VM is stopped and its disk is kept on the T490.
+`\\.\DISPLAY1` (primary) and `\\.\DISPLAY2`, neither virtual, so the display list passes. Since B132 was
+fixed, `check` passes the Key combo step both ways, 1 -> 2 -> 1
+(journal/2026-12-28-B132-next-display-foundation/README.md). The VM is stopped and its disk is kept on the T490.
 
 ## Optional: Apollo in the `windows-vm` container (verified for pairing, clipboard and a decoded Stream only)
 
