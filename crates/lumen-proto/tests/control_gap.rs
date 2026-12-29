@@ -5,7 +5,7 @@
 //! both ways while the link is "down".
 
 use std::net::UdpSocket;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel as queue};
 use std::time::{Duration, Instant};
@@ -39,8 +39,8 @@ struct Link {
     control: ControlStream,
     down: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
-    /// When each frame request got to the Host.
-    requests: Receiver<Instant>,
+    /// When each frame request got to the Host, and its place among all the messages lumen sealed.
+    requests: Mutex<Receiver<(Instant, u32)>>,
 }
 
 impl Link {
@@ -59,7 +59,8 @@ impl Link {
                 match host.service().unwrap() {
                     Some(Event::Receive { packet, .. }) => {
                         if message_type_of(packet.data()) == message_type::REQUEST_IDR {
-                            let _ = request_tx.send(Instant::now());
+                            let sealed = u32::from_le_bytes(packet.data()[4..8].try_into().unwrap());
+                            let _ = request_tx.send((Instant::now(), sealed));
                         }
                     }
                     Some(_) => {}
@@ -101,25 +102,26 @@ impl Link {
             assert!(Instant::now() < deadline, "the round trip never settled: {:?}", control.stats());
             tokio::time::sleep(POLL).await;
         }
-        Link { control, down, stop, requests }
+        Link { control, down, stop, requests: Mutex::new(requests) }
     }
 
-    /// Bring the link back and wait for the next frame request at the Host. Returns how long it took, without the
-    /// time this machine was too busy to run this thread.
-    async fn back(&self, ask_now: bool) -> Duration {
-        assert!(self.requests.try_recv().is_err(), "a request got through while the link was down");
-        self.down.store(false, Ordering::Relaxed);
-        let back = Instant::now();
-        if ask_now {
-            self.control.request_idr().unwrap();
-        }
+    /// The next frame request that is at the Host already.
+    fn next_request(&self) -> Option<(Instant, u32)> {
+        self.requests.lock().unwrap().try_recv().ok()
+    }
+
+    /// Wait for a frame request at the Host that was sealed after message `newer_than`. Returns how long after `since`
+    /// it came, without the time this machine was too busy to run this task, and its own number.
+    async fn request_at_host(&self, since: Instant, newer_than: Option<u32>) -> (Duration, u32) {
         let mut busy = Duration::ZERO;
-        let mut last = back;
+        let mut last = Instant::now();
         loop {
-            if let Ok(at) = self.requests.try_recv() {
-                return at.saturating_duration_since(back).saturating_sub(busy);
+            while let Some((at, sealed)) = self.next_request() {
+                if at >= since && newer_than.is_none_or(|n| sealed > n) {
+                    return (at.saturating_duration_since(since).saturating_sub(busy), sealed);
+                }
             }
-            assert!(back.elapsed() < Duration::from_secs(8), "no frame request got to the Host");
+            assert!(since.elapsed() < Duration::from_secs(8), "no frame request got to the Host");
             tokio::time::sleep(POLL).await;
             busy += last.elapsed().saturating_sub(5 * POLL);
             last = Instant::now();
@@ -133,28 +135,41 @@ impl Drop for Link {
     }
 }
 
-/// Requests a frame as the link goes down, and again once it is back when `ask_again`, over three lengths of gap
-/// at once: how long a held request waits depends on where in ENet's resend backoff the gap ends.
-async fn waits_after_gaps(ask_again: bool) -> Vec<Duration> {
-    let gap = |ms: u64| async move {
-        let link = Link::up().await;
-        link.down.store(true, Ordering::Relaxed);
-        link.control.request_idr().unwrap();
-        tokio::time::sleep(Duration::from_millis(ms)).await;
-        link.back(ask_again).await
-    };
-    let (a, b, c) = tokio::join!(gap(1000), gap(1250), gap(1500));
-    vec![a, b, c]
+/// Requests a frame as the link goes down, for each of three lengths of gap at once: how long a held request waits
+/// depends on where in ENet's resend backoff the gap ends. Returns how long after each gap the first request was at
+/// the Host, and how long a new one, made then, took.
+async fn waits_after_gaps() -> Vec<(Duration, Duration)> {
+    let gaps = [1000, 1250, 1500].map(|ms| {
+        // A task each: closing one stream blocks its thread for a moment.
+        tokio::spawn(async move {
+            let link = Link::up().await;
+            link.down.store(true, Ordering::Relaxed);
+            link.control.request_idr().unwrap();
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+            assert!(link.next_request().is_none(), "a request got through while the link was down");
+            let back = Instant::now();
+            link.down.store(false, Ordering::Relaxed);
+            // As lumen does when video arrives again and frames are missing.
+            link.control.request_idr().unwrap();
+            let (first, sealed) = link.request_at_host(back, None).await;
+            let asked = Instant::now();
+            link.control.request_idr().unwrap();
+            let (next, _) = link.request_at_host(asked, Some(sealed)).await;
+            (first, next)
+        })
+    });
+    let mut waits = Vec::new();
+    for gap in gaps {
+        waits.push(gap.await.unwrap());
+    }
+    waits
 }
 
-#[tokio::test]
-async fn a_frame_request_lost_in_a_gap_reaches_the_host_soon_after_it() {
-    let waits = waits_after_gaps(false).await;
-    assert!(waits.iter().all(|w| *w <= PROMPT), "late: {waits:?}");
-}
-
-#[tokio::test]
-async fn a_frame_request_made_after_a_gap_does_not_wait_behind_one_lost_in_it() {
-    let waits = waits_after_gaps(true).await;
-    assert!(waits.iter().all(|w| *w <= PROMPT), "late: {waits:?}");
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn frame_requests_reach_the_host_soon_after_a_gap() {
+    let waits = waits_after_gaps().await;
+    assert!(
+        waits.iter().all(|(first, next)| *first <= PROMPT && *next <= PROMPT),
+        "late (first after the gap, next one): {waits:?}"
+    );
 }

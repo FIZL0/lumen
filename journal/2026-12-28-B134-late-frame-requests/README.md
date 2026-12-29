@@ -22,14 +22,22 @@ anything tried here, so a roam like the T490's can still leave the picture still
 New test: `crates/lumen-proto/tests/control_gap.rs`. A relay on loopback drops everything both ways for 1.0, 1.25 and
 1.5 s. There is no Wi-Fi here, so ENet alone does it.
 
-Before, on main's `control.rs`, both tests failed in 3 of 3 runs, for example `late: [274.691452ms, 0ns, 1.221482575s]`
-against a limit of 200 ms. Two things in ENet cause it:
+Before the fix, on main's `control.rs`, the test failed in 5 of 5 runs. The first request was at the Host up to 2.0 s
+after the link was back, against a limit of 200 ms, for example (first request after each gap, then a new one):
+
+```
+late (first after the gap, next one): [(529.632535ms, 0ns), (279.790803ms, 0ns), (1.999585031s, 0ns)]
+```
+
+(The 0 ns are requests that came in the same burst; the test no longer counts those.) Two things in ENet cause it:
 
 - Its resend wait doubles after each resend. After a gap it can stay silent about as long as the gap lasted.
 - The Host's ENet delivers one channel's reliable packets in order. Later requests wait behind the lost one, and
   then all come at once (the burst).
 
-After the fix, the same tests pass 3 of 3 runs, and all lumen-proto tests pass.
+After the fix, the same test passes, also with twice as many busy loops as the machine has cores (5 of 5 runs).
+The spec review found the first version of the test too weak: it did not show that a new request gets through, and
+closing one stream held up the timing of the others. The test above is the stronger one.
 
 ## The fix
 
@@ -38,7 +46,9 @@ New file `crates/lumen-proto/src/link_gap.rs`, used by `control.rs`.
 - A Host silent for 300 ms or more has had a gap. The Host answers a ping every 100 ms.
 - At its first answer after the gap, frame requests move to a fresh channel. The channels are 0x01, then 0x06 to
   0x0C in turn. The Host takes any message on any channel (`docs/protocol.md` 6.1).
-- A request that may have been lost in the gap is sent again on that channel, once.
+- A request that may have been lost in the gap is sent again on that channel, once. Should that copy be lost too,
+  lumen asks anew every 500 ms while no frame is whole (`IDR_ASK_AGAIN` in `video.rs`).
+- A stretch where lumen itself did not run also counts as a gap. That costs at most one extra IDR frame.
 
 ## Real roams on the T490
 
@@ -89,8 +99,7 @@ request reaches the Host.
 
 ## Follow-ups
 
-Filed from B134; see the follow-ups filed from B134. One covers key presses and clicks, which still wait for ENet's
-resend. One covers whether a lower bitrate shortens the Wi-Fi hold.
+B141 covers key presses and clicks, which still wait for ENet's resend. R71 covers whether a lower bitrate shortens the Wi-Fi hold.
 
 ## State at the end
 
