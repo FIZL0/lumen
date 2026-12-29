@@ -373,6 +373,8 @@ fn desktop_pictures() {
     let shots = [
         ("host", Some(key("omarchy-desktop")), None, None),
         ("asleep", Some(key("work-laptop")), None, None),
+        // No MAC address to wake it by: Connect is greyed out.
+        ("offline", Some(key("work-laptop")), None, None),
         ("found", Some(key(FOUND)), None, None),
         ("add", None, Some(Sheet::Add { focused: false }), None),
         ("forget", None, Some(Sheet::Forget("id-omarchy-desktop".into())), None),
@@ -397,6 +399,11 @@ fn desktop_pictures() {
             let rows = match what {
                 "empty" => vec![],
                 "searching" => sample_rows()[..3].to_vec(),
+                "offline" => {
+                    let mut rows = sample_rows();
+                    rows.iter_mut().for_each(|row| row.mac = None);
+                    rows
+                }
                 _ => sample_rows(),
             };
             let mut settings = Settings {
