@@ -3,9 +3,10 @@
 //! lumen's window runs edge to edge, so the status bar lies over it. Sideways, the picture at its fit reaches the top
 //! edge, and the bar would cover the top of the Host's desktop (its title bars or menu bar). Upright, the bar shows
 //! as on the Host list: a wide desktop at its fit stays clear of it, and one as tall as the screen is fitted into the
-//! rows between it and the docked Keyboard toolbar ([`clear_rows`]). It is not hidden there: with the bar gone, Android keeps the window out of a camera
-//! cutout's rows, so the picture would gain nothing. A swipe down from the top edge brings a hidden bar back for a moment. iOS hides its status bar
-//! sideways by itself; on other platforms this does nothing.
+//! rows between it and the docked Keyboard toolbar ([`clear_rows`]). It is not hidden there: with the bar gone,
+//! Android keeps the window out of a camera cutout's rows, so the picture would gain nothing. A swipe down from the
+//! top edge brings a hidden bar back for a moment. iOS hides its status bar sideways by itself; on other platforms
+//! this does nothing.
 
 use std::ops::Range;
 
