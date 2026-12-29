@@ -32,7 +32,7 @@ when the same answer comes again. On Linux and macOS it marks no display primary
 ## After
 
 - The 11 unit tests in crates/lumen-app/tests/next_display.rs pass.
-- The live check on the Foundation test host passes twice, 1 -> 2 -> 1. The second run was on the final code, with the
+- The live check on the Foundation test host passes, 1 -> 2 -> 1. The second run had the
   check waiting 4 s first, past Foundation's 3 s cache of `/displays`.
 - The log shows "the Host's displays before the Stream count=2" 23 ms after setup began. The Stream started about
   185 ms after that.
@@ -67,5 +67,6 @@ only listed display is the primary. lumen cannot tell that from a Host with one 
 ## After the spec review
 
 Fixed: a third quick press on the same repeated answer skipped a display (the test `a_repeated_answer_still_leads_on`
-now presses three times, and failed before this fix). The live check was not run again after this: it presses once
-every 20 s, so it never gets a repeated answer.
+now presses three times, and failed before this fix). The live check passed a third time on this final code
+(1 -> 2 -> 1, both displays listed before the Stream), and so did `cargo test --locked --workspace`. The live check
+presses once every 20 s, so a repeated answer is checked by the unit test only.
