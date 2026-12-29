@@ -2,7 +2,8 @@
 
 use super::{LumenApp, Screen, Streaming};
 use crate::launch_or_resume::HostApp;
-use crate::portrait::{self, Orientation, Strategy};
+use crate::portrait::{self, Orientation, Strategy, StreamPlan};
+use crate::uncovered;
 
 /// Says once a Stream why Portrait mode has no tall desktop on this Host, or takes that back when the Stream is
 /// no longer wanted tall ([`portrait::PortraitNotice`]).
@@ -38,12 +39,18 @@ impl Streaming {
 }
 
 impl LumenApp {
+    /// `plan` for the part of the window that the bars over it leave free, as last drawn ([`uncovered::plan`]).
+    pub(super) fn uncovered_plan(&self, plan: StreamPlan) -> StreamPlan {
+        let rows = self.win.as_ref().and_then(|w| w.gpu.presenter.clear.clone());
+        uncovered::plan(plan, self.config.settings.resolution, self.window_size(), rows)
+    }
+
     /// Follows a new `base` size or orientation (a window resize, a turned phone, Portrait mode turned on or
     /// off): when the size to ask the Host for stays the same (a Host that cannot turn its display), only the
     /// picture turns; otherwise the Stream is set up again, with `status` shown meanwhile.
     pub(super) fn follow_stream(&mut self, base: (u32, u32), status: String) {
         let window = self.window_size();
-        let Screen::Stream(s) = &mut self.screen else {
+        let Screen::Stream(s) = &self.screen else {
             return;
         };
         let virtual_display = self
@@ -56,6 +63,10 @@ impl LumenApp {
             follows_device(),
             s.strategy(virtual_display),
         );
+        let plan = self.uncovered_plan(plan);
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
         if plan.size == s.size && s.session.is_some() && s.restart_at.is_none() {
             if let Some(w) = &mut self.win {
                 w.gpu.presenter.rotation = plan.rotation;

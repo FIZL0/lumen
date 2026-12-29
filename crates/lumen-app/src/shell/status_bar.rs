@@ -3,7 +3,7 @@
 //! lumen's window runs edge to edge, so the status bar lies over it. Sideways, the picture at its fit reaches the top
 //! edge, and the bar would cover the top of the Host's desktop (its title bars or menu bar). Upright, the bar shows
 //! as on the Host list: a wide desktop at its fit stays clear of it, and one as tall as the screen is fitted into the
-//! rows below it ([`clear_rows`]). It is not hidden there: with the bar gone, Android keeps the window out of a camera
+//! rows between it and the docked Keyboard toolbar ([`clear_rows`]). It is not hidden there: with the bar gone, Android keeps the window out of a camera
 //! cutout's rows, so the picture would gain nothing. A swipe down from the top edge brings a hidden bar back for a moment. iOS hides its status bar
 //! sideways by itself; on other platforms this does nothing.
 
@@ -11,13 +11,16 @@ use std::ops::Range;
 
 use egui::SafeAreaInsets;
 
+use super::overlay::extra_keys::ROW_HEIGHT;
 use crate::uncovered;
 
-/// The rows of an upright phone's window (`size`, in pixels at `scale` per point) that the status bar and a camera
-/// cutout leave clear for the Host's picture. `None`: the picture has the whole window, as sideways.
+/// The rows of an upright phone's window (`size`, in pixels at `scale` per point) that the status bar, a camera cutout,
+/// the docked Keyboard toolbar and the navigation bar leave clear for the Host's picture. `None`: the picture has the
+/// whole window, as sideways. The rows stay the same while the Soft keyboard or the More keys are up.
 pub(super) fn clear_rows(size: (u32, u32), insets: Option<SafeAreaInsets>, scale: f32) -> Option<Range<u32>> {
+    let insets = insets?.0;
     let px = |points: f32| (points * scale).round() as u32;
-    uncovered::rows(size, px(insets?.0.top), 0)
+    uncovered::rows(size, px(insets.top), px(insets.bottom + ROW_HEIGHT))
 }
 
 /// What lumen last asked of the status bar, so the system is only told when that changes.
@@ -73,17 +76,18 @@ mod tests {
         // The emulator hst34 with Apollo's Virtual display (R72, B147).
         let window = (1080, 2400);
         assert!(!hides(true, window));
-        let insets = |top, right| {
-            Some(SafeAreaInsets(MarginF32 { top, right, ..MarginF32::ZERO }))
+        let insets = |top, right, bottom| {
+            Some(SafeAreaInsets(MarginF32 { left: 0.0, top, right, bottom }))
         };
-        let clear = clear_rows(window, insets(128.0 / 2.625, 0.0), 2.625).expect("the bar covers the top");
+        let clear = clear_rows(window, insets(128.0 / 2.625, 0.0, 48.0), 2.625).expect("bars cover it");
+        assert_eq!(clear, 128..2158, "up to the docked Keyboard toolbar");
         let fit = |stream| {
             Placement::compute_clear(stream, window, clear.clone(), ScalingMode::Linear, Rotation::None)
         };
         assert_eq!(fit((1080, 2400)).y, 128, "the desktop's top row is right below the bar");
         assert_eq!(fit((1920, 1080)).y, 896, "a 16:9 desktop stays in the middle");
         // Sideways the bar is hidden, and the picture has the whole window.
-        assert_eq!(clear_rows((2272, 1080), insets(0.0, 48.0), 2.625), None);
+        assert_eq!(clear_rows((2272, 1080), insets(0.0, 48.0, 0.0), 2.625), None);
         assert_eq!(clear_rows(window, None, 2.625), None, "no insets known yet");
     }
 
