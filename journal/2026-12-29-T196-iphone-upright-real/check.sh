@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # T196 on the iPhone 15 Pro: held upright, is an Apollo Host's Virtual display clear of the status bar and the
 # Keyboard toolbar? Run one step at a time and look at the pictures (target/iphone-check/shots/).
-# Usage: IPHONE_ME=T196 bash check.sh lock|install|pair|marks|connect NAME|shot NAME|turn SIDE|tap X Y|unlock
+# Usage: IPHONE_ME=T196 bash check.sh lock|install|pair|marks|tap X Y|shot NAME|turn PORTRAIT|turn LANDSCAPE|unmark|uninstall|unlock
+# To connect, tap the Host's row (400 660 with one saved Host).
 # Needs scripts/iphone-check.sh build and sign, and the Apollo test host started with
 # APOLLO_HOST_BIND="127.0.0.1 <LAN address>" scripts/apollo-host/up.sh; APOLLO_LAN is that LAN address.
 set -u
