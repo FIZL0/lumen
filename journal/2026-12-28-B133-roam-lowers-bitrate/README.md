@@ -24,8 +24,8 @@ On main's build, T490 streaming from the Test host, `link-run.sh old hold`: 6 ho
 video for 0.3 s, and what the Client sent on the Control stream was dropped for 3.7 s (modelled on B134's packet
 logs). Main failed in 3 of 3 runs: 20000 to 10000 to 5000 to 2500 to 2000 kbps. These are the same steps as T181.
 
-Real roams on current main no longer show it. Four runs of `roam-run.sh`, alternating old and new build, 12 roams
-each: 0 lowerings in all four. B134, which landed after T181, shortened the holds. So those runs prove nothing about
+Real roams on current main no longer show it. Four runs of `roam-run.sh`, alternating old and new build (the first
+version of the fix), 12 roams each: 0 lowerings in all four. B134, which landed after T181, shortened the holds. So those runs prove nothing about
 this fix. That is why `link-run.sh` exists.
 
 ## The fix
@@ -84,7 +84,8 @@ The copied files were removed from the T490. Its Wi-Fi is connected. The Test ho
 
 ## Not verified
 
-- The fix during a real roam that holds packets for over 3 s. None came in 24 roams with the new build (two runs of
-  12 each). The hold was simulated instead.
+- The final fix during a real roam. The new build in the roam runs above was the first version (see Tried and failed),
+  and no roam there held packets long enough to lower the bitrate, with the old build either. The hold was simulated
+  instead.
 - Other Wi-Fi cards, phones and systems. Apollo.
 - The Slow link notice's look. Its code did not change; only the log line was read.
