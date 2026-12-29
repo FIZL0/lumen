@@ -25,8 +25,9 @@ const SMALLEST: (u32, u32) = (200, 150);
 /// Nor is one larger than this, the widest texture most GPUs draw.
 const LARGEST: u32 = 16384;
 
-/// macOS: whether to open the window in its ordinary size first and make it fullscreen then. winit opens a window
-/// that is fullscreen from the start at the screen's size, and leaving fullscreen would go back to that (B116).
+/// macOS: whether to open the window in its ordinary size first and make it fullscreen once it is in use, as a person
+/// would. winit opens a window that is fullscreen from the start at the screen's size, and leaving fullscreen would go
+/// back to that; and one made fullscreen in the same moment it opens did not leave it by the Key combo (B116).
 const FULLSCREEN_ONCE_OPEN: bool = cfg!(target_os = "macos");
 
 /// How the window was left.
@@ -98,6 +99,8 @@ impl WindowState {
 pub(super) struct WindowMemory {
     dir: PathBuf,
     state: WindowState,
+    /// The window opened in its ordinary size and is still to become fullscreen (`FULLSCREEN_ONCE_OPEN`).
+    fullscreen_next: bool,
 }
 
 impl WindowMemory {
@@ -106,16 +109,18 @@ impl WindowMemory {
         if cfg!(any(target_os = "ios", target_os = "android")) {
             return None;
         }
+        let state = WindowState::load(dir);
         Some(WindowMemory {
             dir: dir.to_path_buf(),
-            state: WindowState::load(dir),
+            state,
+            fullscreen_next: FULLSCREEN_ONCE_OPEN && state.fullscreen,
         })
     }
 
     fn see(&mut self, window: &Window) {
         let size = window.inner_size();
         let maximized = !cfg!(target_os = "linux") && window.is_maximized();
-        let fullscreen = window.fullscreen().is_some();
+        let fullscreen = self.fullscreen_next || window.fullscreen().is_some();
         self.state.seen(
             (size.width, size.height),
             window.scale_factor(),
@@ -150,14 +155,24 @@ impl LumenApp {
             Some((width, height)) => attrs.with_inner_size(LogicalSize::new(width, height)),
             None => attrs.with_inner_size(FIRST_SIZE),
         };
-        let fullscreen = state.fullscreen.then_some(Fullscreen::Borderless(None));
-        let attrs = attrs.with_maximized(state.maximized);
-        if FULLSCREEN_ONCE_OPEN {
-            let window = event_loop.create_window(attrs)?;
-            window.set_fullscreen(fullscreen);
-            Ok(window)
-        } else {
-            event_loop.create_window(attrs.with_fullscreen(fullscreen))
+        let fullscreen = state.fullscreen && !FULLSCREEN_ONCE_OPEN;
+        event_loop.create_window(
+            attrs
+                .with_maximized(state.maximized)
+                .with_fullscreen(fullscreen.then_some(Fullscreen::Borderless(None))),
+        )
+    }
+
+    /// Makes a window that opened in its ordinary size fullscreen, as it was left, once it has the focus. For
+    /// `about_to_wait`: the window has drawn by then.
+    pub(super) fn fullscreen_once_open(&mut self) {
+        if let (Some(memory), Some(w)) = (&mut self.window_memory, &self.win)
+            && memory.fullscreen_next
+            && w.window.has_focus()
+        {
+            tracing::debug!("fullscreen, as the window was left");
+            w.window.set_fullscreen(Some(Fullscreen::Borderless(None)));
+            memory.fullscreen_next = false;
         }
     }
 

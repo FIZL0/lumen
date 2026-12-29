@@ -68,6 +68,7 @@ impl LumenApp {
     pub(super) fn toggle_fullscreen(&self) -> Option<bool> {
         let window = &self.win.as_ref()?.window;
         let on = window.fullscreen().is_none();
+        tracing::debug!("fullscreen toggled: {on}");
         window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
         Some(on)
     }
