@@ -912,6 +912,8 @@ async fn run(
         }
     }
     if froze {
+        // The Host may have refused to end the app while the Stream was still ending: the next run asks once more.
+        request.connected.froze_before.remember();
         return Ok(RunEnd::Frozen);
     }
     if let (Err(why), true) = (&result, ended_by_host) {

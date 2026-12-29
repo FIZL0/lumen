@@ -177,3 +177,14 @@ async fn a_freeze_that_ends_as_the_stream_is_lost_is_remembered() {
     let paths = paths(&host, request(&host, "Desktop"), Session::start_after_silence).await;
     assert_eq!(paths[2..], ["/serverinfo", "/cancel", "/launch"]);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_that_first_keeps_the_app_after_a_short_freeze_is_asked_again() {
+    let host = MockHost::start(&[Info::Running], true);
+    let (_session, mut events) = running(&host, "Desktop").await;
+    host.refuse_cancels(3);
+    freeze_briefly(&host).await;
+    let event = next(&mut events).await;
+    assert!(matches!(event, SessionEvent::Started { .. }), "got {event:?}");
+    assert_eq!(host.paths()[2..], ["/cancel", "/cancel", "/cancel", "/serverinfo", "/cancel", "/launch"]);
+}
