@@ -5,7 +5,7 @@ the top edge and the docked Keyboard toolbar, so the Host's Windows taskbar is i
 not checked (T74a).
 
 Date: 2026-12-29
-Branch: task/B153 (combined with B153)
+Branch: task/B148b (the work was done on B153's branch, waiting/B153, and brought here to land by itself)
 
 ## Bug
 
@@ -40,7 +40,7 @@ Run on main's code at a840bde7, with the check failing:
 
 Same emulator and Apollo test host as before the fix:
 
-- Turned sideways, lumen asked for 2272x964, and the whole taskbar is right above the Keyboard toolbar (bottom picture in
+- Turned sideways, lumen asked for 2272x964, and the taskbar is right above the Keyboard toolbar (bottom picture in
   before-after.jpg).
 - Soft keyboard up, the picture stays at the top edge, and its lower part is behind the keyboard. When the Soft keyboard
   is hidden again, the taskbar is back (after-soft-keyboard.jpg).
@@ -55,6 +55,21 @@ Unit tests:
 - A new test in `crates/lumen-app/tests/picture_above_toolbar.rs`.
 - The old assertion that sideways asks for 2272x1080 was removed.
 
+## Landing it (second session)
+
+B153 and B148b were worked in one session. That session finished B148b, then parked while B153 waited for the iOS
+Simulator. So B148b's work had not landed, and the runner started B148b again.
+
+This session brought over only B148b's parts: code commit 6db794c3 (cherry-picked; `crates/` is identical to that
+commit's), this journal, and the line in `docs/checks.md`. It added a sentence to `docs/ux.md`. B153's iPhone changes stay on its branch.
+
+This session did not repeat the emulator check after the fix. The pictures here are the first session's. The before
+picture is on a840bde7, the same main commit this branch starts from.
+
+Before finding that branch, this session wrote its own sideways test in `crates/lumen-app/tests/picture_above_toolbar.rs`
+and ran it on main's code. It failed: lumen asked for (2272, 1080), and the test expected (2272, 964). It then wrote the
+same fix. It dropped both of its own for the first session's.
+
 ## Tried and failed
 
 - The emulator was ended five times in mid-check. lumen's run log shows the runner's memory guard, min_free_mem_gb, for
@@ -63,6 +78,8 @@ Unit tests:
   check used the Test host instead of the Apollo test host, which needs far less memory.
 - With `-memory 2048`, lumen also went away right after its first start, twice, with no crash record. Started again, it
   stayed. The cause was not looked into.
+- This session's emulator was also ended three times. The runner's log names the memory guard (min_free_mem_gb, 4 GB)
+  for the first and the third. The second looked the same.
 
 ## Not verified
 
@@ -76,7 +93,7 @@ Unit tests:
 
 - Sideways with three-button navigation, the navigation bar stands at the right side of the window and covers the
   rightmost 126 px of the desktop, so the Windows taskbar's clock is hidden. It was so before this fix. Filed as
-  B154.
+  B154 on B153's branch. It reaches the plan when B153 lands.
 
 ## Left in place
 

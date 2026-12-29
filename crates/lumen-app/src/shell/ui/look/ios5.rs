@@ -673,13 +673,20 @@ pub fn glossy(ui: &mut Ui, text: &str, gloss: Gloss) -> Response {
     };
     plate.paint_rounded(ui.painter(), rect, 8.0);
     let galley = fitted(ui.painter(), text, 18.0, rect.width() - 20.0);
-    let (colour, emboss) = if light {
+    let mut painter = ui.painter().clone();
+    let (colour, emboss) = if gloss == Gloss::Blue && !enabled {
+        // The blue is pale now: white words would be lost on it in light mode. They fade less than the blue.
+        let words = super::mac2012::GREYED_WORDS / ui.visuals().disabled_alpha();
+        painter.set_opacity(painter.opacity() * words);
+        let p = palette(ui);
+        (p.text, p.emboss)
+    } else if light {
         let text = if off { OFF_TEXT } else { Color32::BLACK };
         (text, (1.0, white(153)))
     } else {
         (Color32::WHITE, (-1.0, black(102)))
     };
-    embossed(ui.painter(), rect.center(), galley, colour, emboss);
+    embossed(&painter, rect.center(), galley, colour, emboss);
     response
 }
 
@@ -1420,3 +1427,6 @@ pub fn left_panel<R>(
     });
     (beside, out)
 }
+
+#[cfg(test)]
+mod contrast_tests;

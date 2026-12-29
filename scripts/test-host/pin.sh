@@ -59,8 +59,10 @@ while :; do
   sleep 0.5
 done
 
-body="$(jq -nc --arg pin "$pin" --arg name "${device:-lumen-live-check}" --arg id "$pairing_id" \
-  '{pin: $pin, name: $name} + (if $id == "" then {} else {pairing_id: $id} end)')"
-reply="$(call -H 'Content-Type: application/json' -d "$body")"
+# The PIN goes through jq's environment and curl's stdin, so the process list shows neither command with it (it is
+# still on this script's own command line).
+reply="$(TEST_HOST_PIN="$pin" jq -nc --arg name "${device:-lumen-live-check}" --arg id "$pairing_id" \
+  '{pin: env.TEST_HOST_PIN, name: $name} + (if $id == "" then {} else {pairing_id: $id} end)' |
+  call -H 'Content-Type: application/json' --data-binary @-)"
 echo "$reply"
 jq -e '.status == true or .status == "true"' >/dev/null <<<"$reply"
