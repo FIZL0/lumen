@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use winit::dpi::{LogicalSize, PhysicalSize};
+use winit::error::OsError;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::{Fullscreen, Window, WindowAttributes};
 
@@ -23,6 +24,10 @@ const FIRST_SIZE: PhysicalSize<u32> = PhysicalSize::new(1280, 800);
 const SMALLEST: (u32, u32) = (200, 150);
 /// Nor is one larger than this, the widest texture most GPUs draw.
 const LARGEST: u32 = 16384;
+
+/// macOS: whether to open the window in its ordinary size first and make it fullscreen then. winit opens a window
+/// that is fullscreen from the start at the screen's size, and leaving fullscreen would go back to that (B116).
+const FULLSCREEN_ONCE_OPEN: bool = cfg!(target_os = "macos");
 
 /// How the window was left.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -130,12 +135,12 @@ fn largest_screen(event_loop: &ActiveEventLoop) -> Option<(u32, u32)> {
 }
 
 impl LumenApp {
-    /// A desktop window's starting size and fullscreen: as the last run left them.
-    pub(super) fn as_window_was_left(
+    /// Opens a desktop window with the size and fullscreen the last run left.
+    pub(super) fn open_as_left(
         &self,
         event_loop: &ActiveEventLoop,
         attrs: WindowAttributes,
-    ) -> WindowAttributes {
+    ) -> Result<Window, OsError> {
         let state = self
             .window_memory
             .as_ref()
@@ -145,9 +150,15 @@ impl LumenApp {
             Some((width, height)) => attrs.with_inner_size(LogicalSize::new(width, height)),
             None => attrs.with_inner_size(FIRST_SIZE),
         };
-        attrs
-            .with_maximized(state.maximized)
-            .with_fullscreen(state.fullscreen.then_some(Fullscreen::Borderless(None)))
+        let fullscreen = state.fullscreen.then_some(Fullscreen::Borderless(None));
+        let attrs = attrs.with_maximized(state.maximized);
+        if FULLSCREEN_ONCE_OPEN {
+            let window = event_loop.create_window(attrs)?;
+            window.set_fullscreen(fullscreen);
+            Ok(window)
+        } else {
+            event_loop.create_window(attrs.with_fullscreen(fullscreen))
+        }
     }
 
     /// The window has a new size: remember it, for the size a fullscreen window goes back to.

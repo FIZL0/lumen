@@ -26,12 +26,12 @@ impl LumenApp {
         }
         let attrs = window_icon::with_app_identity(Window::default_attributes().with_title("lumen"));
         // A phone's window is the whole screen; only a desktop window gets a starting size and fullscreen.
-        let attrs = if cfg!(any(target_os = "ios", target_os = "android")) {
-            attrs
+        let opened = if cfg!(any(target_os = "ios", target_os = "android")) {
+            event_loop.create_window(attrs)
         } else {
-            self.as_window_was_left(event_loop, attrs)
+            self.open_as_left(event_loop, attrs)
         };
-        let window = match event_loop.create_window(attrs) {
+        let window = match opened {
             Ok(w) => Arc::new(w),
             Err(e) => {
                 eprintln!("lumen: could not open a window: {e}");
