@@ -18,8 +18,9 @@ in the window were not run on any Mac; they stay open in T75a.
 - Looked at each of the 17 pictures in the artifact.
 - Filed B144 for the button fault and added notes to T75a (the everyday tasks, and the panes at scale 1) and to
   R73 (its run is done).
-- Two pictures are in this folder: `macos-window.png` (studio-pc's pane, Add a computer, Forget, dark Stream
-  settings) and `greyed-out-buttons.png` (the fault, enlarged).
+- Three pictures are in this folder: `macos-window.png` (studio-pc's pane, Add a computer, Forget, dark Stream
+  settings), `macos-window-2.png` (Keys, Clipboard, Finding computers, a dark Host's pane, search, the Stream) and
+  `greyed-out-buttons.png` (the fault, enlarged).
 
 ## What was seen
 
@@ -41,6 +42,9 @@ in the window were not run on any Mac; they stay open in T75a.
 - `git push` of the task branch is refused by the runner's git fence. So only main's own workflows could run,
   and a new macOS script for the everyday tasks could not be tried before it landed. None was written.
 
+- docs/checks.md was edited once with `sed -i`, not the edit tool, against the brief. The diff was read and is as
+  intended.
+
 ## Decisions
 
 - GitHub's macOS in place of the MacBook Air: it runs the same window code on a real macOS, at scale 1.
@@ -52,7 +56,8 @@ in the window were not run on any Mac; they stay open in T75a.
 ## Filed
 
 - B144: the greyed-out blue buttons are hard to read in light mode (crates/lumen-app/src/shell/ui/look/mac2012.rs).
-- Note on T75a: the everyday tasks in the window on a Mac, and the panes and sheets now passed at scale 1.
+- Notes on T75a: the everyday tasks in the window on a Mac, against the Test host and the Apollo test host; and the
+  panes and sheets passed at scale 1, in dark mode only a Host's pane and the Stream settings.
 - Note on R73: T188's run is green; whoever takes R73 only confirms it and closes it.
 
 ## Not verified
@@ -60,5 +65,7 @@ in the window were not run on any Mac; they stay open in T75a.
 - The everyday tasks in lumen's window on a Mac: pairing through Add a computer, typing into a Stream, resizing
   during a Stream, and the Test host stopped and started again during a Stream and at the Host list. None ran
   on any Mac. They are in T75a. CI's `cargo test` on macOS covers only the shared code.
+- Dark mode on macOS for Keys, Clipboard, Finding computers and the two sheets: the script pictures them in light only.
+- A Stream from the Test host or the Apollo test host on macOS: this one came from a Fake Host.
 - The MacBook Air itself: its Retina screen, and the real keyboard and trackpad. Those are in T75a.
 - Whether the button fault also shows on Linux and Windows (not checked).
