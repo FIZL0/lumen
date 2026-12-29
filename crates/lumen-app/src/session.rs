@@ -35,6 +35,7 @@ use crate::frame_times::{FrameTimes, InDecoder};
 use crate::held_session::{self, Again, HeldSession};
 use crate::host_stop;
 use crate::hosts::Connected;
+use crate::frozen_host;
 use crate::launch_or_resume::{self, HostApp};
 use crate::remote::is_remote;
 use crate::stats::{StatsCounter, StreamStats};
@@ -233,6 +234,16 @@ impl Session {
         Self::start_with_decoder(runtime, request, sink, Arc::new(lumen_decode::open))
     }
 
+    /// [`Session::start`], for a Stream that ended because the Host stopped answering: when the Host was frozen and
+    /// so lost its Virtual display, the app is launched again for a new one ([`frozen_host`]).
+    pub fn start_after_silence(
+        runtime: &tokio::runtime::Handle,
+        request: StreamRequest,
+        sink: Arc<dyn SessionSink>,
+    ) -> Session {
+        Self::spawn(runtime, request, sink, Arc::new(lumen_decode::open), true)
+    }
+
     /// [`Session::start`], with the decoders `open_decoder` makes.
     pub fn start_with_decoder(
         runtime: &tokio::runtime::Handle,
@@ -240,11 +251,21 @@ impl Session {
         sink: Arc<dyn SessionSink>,
         open_decoder: OpenDecoder,
     ) -> Session {
+        Self::spawn(runtime, request, sink, open_decoder, false)
+    }
+
+    fn spawn(
+        runtime: &tokio::runtime::Handle,
+        request: StreamRequest,
+        sink: Arc<dyn SessionSink>,
+        open_decoder: OpenDecoder,
+        after_silence: bool,
+    ) -> Session {
         let (commands, rx) = mpsc::unbounded_channel();
         let running = RunningApp::default();
         let started = running.clone();
         runtime.spawn(async move {
-            let end = run_with_fallback(request, sink.clone(), rx, started, open_decoder).await;
+            let end = run_with_fallback(request, sink.clone(), rx, started, open_decoder, after_silence).await;
             sink.event(end.unwrap_or_else(|why| SessionEvent::Ended(Err(why))));
         });
         Session { commands, running }
@@ -558,11 +579,13 @@ async fn run_with_fallback(
     mut commands: mpsc::UnboundedReceiver<Command>,
     started: RunningApp,
     open_decoder: OpenDecoder,
+    mut after_silence: bool,
 ) -> Result<SessionEvent, String> {
     let unseen_app = &request.connected.unseen_app;
     let sink = PictureWatch::new(sink, unseen_app.clone());
     loop {
-        let end = run(&request, sink.clone(), &mut commands, &started, &open_decoder).await;
+        let end = run(&request, sink.clone(), &mut commands, &started, &open_decoder, after_silence).await;
+        after_silence = false;
         // A dropped Stream (`Dropped`) is started again, and needs its app.
         if matches!(end, Err(_) | Ok(RunEnd::Over(SessionEvent::Ended(Err(_)))))
             && let Some(id) = unseen_app.take()
@@ -579,6 +602,28 @@ async fn run_with_fallback(
     }
 }
 
+/// The app that runs on the Host. After a silence of the Host ([`Session::start_after_silence`]) that turns out to be a
+/// freeze, the app is ended where that closes nothing, so that none runs and the `/launch` makes a new Virtual display.
+async fn app_to_resume(request: &StreamRequest, after_silence: bool) -> Result<Option<HostApp>, String> {
+    let Connected { client, ip, .. } = &request.connected;
+    if !after_silence {
+        return launch_or_resume::running_app(client).await;
+    }
+    let addr = (*ip, client.https_port()).into();
+    let (running, was_frozen) = launch_or_resume::running_app_after_silence(client, addr).await?;
+    if !was_frozen || !frozen_host::needs_relaunch(request, running.as_ref()) {
+        return Ok(running);
+    }
+    tracing::info!("the Host was frozen and lost its Virtual display; launching the app again for a new one");
+    match client.cancel().await {
+        Ok(true) => Ok(None),
+        refused => {
+            tracing::warn!("the Host did not end the app ({refused:?}); resuming it");
+            Ok(running)
+        }
+    }
+}
+
 /// One run of the Stream, from asking the Host for it until it is taken down.
 async fn run(
     request: &StreamRequest,
@@ -586,6 +631,7 @@ async fn run(
     commands: &mut mpsc::UnboundedReceiver<Command>,
     started: &RunningApp,
     open_decoder: &OpenDecoder,
+    after_silence: bool,
 ) -> Result<RunEnd, String> {
     // The Host may take a while to answer: the person can end the Stream meanwhile, and then nothing starts.
     let client = &request.connected.client;
@@ -597,7 +643,7 @@ async fn run(
             }
             return Ok(RunEnd::Over(SessionEvent::Ended(Ok(()))));
         }
-        app_runs = launch_or_resume::running_app(client) => app_runs?,
+        app_runs = app_to_resume(request, after_silence) => app_runs?,
     };
     let Some((setup, key, key_id, codec, yuv444)) =
         launch(request, app_runs, commands, started).await?

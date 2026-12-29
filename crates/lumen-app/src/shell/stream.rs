@@ -40,8 +40,9 @@ impl LumenApp {
     }
 
     /// Starts (or starts again) the Stream of `s` at `base` (the size from the resolution setting and the
-    /// window), turned for Portrait mode or the device's rotation.
-    pub(super) fn launch_stream(&mut self, s: &mut Streaming, base: (u32, u32)) {
+    /// window), turned for Portrait mode or the device's rotation. `after_silence`: the Stream ended because the Host
+    /// stopped answering, so it may have lost its Virtual display.
+    fn launch_stream(&mut self, s: &mut Streaming, base: (u32, u32), after_silence: bool) {
         self.generation += 1;
         let settings = &self.config.settings;
         let screen_millihertz = self.screen_millihertz();
@@ -85,7 +86,8 @@ impl LumenApp {
             proxy: self.proxy.clone(),
             slot: self.slot.clone(),
         });
-        s.session = Some(Session::start(self.runtime.handle(), request, sink));
+        let start = if after_silence { Session::start_after_silence } else { Session::start };
+        s.session = Some(start(self.runtime.handle(), request, sink));
         s.generation = self.generation;
         s.size = size;
         s.started = false;
@@ -133,7 +135,7 @@ impl LumenApp {
                     unreachable!()
                 };
                 s.restart_at = None;
-                self.launch_stream(&mut s, base);
+                self.launch_stream(&mut s, base, false);
                 self.screen = Screen::Stream(s);
             }
         }
@@ -218,7 +220,7 @@ impl LumenApp {
         let Screen::Stream(mut s) = std::mem::replace(&mut self.screen, Screen::Hosts) else {
             unreachable!()
         };
-        self.launch_stream(&mut s, size);
+        self.launch_stream(&mut s, size, false);
         self.screen = Screen::Stream(s);
         self.redraw();
     }
@@ -306,7 +308,7 @@ impl LumenApp {
         });
         self.resize = ResizeTracker::new(self.config.settings.resolution, Limits::default());
         let size = self.resize.initial(self.window_size());
-        self.launch_stream(&mut s, size);
+        self.launch_stream(&mut s, size, false);
         self.screen = Screen::Stream(s);
     }
 
@@ -475,6 +477,9 @@ impl LumenApp {
                     }
                 };
                 let busy_drop = size.is_none();
+                // Whatever size it starts again at: a resize may have come while the Host was silent.
+                let host_silent = matches!(ended, SessionEvent::Dropped { stalled }
+                    if !crate::session::dropped_while_busy(stalled));
                 let window = self.window_size();
                 let size = size.unwrap_or_else(|| {
                     self.resize
@@ -485,7 +490,7 @@ impl LumenApp {
                 else {
                     unreachable!()
                 };
-                self.launch_stream(&mut s, size);
+                self.launch_stream(&mut s, size, host_silent);
                 if busy_drop {
                     let stalled = match ended {
                         SessionEvent::Dropped { stalled } => stalled,

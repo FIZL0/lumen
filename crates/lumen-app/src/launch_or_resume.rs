@@ -2,11 +2,13 @@
 //! `/resume` while none does, so lumen asks for a fresh serverinfo first. The answer from connect time does not
 //! do: a Stream set up again after a drop finds the app it started itself still running.
 
+use std::net::SocketAddr;
 use std::time::Duration;
 
 use lumen_proto::http::{App, HostClient, HostError, LaunchReply, LaunchRequest, ServerInfo};
 use tokio::time::{Instant, sleep};
 
+use crate::frozen_host;
 use crate::host_stop::BACK_WITHIN;
 
 /// Time between a failed serverinfo request and the next one.
@@ -38,10 +40,36 @@ impl From<&App> for HostApp {
 /// Asks the Host which app runs, if any. A Host that does not answer (frozen, or its network is away) is asked
 /// again for [`BACK_WITHIN`]; one that refuses the question is not.
 pub async fn running_app(client: &HostClient) -> Result<Option<HostApp>, String> {
+    ask_running_app(client, None).await.map(|(app, _)| app)
+}
+
+/// [`running_app`], for a Stream started again after the Host at `addr` (its HTTPS port) stopped answering. Also says
+/// whether the Host was frozen while it was asked ([`frozen_host`]).
+pub async fn running_app_after_silence(
+    client: &HostClient,
+    addr: SocketAddr,
+) -> Result<(Option<HostApp>, bool), String> {
+    ask_running_app(client, Some(addr)).await
+}
+
+/// `watched`: where to look whether the Host is frozen.
+async fn ask_running_app(
+    client: &HostClient,
+    watched: Option<SocketAddr>,
+) -> Result<(Option<HostApp>, bool), String> {
     let since = Instant::now();
+    let mut was_frozen = false;
     loop {
-        let error = match client.server_info().await {
-            Ok(info) => return Ok(HostApp::running(&info)),
+        let answer = match watched {
+            Some(addr) => {
+                let (answer, frozen) = frozen_host::watch(addr, client.server_info()).await;
+                was_frozen |= frozen;
+                answer
+            }
+            None => client.server_info().await,
+        };
+        let error = match answer {
+            Ok(info) => return Ok((HostApp::running(&info), was_frozen)),
             Err(e) => e,
         };
         let refused = matches!(
