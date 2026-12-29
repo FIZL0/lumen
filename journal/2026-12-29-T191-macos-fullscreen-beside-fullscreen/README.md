@@ -1,6 +1,6 @@
 # T191: a lumen left fullscreen, started while another app is fullscreen (macOS)
 
-Outcome so far: a check and a fix are written, neither has run on macOS yet; whether macOS really refuses fullscreen there is still not seen.
+Outcome so far: a check and a fix are written and on main (a38f8eb6), neither has run on macOS yet; whether macOS really refuses fullscreen there is still not seen.
 
 ## Cause
 
@@ -20,7 +20,9 @@ The fix went in together with the check, without first seeing it fail. Only the 
 
 ## Tried
 
-- The MacBook Air did not answer (`ssh mba`: connection timed out).
+- The MacBook Air did not answer (`ssh mba`: connection timed out), again.
+- The check on main, run https://github.com/FIZL0/lumen/actions/runs/52503458960, started twice on 2026-12-29 (attempts 1 and 2). Both times the macOS job was cancelled after 15 minutes without starting: "The job was not acquired by Runner of type hosted even after multiple attempts" (GitHub was short of macOS arm64 machines). So these red runs say nothing about lumen. The Windows job of the same run passed.
+- Attempt 3 of the same run was queued before this session stopped. Its result is not known.
 
 ## Checked here
 
@@ -29,6 +31,12 @@ The fix went in together with the check, without first seeing it fail. Only the 
 
 ## Not verified
 
-- Everything on macOS. The check runs after landing: `gh workflow run ci.yml -R FIZL0/lumen --ref main -f window_remembered_only=true`.
+- Everything on macOS. The check runs on main: `gh workflow run ci.yml -R FIZL0/lumen --ref main -f window_remembered_only=true`. No macOS result yet.
 - A person who leaves fullscreen with the green button in the first 3 s is taken for a refusal and put back in fullscreen (found by the spec review, open). The first run's log shows how soon macOS reports a refusal: shorten `SETTLES` to just above that, or settle on the window's entry into fullscreen.
 - More than one screen.
+
+## Next
+
+- Read attempt 3's macOS job log and its artifact `window-remembered-macos-latest`.
+- If attempt 3 got no macOS machine either, run `gh run rerun 52503458960 -R FIZL0/lumen --failed`, or start a new run.
+- If it ran: look for `windowDidFailToEnterFullScreen` in run 6's lines, and how soon after the request it comes. Then settle the open point about `SETTLES` (under Not verified), or remove the retry if macOS never refuses.
