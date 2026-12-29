@@ -730,8 +730,9 @@ index in that list is the id (`APO nvhttp.cpp` ~919-924, parse `ART NvHTTP.java`
 
 ### 9.7 Foundation-Sunshine display list
 
-* Only Foundation-Sunshine lets the Client pick the Host display per Stream. HTTPS `GET /displays` (paired) returns JSON `{status_code, status_message, displays:[{display_name, friendly_name, device_id, is_primary, is_virtual}]}`.
-* `/launch` and `/resume` take `useVdd=0&display_name=<id>` to choose one; the id is `device_id`, or `display_name` when `device_id` is empty (`ref/voidlink` `FoundationSunUtils.swift`, `HostSettingsSwiftUI.swift` `fetchDisplays`).
+* Only Foundation-Sunshine lets the Client pick the Host display per Stream. HTTPS `GET /displays` (paired) returns JSON `{status_code, status_message, displays:[{display_name, friendly_name, device_id, is_primary, is_virtual}]}`. Foundation-Sunshine v2026.1202 sends no `is_virtual`; its `vdd.state` says whether its virtual display driver is there (`driver_missing` when not, T79).
+* `/launch` and `/resume` take `useVdd=0&display_name=<id>` to choose one; the id is `device_id`, or `display_name` when `device_id` is empty (`ref/voidlink` `FoundationSunUtils.swift`, `HostSettingsSwiftUI.swift` `fetchDisplays`). Checked on 2026-12-28 (T79): Foundation-Sunshine honours `display_name` on `/resume`, so a Stream moves to another display without a `/cancel` first (its log: "Launch session will use specified display").
+* A display that is being streamed can be left out of `/displays`: Foundation-Sunshine tries to duplicate each display, and the streamed one fails. During a Stream the list can then hold only the other display (T79, bug B132).
 * Apollo and Sunshine answer `/displays` with an HTTP error, and Apollo's `/launch` has no display field. Not checked against Foundation-Sunshine's own source.
 
 ## 10. Host differences summary

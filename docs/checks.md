@@ -178,8 +178,10 @@ covered**. Each line left here says why the rig could not finish it, or names th
 ## A Host with two or more Host displays
 
 - Switch Host displays during a Stream with the next_display Key combo, from a Foundation-Sunshine Host (F25).
-  Waits on T79, which has no T46 VM to reuse (that VM was removed from the T490 on 2026-12-28), so it makes its own Windows VM on the T490: Foundation-Sunshine ships for Windows only, and the Docker
-  Test host cannot offer its display list. T79 gives its VM two displays and installs Foundation-Sunshine.
+  Agents run it now with `scripts/apollo-host/foundation.sh check` (T79, 2026-12-28), on the Foundation test host on
+  the T490 (docs/test-host.md, "Foundation test host on the T490"). No person needs to run it by hand. The display
+  list passes: it lists two displays, neither virtual. The Key combo step fails: the picture stays on display 1. That
+  is bug B132; this item passes once B132 is fixed.
 
 ## A Host on the same LAN that sleeps with Wake-on-LAN on
 
@@ -228,7 +230,7 @@ left off where an agent can run the check once its tool is back.
 6. This desktop at the keyboard: in a Stream, input grab keeps Super and Alt+Tab on this desktop's own Hyprland. The rest of the group, the mouse and X11 (Xwayland and a standalone Xvfb) included, runs headless now (`scripts/desktop-check.sh`, T75, T81, T83), and Hyprland runs with `scripts/hyprland-check.sh` (T164), so nothing is left by hand for it but the running session with a real keyboard, which no script types into.
 7. This desktop's speakers: a Stream's sound plays and keeps playing after the desktop was busy; the test tone; is a 0.5 % speed change on music heard? (Ears group).
 8. Wake a sleeping Host on the same LAN with the Wake button in the Host list (Wake-on-LAN group): on a phone, its row's button; on a computer, the Wake button in the toolbar or the Host's pane.
-9. A Host with two or more displays: switch displays with the next display Key combo (two Host displays group).
+9. ~~A Host with two or more displays: switch displays with the next display Key combo (two Host displays group).~~ T79 (2026-12-28) moves it to agents: `scripts/apollo-host/foundation.sh check` runs it on the Foundation test host, and the display list passes. The Key combo step fails until B132 is fixed.
 10. ~~A Host that offers 4:4:4: the Stream shows sharp coloured text in the right colours (4:4:4 group).~~ T74 runs it with the Test host (`scripts/test-host/yuv444-live.sh`), so it is no longer on this list.
 
 T60 (2026-12-15) cut the list back to these ten: F22's Tailscale check went into the iPhone and Android phone
@@ -251,7 +253,7 @@ stays edge to edge and F57 hides the indicator), so the home indicator line cove
 T74 (2026-12-17) takes 4:4:4 off this list: agents run it now with the Test host (`scripts/test-host/yuv444-live.sh`),
 so item 10 is struck out. Android phone items 1 to 3 now wait on the `android` shared tool: a person plugs in a phone
 once (docs/mobile.md, "The Android phone as a shared tool"), and agents run them after that (T74a). Item 9 (two
-displays) waits on T79, because Foundation-Sunshine ships for Windows only.
+displays) waited on T79, because Foundation-Sunshine ships for Windows only. T79 (2026-12-28) made the Foundation test host, and item 9 now runs with it (see the two displays group above).
 
 T91 (2026-12-21) cut the runner's list from 24 entries (28 checks) to nine, under its limit of ten. The nine that stay: B7 speakers; F50 Wake a sleeping computer (now also: the row turns online without Look again, and the same after a restart during a Stream, from B45); F56 touch feel on the iPhone (now also F64d's slides and F64b's flick); B26 Wi-Fi to mobile data; T56's iPhone sound and home indicator swipe; F62 on Windows (rate, F64a's Animation effects off, and B33's decoder name); B39 iPad; and B44 Paste as typing on the person's own Linux computer (R55 was the same check). The iPhone 15 Pro ran F64a, F64b, F64c, F64e, B38b and F62's iPhone part that day (see **Already covered**). The Apollo checks went to T58, the Mac ones to T75a, the Android ones to T74a, B37 and F64c's PIN skeleton to T78, and B40's Xcode build to T69, which passed it on to T75a because the Mac was off. Dropped: B38a (it only measured; T94 reads the numbers on the phone), and R55 (a duplicate of B44).
 

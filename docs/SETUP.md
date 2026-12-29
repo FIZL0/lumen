@@ -40,3 +40,28 @@ What happens without it: the release still works, and AltStore users can add lum
 just leaves lumen out.
 
 How to undo: remove `lumen` from `REPOS` in `~/repos/apps/build.sh`, then commit and push.
+
+## The T490: Foundation test host (T79)
+
+What changes on the T490:
+
+- Docker is started if it is stopped (it is not enabled at boot), and the image `dockurr/windows`, pinned by digest,
+  is pulled. `down` leaves Docker running.
+- While the VM runs, the container `lumen-foundation-host` runs on the T490. It publishes its ports on the T490's LAN
+  address: TCP 27984, 27989, 28010 and 2222, and UDP 27998-28010. The firewall is not changed.
+- `~/.local/share/lumen-foundation-host/` (mode 700) holds the VM's disk (about 11 GB) and its `oem/` folder. The
+  installer of Foundation-Sunshine is downloaded into `oem/` and checked by its sha256.
+- A transient systemd unit, `lumen-foundation-awake`, holds a sleep inhibitor while the VM runs, until `down`.
+
+On this desktop, the state folder of the same name holds the desktop's ssh key for the VM and `host.env`. The VM
+itself is not on this desktop.
+
+Why: the next display Key combo needs a Host that lists its displays, and only Foundation-Sunshine does that. It ships
+for Windows only, so it needs a Windows VM. The T490 is the test bench, and the Docker test host cannot offer the
+display list.
+
+What happens without it: the next display Key combo has no live check. Item 9 of the runner's list stays with a
+person, and bug B132 would be found by hand.
+
+How to undo: `scripts/apollo-host/foundation.sh down --purge` stops the VM and deletes it, its image and the state here
+and on the T490. If Docker was stopped before, stop it again with `sudo systemctl stop docker` on the T490.
