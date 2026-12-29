@@ -35,6 +35,8 @@
 - `cargo test --locked --workspace` at 0.6.1: 1110 passed, 0 failed, 16 ignored.
 - `scripts/release.sh --dry-run 0.6.1`: built the IPA; altstore-source.json names 0.6.1; the IPA's Info.plist
   says 0.6.1, build 18, io.github.fizl0.lumen.
+- CI (`ci.yml`) run 52482600086 on main 2f2b42bc, the same code without the version bump: passed. That is the tests on
+  Windows and macOS, the app run on Windows and the macOS .dmg.
 
 ## Not verified
 
