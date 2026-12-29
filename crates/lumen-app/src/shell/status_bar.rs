@@ -1,9 +1,9 @@
 //! Android's status bar: hidden while a Stream is up on a phone held sideways, shown everywhere else.
 //!
 //! lumen's window runs edge to edge, so the status bar lies over it. Sideways, the picture at its fit reaches the top
-//! edge, and the bar would cover the top of the Host's desktop (its title bars or menu bar). Upright, the picture
-//! stays clear of the bar, which then shows as on the Host list. A swipe down from the top edge brings a hidden bar
-//! back for a moment. iOS hides its status bar sideways by itself; on other platforms this does nothing.
+//! edge, and the bar would cover the top of the Host's desktop (its title bars or menu bar). Upright, a
+//! wide desktop at its fit stays clear of the bar, which then shows as on the Host list (a desktop as tall as the
+//! screen may still reach under it: R72). A swipe down from the top edge brings a hidden bar back for a moment. iOS hides its status bar sideways by itself; on other platforms this does nothing.
 
 /// What lumen last asked of the status bar, so the system is only told when that changes.
 #[derive(Debug, Default)]
