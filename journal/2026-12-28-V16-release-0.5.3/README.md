@@ -9,7 +9,8 @@
 - The fix in shared code, so it reaches the iPhone and iPad app too:
   - B132: the next display Key combo switches between a Foundation-Sunshine Host's two displays. Checked live from
     Linux, on the Foundation test host only.
-- Desktop only, so the iPhone and iPad IPA does not change:
+- For the desktop. Some of it is in shared code that the iPhone and iPad app compiles too: B131's retry has no
+  platform condition, and since B130 a text copied here after focus left is kept over a late Host text on every system:
   - F78: the desktop's 2012 Mac look. A source list with the Hosts and settings, and the chosen Host's Connect
     beside it. No app launching there.
   - B127: on Linux Wayland, Host text copied without a Key combo is put here on return, not overwritten.
