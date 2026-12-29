@@ -41,6 +41,7 @@ pub mod grab;
 pub mod hardware_keys;
 pub mod held_session;
 pub mod host_combos;
+pub mod host_displays;
 pub mod host_stop;
 pub mod hosts;
 pub mod keymap;

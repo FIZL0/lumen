@@ -100,7 +100,7 @@ pub use ui::{connecting, transition};
 #[doc(hidden)]
 pub mod phone_shots;
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
@@ -117,6 +117,7 @@ use crate::background::Background;
 use crate::clipboard::ClipboardSync;
 use crate::config::{AppConfig, ConfigStore, SavedHost};
 use crate::grab::{GrabBackend, SystemKeyGrab};
+use crate::host_displays::HostDisplays;
 use crate::hosts::{self, Connected, HostRow};
 use crate::keymap::HostKeyboard;
 use crate::launch_or_resume::HostApp;
@@ -198,8 +199,10 @@ struct Streaming {
     restarts: StreamRestarts,
     /// Portrait mode for this Stream (the setting at the start, then its Key combo).
     portrait: PortraitChoice,
-    /// The Host display picked with the next display Key combo; `None` leaves it to the Host.
-    display: Option<String>,
+    /// The Host's displays, and the one picked with the next display Key combo.
+    displays: HostDisplays,
+    /// The Host's display list from before the Stream started, once it came.
+    displays_before: Arc<OnceLock<Vec<HostDisplay>>>,
     stats: Option<StreamStats>,
     /// How much the stats overlay shows; its Key combo steps it.
     stats_level: StatsLevel,

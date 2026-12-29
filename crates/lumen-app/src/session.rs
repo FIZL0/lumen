@@ -14,7 +14,6 @@ use lumen_crypto::AesKey;
 use lumen_decode::{Acceleration, Codec, CpuFrame, DecodeError, DecoderConfig, VideoDecoder};
 use lumen_proto::audio::{AudioDepacketizer, AudioEvent, AudioKey};
 use lumen_proto::control::{ControlConfig, ControlEvent, ControlStream, TerminationReason};
-use lumen_proto::displays::HostDisplay;
 use lumen_proto::http::{App, HostClient, HostError, HostKind, LaunchRequest};
 use lumen_proto::input::InputPacket;
 use lumen_proto::media_socket::unless_refused;
@@ -370,30 +369,6 @@ async fn udp_to(addr: SocketAddr) -> std::io::Result<UdpSocket> {
     let socket = UdpSocket::bind(bind).await?;
     socket.connect(addr).await?;
     Ok(socket)
-}
-
-/// The Host display the next display Key combo switches to: the one after `current` in the Host's list
-/// (wrapping), or after the primary display when the Stream has not picked one yet (the Host streams its
-/// primary by default). Foundation-Sunshine leaves the display it streams out of the list, so a list without
-/// the current display still holds the other one. `None` when there is nothing to switch to.
-pub fn next_display<'a>(
-    displays: &'a [HostDisplay],
-    current: Option<&str>,
-) -> Option<&'a HostDisplay> {
-    let at = match current {
-        Some(id) => displays.iter().position(|d| d.id == id),
-        None => match displays.iter().position(|d| d.primary) {
-            // Several displays and none marked primary: take the first as the one the Host streams.
-            None if displays.len() > 1 => Some(0),
-            at => at,
-        },
-    };
-    match at {
-        Some(_) if displays.len() < 2 => None,
-        Some(i) => displays.get((i + 1) % displays.len()),
-        // The current display is not listed (it is being streamed, or it is gone): start at the top.
-        None => displays.first(),
-    }
 }
 
 /// The Host answered `/displays` but with no display list (Apollo and Sunshine answer an error status or a

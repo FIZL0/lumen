@@ -1,8 +1,9 @@
 //! The next display Key combo: the display after the current one in a synthetic Host display list (a
 //! Foundation-Sunshine `/displays` reply), and the launch request that asks the Host for it.
 
+use lumen_app::host_displays::HostDisplays;
 use lumen_app::hosts::Connected;
-use lumen_app::session::{StreamRequest, launch_request, next_display};
+use lumen_app::session::{StreamRequest, launch_request};
 use lumen_crypto::AesKey;
 use lumen_proto::displays::{HostDisplay, parse_displays};
 use lumen_proto::http::App;
@@ -19,63 +20,136 @@ fn ids(displays: &[HostDisplay]) -> Vec<&str> {
     displays.iter().map(|d| d.id.as_str()).collect()
 }
 
+/// `displays` as Foundation-Sunshine lists them while it streams the display `streamed`.
+fn without(displays: &[HostDisplay], streamed: &str) -> Vec<HostDisplay> {
+    displays.iter().filter(|d| d.id != streamed).cloned().collect()
+}
+
+fn next_id(displays: &mut HostDisplays, listed: &[HostDisplay]) -> Option<String> {
+    displays.next(listed).map(|d| d.id)
+}
+
+/// The displays shown over `presses` of the Key combo, from `streamed` on, on a Host that leaves the streamed one out.
+fn round(displays: &mut HostDisplays, all: &[HostDisplay], streamed: &str, presses: usize) -> Vec<String> {
+    let mut shown = vec![streamed.to_string()];
+    for _ in 0..presses {
+        let listed = without(all, shown.last().unwrap());
+        shown.push(next_id(displays, &listed).unwrap());
+    }
+    shown
+}
+
 #[test]
 fn cycles_through_the_physical_displays() {
-    let displays = parse_displays(DISPLAYS).unwrap();
-    assert_eq!(ids(&displays), ["{left}", "{middle}", "{right}"]);
+    let all = parse_displays(DISPLAYS).unwrap();
+    assert_eq!(ids(&all), ["{left}", "{middle}", "{right}"]);
+    let mut displays = HostDisplays::default();
+    assert_eq!(displays.current(), None);
     // No display picked yet: the Host streams its primary, so the next is the one after it.
-    assert_eq!(next_display(&displays, None).unwrap().id, "{right}");
-    assert_eq!(
-        next_display(&displays, Some("{right}")).unwrap().id,
-        "{left}"
-    );
-    assert_eq!(
-        next_display(&displays, Some("{left}")).unwrap().id,
-        "{middle}"
-    );
-    // A picked display that is gone: start at the top.
-    assert_eq!(
-        next_display(&displays, Some("{unplugged}")).unwrap().id,
-        "{left}"
-    );
+    for next in ["{right}", "{left}", "{middle}"] {
+        assert_eq!(next_id(&mut displays, &all).unwrap(), next);
+        assert_eq!(displays.current(), Some(next));
+    }
 }
 
 #[test]
 fn nothing_to_switch_to_with_one_display_or_none() {
     let one = &parse_displays(DISPLAYS).unwrap()[1..2];
-    assert!(next_display(one, None).is_none());
-    assert!(next_display(one, Some("{middle}")).is_none());
-    assert!(next_display(&[], None).is_none());
-    assert!(next_display(&[], Some("{middle}")).is_none());
+    for before in [&[][..], one] {
+        // Listed or not while it is streamed.
+        for listed in [&[][..], one] {
+            let mut displays = HostDisplays::default();
+            displays.listed_before_stream(before);
+            assert_eq!(displays.next(listed), None);
+            assert_eq!(displays.current(), None);
+        }
+    }
 }
 
-/// Foundation-Sunshine leaves the display it streams out of its list: with two displays, the listed one is the
-/// other one.
+/// Foundation-Sunshine leaves the display it streams out of its list. With two displays, the listed one is the
+/// other one, also when the Host gave no list before the Stream.
 #[test]
 fn switches_between_two_displays_when_the_streamed_one_is_not_listed() {
-    let displays = parse_displays(DISPLAYS).unwrap();
-    let (left, primary) = (&displays[..1], &displays[1..2]);
-    // Nothing picked yet: the Host streams its primary, which is the one missing.
-    assert_eq!(next_display(left, None).unwrap().id, "{left}");
-    assert_eq!(next_display(primary, Some("{left}")).unwrap().id, "{middle}");
-    assert_eq!(next_display(left, Some("{middle}")).unwrap().id, "{left}");
+    let all = &parse_displays(DISPLAYS).unwrap()[..2];
+    for before in [&[][..], all] {
+        let mut displays = HostDisplays::default();
+        displays.listed_before_stream(before);
+        let shown = round(&mut displays, all, "{middle}", 3);
+        assert_eq!(shown, ["{middle}", "{left}", "{middle}", "{left}"]);
+    }
+}
+
+/// The same with three displays: every one comes round in the Host's order, whichever one the Host starts with
+/// (its primary, or the one it is set to stream).
+#[test]
+fn goes_round_three_displays_when_the_streamed_one_is_not_listed() {
+    let all = parse_displays(DISPLAYS).unwrap();
+    for (start, shown) in [
+        ("{left}", ["{left}", "{middle}", "{right}", "{left}", "{middle}"]),
+        ("{middle}", ["{middle}", "{right}", "{left}", "{middle}", "{right}"]),
+        ("{right}", ["{right}", "{left}", "{middle}", "{right}", "{left}"]),
+    ] {
+        let mut displays = HostDisplays::default();
+        displays.listed_before_stream(&all);
+        assert_eq!(round(&mut displays, &all, start, 4), shown);
+    }
+}
+
+/// Without a list from before the Stream, the place of the hidden display is learned from the later lists.
+#[test]
+fn reaches_all_three_displays_without_a_list_from_before_the_stream() {
+    let all = parse_displays(DISPLAYS).unwrap();
+    for start in ["{left}", "{middle}", "{right}"] {
+        let mut shown = round(&mut HostDisplays::default(), &all, start, 5)[3..].to_vec();
+        shown.sort();
+        assert_eq!(shown, ["{left}", "{middle}", "{right}"], "from {start}");
+    }
+}
+
+#[test]
+fn skips_a_display_that_is_gone_and_adds_a_new_one() {
+    let all = parse_displays(DISPLAYS).unwrap();
+    let mut displays = HostDisplays::default();
+    displays.listed_before_stream(&all[..2]);
+    // Right was plugged in since.
+    assert_eq!(round(&mut displays, &all, "{middle}", 2), ["{middle}", "{right}", "{left}"]);
+    // Middle was unplugged.
+    let two = without(&all, "{middle}");
+    assert_eq!(round(&mut displays, &two, "{left}", 2), ["{left}", "{right}", "{left}"]);
+    // And is back.
+    assert_eq!(round(&mut displays, &all, "{left}", 2), ["{left}", "{middle}", "{right}"]);
+}
+
+/// Foundation-Sunshine repeats its answer for 3 s, so quick presses get the list from before the switch.
+#[test]
+fn a_repeated_answer_still_leads_on() {
+    let all = parse_displays(DISPLAYS).unwrap();
+    for (all, then) in [(&all[..2], ["{left}", "{middle}"]), (&all[..], ["{right}", "{left}"])] {
+        let mut displays = HostDisplays::default();
+        displays.listed_before_stream(all);
+        let listed = without(all, "{left}");
+        assert_eq!(next_id(&mut displays, &listed).unwrap(), "{middle}");
+        for next in then {
+            assert_eq!(next_id(&mut displays, &listed).unwrap(), next);
+        }
+    }
+}
+
+#[test]
+fn a_late_list_from_before_the_stream_changes_no_pick() {
+    let all = parse_displays(DISPLAYS).unwrap();
+    let mut displays = HostDisplays::default();
+    assert_eq!(next_id(&mut displays, &all[..1]).unwrap(), "{left}");
+    displays.listed_before_stream(&all[1..]);
+    assert_eq!(displays.current(), Some("{left}"));
+    assert_eq!(next_id(&mut displays, &all).unwrap(), "{middle}");
 }
 
 #[test]
 fn no_primary_flag_starts_after_the_first() {
-    let displays = vec![
-        HostDisplay {
-            id: "a".into(),
-            name: "A".into(),
-            primary: false,
-        },
-        HostDisplay {
-            id: "b".into(),
-            name: "B".into(),
-            primary: false,
-        },
-    ];
-    assert_eq!(next_display(&displays, None).unwrap().id, "b");
+    let mut all = parse_displays(DISPLAYS).unwrap();
+    all.iter_mut().for_each(|d| d.primary = false);
+    assert_eq!(next_id(&mut HostDisplays::default(), &all).unwrap(), "{middle}");
 }
 
 #[test]
@@ -119,8 +193,7 @@ fn launch_request_asks_for_the_next_display() {
     assert_eq!(launch_request(&request, key(), 3).display_name, None);
 
     let displays = parse_displays(DISPLAYS).unwrap();
-    let next = next_display(&displays, request.display.as_deref()).unwrap();
-    request.display = Some(next.id.clone());
+    request.display = next_id(&mut HostDisplays::default(), &displays);
     let launch = launch_request(&request, key(), 3);
     assert_eq!(launch.display_name.as_deref(), Some("{right}"));
     assert_eq!(
