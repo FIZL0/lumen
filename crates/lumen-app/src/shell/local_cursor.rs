@@ -74,9 +74,9 @@ impl LocalCursor {
     }
 
     /// Whether to show (`true`) or hide the cursor now; `None` when the window has it so already. `picture` is where
-    /// the picture of a live Stream is in the window, `None` when there is none.
-    pub fn follow(&mut self, grabbed: bool, picture: Option<&Placement>) -> Option<bool> {
-        let hidden = grabbed || picture.is_some_and(|p| self.over_picture(p));
+    /// the picture of a live Stream is in the window, `None` when there is none. A `locked` pointer never shows.
+    pub fn follow(&mut self, locked: bool, picture: Option<&Placement>) -> Option<bool> {
+        let hidden = locked || picture.is_some_and(|p| self.over_picture(p));
         let visible = !hidden;
         (self.asked.replace(visible) != Some(visible)).then_some(visible)
     }
@@ -126,7 +126,7 @@ impl LumenApp {
             }
             _ => None,
         };
-        if let Some(visible) = self.local_cursor.follow(self.grabbed, picture.as_ref()) {
+        if let Some(visible) = self.local_cursor.follow(self.grab_mouse.locked(), picture.as_ref()) {
             w.window.set_cursor_visible(visible);
         }
     }

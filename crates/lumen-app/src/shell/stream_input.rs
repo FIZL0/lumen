@@ -2,14 +2,12 @@
 
 use std::time::Instant;
 
-use lumen_proto::input as proto_input;
 use winit::event::{ElementState, WindowEvent};
 use winit::keyboard::{ModifiersState, PhysicalKey};
 
 use super::keys::{self, MappedKey};
 use super::{LumenApp, Screen, Window_, stream_focus, touch};
 use crate::host_combos;
-use crate::portrait;
 use crate::server_commands;
 
 /// Touch moves the Host's pointer like a trackpad only on phones; a desktop touchscreen is left alone.
@@ -210,9 +208,6 @@ impl LumenApp {
                 false
             }
             WindowEvent::CursorMoved { position, .. } => {
-                if self.grabbed {
-                    return true;
-                }
                 let Screen::Stream(s) = &self.screen else {
                     return false;
                 };
@@ -222,25 +217,9 @@ impl LumenApp {
                 let Some(gpu) = self.win.as_ref().map(|w| &w.gpu) else {
                     return true;
                 };
-                if let Some(p) = gpu.presenter.placement(gpu.size()) {
-                    let x = (position.x - f64::from(p.x)).clamp(0.0, f64::from(p.width.max(1) - 1));
-                    let y =
-                        (position.y - f64::from(p.y)).clamp(0.0, f64::from(p.height.max(1) - 1));
-                    // A turned picture (Portrait mode on a Host that cannot turn its display): the point
-                    // in the Stream's own axes.
-                    let ((x, y), (w, h)) = portrait::unrotate(
-                        (x, y),
-                        (f64::from(p.width), f64::from(p.height)),
-                        p.rotation,
-                    );
-                    let clamp16 = |v: f64| v.clamp(0.0, f64::from(i16::MAX)) as i16;
-                    self.send([proto_input::mouse_position_packet(
-                        clamp16(x),
-                        clamp16(y),
-                        clamp16(w),
-                        clamp16(h),
-                    )]);
-                }
+                let picture = gpu.presenter.placement(gpu.size());
+                let at = (position.x, position.y);
+                self.send(picture.and_then(|p| self.grab_mouse.moved_to(at, &p)));
                 true
             }
             WindowEvent::MouseInput { state, button, .. } => {

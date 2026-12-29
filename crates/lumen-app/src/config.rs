@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::frame_rate::FrameRateChoice;
 use crate::host_combos::HostCombo;
-use crate::more_settings::{GrabChoice, PrefixChoice, ScalingChoice, TouchChoice};
+use crate::more_settings::{GrabChoice, MouseChoice, PrefixChoice, ScalingChoice, TouchChoice};
 use crate::portrait::PortraitChoice;
 use crate::resolution::ResolutionChoice;
 
@@ -101,6 +101,8 @@ pub struct Settings {
     pub app_hosts: BTreeMap<String, String>,
     /// When Input grab turns on by itself: Off, Fullscreen or Always.
     pub input_grab: GrabChoice,
+    /// The mouse while Input grab is on: Absolute or Relative.
+    pub grab_mouse: MouseChoice,
     /// What a touch screen does in a Stream.
     pub touch: TouchChoice,
     /// The Key combo prefix; `None` takes `input.toml`'s (Ctrl+Alt+Shift unless changed there).
@@ -149,6 +151,7 @@ impl Default for Settings {
             virtual_display_hosts: BTreeMap::new(),
             app_hosts: BTreeMap::new(),
             input_grab: GrabChoice::default(),
+            grab_mouse: MouseChoice::default(),
             touch: TouchChoice::default(),
             combo_prefix: None,
             host_combos: Vec::new(),

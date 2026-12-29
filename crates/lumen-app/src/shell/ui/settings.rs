@@ -5,7 +5,7 @@
 
 use crate::config::{ChromaChoice, CodecChoice, Settings};
 use crate::frame_rate::FrameRateChoice;
-use crate::more_settings::{GrabChoice, PrefixChoice, ScalingChoice, TouchChoice};
+use crate::more_settings::{GrabChoice, MouseChoice, PrefixChoice, ScalingChoice, TouchChoice};
 use crate::portrait::PortraitChoice;
 use crate::resolution::ResolutionChoice;
 use crate::shell::phone_layout;
@@ -35,6 +35,9 @@ const CHROMAS: [ChromaChoice; 2] = [ChromaChoice::Auto, ChromaChoice::Yuv420];
 const FIRST_BITRATE: u32 = 20_000;
 const CHROMA_NOTE: &str =
     "4:4:4 keeps coloured text sharp when the Host and this device can; 4:2:0 needs less bitrate.";
+const GRAB_MOUSE: &str = "Mouse when grabbed";
+const GRAB_MOUSE_NOTE: &str =
+    "Absolute: the pointer can leave the window. Relative: it is locked in, and moves at the computer's own speed.";
 const CLIPBOARD_NOTE: &str =
     "Clipboard sync keeps copied text the same here and on an Apollo Host; Sunshine has no clipboard.";
 
@@ -395,6 +398,8 @@ fn groups(ui: &mut egui::Ui, s: &mut Settings) {
         if !phone_layout() {
             let all = GrabChoice::ALL.map(|c| (c, c.label()));
             segments_row(g, "Input grab", &mut s.input_grab, &all);
+            let all = MouseChoice::ALL.map(|c| (c, c.label()));
+            segments_row(g, GRAB_MOUSE, &mut s.grab_mouse, &all);
         }
         list_row(g, ChoiceList::KeyComboPrefix, s);
         let combos = host_combos::Page::List;

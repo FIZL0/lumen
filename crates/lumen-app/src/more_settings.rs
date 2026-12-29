@@ -1,5 +1,5 @@
-//! The settings under More that are more than a switch (docs/ux.md): Scaling mode, Input grab, touch mode and
-//! the Key combo prefix. Virtual display per Host is a map in [`crate::config::Settings`].
+//! The settings under More that are more than a switch (docs/ux.md): Scaling mode, Input grab and its
+//! mouse, touch mode and the Key combo prefix. Virtual display per Host is a map in [`crate::config::Settings`].
 
 use lumen_input::{Action, Bindings, Modifier};
 use lumen_render::ScalingMode;
@@ -74,6 +74,28 @@ impl GrabChoice {
             GrabChoice::Off => None,
             GrabChoice::Fullscreen => Some(fullscreen),
             GrabChoice::Always => Some(true),
+        }
+    }
+}
+
+/// What the mouse does while Input grab is on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum MouseChoice {
+    /// As with no grab: the Host's pointer goes where this one is, and it can leave the window.
+    #[default]
+    Absolute,
+    /// The pointer is locked to the window, and the Host's moves as far as the mouse does, at the Host's speed.
+    Relative,
+}
+
+impl MouseChoice {
+    pub const ALL: [MouseChoice; 2] = [MouseChoice::Absolute, MouseChoice::Relative];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            MouseChoice::Absolute => "Absolute",
+            MouseChoice::Relative => "Relative",
         }
     }
 }

@@ -125,6 +125,10 @@ fn keys(ui: &mut Ui, s: &mut Settings) {
     mac::form_row(ui, "Input grab", |ui| {
         mac::segmented(ui, &mut s.input_grab, &GrabChoice::ALL.map(|c| (c, c.label())));
     });
+    mac::form_row(ui, GRAB_MOUSE, |ui| {
+        mac::segmented(ui, &mut s.grab_mouse, &MouseChoice::ALL.map(|c| (c, c.label())));
+    });
+    mac::form_note(ui, GRAB_MOUSE_NOTE);
     let title = ChoiceList::Touch.title();
     popup_row(ui, title, &mut s.touch, &TouchChoice::ALL, |c| c.label().to_string());
     let list = host_combos::Page::List;
