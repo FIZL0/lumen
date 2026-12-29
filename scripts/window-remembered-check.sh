@@ -128,7 +128,7 @@ echo "        usable height $(usable)"
 close_lumen quit
 
 open_lumen
-# Not exact: run 52454314029 had 677 and then 675 high. Likely the Dock changing height; the usable height tells.
+# Not exact: it opens 675 high where it was 677 (run 52462857618). Not the Dock: the usable height is 677 both times.
 near "it opens zoomed, as it was left" "$zoomed" "$(size)"
 echo "        usable height $(usable)"
 zoom
