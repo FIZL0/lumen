@@ -5,7 +5,7 @@
 //!   `launch`, `resume`, `cancel`. HTTPS takes any client certificate and checks it against the paired ones.
 //! * Pairing waits, as a real Host does, until the person types the PIN: in the lab panel ([`FakeHost::type_pin`]).
 //!   An Apollo Host also takes a one-time PIN made beforehand ([`FakeHost::one_time_pin`]).
-//! * The Stream: plain RTSP, the ENet control stream (taken and acknowledged, nothing read), an open audio port
+//! * The Stream: plain RTSP, the ENet control stream (acknowledged; only key presses are read), an open audio port
 //!   and video: the test pattern of [`super::pattern`], one IDR frame after another, without FEC parity,
 //!   at the size and frame rate the Client asks for in `launch` or `resume` and then in RTSP ANNOUNCE.
 //! * A slow link: every reply waits [`SLOW_REPLY`], video runs at [`SLOW_FPS`] at most and loses one frame in 4.
@@ -22,7 +22,9 @@ use lumen_crypto::pairing::{
     cert_pem_to_der, cert_public_key, cert_signature, challenge_hash, derive_aes_key, sign_sha256, verify_sha256,
 };
 use lumen_crypto::{AesKey, ClientIdentity};
+use lumen_proto::control::{ControlCipher, message_type};
 use lumen_proto::http::{hex, unhex};
+use lumen_proto::input::magic;
 use lumen_proto::pair_otp::otp_auth;
 use rand_core::{OsRng, RngCore};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, UnixTime};
@@ -105,6 +107,10 @@ struct State {
     fps: u32,
     /// Whether each ANNOUNCE so far asked for 4:4:4, in order.
     asked_444: Vec<bool>,
+    /// Opens the control messages of the Stream launched or resumed last.
+    cipher: Option<ControlCipher>,
+    /// The Windows virtual keys pressed in Streams, in order.
+    keys: Vec<u8>,
     /// Called when something the lab panel shows changes (a pairing starts waiting, a Stream starts).
     waker: Option<Arc<dyn Fn() + Send + Sync>>,
 }
@@ -115,6 +121,23 @@ impl State {
         let numbers: Option<Vec<u32>> = mode.and_then(|m| m.split('x').map(|v| v.parse().ok()).collect());
         if let Some([width, height, fps]) = numbers.as_deref() {
             (self.width, self.height, self.fps) = (*width, *height, *fps);
+        }
+    }
+
+    /// Takes the Stream's key (`rikey`) from a `launch` or `resume`.
+    fn take_key(&mut self, rikey: Option<&String>) {
+        let key = rikey.and_then(|k| <[u8; 16]>::try_from(unhex(k)?).ok());
+        self.cipher = key.map(|k| ControlCipher::new(&AesKey::from_bytes(k)));
+    }
+
+    /// Notes the key press in the control message `packet`, if it is one.
+    fn take_control(&mut self, packet: &[u8]) {
+        let Some(Ok((message_type::INPUT, input))) = self.cipher.as_ref().map(|c| c.open_from_client(packet)) else {
+            return;
+        };
+        // size, magic, flags, then the virtual key's low byte.
+        if input.len() >= 10 && input[4..8] == magic::KEY_DOWN.to_le_bytes() {
+            self.keys.push(input[9]);
         }
     }
 
@@ -171,7 +194,10 @@ impl FakeHost {
     ) -> io::Result<FakeHost> {
         let _ = crate::install_tls_provider();
         let http = TcpListener::bind(("127.0.0.1", http_port))?;
-        let https = TcpListener::bind("127.0.0.1:0")?;
+        // 5 below, as Sunshine has it, so that it is the same after an off and on: a Stream that reconnects asks the
+        // port it knows. Any free port when another program has that one.
+        let https = TcpListener::bind(("127.0.0.1", http.local_addr()?.port().saturating_sub(5)))
+            .or_else(|_| TcpListener::bind("127.0.0.1:0"))?;
         let rtsp = TcpListener::bind("127.0.0.1:0")?;
         let video = UdpSocket::bind("127.0.0.1:0")?;
         let audio = UdpSocket::bind("127.0.0.1:0")?;
@@ -305,6 +331,17 @@ impl FakeHost {
     /// either way.
     pub fn asked_444(&self) -> Vec<bool> {
         self.shared.state.lock().unwrap().asked_444.clone()
+    }
+
+    /// The Windows virtual keys pressed in its Streams so far, in order (letters are their capitals' ASCII codes).
+    pub fn keys_pressed(&self) -> Vec<u8> {
+        self.shared.state.lock().unwrap().keys.clone()
+    }
+
+    /// The Stream size asked for last.
+    pub fn size_asked(&self) -> (u32, u32) {
+        let st = self.shared.state.lock().unwrap();
+        (st.width, st.height)
     }
 
     /// Video frames sent so far.
@@ -529,6 +566,7 @@ fn answer(shared: &Shared, head: &str, https: bool, peer: Option<Vec<u8>>) -> Op
                     .unwrap_or(1);
                 st.running = Some(id);
                 st.take_mode(query.get("mode"));
+                st.take_key(query.get("rikey"));
                 st.wake();
                 started(shared, "gamesession")
             }
@@ -536,6 +574,7 @@ fn answer(shared: &Shared, head: &str, https: bool, peer: Option<Vec<u8>>) -> Op
         "/resume" => match st.running {
             Some(_) => {
                 st.take_mode(query.get("mode"));
+                st.take_key(query.get("rikey"));
                 started(shared, "resume")
             }
             None => xml(503, "No running app to resume", "<resume>0</resume>"),
@@ -833,7 +872,7 @@ fn serve_rtsp(mut tcp: TcpStream, shared: &Shared) {
     let _ = tcp.write_all(reply.as_bytes());
 }
 
-/// The control stream: takes the Client and acknowledges what it sends, until the Host stops.
+/// The control stream: takes the Client, acknowledges what it sends and notes its key presses, until the Host stops.
 fn serve_control(socket: UdpSocket, shared: &Shared) {
     let settings = rusty_enet::HostSettings {
         peer_limit: 4,
@@ -844,8 +883,12 @@ fn serve_control(socket: UdpSocket, shared: &Shared) {
         return;
     };
     while !shared.stopped() {
-        if let Ok(None) = host.service() {
-            thread::sleep(Duration::from_millis(1));
+        match host.service() {
+            Ok(None) => thread::sleep(Duration::from_millis(1)),
+            Ok(Some(rusty_enet::Event::Receive { packet, .. })) => {
+                shared.state.lock().unwrap().take_control(packet.data());
+            }
+            _ => {}
         }
     }
 }

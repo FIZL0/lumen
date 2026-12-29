@@ -143,6 +143,15 @@ impl ControlCipher {
     /// Open a message from the Host: its type and payload. Messages the Host sent unencrypted are refused, as
     /// is the invalid type `0x0001` inside an envelope.
     pub fn open(&self, packet: &[u8]) -> Result<(u16, Vec<u8>), ControlError> {
+        self.open_from(packet, Origin::Host)
+    }
+
+    /// As [`ControlCipher::open`], for a message the Client sealed: what a Fake Host reads.
+    pub fn open_from_client(&self, packet: &[u8]) -> Result<(u16, Vec<u8>), ControlError> {
+        self.open_from(packet, Origin::Client)
+    }
+
+    fn open_from(&self, packet: &[u8], origin: Origin) -> Result<(u16, Vec<u8>), ControlError> {
         if packet.len() < 2 {
             return Err(ControlError::Malformed("runt packet"));
         }
@@ -165,7 +174,7 @@ impl ControlCipher {
         }
         let seq = u32::from_le_bytes(rest[0..4].try_into().unwrap());
         let mut inner = rest[20..].to_vec();
-        let iv = gcm_iv(seq, Origin::Host, b'C');
+        let iv = gcm_iv(seq, origin, b'C');
         self.gcm
             .decrypt_in_place_detached(Nonce::from_slice(&iv), &[], &mut inner, Tag::from_slice(&rest[4..20]))
             .map_err(|_| ControlError::Decrypt)?;
