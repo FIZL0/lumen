@@ -1,3 +1,28 @@
+First round: 'new' is the first version of the fix (the Host's silence).
+== hold old
+2026-12-29T04:17:41.256567Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:17:43.626682Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:17:50.628087Z  WARN lumen_app::shell::stream: the picture stands still: the link loses every IDR frame; starting the Stream again at a lower bitrate from_kbps=20000 to_kbps=10000
+2026-12-29T04:17:50.918472Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:18:04.919528Z  WARN lumen_app::shell::stream: the picture stands still: the link loses every IDR frame; starting the Stream again at a lower bitrate from_kbps=10000 to_kbps=5000
+2026-12-29T04:18:05.969436Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:18:19.970275Z  WARN lumen_app::shell::stream: the picture stands still: the link loses every IDR frame; starting the Stream again at a lower bitrate from_kbps=5000 to_kbps=2500
+2026-12-29T04:18:21.047211Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:18:35.047484Z  WARN lumen_app::shell::stream: the picture stands still: the link loses every IDR frame; starting the Stream again at a lower bitrate from_kbps=2500 to_kbps=2000
+2026-12-29T04:18:36.121345Z  INFO lumen_app::shell::stream: the Stream started
+== hold new
+2026-12-29T04:19:22.182220Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:19:23.079497Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:19:30.081205Z  WARN lumen_app::shell::stream: the picture stands still: the link loses every IDR frame; starting the Stream again at a lower bitrate from_kbps=20000 to_kbps=10000
+2026-12-29T04:19:31.132527Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:19:45.133973Z  WARN lumen_app::shell::stream: the picture stands still: the link loses every IDR frame; starting the Stream again at a lower bitrate from_kbps=10000 to_kbps=5000
+2026-12-29T04:19:46.178528Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:20:00.178992Z  WARN lumen_app::shell::stream: the picture stands still: the link loses every IDR frame; starting the Stream again at a lower bitrate from_kbps=5000 to_kbps=2500
+2026-12-29T04:20:01.235150Z  INFO lumen_app::shell::stream: the Stream started
+2026-12-29T04:20:15.236062Z  WARN lumen_app::shell::stream: the picture stands still: the link loses every IDR frame; starting the Stream again at a lower bitrate from_kbps=2500 to_kbps=2000
+2026-12-29T04:20:16.308023Z  INFO lumen_app::shell::stream: the Stream started
+
+Later rounds: 'new' is the final fix.
 04:24:48
 == hold old
 2026-12-29T04:24:43.832597Z  INFO lumen_app::shell::stream: the Stream started

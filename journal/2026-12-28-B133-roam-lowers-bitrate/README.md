@@ -40,6 +40,9 @@ windows (`SLOW_WINDOWS_AFTER_GAP`) instead of 3.
 The wait does not start again with each gap. A link that is too slow as well is still lowered. Without a gap,
 nothing changed.
 
+Limit: if the picture stands still for 8 s after a gap, the bitrate is still halved for the rest of the Stream. The
+longest hold B134 measured was 5.2 s.
+
 ## After the fix
 
 Same hold run: 0 lowerings, one Stream throughout, 2 of 2 runs.
