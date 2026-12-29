@@ -15,9 +15,12 @@
         <!-- configChanges: winit handles resizes, rotation and keyboards itself, so the activity is not
              restarted for them. The rest (locale, font scale, …) are listed too: lumen cannot start a second
              activity in one process, so MainActivity.onDestroy ends the process, and a restart for a
-             configuration change would close lumen while it is in front. -->
+             configuration change would close lumen while it is in front.
+             enableOnBackInvokedCallback: from Android 16 on, an app targeting it gets no Back key unless it says
+             no here, and Back in a Stream opens the Edge menu (shell/system_back.rs). -->
         <activity
             android:name=".MainActivity"
+            android:enableOnBackInvokedCallback="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|locale|layoutDirection|fontScale|fontWeightAdjustment|colorMode|touchscreen|mcc|mnc|grammaticalGender"
             android:exported="true"
             android:launchMode="singleTask"

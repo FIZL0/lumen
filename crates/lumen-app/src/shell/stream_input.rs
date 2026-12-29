@@ -6,6 +6,8 @@ use winit::event::{ElementState, WindowEvent};
 use winit::keyboard::{ModifiersState, PhysicalKey};
 
 use super::keys::{self, MappedKey};
+use super::overlay::{edge_menu::EdgeMenuTap, end_confirm::Answer};
+use super::system_back::{self, BackStep};
 use super::{LumenApp, Screen, Window_, stream_focus, touch};
 use crate::host_combos;
 use crate::server_commands;
@@ -134,6 +136,34 @@ impl LumenApp {
         }
     }
 
+    /// Android's system Back: opens the Edge menu, or goes back from what is open there.
+    fn stream_back(&mut self, state: ElementState, repeat: bool) {
+        let Screen::Stream(s) = &mut self.screen else {
+            return;
+        };
+        let open = system_back::Open {
+            edge_menu: s.edge_menu,
+            end_confirm: s.end_confirm.is_open(),
+            question: s.host_commands.asking.is_some(),
+            leaving: s.leaving.is_some(),
+        };
+        match system_back::step(state, repeat, open) {
+            Some(BackStep::OpenEdgeMenu) => {
+                s.edge_menu = true;
+                // A finger may be holding a button on the Host, and the menu has the touches from now on.
+                let packets = s.trackpad.release();
+                self.send(packets);
+                self.redraw();
+            }
+            Some(BackStep::CloseEdgeMenu) => self.edge_menu_tap(EdgeMenuTap::Close),
+            Some(BackStep::CancelEnd) => self.end_confirm_answer(Answer::Cancel),
+            Some(BackStep::CancelQuestion) => {
+                self.edge_menu_tap(EdgeMenuTap::HostCommand(server_commands::Tap::Back))
+            }
+            None => {}
+        }
+    }
+
     pub(super) fn update_prefix(&mut self) {
         let Screen::Stream(s) = &mut self.screen else {
             return;
@@ -164,6 +194,10 @@ impl LumenApp {
             WindowEvent::KeyboardInput { event, .. } => {
                 if let PhysicalKey::Code(code) = event.physical_key {
                     self.stream_key(code, event.state == ElementState::Pressed);
+                } else if super::phone_layout()
+                    && system_back::is_system_back(event.physical_key, &event.logical_key)
+                {
+                    self.stream_back(event.state, event.repeat);
                 }
                 true
             }
