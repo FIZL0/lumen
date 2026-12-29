@@ -3,10 +3,11 @@
 //! Android's is hidden while a Stream is up on a phone held sideways, and shown everywhere else. lumen's window runs
 //! edge to edge, so the status bar lies over it. Sideways, the picture reaches the top edge, and the bar would cover
 //! the top of the Host's desktop (its title bars or menu bar); the picture ends above the docked Keyboard toolbar
-//! and beside a three-button navigation bar, which stands at the window's side there ([`clear_part`]). Upright, the bar shows as on the Host list: a wide desktop at its fit stays clear of it, and one
-//! as tall as the screen is fitted into the rows between it and the toolbar. It is not hidden there: with the bar
-//! gone, Android keeps the window out of a camera cutout's rows, so the picture would gain nothing. A swipe down from
-//! the top edge brings a hidden bar back for a moment.
+//! and beside a three-button navigation bar, which stands at the window's side there ([`clear_part`]). Upright, the
+//! bar shows as on the Host list: a wide desktop at its fit stays clear of it, and one as tall as the screen is fitted
+//! into the rows between it and the toolbar. It is not hidden there: with the bar gone, Android keeps the
+//! window out of a camera cutout's rows, so the picture would gain nothing. A swipe down from the top edge brings a
+//! hidden bar back for a moment.
 //!
 //! On iOS nothing is asked of the status bar. Sideways, the picture has the whole window; the iOS 27.2 Simulator still
 //! draws the clock over it (B153). Upright, the status bar and Dynamic Island lie over the window as Android's bar does,
@@ -18,7 +19,8 @@ use lumen_render::ClearPart;
 use super::overlay::extra_keys::ROW_HEIGHT;
 use crate::uncovered;
 
-/// Whether a picture held sideways stays clear of the docked Keyboard toolbar and the navigation bar too. On iOS it has the whole window.
+/// Whether a picture held sideways stays clear of the docked Keyboard toolbar and the navigation bar too. On iOS it has
+/// the whole window.
 pub(super) const FITS_SIDEWAYS: bool = cfg!(target_os = "android");
 
 /// The part of a phone's window that the status bar, a camera cutout or the Dynamic Island, the docked Keyboard toolbar
@@ -134,7 +136,8 @@ mod tests {
             Some(SafeAreaInsets(MarginF32 { left: side, top, right: side, bottom }))
         };
         let upright = clear_part((1206, 2622), insets(62.0, 0.0, 34.0), 3.0, false);
-        assert_eq!(upright, Some(ClearPart { columns: (0, 1206), rows: (186, 2388) }), "from the status bar to the docked Keyboard toolbar");
+        let clear = ClearPart { columns: (0, 1206), rows: (186, 2388) };
+        assert_eq!(upright, Some(clear), "from the status bar to the docked Keyboard toolbar");
         assert_eq!(clear_part((2622, 1206), insets(0.0, 62.0, 21.0), 3.0, false), None, "sideways");
     }
 
