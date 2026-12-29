@@ -240,5 +240,6 @@ async fn keys_and_clicks_made_in_a_gap_reach_the_host_once_in_order_and_soon_aft
     for gap in gaps {
         waits.push(gap.await.unwrap());
     }
+    println!("waits: {waits:?}");
     assert!(waits.iter().all(|wait| *wait <= PROMPT), "late: {waits:?}");
 }

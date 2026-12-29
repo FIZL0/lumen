@@ -28,6 +28,7 @@ use tokio::sync::{mpsc, oneshot};
 use crate::ack_watch::{AckSocket, AckWatch};
 use crate::link_gap::LinkGap;
 use crate::link_watch::{HOST_MAY_DROP, HOST_SILENT, LinkState, LinkWatch};
+use crate::resend::ResendSocket;
 use crate::rtsp::{Origin, gcm, gcm_iv};
 
 /// ENet channels the Client opens (`CTRL_CHANNEL_COUNT`).
@@ -447,7 +448,7 @@ fn run<S: Socket<Address = SocketAddr, Error = std::io::Error>>(
     stats: Arc<Mutex<LinkStats>>,
 ) {
     let settings = HostSettings { peer_limit: 1, channel_limit: CHANNEL_COUNT, ..Default::default() };
-    let (socket, acknowledged) = AckSocket::new(socket);
+    let (socket, acknowledged) = AckSocket::new(ResendSocket::new(socket));
     let mut host = match Host::new(socket, settings) {
         Ok(host) => host,
         Err(e) => {
