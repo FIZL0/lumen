@@ -312,6 +312,8 @@ pub struct LinkStats {
     pub round_trip_time_variance: Duration,
     /// Packet loss as ENet counts it, out of 65536.
     pub packet_loss: u32,
+    /// When the Host was last silent for [`crate::link_gap::LONG_GAP`] or more (a gap in the link).
+    pub last_long_gap: Option<Instant>,
 }
 
 enum Command {
@@ -631,6 +633,7 @@ fn run<S: Socket<Address = SocketAddr, Error = std::io::Error>>(
                 round_trip_time: peer.round_trip_time(),
                 round_trip_time_variance: peer.round_trip_time_variance(),
                 packet_loss: peer.packet_loss(),
+                last_long_gap: link_gap.last_long_gap(now),
             };
         }
 

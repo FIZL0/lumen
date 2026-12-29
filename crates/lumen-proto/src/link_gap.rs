@@ -16,6 +16,10 @@ use crate::control::channel;
 /// again by ENet within about this time anyway.
 pub const GAP: Duration = Duration::from_millis(300);
 
+/// A Host silent for this long has had a gap that the picture may need some seconds to come back from. Longer than
+/// [`GAP`], as a link that is only too slow loses a few answers in a row too.
+pub const LONG_GAP: Duration = Duration::from_secs(1);
+
 /// The channels frame requests take in turn, one gap after another. The rest are not used by lumen for anything.
 const REQUEST_CHANNELS: [u8; 8] = [channel::URGENT, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c];
 
@@ -24,18 +28,25 @@ const REQUEST_CHANNELS: [u8; 8] = [channel::URGENT, 0x06, 0x07, 0x08, 0x09, 0x0a
 pub struct LinkGap {
     last_heard: Instant,
     last_request: Option<Instant>,
+    /// The end of the last silence of [`LONG_GAP`] or more.
+    long_gap_ended: Option<Instant>,
     /// Index into [`REQUEST_CHANNELS`].
     current: usize,
 }
 
 impl LinkGap {
     pub fn new(now: Instant) -> Self {
-        LinkGap { last_heard: now, last_request: None, current: 0 }
+        LinkGap { last_heard: now, last_request: None, long_gap_ended: None, current: 0 }
     }
 
     /// The channel for frame requests now.
     pub fn channel(&self) -> u8 {
         REQUEST_CHANNELS[self.current]
+    }
+
+    /// When the Host was last silent for [`LONG_GAP`] or more: `now` while it still is.
+    pub fn last_long_gap(&self, now: Instant) -> Option<Instant> {
+        if now.saturating_duration_since(self.last_heard) >= LONG_GAP { Some(now) } else { self.long_gap_ended }
     }
 
     /// Call when an IDR frame is requested.
@@ -49,6 +60,9 @@ impl LinkGap {
         let before = std::mem::replace(&mut self.last_heard, now);
         if now.saturating_duration_since(before) < GAP {
             return false;
+        }
+        if now.saturating_duration_since(before) >= LONG_GAP {
+            self.long_gap_ended = Some(now);
         }
         self.current = (self.current + 1) % REQUEST_CHANNELS.len();
         // The Host's last answer may have been on its way when the link broke, so a request from shortly before
@@ -84,6 +98,18 @@ mod tests {
         assert_ne!(gap.channel(), channel::URGENT);
         assert!(!gap.heard(start + 1001 * MS));
         assert!(!gap.heard(start + 1500 * MS), "the same request, after a second gap");
+    }
+
+    #[test]
+    fn a_long_gap_is_known_while_it_lasts_and_after_it() {
+        let start = Instant::now();
+        let mut gap = LinkGap::new(start);
+        gap.heard(start + 900 * MS);
+        assert_eq!(gap.last_long_gap(start + 1800 * MS), None, "two silences, each too short");
+        assert_eq!(gap.last_long_gap(start + 1900 * MS), Some(start + 1900 * MS));
+        gap.heard(start + 2100 * MS);
+        gap.heard(start + 2200 * MS);
+        assert_eq!(gap.last_long_gap(start + 2300 * MS), Some(start + 2100 * MS));
     }
 
     #[test]

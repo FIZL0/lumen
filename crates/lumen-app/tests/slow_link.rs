@@ -1,9 +1,10 @@
 //! A link that carries less than the Stream's bitrate loses every IDR frame, and the picture stands still (B72). The
-//! Stream is then set up again at a lower bitrate; a still desktop or a short loss changes nothing.
+//! Stream is then set up again at a lower bitrate; a still desktop, a short loss or a gap in the link (B133) changes
+//! nothing.
 
 use std::time::Duration;
 
-use lumen_app::slow_link::{LEAST_KBPS, SLOW_WINDOWS, SlowLink};
+use lumen_app::slow_link::{LEAST_KBPS, SLOW_WINDOWS, SLOW_WINDOWS_AFTER_GAP, SlowLink};
 use lumen_app::stats::{StatsCounter, StreamStats};
 
 fn window(frames_decoded: u32, lost: u32) -> StreamStats {
@@ -49,6 +50,57 @@ fn a_still_desktop_and_a_short_loss_leave_the_bitrate_alone() {
         );
     }
     assert_eq!(link.bitrate(20_000), 20_000);
+}
+
+/// A window in which the Host was silent for a second or more.
+fn gap(frames_decoded: u32, lost: u32) -> StreamStats {
+    StreamStats {
+        link_gap: true,
+        ..window(frames_decoded, lost)
+    }
+}
+
+/// A Wi-Fi roam: nothing comes for a while, then video comes again but the IDR requests are held for up to 5 s.
+#[test]
+fn gaps_of_a_few_seconds_leave_the_bitrate_alone() {
+    let mut link = SlowLink::default();
+    for _ in 0..4 {
+        for stats in [window(60, 0), gap(0, 0), gap(0, 1)] {
+            assert!(!link.window(&stats, 20_000));
+        }
+        for second in 1..=5 {
+            assert!(!link.window(&window(0, 2), 20_000), "{second} s after");
+        }
+    }
+    // Video goes on arriving while the Host's answers stop: the gap is only known once the picture stands still.
+    assert!(!link.window(&window(60, 0), 20_000));
+    for stats in [window(0, 2), gap(0, 2), gap(0, 2), window(0, 2)] {
+        assert!(!link.window(&stats, 20_000));
+    }
+    assert_eq!(link.bitrate(20_000), 20_000);
+}
+
+#[test]
+fn a_link_still_too_slow_long_after_a_gap_halves_the_bitrate() {
+    let mut link = SlowLink::default();
+    // With gap after gap too: the wait does not start again.
+    for _ in 1..SLOW_WINDOWS_AFTER_GAP {
+        assert!(!link.window(&gap(0, 2), 20_000));
+    }
+    assert!(link.window(&gap(0, 2), 20_000));
+    assert_eq!(link.bitrate(20_000), 10_000);
+}
+
+#[test]
+fn a_gap_the_picture_came_back_from_does_not_hide_a_slow_link() {
+    let mut link = SlowLink::default();
+    for stats in [gap(0, 0), window(0, 2), window(40, 1)] {
+        assert!(!link.window(&stats, 20_000));
+    }
+    for _ in 1..SLOW_WINDOWS {
+        assert!(!link.window(&window(0, 2), 20_000));
+    }
+    assert!(link.window(&window(0, 2), 20_000));
 }
 
 #[test]
