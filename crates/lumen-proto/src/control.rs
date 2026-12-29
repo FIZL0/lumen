@@ -13,6 +13,7 @@
 //! It runs on a thread of its own ([`ControlStream`]), driven by a short polling loop.
 
 use std::net::{SocketAddr, UdpSocket};
+use std::sync::atomic::Ordering;
 use std::sync::mpsc as std_mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -24,6 +25,7 @@ use lumen_crypto::AesKey;
 use rusty_enet::{Event, Host, HostSettings, Packet, Socket};
 use tokio::sync::{mpsc, oneshot};
 
+use crate::ack_watch::{AckSocket, AckWatch};
 use crate::link_gap::LinkGap;
 use crate::link_watch::{HOST_MAY_DROP, HOST_SILENT, LinkState, LinkWatch};
 use crate::rtsp::{Origin, gcm, gcm_iv};
@@ -312,6 +314,8 @@ pub struct LinkStats {
     pub round_trip_time_variance: Duration,
     /// Packet loss as ENet counts it, out of 65536.
     pub packet_loss: u32,
+    /// When the Host last left lumen's packets unacknowledged for [`crate::ack_watch::GAP`] or more: `None` when never.
+    pub last_gap: Option<Instant>,
 }
 
 enum Command {
@@ -443,6 +447,7 @@ fn run<S: Socket<Address = SocketAddr, Error = std::io::Error>>(
     stats: Arc<Mutex<LinkStats>>,
 ) {
     let settings = HostSettings { peer_limit: 1, channel_limit: CHANNEL_COUNT, ..Default::default() };
+    let (socket, acknowledged) = AckSocket::new(socket);
     let mut host = match Host::new(socket, settings) {
         Ok(host) => host,
         Err(e) => {
@@ -509,6 +514,7 @@ fn run<S: Socket<Address = SocketAddr, Error = std::io::Error>>(
     let mut disconnecting: Option<Instant> = None;
     let mut watch = LinkWatch::new(Instant::now());
     let mut link_gap = LinkGap::new(Instant::now());
+    let mut ack_watch = AckWatch::new(Instant::now());
     loop {
         // A stretch where this thread did not run, and whether the Host is still there after it.
         let now = Instant::now();
@@ -619,6 +625,9 @@ fn run<S: Socket<Address = SocketAddr, Error = std::io::Error>>(
         let data_after = host.get_peer(peer_id).map_or(0, |p| p.incoming_data_total());
         let heard = data_after > data_before || (data_after < data_before && data_after > 0);
         watch.heard(heard, now);
+        if acknowledged.swap(false, Ordering::Relaxed) {
+            ack_watch.acknowledged(now);
+        }
         if heard && link_gap.heard(now) && disconnecting.is_none() {
             tracing::debug!("the link is back after a gap: asking for an IDR frame again");
             let data = cipher.seal(message_type::REQUEST_IDR, &IDR_PAYLOAD);
@@ -631,6 +640,7 @@ fn run<S: Socket<Address = SocketAddr, Error = std::io::Error>>(
                 round_trip_time: peer.round_trip_time(),
                 round_trip_time_variance: peer.round_trip_time_variance(),
                 packet_loss: peer.packet_loss(),
+                last_gap: ack_watch.last_gap(now),
             };
         }
 

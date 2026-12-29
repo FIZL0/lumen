@@ -812,7 +812,9 @@ async fn run(
                 send_input(&control, typing.due(Instant::now()));
             }
             window = windows.next() => {
-                let snapshot = stats.lock().unwrap().take(window, control.stats().round_trip_time);
+                let link = control.stats();
+                let mut snapshot = stats.lock().unwrap().take(window, link.round_trip_time);
+                snapshot.link_gap = link.last_gap.is_some_and(|at| at.elapsed() <= window);
                 frames_decoded += u64::from(snapshot.frames_decoded);
                 sink.event(SessionEvent::Stats(snapshot));
             }

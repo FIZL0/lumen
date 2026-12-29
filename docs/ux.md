@@ -27,8 +27,10 @@ was built on A from the desktop milestone (F10) on. The mock-ups on the page are
   redraw), upload (to the GPU), present (rest of the redraw, incl. waiting for the window's surface), and how many
   decoded frames were replaced by a newer one before being shown; a stage nothing went through shows "–").
 - **Slow link.** After 3 s of a picture that stands still because of loss, the Stream starts again at half its
-  bitrate, repeated down to 2 Mbps. The lower bitrate lasts for that Stream, also when the person chose the bitrate
-  by hand. The setting itself does not change.
+  bitrate, repeated down to 2 Mbps. After a gap in the link (nothing lumen sends reaches the Host
+  for a second or more, such as a Wi-Fi roam), lumen waits 8 s instead of 3 s, because the picture usually comes back
+  by itself. The lower bitrate lasts for that Stream, also when the person chose the bitrate by hand. The setting
+  itself does not change.
 - **Toolkit.** egui on the existing wgpu presenter (F8), for the app screens and the overlays alike.
 
 ## Options

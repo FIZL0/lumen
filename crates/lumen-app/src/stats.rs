@@ -106,6 +106,8 @@ pub struct StreamStats {
     pub idr_requests: u32,
     /// Those of them asked for because the link lost packets, not because the decoder failed or fell behind.
     pub idr_requests_for_loss: u32,
+    /// Nothing lumen sent got to the Host for a second or more, up to some time in this window: the link had a gap.
+    pub link_gap: bool,
     /// Control link round trip (ENet's estimate).
     pub rtt: Duration,
     /// The Host's capture and encode time, averaged over the window.
@@ -332,7 +334,8 @@ impl StatsCounter {
         self.stages.frame_replaced();
     }
 
-    /// The stats of the window that ends now, `window` long, with the link's `rtt`; starts a new window.
+    /// The stats of the window that ends now, `window` long, with the link's `rtt`; starts a new window. The
+    /// caller, who knows the link, sets [`StreamStats::link_gap`].
     pub fn take(&mut self, window: Duration, rtt: Duration) -> StreamStats {
         let avg = |sum: Duration, n: u32| if n == 0 { Duration::ZERO } else { sum / n };
         let stats = StreamStats {
@@ -342,6 +345,7 @@ impl StatsCounter {
             frames_dropped: self.frames_dropped,
             idr_requests: self.idr_requests,
             idr_requests_for_loss: self.idr_requests_for_loss,
+            link_gap: false,
             rtt,
             host_latency: avg(self.host_latency_sum, self.host_latency_count),
             decode_time: avg(self.decode_sum, self.frames_decoded),
