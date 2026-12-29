@@ -27,7 +27,8 @@
 - Known, open, in this release:
   - B116: on macOS, leaving fullscreen in a lumen that opened fullscreen. Its first fix is on main, but GitHub's
     macOS run 52457882886 on main 042c6734 failed: the Key combo did not leave fullscreen there, and the size was
-    wrong. Another task is on it. macOS only; no macOS download in this release.
+    wrong. A second fix landed on main during this release and is not in 0.6.0: it goes in the next release. macOS
+    only; no macOS download in this release.
   - B141: keys and clicks lost in a gap reach the Host late.
   - B54: after Disconnect, the Host list says "streaming to someone" though nobody is.
   - B86: the person's report that Found nearby is empty.
