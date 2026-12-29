@@ -14,7 +14,8 @@ use std::time::Instant;
 use rusty_enet::{MTU_MAX, PacketReceived, Socket, SocketOptions};
 
 /// A command sent this much earlier (ms) than one the Host acknowledged is lost. Shorter than the 100 ms between
-/// two pings, so the first ping through after a gap shows the loss; longer than packets overtake each other by.
+/// two pings, so the first ping through after a gap shows the loss of all but what was sent just before it (the next
+/// ping shows that); longer than packets overtake each other by.
 const OVERTAKEN_MS: u16 = 50;
 
 /// Copies go out in datagrams of up to this size, which fits every link lumen is used on (a tailnet carries 1280

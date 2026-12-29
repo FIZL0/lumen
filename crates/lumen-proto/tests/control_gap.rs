@@ -142,21 +142,24 @@ impl Link {
     /// busy to run this task.
     async fn inputs_at_host(&self, since: Instant, count: usize) -> (Duration, Vec<Vec<u8>>) {
         let mut busy = Duration::ZERO;
+        let stall = |from: Instant, to: Instant| to.saturating_duration_since(from).saturating_sub(5 * POLL);
         let mut last = Instant::now();
         let mut came = Vec::new();
         let mut wait = Duration::ZERO;
         let mut until = since + Duration::from_secs(8);
         while Instant::now() < until {
+            let now = Instant::now();
             while let Ok((at, packet)) = self.inputs.lock().unwrap().try_recv() {
                 came.push(packet);
                 if came.len() == count {
-                    wait = at.saturating_duration_since(since).saturating_sub(busy);
+                    // Of the last stall, only the part before the packet came.
+                    wait = at.saturating_duration_since(since).saturating_sub(busy + stall(last, at));
                     until = Instant::now() + Duration::from_secs(1);
                 }
             }
+            busy += stall(last, now);
+            last = now;
             tokio::time::sleep(POLL).await;
-            busy += last.elapsed().saturating_sub(5 * POLL);
-            last = Instant::now();
         }
         assert!(came.len() >= count, "input never got to the Host: {came:?}");
         (wait, came)
