@@ -33,8 +33,17 @@ def run(path):
         previous = re.search(r"rx (\d+)", lines[i - 1])[1]
         in_window = [s for s, a in sent.items() if at - 0.5 <= a < at + WINDOW]
         got = [wait[s] for s in in_window if s in wait]
+        # A lost packet's news is as late as the first later packet that did arrive.
+        next_arrival, held = None, 0.0
+        for s in sorted(sent, reverse=True):
+            if s in wait:
+                arrival = sent[s] + wait[s]
+                next_arrival = arrival if next_arrival is None else min(next_arrival, arrival)
+            if s in in_window and next_arrival is not None:
+                held = max(held, next_arrival - sent[s])
         roams.append(
             {
+                "held": held,
                 "run": os.path.basename(stem),
                 "kbps": kbps,
                 "to": to,
@@ -69,6 +78,11 @@ table("All roams", roams)
 table("Roams to the far access point", [r for r in roams if r["to"] == "far"])
 moved = [r for r in roams if r["to"] == "far" and r["moved"] not in ("", r["from"])]
 table("Roams that had taken it to the far access point 2 s later", moved)
+# The same with lost packets counted: how long until anything sent at or after a moment got through. Roams that did
+# not stay on their access point, those still between two 2 s later among them.
+away = [r for r in roams if r["to"] == "far" and r["moved"] != r["from"]]
+table("Far roams that left the access point, lost packets counted", [r | {"longest": r["held"]} for r in away])
+table("All far roams, lost packets counted", [r | {"longest": r["held"]} for r in roams if r["to"] == "far"])
 table("Roams to the near access point", [r for r in roams if r["to"] == "near"])
 print("\nRuns in which lumen lowered its bitrate, or lost the Stream:")
 for p in sorted(glob.glob(os.path.join(sys.argv[1], "*.lumen"))):
