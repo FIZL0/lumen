@@ -337,7 +337,7 @@ without defaults. The values lumen must send, with where the Host reads them:
 | `x-nv-video[0].encoderCscMode` | `(colorSpace << 1) | colorRange`; use Rec.709 limited `2`, or Rec.709 full `3` for desktop text clarity (colorSpace `COLORSPACE_REC_709=1`, `COLOR_RANGE_FULL=1`, `MCC Limelight.h`) | `encoderCscMode` |
 | `x-ss-video[0].chromaSamplingType` | `0` = YUV 4:2:0, `1` = YUV 4:4:4 (needs a 4:4:4 format in `NegotiatedVideoFormat`) | `chromaSamplingType` |
 | `x-ss-video[0].intraRefresh` | `0` or `1` | `enableIntraRefresh` |
-| `x-nv-vqos[0].fec.enable` `1`, `fec.minRequiredFecPackets` `2`, `fec.repairPercent` `20` (Gen 7: only the first two sent for Sunshine), `videoQualityScoreUpdateTime` `5000`, `qosTrafficType` `5` (video) / `x-nv-aqos.qosTrafficType` `4`, `drc.enable` `0` | constants | `minRequiredFecPackets`, qos types (DSCP) |
+| `x-nv-vqos[0].fec.enable` `1`, `fec.minRequiredFecPackets` `2`, `fec.repairPercent` `20` (Gen 7: only the first two sent for Sunshine), `videoQualityScoreUpdateTime` `5000`, `qosTrafficType` `5` (video) / `x-nv-aqos.qosTrafficType` `4` (lumen sends `0` for both: the mark makes a Wi-Fi roam hold packets longer, R74), `drc.enable` `0` | constants | `minRequiredFecPackets`, qos types (DSCP) |
 | `x-nv-aqos.packetDuration` | `5` or `10` ms audio packet length | `audio.packetDuration` |
 | `x-nv-audio.surround.numChannels`, `channelMask`, `enable`, `AudioQuality` | from the chosen layout; `AudioQuality` `1` = high-quality surround | `audio.channels/mask/enable` |
 | `x-nv-general.useReliableUdp` | `13` (only Gen >= 7.1.431; selects encrypted control v2) or `1` | `controlProtocolType` |
