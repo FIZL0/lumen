@@ -155,6 +155,17 @@ fn fullscreen_waits_for_the_focus_and_settles() {
 }
 
 #[test]
+fn a_try_after_a_refusal_settles_too() {
+    let start = Instant::now();
+    let mut once_open = FullscreenOnceOpen::WaitsForFocus;
+    assert!(once_open.ask(start, true, false));
+    let again = start + FullscreenOnceOpen::RETRY;
+    assert!(once_open.ask(again, true, false));
+    assert!(!once_open.ask(again + FullscreenOnceOpen::SETTLES, true, true));
+    assert_eq!(once_open, FullscreenOnceOpen::Settled);
+}
+
+#[test]
 fn refused_fullscreen_is_asked_for_again_but_not_for_ever() {
     let mut now = Instant::now();
     let mut once_open = FullscreenOnceOpen::WaitsForFocus;

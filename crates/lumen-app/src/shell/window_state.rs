@@ -113,6 +113,7 @@ impl FullscreenOnceOpen {
     pub const RETRY: Duration = Duration::from_millis(500);
     /// Fullscreen for this long after the last try, the window was not refused.
     pub const SETTLES: Duration = Duration::from_secs(3);
+    /// After these lumen gives up: the window stays an ordinary one, and is remembered as that.
     pub const TRIES: u32 = 10;
 
     /// Whether to ask for fullscreen now. `fullscreen` is what winit says of the window: true from the moment it is

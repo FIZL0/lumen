@@ -152,6 +152,8 @@ textedit_fullscreen
 check "TextEdit is fullscreen" true "$(textedit 'return value of attribute "AXFullScreen" of window 1')"
 check "and is the front app" true "$(textedit 'return frontmost')"
 open_lumen
+for _ in $(seq 1 10); do [ "$(full)" = true ] && break; sleep 1; done # macOS may refuse it at first
+sleep 2
 steps
 check "it opens fullscreen while TextEdit is fullscreen" true "$(full)"
 check "with the whole screen" "$whole" "$(size)"
