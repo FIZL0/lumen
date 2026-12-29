@@ -431,7 +431,11 @@ impl LumenApp {
                 // Discovery now looks at the saved address too, so the row stays online.
                 self.refresh();
             }
-            Err(e) => self.hosts_screen.message = Some(format!("Pairing failed: {e}")),
+            Err(why) => {
+                // The errors of a Pairing never hold its PIN, a certificate or a key.
+                tracing::warn!("the Pairing failed: {why}");
+                self.hosts_screen.message = Some(ui::connecting::pairing_failed(&why));
+            }
         }
         self.redraw();
     }

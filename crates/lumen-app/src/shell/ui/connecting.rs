@@ -87,7 +87,7 @@ impl Connect {
 
     /// It ended without a picture: the alert says `why`, in [`plain_words`].
     pub fn fail(&mut self, why: String) {
-        self.state = State::Failed(plain_words(why));
+        self.state = State::Failed(plain_words(&why).unwrap_or(why));
     }
 
     /// It ended because the Host no longer knows this Client: the alert says so and offers Pair.
@@ -135,22 +135,41 @@ impl Connect {
     }
 }
 
-/// `why` a connect failed, as the alert says it: what is wrong and what to do about it. A reason that has no plain
-/// words here stays as it is. The errors reach the shell as text, so this knows them by their words in lumen-proto
-/// (`HostError`, `RtspError`); tests/connect_alert.rs makes them from those types.
-fn plain_words(why: String) -> String {
+/// The Host list's message after a Pairing that failed with `why`.
+pub fn pairing_failed(why: &str) -> String {
+    with_reason("Pairing failed", why)
+}
+
+/// The Host list's message after the Stream with `host` ended with `why`.
+pub fn stream_ended(host: &str, why: &str) -> String {
+    with_reason(&format!("Stream with {host} ended"), why)
+}
+
+/// `what` went wrong, and `why` in [`plain_words`] where it has them.
+fn with_reason(what: &str, why: &str) -> String {
+    match plain_words(why) {
+        Some(plain) => format!("{what}. {plain}"),
+        None => format!("{what}: {why}"),
+    }
+}
+
+/// `why` a connect, a Pairing or a Stream failed, as the person reads it: what is wrong and what to do about it.
+/// `None` for a reason that has no plain words here: it is shown as it is. The errors reach the shell as text, so
+/// this knows them by their words in lumen-proto (`HostError`, `RtspError`); tests/connect_alert.rs and
+/// tests/plain_messages.rs make them from those types.
+fn plain_words(why: &str) -> Option<String> {
     let codec = why
         .split_once("the Host does not offer the ")
         .and_then(|(_, rest)| rest.strip_suffix(" codec"));
     if let Some(codec) = codec {
-        return format!("The computer does not offer {codec}. Set Codec to Auto in Settings.");
+        return Some(format!("The computer does not offer {codec}. Set Codec to Auto in Settings."));
     }
     // Apollo's words when this Client lacks the Host permission to launch, or to view what already runs; "Launch
     // Apps" gives both. Its other 403s say something else.
     if why.ends_with("the Host refused the request: 403 Permission denied") {
-        return "The computer has not allowed this device to start a Stream. On Apollo's web page, open PIN, edit \
-                this device, turn on Launch Apps and save."
-            .into();
+        let plain = "The computer has not allowed this device to start a Stream. On Apollo's web page, open PIN, \
+                     edit this device, turn on Launch Apps and save.";
+        return Some(plain.into());
     }
     // Something that shows the wrong certificate did answer.
     let no_answer = why.contains("could not reach the Host") && !why.contains("certificate");
@@ -158,11 +177,11 @@ fn plain_words(why: String) -> String {
     let launching = why.starts_with("launch: ") || why.starts_with("resume: ");
     let silent = why.contains("the Host did not answer within") && !launching;
     if no_answer || silent {
-        return "Cannot reach the computer. Check that it is on and connected to the network, and that Sunshine or \
-                Apollo is running on it."
-            .into();
+        let plain = "Cannot reach the computer. Check that it is on and connected to the network, and that \
+                     Sunshine or Apollo is running on it.";
+        return Some(plain.into());
     }
-    why
+    None
 }
 
 /// The HUD. True when Cancel was tapped, or Escape or Back pressed.
