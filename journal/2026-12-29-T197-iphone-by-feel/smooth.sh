@@ -75,5 +75,5 @@ look 6-upright
 kill "$log_pid"
 wait "$log_pid" 2>/dev/null
 grep -a -E ' Lumen(\([^)]*\))?\[[0-9]+\]' "$runs/device.log" >"$runs/$label.log"
-python3 journal/2026-12-21-B73-top-refresh-rate/apart.py "$runs/$label.log" "${times[@]}" | tee "$runs/$label.txt"
-echo "Stream frames in the same time: $(grep -a -c 'frame on screen' "$runs/$label.log")"
+echo "${times[@]}" >"$runs/$label.times"
+python3 journal/2026-12-29-T197-iphone-by-feel/gaps.py "$runs/$label.log" "${times[@]}" | tee "$runs/$label.txt"
