@@ -32,8 +32,11 @@ pub const TAILSCALE_TIMEOUT: Duration = Duration::from_secs(3);
 /// The mDNS service type Hosts announce.
 pub const MDNS_SERVICE: &str = "_nvstream._tcp.local.";
 
+/// The CLI inside the macOS Tailscale app. That app puts no `tailscale` on the PATH and has no LocalAPI socket.
+pub const TAILSCALE_APP_CLI: &str = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
+
 /// Where tailscaled listens for its LocalAPI: Linux, then the open-source macOS daemon. (Windows has a named
-/// pipe instead, but its installer always brings the CLI; the macOS App Store app also ships the CLI.)
+/// pipe instead, but its installer always brings the CLI; the macOS app has only [`TAILSCALE_APP_CLI`].)
 pub const TAILSCALE_SOCKETS: [&str; 2] = ["/var/run/tailscale/tailscaled.sock", "/var/run/tailscaled.socket"];
 
 /// Where a candidate address came from. Ordered by preference: a Host's addresses are listed in this order.
@@ -243,7 +246,7 @@ pub fn tailscale_candidates(json: &str, port: u16) -> Result<Vec<Candidate>, Dis
 
 /// Read the tailnet's status: `tailscale status --json` when the CLI exists, else the LocalAPI socket.
 pub async fn read_tailscale_status() -> Result<String, DiscoverError> {
-    match tailscale_cli_status().await {
+    match tailscale_cli_status(tailscale_clis(std::env::consts::OS)).await {
         Ok(json) => Ok(json),
         Err(cli) => match tailscale_socket_status().await {
             Ok(json) => Ok(json),
@@ -256,13 +259,32 @@ pub async fn read_tailscale_status() -> Result<String, DiscoverError> {
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-async fn tailscale_cli_status() -> Result<String, String> {
-    let mut cli = tokio::process::Command::new("tailscale");
+/// The tailscale CLIs to try on `os` (a [`std::env::consts::OS`] name), in order.
+pub fn tailscale_clis(os: &str) -> &'static [&'static str] {
+    if os == "macos" { &["tailscale", TAILSCALE_APP_CLI] } else { &["tailscale"] }
+}
+
+/// `tailscale status --json` from the first of `clis` that answers, else why each one did not.
+pub async fn tailscale_cli_status(clis: &[&str]) -> Result<String, String> {
+    let mut errors = Vec::new();
+    for cli in clis {
+        match run_tailscale_status(cli).await {
+            Ok(json) => return Ok(json),
+            Err(e) => errors.push(format!("{cli}: {e}")),
+        }
+    }
+    Err(errors.join("; "))
+}
+
+async fn run_tailscale_status(cli: &str) -> Result<String, String> {
+    let mut cli = tokio::process::Command::new(cli);
     // lumen has no console of its own on Windows, so the CLI would open a console window at every look.
     #[cfg(windows)]
     cli.creation_flags(CREATE_NO_WINDOW);
     let run = cli
         .args(["status", "--json"])
+        // Started by anything but a shell, the macOS app's binary opens the app unless this is set.
+        .env("TAILSCALE_BE_CLI", "1")
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .kill_on_drop(true)
