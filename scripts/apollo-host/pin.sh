@@ -27,14 +27,14 @@ web="https://$APOLLO_HOST_ADDR:$((APOLLO_HOST_PORT + 1))"
 jar="$(mktemp)"
 trap 'rm -f "$jar"' EXIT
 
-# Apollo's web UI has a self-signed certificate (-k). The login and PIN go as JSON on stdin, so they never
-# appear on a command line.
+# Apollo's web UI has a self-signed certificate (-k). The login and PIN go through jq's environment and curl's
+# stdin, so no command this script runs shows them (the PIN is still on this script's own command line).
 login() {
-  jq -n --arg u "$APOLLO_USER" --arg p "$APOLLO_PASS" '{username: $u, password: $p}' |
+  APOLLO_USER="$APOLLO_USER" APOLLO_PASS="$APOLLO_PASS" jq -n '{username: env.APOLLO_USER, password: env.APOLLO_PASS}' |
     curl -fsS -k -m 10 -c "$jar" -H 'Content-Type: application/json' --data-binary @- "$web/api/login" >/dev/null
 }
 post_pin() {
-  jq -n --arg pin "$pin" --arg name "$device" '{pin: $pin, name: $name}' |
+  APOLLO_PIN="$pin" jq -n --arg name "$device" '{pin: env.APOLLO_PIN, name: $name}' |
     curl -sS -k -m 10 -b "$jar" -H 'Content-Type: application/json' --data-binary @- "$web/api/pin"
 }
 
