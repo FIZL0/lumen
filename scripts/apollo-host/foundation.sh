@@ -148,12 +148,14 @@ in_vm() {
 
 # Puts this repo's marks.ps1 in a VM installed with another version of it, and starts it on the VM's desktop.
 marks() {
-  local new
+  local new said
   new="$(base64 -w0 "$here/foundation/marks.ps1")"
-  in_vm <<EOF || die "could not bring marks.ps1 up to date in the VM"
+  said="$(in_vm <<EOF
+& {
+\$ErrorActionPreference = 'Stop'
 \$new = '$new'
 \$old = [Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\OEM\marks.ps1'))
-if (\$new -ceq \$old) { exit 0 }
+if (\$new -ceq \$old) { 'marks.ps1 current'; exit 0 }
 [IO.File]::WriteAllBytes('C:\OEM\marks.ps1', [Convert]::FromBase64String(\$new))
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { \$_.CommandLine -like '*-File C:\OEM\marks.ps1*' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force }
 \$run = New-ScheduledTaskAction -Execute powershell -Argument '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\OEM\marks.ps1'
@@ -161,7 +163,12 @@ Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { \
 Register-ScheduledTask -TaskName lumen-marks -Action \$run -Principal \$who -Force | Out-Null
 Start-ScheduledTask -TaskName lumen-marks
 'marks.ps1 updated'
+}
+
 EOF
+  )" || true
+  # One block, so an error ends it: its last line says that every step worked. The empty line after it runs it.
+  grep -q '^marks.ps1 ' <<<"$said" || die "could not bring marks.ps1 up to date in the VM"
 }
 
 load_state() {
@@ -218,7 +225,7 @@ check() {
   . "$here/desktop-check/session.sh"
   need sway grim xkbcli uv jq curl magick
   mkdir -p "$out"
-  rm -f "$out"/*.log "$out"/*.png "$out/displays.json"
+  rm -f "$out"/*.log "$out"/*.png "$out"/displays*.json
   (cd "$root" && cargo build -q --release --locked -p lumen-app)
   lumen="$root/target/release/lumen"
   run="$(mktemp -d -t lumen-foundation.XXXXXX)"

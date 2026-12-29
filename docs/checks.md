@@ -193,6 +193,8 @@ covered**. Each line left here says why the rig could not finish it, or names th
   list passes: it lists two displays, neither virtual. The Key combo step passes too, since B132 was fixed (2026-12-28):
   the picture goes from display 1 to display 2 and back. Three displays pass too (T189, 2026-12-29): with
   `FOUNDATION_HOST_DISPLAYS=3`, the pictures went 1 -> 3 -> 2 -> 1, the Host's order.
+- By hand, only if such a Host turns up: the same Key combo with three physical monitors on a Windows PC with
+  Foundation-Sunshine and a GPU. The displays above belong to virtual GPUs, and no PC in reach has that (T189).
 
 ## A Host on the same LAN that sleeps with Wake-on-LAN on
 

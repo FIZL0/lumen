@@ -651,7 +651,7 @@ Limits:
 
 - No sound device in the VM. Software H.264 only.
 - The Windows evaluation lasts 180 days.
-- Not verified: a Host with two physical monitors and a GPU, and sound.
+- Not verified: a Host with two or three physical monitors and a GPU, and sound.
 
 State: `~/.local/share/lumen-foundation-host` on this desktop (`FOUNDATION_HOST_STATE`), mode 700. It holds
 `credentials.env` (the web UI login and the VM's Windows password), `key` and `key.pub` (the ssh key for the VM),

@@ -29,6 +29,9 @@ Outcome: passed live. The check B132a skipped (three displays on a Foundation-Su
 
 My first script edit failed on a nested heredoc delimiter and changed nothing.
 
+The spec review found that `up` could report success when the marks.ps1 update failed inside the VM. PowerShell reading
+from stdin goes on after an error, so the steps are now one block and `up` wants its last line.
+
 ## Two-display rerun
 
 After `down`, `up` with the default two displays and `check` passed too: pictures 1 -> 2 -> 1.
@@ -40,7 +43,9 @@ are stopped, as before the task.
 
 ## Not verified
 
-- Physical monitors on a real GPU. The VM's three displays are the displays of virtual GPUs. Windows and Foundation treat them as real, not as Foundation's virtual display. No reachable machine has a Foundation-Sunshine Host with three monitors.
+- Physical monitors on a real GPU. The VM's three displays are the displays of virtual GPUs. Windows and Foundation treat them as real, not as Foundation's virtual display. Foundation-Sunshine
+  ships for Windows only. Of the machines in agent-runner hosts, the ssh config and the tailnet, the only Windows PC is
+  the work laptop, which was offline; the others run Linux, macOS, iOS or Android. So this needs a person with such a PC.
 - More than three displays.
 - A first `up` from a purged state with the changed scripts: it would reinstall Windows. Only the VM installed by T79 was
   started.
