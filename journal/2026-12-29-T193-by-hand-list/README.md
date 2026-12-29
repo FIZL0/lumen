@@ -29,8 +29,10 @@ T195 is the parent they were split from. Its parts are T195a and T195b.
 ## Ran on the iPhone 15 Pro, passed, dropped
 
 The iPhone 15 Pro was held by another project's session first (`scripts/iphone-tool.sh` exits 75). This session gave
-up its slot and waited until the phone was free. The steps are in `phone.sh` in this folder. The runs used a LAN
-address and released IPAs re-signed as com.ryha.lumen, on a fresh install. The touches were WebDriverAgent's.
+up its slot and waited until the phone was free. `phone.sh` in this folder sends one step at a time, in pixels, phone
+upright: the Edge menu is `swipe 3 1200 600 1200 0.3`, its Disconnect `tap 450 519`, the first Host row `tap 400 517`,
+the second `tap 400 700`, and the probe's pad `tap 150|300|450 510`. Touch passthrough is picked in Settings, Touch.
+Apollo's side is T58's `apollo.sh` (setup, state, teardown) and T96's `perm.sh`. The runs used a LAN address and released IPAs re-signed as com.ryha.lumen, on a fresh install. The touches were WebDriverAgent's.
 
 V18, F90 and T96 are dropped from the list, as passed. The list now has 5 checks, all left for a person.
 
