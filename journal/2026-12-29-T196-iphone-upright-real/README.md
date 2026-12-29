@@ -14,7 +14,8 @@ below the status bar and its taskbar is above the Keyboard toolbar.
 ## Setup
 
 - Client: this branch's iOS app, built on Linux (the Mac did not answer) and signed with
-  `scripts/iphone-check.sh build` and `sign`. A fresh install, with all settings at their defaults.
+  `scripts/iphone-check.sh build` and `sign`. A fresh install, with all settings at their defaults
+  (Portrait at Follow device).
 - Host: the Apollo test host (Apollo 0.4.6 in windows-vm) over the LAN, bound with `APOLLO_HOST_BIND`.
 - Marks: red marks with a label every 16 px over the desktop's top 96 px, from
   journal/2026-12-29-B148a-zoomed-clear-rows/marks.ps1.
@@ -36,13 +37,14 @@ Picture: top-and-bottom.jpg (the screen's top 340 rows and bottom 380 rows).
 
 Turned sideways, the desktop fills the whole screen, with the Keyboard toolbar over it above the taskbar. B153 left
 it like that on purpose. Turned upright again, the picture looks the same as the first upright picture.
+Picture: sideways-and-back.jpg.
 
 ## Tried and failed
 
 - At first the phone was held by another project's task, so the session waited.
 - WebDriverAgent stopped answering in the middle of the check, so the first turn did nothing. `ui-15.sh lumen-T196 up`
   started it again, but then it had no session, so `turn` failed with "unknown command" until a POST to /session made
-  one.
+  one. `check.sh turn` now does that itself; this was added after the run and not tried on the phone.
 
 ## Not verified
 

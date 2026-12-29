@@ -71,6 +71,9 @@ case "$step" in
   shot) shot "t196-$1" ;;
   tap) tap "$1" "$2" ;;
   turn)
+    # A WebDriverAgent that was started again has no session, and /orientation needs one.
+    [ -n "$(wda_sid)" ] || wda -X POST -H 'Content-Type: application/json' -d '{"capabilities":{}}' \
+      http://127.0.0.1:8100/session >/dev/null
     wda -X POST -H 'Content-Type: application/json' "http://127.0.0.1:8100/session/$(wda_sid)/orientation" \
       -d "{\"orientation\":\"$1\"}"
     ;;
