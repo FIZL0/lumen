@@ -75,6 +75,7 @@ pub mod redraw;
 #[doc(hidden)]
 pub mod refresh_rate;
 mod soft_keys;
+mod status_bar;
 /// Public for tests/focus_release.rs only.
 #[doc(hidden)]
 pub mod stream_focus;
@@ -272,6 +273,8 @@ struct Window_ {
     egui: egui_winit::State,
     /// iPhone: the home indicator, dimmed during a Stream, where the first swipe up is the Stream's.
     home_indicator: home_indicator::HomeIndicator,
+    /// Android: the status bar, hidden during a Stream on a phone held sideways.
+    status_bar: status_bar::StatusBar,
     /// iPhone: the screen's top refresh rate, asked for while something moves.
     refresh_rate: refresh_rate::RefreshRate,
 }
