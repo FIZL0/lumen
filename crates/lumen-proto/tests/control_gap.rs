@@ -104,8 +104,11 @@ impl Link {
         for _ in 0..80 {
             control.send(channel::GENERIC, message_type::LOSS_STATS, vec![0; 4], true).unwrap();
         }
+        // It reads zero until the Control stream's thread first reports it. A link that goes down then, before the
+        // Host has finished connecting, tests ENet's connect and not a gap in a Stream (B151).
+        let settled = |round_trip: Duration| !round_trip.is_zero() && round_trip <= Duration::from_millis(15);
         let deadline = Instant::now() + Duration::from_secs(10);
-        while control.stats().round_trip_time > Duration::from_millis(15) {
+        while !settled(control.stats().round_trip_time) {
             assert!(Instant::now() < deadline, "the round trip never settled: {:?}", control.stats());
             tokio::time::sleep(POLL).await;
         }
