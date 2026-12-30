@@ -372,6 +372,7 @@ mod tests {
 
     /// Runs the sheet on a phone with one last frame of `events`: what it did, and all the text drawn.
     fn last_frame(pin: Pin<'_>, events: Vec<egui::Event>) -> (Action, egui::Rect, String) {
+        crate::shell::PHONE_LAYOUT_IN_TEST.set(true);
         let ctx = egui::Context::default();
         let mut got = Action::None;
         let mut shapes = Vec::new();

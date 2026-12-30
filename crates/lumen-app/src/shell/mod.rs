@@ -351,7 +351,17 @@ static PHONE_LAYOUT: AtomicBool = AtomicBool::new(false);
 
 /// Whether the app is laid out and behaves as on a phone: on phones, and in the UI lab's phone layout.
 pub(crate) fn phone_layout() -> bool {
+    #[cfg(test)]
+    if PHONE_LAYOUT_IN_TEST.get() {
+        return true;
+    }
     soft_keys::PHONE || PHONE_LAYOUT.load(Ordering::Relaxed)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The Phone layout for one test alone: tests run side by side, each on a thread of its own.
+    pub(crate) static PHONE_LAYOUT_IN_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Opens the window and runs until it closes. With `connect`, streams that saved Host straight away.

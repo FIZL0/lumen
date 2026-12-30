@@ -538,10 +538,17 @@ const LIST_SCREENS: [(&str, egui::Vec2, MarginF32); 2] = [
     ("1280x800", egui::vec2(1280.0, 800.0), MarginF32::ZERO),
 ];
 
-/// The screens with the phone's list: a phone, and a desktop window too narrow for the source list (whose own
-/// check is `shell/ui/hosts/desktop_tests.rs`).
+/// The screens with the phone's list: a phone, and an iPad's window. A computer's source list has its own checks
+/// (`shell/ui/hosts/desktop_tests.rs` and `small_window_tests.rs`).
 const PHONE_LISTS: [(&str, egui::Vec2, MarginF32); 2] =
-    [LIST_SCREENS[0], ("640x800", egui::vec2(640.0, 800.0), MarginF32::ZERO)];
+    [LIST_SCREENS[0], ("640x800", egui::vec2(640.0, 800.0), IPAD_BARS)];
+/// An iPad's status bar and home indicator.
+const IPAD_BARS: MarginF32 = MarginF32 {
+    left: 0.0,
+    right: 0.0,
+    top: 24.0,
+    bottom: 20.0,
+};
 
 const NOTHING_FOUND: &str =
     "No computers found nearby. Check that yours is on and runs Sunshine or Apollo.";

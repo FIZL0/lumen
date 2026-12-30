@@ -77,6 +77,14 @@ fn an_alert_pops_past_its_size_and_settles() {
 
 // ---- Settings and sheets on the Host list ----
 
+/// An iPhone's status bar and home indicator: what tells a phone's screen from a computer's small window.
+const INSETS: MarginF32 = MarginF32 {
+    left: 0.0,
+    right: 0.0,
+    top: 59.0,
+    bottom: 34.0,
+};
+
 struct Phone {
     run: HostListRun,
     time: f64,
@@ -86,7 +94,7 @@ impl Phone {
     /// The Host list with nothing moving.
     fn new() -> Phone {
         let mut phone = Phone {
-            run: HostListRun::new(SCREEN, MarginF32::ZERO),
+            run: HostListRun::new(SCREEN, INSETS),
             time: 0.0,
         };
         for _ in 0..4 {

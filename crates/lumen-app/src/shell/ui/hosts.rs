@@ -4,7 +4,7 @@
 //! their dot goes, and Found nearby has skeleton rows as high as what takes their place. Tapping a row does what it offers (Connect, Pair or Wake); ⋯ or a long press opens
 //! its details: the addresses, its own Virtual display choice, Wake and Forget.
 //!
-//! That is the phone's screen, and a small window's. A computer's window has a source list instead ([`desktop`]).
+//! That is the phone's screen. A computer's window has a source list instead, at every size ([`desktop`]).
 
 use crate::app_choice;
 use crate::config::Settings;
@@ -200,7 +200,7 @@ impl HostsScreen {
             None => None,
             Some(Sheet::Add { focused }) => self.add_sheet(ui, safe, focused),
             Some(Sheet::Details(key)) => self.details_sheet(ui, safe, rows, &key, settings),
-            // The window got smaller while it was up.
+            // The UI lab took its Phone layout while it was up.
             Some(Sheet::Forget(key)) => self.forget_sheet(ui, safe, rows, &key),
         };
         if sheet_action.is_some() {
@@ -672,6 +672,8 @@ fn virtual_display_host_ui(ui: &mut egui::Ui, s: &mut Settings, host: &HostRow) 
 mod add_sheet_tests;
 #[cfg(test)]
 mod desktop_tests;
+#[cfg(test)]
+mod small_window_tests;
 
 #[cfg(test)]
 mod tests {
@@ -753,6 +755,7 @@ mod tests {
     /// space to the top and bottom edges of its card, as the text under Found nearby does.
     #[test]
     fn text_in_a_card_keeps_off_its_edges() {
+        crate::shell::PHONE_LAYOUT_IN_TEST.set(true);
         let ctx = egui::Context::default();
         let mut screen = HostsScreen::default();
         let mut settings = Settings::default();
@@ -884,6 +887,7 @@ mod tests {
         rows: &[HostRow],
         frames: &[Vec<egui::Event>],
     ) -> Vec<Option<HostsAction>> {
+        crate::shell::PHONE_LAYOUT_IN_TEST.set(true);
         let ctx = egui::Context::default();
         let mut settings = Settings::default();
         frames
@@ -906,6 +910,7 @@ mod tests {
 
     /// The rows' rectangles (60 points high), top to bottom, on a phone screen with no insets.
     fn row_rects(rows: &[HostRow]) -> Vec<egui::Rect> {
+        crate::shell::PHONE_LAYOUT_IN_TEST.set(true);
         let ctx = egui::Context::default();
         let mut screen = HostsScreen::default();
         let mut settings = Settings::default();
