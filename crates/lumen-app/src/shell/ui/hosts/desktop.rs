@@ -218,6 +218,9 @@ impl HostsScreen {
         let at = all.iter().position(|p| Some(p) == now.as_ref());
         let next = at.map_or(0, |at| at.saturating_add_signed(step).min(all.len() - 1));
         self.desktop.chosen = Some(all[next].clone());
+        // Beside the source list the pane shows it, and still does once only one of the two fits. The list alone
+        // stays, for the next press.
+        self.desktop.shows_pane |= mac::side_width(ctx.viewport_rect().width()).is_some();
         self.desktop.scroll = true;
         host_combos::set_open(ctx, None);
     }

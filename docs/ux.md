@@ -101,7 +101,7 @@ Built:
   and Search computers, which filters the list by name or address. The status bar has +, − (Forget, which asks
   first), the counts and Look again. A Host's pane has Connect, Pair or Wake, how it was found, its addresses, its
   Virtual display choice and Forget…; it has no app list and lumen does not launch apps from this screen. A Host
-  with an App choice saved on this computer (by an earlier lumen, before F78) shows "Streams <app>" with Use Desktop, because Connect still uses that choice.
+  with an App choice saved on this computer (by an earlier lumen, or in the UI lab's Phone layout) shows "Streams <app>" with Use Desktop, because Connect still uses that choice.
   The Settings panes are Stream (display, quality, sound), Keys (Key combo prefix, Input grab, Mouse when grabbed, Command key sends on a Mac, Touch, Host key combos),
   Clipboard and Finding computers. Add a computer, Forget and Pairing are sheets that drop from under the toolbar; the
   Connecting HUD, the connect alert and the Stream are as on phones. Phones, iPads at any window size and the UI lab's Phone layout

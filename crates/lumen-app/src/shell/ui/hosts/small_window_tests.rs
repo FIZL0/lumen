@@ -177,6 +177,35 @@ fn the_source_list_narrows_and_then_takes_turns_with_the_pane() {
     assert!(desk.has("Codec:"));
 }
 
+/// A Host chosen with the arrow keys stays in sight too. In the list alone they go through it and it stays.
+#[test]
+fn the_arrow_keys_choose_a_host_that_stays_while_resizing() {
+    let mut desk = in_window(egui::vec2(1000.0, 700.0));
+    desk.key(egui::Key::ArrowDown);
+    desk.size.x = 500.0;
+    desk.settle();
+    assert_eq!(desk.chosen(), host("omarchy-corsairai"));
+    assert!(desk.has("Found by:"));
+    let back = desk.all("‹ List")[0].center();
+    desk.click(back);
+    desk.key(egui::Key::ArrowDown);
+    assert_eq!(desk.chosen(), host("work-laptop"));
+    assert!(desk.has("MY COMPUTERS") && !desk.has("Found by:"));
+}
+
+/// Beside the source list no setting is cut at the sides.
+#[test]
+fn the_settings_fit_beside_the_source_list() {
+    let mut desk = in_window(egui::vec2(700.0, 420.0));
+    for section in Section::ALL {
+        desk.screen.desktop.choose(Place::Settings(section));
+        desk.settle();
+        for (text, at) in desk.texts.iter().filter(|(text, _)| !text.is_empty()) {
+            assert!(at.left() >= 0.0 && at.right() <= 700.0, "{section:?}: {text:?} at {at:?}");
+        }
+    }
+}
+
 /// The first click puts the pane where the list was: the second does what the Host's button does, not what is
 /// under it in the pane.
 #[test]
