@@ -115,9 +115,14 @@ has each one, and its header lists the steps.
 - Hardware keys: POST `/wda/performIoHidEvent` with `{"page":7,"usage":N,"duration":0.05}`. It works right after the
   Stream starts, with no tap first. Each of a (4), Tab (43), Esc (41), Right (79), Left (80), Down (81), Up (82) and left
   Ctrl (224) gave one key down and one key up on the Host.
-- Chords do not work this way. A held Ctrl cannot be sent: `/actions` with a `key` type refuses it, and
-  `/wda/keyboardInput` is unknown. Two overlapping calls run one after the other, so Ctrl+C reaches the Host as
-  Ctrl down, Ctrl up, C down, C up. Ctrl+C on a real iPhone is not checked.
+- Chords do not work this way: performIoHidEvent and `/actions` cannot hold a key. A held Ctrl cannot be sent:
+  `/actions` with a `key` type refuses it, and `/wda/keyboardInput` without an element is unknown. Two overlapping
+  calls run one after the other, so Ctrl+C reaches the Host as Ctrl down, Ctrl up, C down, C up. A chord that holds
+  its modifier does work: POST `/wda/element/0/keyboardInput` in the session, with
+  `{"keys":[{"key":"c","modifierFlags":16}]}` (element 0 is the app in front; flags 4 Ctrl and 16 Command worked; 2 Shift
+  and 8 Option are untried). On a real iPhone 15 Pro, Ctrl+C and Cmd+C (with Command key sends on Ctrl) reached the Host
+  as Ctrl down, C down, C up, Ctrl up (T204, 2026-12-30). `chords.sh` in journal/2026-12-30-T204-command-key-on-iphone
+  runs them.
 - Home swipe: POST `/wda/dragfromtoforduration` with `{"fromX":196,"fromY":851,"toX":196,"toY":450,"duration":0.1}`.
   It makes iOS's swipe up. During a Stream the first swipe stays in lumen, and two right after each other open the
   app switcher (B118), so send two to leave a Stream.
@@ -296,3 +301,5 @@ Found on the phone:
   every app away and turns the screen off. `phone_lock` takes the lock with no slot number, so this cannot happen. The
   device log tells: `Received request to open "com.apple.springboard" from testmanagerd`, then `killed from app
   switcher`. When a run fails and its lock is gone, it says so.
+- `target/iphone-check/` is shared by later tasks in the same slot. After `wait-for`, check the IPA (sha256 or version)
+  or sign it again before installing (T204 found a B156 build there).
