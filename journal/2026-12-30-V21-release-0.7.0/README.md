@@ -46,4 +46,6 @@
 - The upload itself: this journal is committed before the real run. The session's `finish` line says how it went.
 - The 0.7.0 IPA was not installed on an iPhone or iPad.
 - F91 with a real keyboard on an iPad or iPhone, and on a real Mac.
+- T197 (how a Stream feels on the person's own iPhone) and T198 (that iPhone over Tailscale, away from home) still
+  wait for the person.
 - The tag points at the task/V21 commit, not a merge commit on main, as before.
