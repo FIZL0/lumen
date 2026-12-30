@@ -1,4 +1,6 @@
-//! The system taking the audio output away for a while (iOS: Siri, a phone call), and giving it back.
+//! The system taking the audio output away for a while (iOS: Siri, a phone call, a ringing timer), and giving it
+//! back. iOS stops the output unit when an interruption begins and does not start it again when it ends, so the
+//! output must be reopened then (B156).
 
 use std::time::{Duration, Instant};
 
@@ -9,6 +11,14 @@ pub enum Interruption {
     Began,
     /// The app may play again. `should_resume` is the system's hint that it is meant to.
     Ended { should_resume: bool },
+}
+
+impl Interruption {
+    /// Whether the output must be reopened now. At the end always, even without the system's hint to resume: a
+    /// Stream has no play button, so its sound would stay away until the next Stream.
+    pub fn reopens(self) -> bool {
+        matches!(self, Interruption::Ended { .. })
+    }
 }
 
 /// No callback for this long means the device has stopped asking for samples.

@@ -2,7 +2,8 @@
 //!
 //! A supervisor thread owns the device stream. When the device's errors show the stream is stuck
 //! (see [`crate::recovery`]), it drops the stream and opens a new one on the default device, while
-//! the feeder thread and its ring of decoded samples carry on.
+//! the feeder thread and its ring of decoded samples carry on. It does the same when an interruption
+//! by the system ends (iOS, see [`crate::interruption`]).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -110,7 +111,7 @@ struct OpenedInfo {
 }
 
 /// The supervisor thread: opens the device stream, reports how it went, then reopens it whenever
-/// the error callback asks, until told to stop.
+/// the error callback asks or an interruption ends, until told to stop.
 fn supervise(
     stream: Arc<AudioStream>,
     tx: Sender<Msg>,
@@ -150,22 +151,23 @@ fn supervise(
         }
         match msg {
             Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => return,
-            Ok(Msg::Reopen) => {}
+            Ok(Msg::Reopen) => tracing::info!("audio output stuck; reopening the device"),
             Ok(Msg::Interruption(event)) => {
                 tracing::info!("audio interruption: {event:?}");
-                continue;
+                if !event.reopens() {
+                    continue;
+                }
             }
             Err(RecvTimeoutError::Timeout) => continue,
         }
-        // Stop the stuck stream first: its thread spins on the error until it is dropped.
+        // Stop the old stream first: a stuck one's thread spins on the error until it is dropped.
         drop(current.take());
-        tracing::info!("audio output stuck; reopening the device");
         let mut failures = 0u32;
         loop {
             let wait = REOPEN_BACKOFF.saturating_sub(last_open.elapsed());
             match rx.recv_timeout(wait) {
                 Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => return,
-                // A stale request: wait out the rest of the backoff.
+                // The device is being reopened already: wait out the rest of the backoff.
                 Ok(Msg::Reopen | Msg::Interruption(_)) => continue,
                 Err(RecvTimeoutError::Timeout) => {}
             }
