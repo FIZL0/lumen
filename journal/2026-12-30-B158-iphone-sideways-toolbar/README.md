@@ -27,8 +27,10 @@ picture (about rows 975 to 1104), with the desktop going on behind and below it.
 ## Fix
 
 - `status_bar::clear_part` sideways on iOS now ends at the top of the docked Keyboard toolbar, as on Android.
-- Its width stays the window's whole width, beside the Dynamic Island too. R31 settled that the sideways picture runs
-  edge to edge, and this task only asks about the toolbar.
+- Its width stays the window's whole width, beside the Dynamic Island too, as before: this task only asks about the
+  toolbar.
+- R31 had kept the sideways picture edge to edge at the bottom, over the home indicator. This task overrides that while
+  the toolbar is docked there.
 - The constant `FITS_SIDEWAYS` is renamed `CLEAR_OF_SIDES`. It is true on Android only: there the clear part is also
   kept clear of the navigation bar at the side.
 - lumen's existing code (`uncovered::plan`) then asks the Host for a desktop of that size when Follow window is set.
@@ -56,7 +58,7 @@ wide, was about 2144. Picture: before-after.jpg, bottom half.
 
 ## Not verified
 
-- A real iPhone.
+- A real iPhone (filed as T206).
 - iPad: held sideways, it gets the same fit. Not looked at.
 - A Host with a Virtual display, sideways: the desktop comes in the size asked for. The size asked for was not read;
   the Test host keeps 1920x1080.
