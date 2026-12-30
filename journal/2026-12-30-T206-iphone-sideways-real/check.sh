@@ -3,8 +3,10 @@
 # Keyboard toolbar? Run one step at a time and look at the pictures (target/iphone-check/shots/).
 # Usage: IPHONE_ME=T206 TEST_HOST_BIND=<LAN address> TEST_HOST_NAME=lumen-test-host-t206 TEST_HOST_PORT=55989 \
 #          bash check.sh host|lock|phone|marker|relaunch|tap X Y|shot NAME|turn PORTRAIT|turn LANDSCAPE|unlock|down
-# Needs scripts/iphone-check.sh build and sign first. `phone` is that script's own phone step (fresh install, Pairing,
-# Stream, typing); it leaves the Soft keyboard up, so `relaunch` after it, then tap the Host's row.
+# Needs scripts/iphone-check.sh build and sign first, right before the check: another task may have left another
+# IPA in target/ (it happened here). `phone` needs the phone upright, so `turn PORTRAIT` first. `phone` is that
+# script's own phone step (fresh install, Pairing, Stream, typing); it leaves the Soft keyboard up, so `relaunch`
+# after it, then tap the Host's row.
 set -u
 cd "$(dirname "$0")/../.." || exit 1
 step="${1:?a step}"
