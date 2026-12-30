@@ -3,16 +3,18 @@
 use lumen_proto::input::{self as proto_input, InputPacket};
 use winit::event::MouseScrollDelta;
 
-/// Wheel units per pixel a touchpad scrolls: about 40 pixels per notch, as browsers scroll.
-const WHEEL_PER_PIXEL: f32 = 3.0;
+/// Wheel units per point a touchpad scrolls: about 40 points per notch, as browsers scroll.
+const WHEEL_PER_POINT: f32 = 3.0;
 
-/// The scroll packets for one wheel event of the window: vertical, horizontal, both or none.
-pub fn packets(delta: &MouseScrollDelta) -> Vec<InputPacket> {
+/// The scroll packets for one wheel event of the window: vertical, horizontal, both or none. `scale` is the window's
+/// scale factor: winit gives a touchpad's movement in physical pixels, and it must scroll as far on every screen.
+pub fn packets(delta: &MouseScrollDelta, scale: f64) -> Vec<InputPacket> {
     let notch = f32::from(proto_input::WHEEL_DELTA);
     let (x, y) = match delta {
         MouseScrollDelta::LineDelta(x, y) => (x * notch, y * notch),
         MouseScrollDelta::PixelDelta(p) => {
-            (p.x as f32 * WHEEL_PER_PIXEL, p.y as f32 * WHEEL_PER_PIXEL)
+            let p = p.to_logical::<f32>(scale);
+            (p.x * WHEEL_PER_POINT, p.y * WHEEL_PER_POINT)
         }
     };
     let to16 = |v: f32| v.round().clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16;
