@@ -12,6 +12,7 @@
 //! Other platforms have no session; [`prepare`] does nothing there.
 
 use crate::AudioError;
+use crate::interruption::Interruption;
 
 /// Sets up and activates the audio session for playback. Called before each output device is opened.
 pub fn prepare() -> Result<(), AudioError> {
@@ -21,6 +22,19 @@ pub fn prepare() -> Result<(), AudioError> {
 /// Gives the audio session back once the output is closed, so other apps' sound can resume.
 pub fn release() {
     imp::release()
+}
+
+/// Calls `on_event` when the system takes the audio session away (Siri, a phone call) and when it gives it back,
+/// until the returned [`Watch`] is dropped. It is called on a thread of the system's and must not block.
+pub fn watch(on_event: impl Fn(Interruption) + Send + Sync + 'static) -> Watch {
+    Watch {
+        _imp: imp::Watch::new(on_event),
+    }
+}
+
+/// See [`watch`].
+pub struct Watch {
+    _imp: imp::Watch,
 }
 
 #[cfg(target_os = "ios")]
@@ -37,9 +51,80 @@ mod imp {
         }
     }
 
-    use objc2_avf_audio::{AVAudioSession, AVAudioSessionCategoryPlayback};
+    use std::ptr::NonNull;
 
+    use block2::RcBlock;
+    use objc2::rc::Retained;
+    use objc2::runtime::{NSObjectProtocol, ProtocolObject};
+    use objc2_avf_audio::{
+        AVAudioSession, AVAudioSessionCategoryPlayback, AVAudioSessionInterruptionNotification,
+        AVAudioSessionInterruptionOptionKey, AVAudioSessionInterruptionOptions,
+        AVAudioSessionInterruptionType, AVAudioSessionInterruptionTypeKey,
+    };
+    use objc2_foundation::{NSNotification, NSNotificationCenter, NSNumber, NSString};
+
+    use crate::interruption::Interruption;
     use crate::{AudioError, SAMPLE_RATE};
+
+    /// The notification center's observer; removed when this is dropped.
+    pub struct Watch(Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>);
+
+    impl Watch {
+        pub fn new(on_event: impl Fn(Interruption) + Send + Sync + 'static) -> Self {
+            // SAFETY: a constant of AVFAudio's, set before any code of ours runs.
+            let Some(name) = (unsafe { AVAudioSessionInterruptionNotification }) else {
+                return Watch(None);
+            };
+            let block = RcBlock::new(move |n: NonNull<NSNotification>| {
+                // SAFETY: the notification center passes a notification that lives for this call.
+                if let Some(event) = event(unsafe { n.as_ref() }) {
+                    on_event(event);
+                }
+            });
+            // SAFETY: the block is Send and Sync, as its closure is; with no queue it runs on the posting thread.
+            let observer =
+                unsafe {
+                    NSNotificationCenter::defaultCenter()
+                        .addObserverForName_object_queue_usingBlock(Some(name), None, None, &block)
+                };
+            Watch(Some(observer))
+        }
+    }
+
+    impl Drop for Watch {
+        fn drop(&mut self) {
+            if let Some(observer) = self.0.take() {
+                // SAFETY: the observer that the notification center gave out in `new`.
+                unsafe {
+                    NSNotificationCenter::defaultCenter().removeObserver((*observer).as_ref());
+                }
+            }
+        }
+    }
+
+    /// What an interruption notification says.
+    fn event(notification: &NSNotification) -> Option<Interruption> {
+        let info = notification.userInfo()?;
+        let number = |key: Option<&'static NSString>| {
+            let value = info.objectForKey(key?)?;
+            Some(value.downcast_ref::<NSNumber>()?.unsignedIntegerValue())
+        };
+        // SAFETY: constants of AVFAudio's, as above.
+        let (kind, options) = unsafe {
+            (
+                number(AVAudioSessionInterruptionTypeKey)?,
+                number(AVAudioSessionInterruptionOptionKey),
+            )
+        };
+        if kind == AVAudioSessionInterruptionType::Began.0 {
+            Some(Interruption::Began)
+        } else {
+            let resume = AVAudioSessionInterruptionOptions::ShouldResume.0;
+            Some(Interruption::Ended {
+                should_resume: options.unwrap_or(0) & resume != 0,
+            })
+        }
+    }
 
     pub fn prepare() -> Result<(), AudioError> {
         // SAFETY: the shared session is a process-wide singleton, and its setters may be called from any
@@ -146,6 +231,15 @@ mod imp {
 #[cfg(not(target_os = "ios"))]
 mod imp {
     use crate::AudioError;
+    use crate::interruption::Interruption;
+
+    pub struct Watch;
+
+    impl Watch {
+        pub fn new(_: impl Fn(Interruption) + Send + Sync + 'static) -> Self {
+            Watch
+        }
+    }
 
     pub fn prepare() -> Result<(), AudioError> {
         Ok(())

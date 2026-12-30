@@ -2,8 +2,10 @@
 //!
 //! A supervisor thread owns the device stream. When the device's errors show the stream is stuck
 //! (see [`crate::recovery`]), it drops the stream and opens a new one on the default device, while
-//! the feeder thread and its ring of decoded samples carry on.
+//! the feeder thread and its ring of decoded samples carry on. It does the same when an interruption
+//! by the system ends (iOS, see [`crate::interruption`]).
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
@@ -15,6 +17,7 @@ use cpal::{
     SupportedStreamConfigRange,
 };
 
+use crate::interruption::{Interruption, Pulse, SILENT_AFTER};
 use crate::mix::remix;
 use crate::recovery::{ErrorGate, ErrorKind};
 use crate::ring::Feeder;
@@ -31,6 +34,7 @@ const REOPEN_BACKOFF: Duration = Duration::from_secs(1);
 enum Msg {
     Stop,
     Reopen,
+    Interruption(Interruption),
 }
 
 /// A running output stream; audio plays until it is dropped.
@@ -107,7 +111,7 @@ struct OpenedInfo {
 }
 
 /// The supervisor thread: opens the device stream, reports how it went, then reopens it whenever
-/// the error callback asks, until told to stop.
+/// the error callback asks or an interruption ends, until told to stop.
 fn supervise(
     stream: Arc<AudioStream>,
     tx: Sender<Msg>,
@@ -116,7 +120,13 @@ fn supervise(
 ) {
     let gate = Arc::new(Mutex::new(ErrorGate::new()));
     let feeder = Arc::new(Feeder::start(stream.clone()));
-    let mut current = match open_device(&stream, &feeder, &gate, &tx) {
+    let callbacks = Arc::new(AtomicU64::new(0));
+    let interruptions = tx.clone();
+    let _watch = crate::session::watch(move |event| {
+        let _ = interruptions.send(Msg::Interruption(event));
+    });
+    let mut pulse = Pulse::new(Instant::now());
+    let mut current = match open_device(&stream, &feeder, &callbacks, &gate, &tx) {
         Ok(opened) => {
             let _ = ready.send(Ok(OpenedInfo {
                 channels: opened.channels,
@@ -132,25 +142,40 @@ fn supervise(
     drop(ready);
     let mut last_open = Instant::now();
 
-    while let Ok(msg) = rx.recv() {
-        match msg {
-            Msg::Stop => return,
-            Msg::Reopen => {}
+    loop {
+        let msg = rx.recv_timeout(SILENT_AFTER);
+        match pulse.check(callbacks.load(Ordering::Relaxed), Instant::now()) {
+            Some(true) => tracing::info!("audio output is running"),
+            Some(false) => tracing::info!("audio output has stopped running"),
+            None => {}
         }
-        // Stop the stuck stream first: its thread spins on the error until it is dropped.
+        match msg {
+            Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => return,
+            Ok(Msg::Reopen) => tracing::info!("audio output stuck; reopening the device"),
+            Ok(Msg::Interruption(event)) => {
+                tracing::info!("audio interruption: {event:?}");
+                if !event.reopens() {
+                    continue;
+                }
+            }
+            Err(RecvTimeoutError::Timeout) => continue,
+        }
+        // Stop the old stream first: a stuck one's thread spins on the error until it is dropped.
         drop(current.take());
-        tracing::info!("audio output stuck; reopening the device");
+        // Count the new stream's callbacks from zero, so the log says when it runs.
+        callbacks.store(0, Ordering::Relaxed);
+        pulse = Pulse::new(Instant::now());
         let mut failures = 0u32;
         loop {
             let wait = REOPEN_BACKOFF.saturating_sub(last_open.elapsed());
             match rx.recv_timeout(wait) {
                 Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => return,
-                // A stale request: wait out the rest of the backoff.
-                Ok(Msg::Reopen) => continue,
+                // The device is being reopened already: wait out the rest of the backoff.
+                Ok(Msg::Reopen | Msg::Interruption(_)) => continue,
                 Err(RecvTimeoutError::Timeout) => {}
             }
             last_open = Instant::now();
-            match open_device(&stream, &feeder, &gate, &tx) {
+            match open_device(&stream, &feeder, &callbacks, &gate, &tx) {
                 Ok(opened) => {
                     gate.lock()
                         .unwrap_or_else(PoisonError::into_inner)
@@ -180,6 +205,7 @@ fn supervise(
 fn open_device(
     stream: &AudioStream,
     feeder: &Arc<Feeder>,
+    callbacks: &Arc<AtomicU64>,
     gate: &Arc<Mutex<ErrorGate>>,
     tx: &Sender<Msg>,
 ) -> Result<Opened, AudioError> {
@@ -207,8 +233,8 @@ fn open_device(
     };
     let src_ch = stream.channels();
     let out = match range.sample_format() {
-        SampleFormat::F32 => build::<f32>(&device, &config, src_ch, feeder, gate, tx)?,
-        _ => build::<i16>(&device, &config, src_ch, feeder, gate, tx)?,
+        SampleFormat::F32 => build::<f32>(&device, &config, src_ch, feeder, callbacks, gate, tx)?,
+        _ => build::<i16>(&device, &config, src_ch, feeder, callbacks, gate, tx)?,
     };
     out.play().map_err(|e| AudioError::Device(e.to_string()))?;
     tracing::info!(
@@ -262,6 +288,7 @@ fn build<T>(
     config: &StreamConfig,
     src_ch: usize,
     feeder: &Arc<Feeder>,
+    callbacks: &Arc<AtomicU64>,
     gate: &Arc<Mutex<ErrorGate>>,
     tx: &Sender<Msg>,
 ) -> Result<cpal::Stream, AudioError>
@@ -273,12 +300,14 @@ where
     let mut decoded: Vec<f32> = Vec::with_capacity(8192 * src_ch);
     let mut mixed: Vec<f32> = Vec::with_capacity(8192 * dst_ch);
     let feeder = feeder.clone();
+    let callbacks = callbacks.clone();
     let gate = gate.clone();
     let tx = tx.clone();
     device
         .build_output_stream::<T, _, _>(
             config,
             move |out: &mut [T], _| {
+                callbacks.fetch_add(1, Ordering::Relaxed);
                 let frames = out.len() / dst_ch;
                 decoded.resize(frames * src_ch, 0.0);
                 feeder.read(&mut decoded);
