@@ -26,7 +26,7 @@ look() {
   shot _look >/dev/null
   cp "$shots/_look.png" "$runs/$label-$1.png"
 }
-# step NAME SECONDS CMD...: runs CMD, waits, and notes the times for apart.py
+# step NAME SECONDS CMD...: runs CMD, waits, and notes the times for gaps.py
 times=()
 step() {
   local name="$1" secs="$2" from
