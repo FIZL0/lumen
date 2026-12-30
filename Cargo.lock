@@ -1961,7 +1961,9 @@ dependencies = [
 name = "lumen-audio"
 version = "0.6.3"
 dependencies = [
+ "block2 0.6.2",
  "cpal",
+ "objc2 0.6.5",
  "objc2-audio-toolbox",
  "objc2-avf-audio",
  "objc2-core-audio-types",

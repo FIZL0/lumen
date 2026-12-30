@@ -12,6 +12,7 @@
 pub mod adaptive;
 mod config;
 mod decoder;
+pub mod interruption;
 pub mod jitter;
 pub mod mix;
 #[cfg(feature = "playback")]
