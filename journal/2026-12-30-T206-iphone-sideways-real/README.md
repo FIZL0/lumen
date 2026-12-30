@@ -42,7 +42,7 @@ marker shows under the toolbar.
 - The first run failed, because the app installed was not this branch's. The session had built the app, then waited
   for the phone. Meanwhile task T204 ran in the same worktree and left its signed IPA of the released 0.7.0 in
   `target/iphone-check/`. This was found from the IPA's date and the git reflog. The app was rebuilt, signed and the
-  run repeated. That run became the "before" picture. Lesson: after `wait-for`, build and sign again before the
+  run repeated. The first run became the "before" picture. Lesson: after `wait-for`, build and sign again before the
   phone step.
 - A rerun stopped at "Add never showed", because the phone was still turned sideways. The phone step needs it
   upright, so `turn PORTRAIT` comes first.
