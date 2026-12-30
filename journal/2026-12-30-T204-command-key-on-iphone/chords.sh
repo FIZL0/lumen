@@ -3,7 +3,8 @@
 # Usage: bash chords.sh LABEL   (during a Stream; LABEL names the picture, e.g. super or ctrl)
 # First: journal/2026-12-28-T157-iphone-rig-calls/phone.sh setup, then connect, with the same environment.
 # For each chord it prints the call's answer and the key packets the Host got (keyAction 3 is down, 4 is up; the
-# keyCode's low byte is the Windows virtual key). Pictures: target/iphone-check/t204/.
+# keyCode's low byte is the Windows virtual key). It compares nothing and exits 0 also when a chord is missing: read the
+# output (the expected packets are in README.md here). Pictures: target/iphone-check/t204/.
 set -u
 label="$1"
 cd "$(dirname "$0")/../.." || exit 1

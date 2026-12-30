@@ -39,14 +39,14 @@ Cmd+C nor Cmd+V sent a packet.
 ## Rerun
 
 1. `export IPHONE_ME=<task id> TEST_HOST_BIND=<LAN address> TEST_HOST_RES=1280x1024`
-2. `scripts/iphone-check.sh sign`, then `scripts/iphone-check.sh host`.
+2. `gh release download v0.7.0 -p lumen-ios.ipa -O target/iphone-check/Lumen.ipa --clobber`, and check its sha256
+   against the one above. Then `scripts/iphone-check.sh sign`, then `scripts/iphone-check.sh host`.
 3. `journal/2026-12-28-T157-iphone-rig-calls/phone.sh setup`, then `connect`.
 4. `bash chords.sh LABEL` in this folder.
 5. For Ctrl: tap Command key sends in Settings > Input and set it to Ctrl, then connect again and run step 4.
 6. `phone.sh unlock` gives the phone's lock back, and `scripts/test-host/down.sh` removes the Test host.
 
-Picture: `settings-ctrl.png` in this folder, the Settings > Input setting with Command key sends on Ctrl. It stays
-in place.
+Picture: `settings-ctrl.png` in this folder, the Settings > Input setting with Command key sends on Ctrl.
 
 ## Left
 
