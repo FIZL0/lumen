@@ -609,10 +609,12 @@ fn select_all(ctx: &egui::Context, id: egui::Id, text: &str) {
     state.store(ctx, id);
 }
 
-/// Dimmed text in a group, where rows would be.
+/// Dimmed text in a group, where rows would be, with space above and below it: wrapped, it can be taller than a row.
 fn plain_text(ui: &mut egui::Ui, text: &str) {
     let text = egui::RichText::new(text).color(ui.visuals().weak_text_color());
-    ui.add(egui::Label::new(text).wrap());
+    egui::Frame::new()
+        .inner_margin(egui::Margin::symmetric(0, 10))
+        .show(ui, |ui| ui.add(egui::Label::new(text).wrap()));
 }
 
 /// A paired Host's app to stream: Desktop (default), or one of the titles it listed (`known`, none until it
@@ -744,6 +746,54 @@ mod tests {
                 screen.show(ui, &rows, &mut settings);
             });
             assert_inside(&rects, safe);
+        }
+    }
+
+    /// B159: on a phone's first start the text under My computers wraps to two lines, taller than a row; it keeps
+    /// space to the top and bottom edges of its card, as the text under Found nearby does.
+    #[test]
+    fn text_in_a_card_keeps_off_its_edges() {
+        let ctx = egui::Context::default();
+        let mut screen = HostsScreen::default();
+        let mut settings = Settings::default();
+        let mut shapes = Vec::new();
+        for _ in 0..3 {
+            let raw = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, PHONE)),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(raw, |ui| {
+                screen.show(ui, &[], &mut settings);
+            });
+            shapes = std::mem::take(&mut out.shapes);
+            out.drop_without_applying_deltas();
+        }
+        for start in ["None yet.", "No computers found nearby."] {
+            let text = shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.text().starts_with(start) => {
+                        assert!(t.galley.rows.len() > 1, "{start} does not wrap");
+                        Some(t.galley.rect.translate(t.pos.to_vec2()))
+                    }
+                    _ => None,
+                })
+                .expect(start);
+            // The card is the smallest outline around the text's middle.
+            let card = shapes
+                .iter()
+                .filter(|s| matches!(s.shape, egui::Shape::Path(_)))
+                .map(|s| s.shape.visual_bounding_rect())
+                .filter(|r| r.contains(text.center()))
+                .min_by(|a, b| a.area().total_cmp(&b.area()))
+                .expect("a card");
+            let above = text.top() - card.top();
+            let below = card.bottom() - text.bottom();
+            assert!(
+                above >= 8.0 && below >= 8.0,
+                "{start} {above} above, {below} below"
+            );
+            assert!((above - below).abs() < 2.0, "{start} {above} above, {below} below");
         }
     }
 
@@ -1011,6 +1061,7 @@ mod shot {
             let screens = [
                 ("list", None, Page::List, true),
                 ("list-idle", None, Page::List, false),
+                ("first-start", None, Page::List, false),
                 ("add", Some(Sheet::Add { focused: true }), Page::List, false),
                 (
                     "details",
@@ -1029,8 +1080,9 @@ mod shot {
                     ..Default::default()
                 };
                 let mut settings = Settings::default();
+                let rows: &[HostRow] = if what == "first-start" { &[] } else { &rows };
                 let picture = draw(&gpu, size, &[vec![], vec![], vec![]], |ui| {
-                    screen.show(ui, &rows, &mut settings);
+                    screen.show(ui, rows, &mut settings);
                 });
                 assert!(!is_blank(&picture), "{name} {what} is blank");
                 let path = dir.join(format!("hosts-{name}-{what}.png"));
