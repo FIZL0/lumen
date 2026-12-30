@@ -88,7 +88,7 @@ impl LumenApp {
                 win.gpu.size(),
                 raw.safe_area_insets,
                 win.window.scale_factor() as f32,
-                status_bar::FITS_SIDEWAYS,
+                status_bar::CLEAR_OF_SIDES,
             );
         }
         if soft_keys::PHONE {

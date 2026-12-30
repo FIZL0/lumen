@@ -9,9 +9,10 @@
 //! window out of a camera cutout's rows, so the picture would gain nothing. A swipe down from the top edge brings a
 //! hidden bar back for a moment.
 //!
-//! On iOS nothing is asked of the status bar. Sideways, the picture has the whole window; the iOS 27.2 Simulator still
-//! draws the clock over it (B153). Upright, the status bar and Dynamic Island lie over the window as Android's bar does,
-//! and the picture is fitted the same way. Other platforms have neither.
+//! On iOS nothing is asked of the status bar. Sideways, the picture ends above the docked Keyboard toolbar too, but keeps
+//! the window's whole width, beside the Dynamic Island as well; the iOS 27.2 Simulator still draws the clock over it
+//! (B153). Upright, the status bar and Dynamic Island lie over the window as Android's bar does, and the picture is
+//! fitted the same way. Other platforms have neither.
 
 use egui::SafeAreaInsets;
 use lumen_render::ClearPart;
@@ -19,30 +20,29 @@ use lumen_render::ClearPart;
 use super::overlay::extra_keys::ROW_HEIGHT;
 use crate::uncovered;
 
-/// Whether a picture held sideways stays clear of the docked Keyboard toolbar and the navigation bar too. On iOS it has
-/// the whole window.
-pub(super) const FITS_SIDEWAYS: bool = cfg!(target_os = "android");
+/// Whether a picture held sideways stays clear of what covers the window's sides too: Android's navigation bar. On iOS
+/// it runs from edge to edge there.
+pub(super) const CLEAR_OF_SIDES: bool = cfg!(target_os = "android");
 
 /// The part of a phone's window that the status bar, a camera cutout or the Dynamic Island, the docked Keyboard toolbar
 /// and the navigation bar or home indicator leave clear for the Host's picture. `size` is the whole window's that the
 /// picture is drawn in, in pixels at `scale` per point: on iOS not winit's inner size, which is the safe area's.
 /// Sideways the top row is always clear: a Stream hides the status bar there ([`hides`]), which may still show while
-/// the Stream's size is picked. `None`: the picture has the whole window, as sideways without `fits_sideways`
-/// ([`FITS_SIDEWAYS`]). The part stays the same while the Soft keyboard or the More keys are up.
+/// the Stream's size is picked. Without `clear_of_sides` ([`CLEAR_OF_SIDES`]) every column is clear sideways. `None`: the
+/// picture has the whole window. The part stays the same while the Soft keyboard or the More keys are up.
 pub(super) fn clear_part(
     size: (u32, u32),
     insets: Option<SafeAreaInsets>,
     scale: f32,
-    fits_sideways: bool,
+    clear_of_sides: bool,
 ) -> Option<ClearPart> {
     let insets = insets?.0;
     let px = |points: f32| (points * scale).round() as u32;
     let sideways = hides(true, size);
-    if sideways && !fits_sideways {
-        return None;
-    }
     let top = if sideways { 0 } else { px(insets.top) };
-    uncovered::part(size, (px(insets.left), top, px(insets.right), px(insets.bottom + ROW_HEIGHT)))
+    let (left, right) =
+        if sideways && !clear_of_sides { (0, 0) } else { (px(insets.left), px(insets.right)) };
+    uncovered::part(size, (left, top, right, px(insets.bottom + ROW_HEIGHT)))
 }
 
 /// What lumen last asked of the status bar, so the system is only told when that changes.
@@ -130,15 +130,22 @@ mod tests {
     }
 
     #[test]
-    fn on_an_iphone_the_desktop_is_clear_of_the_bars_upright_only() {
-        // The Simulator's iPhone 18 Pro (R75, B153).
+    fn on_an_iphone_the_desktop_is_clear_of_the_bars_upright_and_of_the_toolbar_sideways() {
+        // The Simulator's iPhone 18 Pro (R75, B153, B158).
         let insets = |top, side, bottom| {
             Some(SafeAreaInsets(MarginF32 { left: side, top, right: side, bottom }))
         };
         let upright = clear_part((1206, 2622), insets(62.0, 0.0, 34.0), 3.0, false);
         let clear = ClearPart { columns: (0, 1206), rows: (186, 2388) };
         assert_eq!(upright, Some(clear), "from the status bar to the docked Keyboard toolbar");
-        assert_eq!(clear_part((2622, 1206), insets(0.0, 62.0, 21.0), 3.0, false), None, "sideways");
+        let window = (2622, 1206);
+        let clear = clear_part(window, insets(0.0, 62.0, 21.0), 3.0, false).expect("the toolbar covers it");
+        assert_eq!(clear.rows, (0, 1011), "from the top edge to the docked Keyboard toolbar");
+        assert_eq!(clear.columns, (0, 2622), "from edge to edge, beside the Dynamic Island too");
+        for stream in [window, (1920, 1080)] {
+            let fit = Placement::compute_clear(stream, window, clear, ScalingMode::Linear, Rotation::None);
+            assert!(fit.y + fit.height <= 1011, "the toolbar covers the taskbar: {fit:?}");
+        }
     }
 
     #[test]
