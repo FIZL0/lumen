@@ -226,7 +226,7 @@ blocks), not FFmpeg's `videotoolbox` hwaccel, because iOS has no FFmpeg at all. 
   the keyboard (`lumen_set_hardware_keys_hook`). First, the hidden field offers each key to Rust (`lumen_hardware_key`,
   from `pressesBegan` and `pressesEnded`; rules in `crates/lumen-app/src/hardware_keys.rs`). Keys that type nothing
   (Tab, arrows, Esc, F keys) and Ctrl chords go as key presses with releases, so Key combos work too. Letters stay text
-  in the person's layout, also with Shift or Option. Command stays with iOS. Globe is eaten by iOS.
+  in the person's layout, also with Shift or Option. Command stays with iOS by default (Super): its shortcuts stay with iOS, and the Host gets no key of them. With Command key sends set to Ctrl, `HardwareKeys::set_command_sends_ctrl` takes Command and its chords as Ctrl does, and `lumen_takes_command` (exported from `crates/lumen-app/src/soft_keyboard.rs`) makes the hidden field's `canPerformAction` in `ios/Sources/KeyboardBridge.swift` refuse iOS's own Paste and the like during the Stream, so Cmd+V does not type the iPad's clipboard. Letting go of Command also releases keys pressed with it, in case iOS never reports their release. Globe is eaten by iOS.
   Tested in the Simulator: text, Return and Backspace arrive, and a held letter repeats as presses.
 - Mouse/trackpad on iPad: `UIHoverGestureRecognizer`, `UIPointerInteraction`; winit gives `CursorMoved`. Pointer
   lock (`UIPointerLockState`) needs `prefersPointerLocked` on the view controller: this goes in the Swift host.

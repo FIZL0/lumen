@@ -9,6 +9,10 @@
 //!   layer grabs them from the local system; this engine only decides).
 //! * While input grab is off, the Super keys stay with the local system and everything else goes to the
 //!   Host, as moonlight-qt does.
+//! * With [`ComboEngine::set_super_sends_ctrl`] on (a Mac's Command key), a Super key reaches the Host as the Ctrl
+//!   key of its side, with input grab on or off. The prefix still sees the key as Super, and keys sent with
+//!   [`ComboEngine::send_chord`] stay as they are. While both are held, the Host has one Ctrl key down, until
+//!   the last of them is let go.
 //! * When grab drops (by combo, by [`ComboEngine::set_grabbed`], or on [`ComboEngine::focus_lost`]), every
 //!   key the Host holds down gets a key-up. A key-up is only ever sent for a key the Host was told is down,
 //!   so the later physical release of those keys sends nothing, and key-repeat presses of a key still held
@@ -44,10 +48,13 @@ pub enum Output {
 pub struct ComboEngine {
     bindings: Bindings,
     grabbed: bool,
+    /// A Super key is Ctrl to the Host.
+    super_sends_ctrl: bool,
     /// Keys physically down on the local keyboard.
     physical: BTreeSet<Key>,
-    /// Keys the Host was told are down and not yet told are up, in press order.
-    host_down: Vec<Key>,
+    /// Keys the Host was told are down and not yet told are up, in press order: the key held here, and the key
+    /// it is to the Host.
+    host_down: Vec<(Key, Key)>,
     /// Keys whose press ran an action; their repeats and release are swallowed.
     combo_keys: BTreeSet<Key>,
     /// Keys still physically held whose key-up the Host already got (on a combo or when grab dropped);
@@ -61,6 +68,7 @@ impl ComboEngine {
         Self {
             bindings,
             grabbed: false,
+            super_sends_ctrl: false,
             physical: BTreeSet::new(),
             host_down: Vec::new(),
             combo_keys: BTreeSet::new(),
@@ -76,9 +84,23 @@ impl ComboEngine {
         self.grabbed
     }
 
+    /// Whether a Super key is Ctrl to the Host. A key held now stays what it was until its release.
+    pub fn set_super_sends_ctrl(&mut self, on: bool) {
+        self.super_sends_ctrl = on;
+    }
+
+    /// The key that `key` is to the Host.
+    pub fn sent_as(&self, key: Key) -> Key {
+        match key {
+            Key::LeftSuper if self.super_sends_ctrl => Key::LeftCtrl,
+            Key::RightSuper if self.super_sends_ctrl => Key::RightCtrl,
+            other => other,
+        }
+    }
+
     /// Keys the Host currently holds down (as far as lumen has told it).
     pub fn host_keys_down(&self) -> impl Iterator<Item = Key> + '_ {
-        self.host_down.iter().copied()
+        self.host_down.iter().map(|&(_, sent)| sent)
     }
 
     /// Feed one local key event (key-repeat presses included).
@@ -88,11 +110,15 @@ impl ComboEngine {
             self.physical.remove(&key);
             self.combo_keys.remove(&key);
             self.swallowed.remove(&key);
-            return if let Some(i) = self.host_down.iter().position(|&k| k == key) {
-                self.host_down.remove(i);
-                vec![Output::Host(KeyEvent::up(key))]
-            } else {
+            let Some(i) = self.host_down.iter().position(|&(k, _)| k == key) else {
+                return Vec::new();
+            };
+            let (_, sent) = self.host_down.remove(i);
+            return if self.host_down.iter().any(|&(_, s)| s == sent) {
+                // Another key held here is the same one to the Host.
                 Vec::new()
+            } else {
+                vec![Output::Host(KeyEvent::up(sent))]
             };
         }
 
@@ -110,13 +136,20 @@ impl ComboEngine {
             out.extend(self.run_action(action));
             return out;
         }
-        if !self.grabbed && key.modifier() == Some(Modifier::Super) {
+        // A key held since before the setting changed stays what it was.
+        let held = self.host_down.iter().find(|(k, _)| *k == key);
+        let sent = held.map_or_else(|| self.sent_as(key), |&(_, sent)| sent);
+        if !self.grabbed && sent.modifier() == Some(Modifier::Super) {
             return Vec::new();
         }
-        if !self.host_down.contains(&key) {
-            self.host_down.push(key);
+        if held.is_none() {
+            let down_already = self.host_down.iter().any(|&(_, s)| s == sent);
+            self.host_down.push((key, sent));
+            if down_already {
+                return Vec::new();
+            }
         }
-        vec![Output::Host(KeyEvent::down(key))]
+        vec![Output::Host(KeyEvent::down(sent))]
     }
 
     /// Run an action (from a key combo, a gesture or a menu).
@@ -186,12 +219,17 @@ impl ComboEngine {
     /// released on the Host: their key-repeat presses are swallowed until they are physically released.
     pub fn release_host_keys(&mut self) -> Vec<Output> {
         let released = std::mem::take(&mut self.host_down);
-        for &k in &released {
+        let mut ups: Vec<Output> = Vec::new();
+        for (k, sent) in released.into_iter().rev() {
             if self.physical.contains(&k) {
                 self.swallowed.insert(k);
             }
+            let up = Output::Host(KeyEvent::up(sent));
+            if !ups.contains(&up) {
+                ups.push(up);
+            }
         }
-        released.into_iter().rev().map(|k| Output::Host(KeyEvent::up(k))).collect()
+        ups
     }
 
     /// Every prefix modifier is held, and no modifier outside the prefix.

@@ -65,6 +65,11 @@ final class KeyCaptureField: UITextField, UITextFieldDelegate {
         if !rest.isEmpty { super.pressesCancelled(rest, with: event) }
     }
 
+    // With Command as the Host's Ctrl, iOS must not act on Command+V and the like itself: the key would not come here.
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        !lumen_takes_command() && super.canPerformAction(action, withSender: sender)
+    }
+
     /// Offers the keys to Rust and gives back the presses it did not take.
     private static func notTaken(_ presses: Set<UIPress>, pressed: Bool) -> Set<UIPress> {
         presses.filter { press in

@@ -19,6 +19,10 @@ void lumen_soft_key_backspace(void);
 // it to the Host as a key press (Tab, arrows, Ctrl+C): then the text field must not get it. False: it is text, or iOS's.
 bool lumen_hardware_key(uint16_t usage, bool pressed);
 
+// Whether Command and its shortcuts are the Host's now (a Stream is up, and the Command key sends Ctrl): then the hidden
+// field must offer none of its own, such as Paste.
+bool lumen_takes_command(void);
+
 // The hidden field lost the focus, or lumen is no longer in front, so releases may not come: lets go of every key held.
 void lumen_hardware_keys_lost(void);
 

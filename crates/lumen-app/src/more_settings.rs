@@ -1,5 +1,5 @@
 //! The settings under More that are more than a switch (docs/ux.md): Scaling mode, Input grab and its
-//! mouse, touch mode and the Key combo prefix. Virtual display per Host is a map in [`crate::config::Settings`].
+//! mouse, the Command key, touch mode and the Key combo prefix. Virtual display per Host is a map in [`crate::config::Settings`].
 
 use lumen_input::{Action, Bindings, Modifier};
 use lumen_render::ScalingMode;
@@ -97,6 +97,35 @@ impl MouseChoice {
             MouseChoice::Absolute => "Absolute",
             MouseChoice::Relative => "Relative",
         }
+    }
+}
+
+/// What a Mac's Command key, or that of an iPad's or iPhone's hardware keyboard, is to the Host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum CommandChoice {
+    /// Super, on a Mac with Input grab on; without it, and always on an iPad or iPhone, Command stays local.
+    #[default]
+    Super,
+    /// Ctrl, with Input grab on or off: Command+C copies on a Linux or Windows Host.
+    Ctrl,
+}
+
+impl CommandChoice {
+    pub const ALL: [CommandChoice; 2] = [CommandChoice::Super, CommandChoice::Ctrl];
+
+    /// Whether this device's keyboards have a Command key. Elsewhere the setting is not shown and does nothing.
+    pub const HERE: bool = cfg!(any(target_os = "macos", target_os = "ios"));
+
+    pub fn label(self) -> &'static str {
+        match self {
+            CommandChoice::Super => "Super",
+            CommandChoice::Ctrl => "Ctrl",
+        }
+    }
+
+    pub fn sends_ctrl(self) -> bool {
+        self == CommandChoice::Ctrl
     }
 }
 
