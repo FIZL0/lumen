@@ -224,6 +224,8 @@ struct Streaming {
     keyboard: HostKeyboard,
     /// The buttons of a mouse the Host holds.
     mouse: stream_focus::HostMouse,
+    /// The mouse wheel's and touchpad's scrolling, with what is not yet a whole wheel unit.
+    scroll: crate::scroll::Scroll,
     /// Since when the prefix (and nothing else) is held, for the cheat sheet.
     prefix_since: Option<Instant>,
     /// The cheat sheet was drawn in the last redraw.

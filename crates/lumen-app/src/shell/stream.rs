@@ -285,6 +285,7 @@ impl LumenApp {
             engine,
             keyboard: HostKeyboard::default(),
             mouse: Default::default(),
+            scroll: Default::default(),
             prefix_since: None,
             sheet_visible: false,
             hint_until: None,

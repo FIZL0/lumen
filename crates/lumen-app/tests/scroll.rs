@@ -3,10 +3,15 @@
 //! winit's positive x moves the content right, which is a scroll to the left; the Host's positive horizontal
 //! amount scrolls right. Vertical has the same sign on both sides.
 
-use lumen_app::scroll::packets;
-use lumen_proto::input::{WHEEL_DELTA, horizontal_scroll_packet, scroll_packet};
+use lumen_app::scroll::Scroll;
+use lumen_proto::input::{InputPacket, WHEEL_DELTA, horizontal_scroll_packet, scroll_packet};
 use winit::dpi::{LogicalPosition, PhysicalPosition};
-use winit::event::MouseScrollDelta::{LineDelta, PixelDelta};
+use winit::event::MouseScrollDelta::{self, LineDelta, PixelDelta};
+
+/// The packets for the first wheel event of a Stream.
+fn packets(delta: &MouseScrollDelta, scale: f64) -> Vec<InputPacket> {
+    Scroll::default().packets(delta, scale)
+}
 
 #[test]
 fn a_wheel_notch_left_scrolls_the_host_left() {
@@ -43,6 +48,34 @@ fn a_wheel_notch_is_the_same_at_every_scale() {
     for scale in [1.0, 1.5, 2.0] {
         assert_eq!(packets(&LineDelta(0.0, 1.0), scale), [scroll_packet(WHEEL_DELTA)], "vertical at scale {scale}");
         assert_eq!(packets(&LineDelta(1.0, 0.0), scale), [horizontal_scroll_packet(-WHEEL_DELTA)], "horizontal at scale {scale}");
+    }
+}
+
+/// Ten movements of 0.1 points are one point: 3 wheel units, though each alone is less than half a unit.
+#[test]
+fn slow_touchpad_movements_add_up() {
+    for (dx, dy, unit) in [
+        (0.0, 0.1, scroll_packet(1)),
+        (0.0, -0.1, scroll_packet(-1)),
+        (0.1, 0.0, horizontal_scroll_packet(-1)),
+        (-0.1, 0.0, horizontal_scroll_packet(1)),
+    ] {
+        let mut scroll = Scroll::default();
+        let sent: Vec<_> = (0..10).flat_map(|_| scroll.packets(&PixelDelta(PhysicalPosition::new(dx, dy)), 1.0)).collect();
+        assert_eq!(sent, vec![unit; 3], "ten movements of {dx}, {dy}");
+    }
+}
+
+/// What a touchpad left over (up to half a wheel unit) never makes a notch longer or shorter.
+#[test]
+fn a_wheel_notch_after_a_slow_touchpad_movement_is_unchanged() {
+    for left_over in [0.1, -0.1, 0.5 / 3.0, -0.5 / 3.0] {
+        for (lines, units) in [(1.0, WHEEL_DELTA), (-1.0, -WHEEL_DELTA)] {
+            let mut scroll = Scroll::default();
+            assert_eq!(scroll.packets(&PixelDelta(PhysicalPosition::new(left_over, left_over)), 1.0), []);
+            let sent = scroll.packets(&LineDelta(lines, lines), 1.0);
+            assert_eq!(sent, [scroll_packet(units), horizontal_scroll_packet(-units)], "{lines} after {left_over}");
+        }
     }
 }
 

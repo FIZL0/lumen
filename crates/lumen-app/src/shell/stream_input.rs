@@ -266,7 +266,11 @@ impl LumenApp {
             }
             WindowEvent::MouseWheel { delta, .. } => {
                 let scale = self.win.as_ref().map_or(1.0, |w| w.window.scale_factor());
-                self.send(crate::scroll::packets(delta, scale));
+                let packets = match &mut self.screen {
+                    Screen::Stream(s) => s.scroll.packets(delta, scale),
+                    _ => Vec::new(),
+                };
+                self.send(packets);
                 true
             }
             WindowEvent::Touch(t) if TOUCH_AS_TRACKPAD || super::phone_layout() => {
