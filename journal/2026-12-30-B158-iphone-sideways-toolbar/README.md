@@ -1,6 +1,6 @@
 # B158: an iPhone held sideways fits the desktop above the Keyboard toolbar
 
-Result: fix written. The Simulator check is still to do. The unit test passes; the apps have not been run.
+Result: fixed, and checked in the iPhone 18 Pro Simulator (iOS 27.2) on 2026-12-30. The check fails on main's code and passes with the fix. A real iPhone is not checked.
 
 Date: 2026-12-30
 Branch: task/B158
@@ -17,9 +17,12 @@ sideways unchanged, so nothing fitted the picture above the toolbar there.
 
 ## Reproduction (before the fix)
 
-to do: run the before app
+Built from main's code at 29111bc8. Simulator: iPhone 18 Pro, 2622x1206 sideways, Soft keyboard hidden, against the
+Test host on port 28989 with a 1920x1080 desktop. A red xterm marked "BOTTOM OF THE HOST DESKTOP" was placed along the
+desktop's bottom edge.
 
-The before app is target/b158/before/Lumen.app, built from main's code at 29111bc8.
+The check fails. The desktop's last row is 1205, the screen's last row, and the Keyboard toolbar lies across the
+picture (about rows 975 to 1104), with the desktop going on behind and below it. Picture: before-after.jpg, top half.
 
 ## Fix
 
@@ -32,21 +35,33 @@ The before app is target/b158/before/Lumen.app, built from main's code at 29111b
 - The iPad shares this code, so held sideways it gets the same fit. It has not been looked at.
 
 Unit test: `on_an_iphone_the_desktop_is_clear_of_the_bars_upright_and_of_the_toolbar_sideways` in
-`crates/lumen-app/src/shell/status_bar.rs`.
+`crates/lumen-app/src/shell/status_bar.rs`. It passes with the fix: sideways 2622x1206 with a 21 pt home indicator gives
+clear rows 0 to 1011. The unit test was not run on main's code.
 
 ## Checks after the fix
 
-Unit test only so far. It passes with the fix: sideways 2622x1206 with a 21 pt home indicator gives clear rows 0 to
-1011. The unit test was not run on main's code.
+Simulator, same device and Test host, with the fix: the check passes. The desktop's last row is 971 and the Keyboard
+toolbar starts at 972. The bottom marker is whole, right above the toolbar. The desktop is smaller for it: about 1730 px
+wide, was about 2144. Picture: before-after.jpg, bottom half.
 
-The fix app is target/b158/after/Lumen.app.
+- Turned upright and sideways again: same result. Upright, the wide desktop is in the middle, as before.
+- Soft keyboard up, sideways: the picture slides up above the toolbar (after-soft-keyboard.jpg). The Dynamic Island over
+  Esc there is the known Simulator quirk in docs/iphone.md, as is the clock drawn over the picture. The Simulator keeps
+  the upright safe area when turned (34 pt at the bottom). On a real iPhone (21 pt) the clear rows are a little taller.
 
 ## Tried and failed
 
 - The Simulator was held by another project's task (veil-F19), so the session could not run either app at first.
+- The first boot of the new Simulator device timed out after 5 min. `shutdown`, then `boot`, fixed it.
 
 ## Not verified
 
-- The Simulator, before and after the fix, until the apps are run.
 - A real iPhone.
 - iPad: held sideways, it gets the same fit. Not looked at.
+- A Host with a Virtual display, sideways: the desktop comes in the size asked for. The size asked for was not read;
+  the Test host keeps 1920x1080.
+- Where a direct touch lands (a tap clicked at the pointer, in Trackpad mode).
+
+## Left in place
+
+Nothing. The Simulator device was deleted, the lock released, and the Test host removed.
