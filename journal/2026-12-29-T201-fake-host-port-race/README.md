@@ -34,7 +34,8 @@ All failures at line 160, with: "could not reach the Host: error sending request
 connection error: Connection reset by peer (os error 104)".
 
 ## After the fix
-Same commands: 300 binds/s, 40 of 40 passed. 1500 binds/s, 20 of 20 passed. `lab.rs` and `stop_app.rs` tests pass.
+Same commands: 300 binds/s, 40 of 40 passed. 1500 binds/s, 20 of 20 passed. The task's check, one run after
+another beside 16 busy loops (load about 25) and 1500 binds/s: 20 of 20 passed in a row. `lab.rs` and `stop_app.rs` tests pass.
 
 ## Left as is
 A Fake Host that is turned off gives its port back. Turning it on again (`set_online`, `set_slow`, reopening the
@@ -43,4 +44,3 @@ lab) binds the saved port, so another program can still have it then. `lab.error
 ## Not verified
 - That the one original gate failure was this race. Its error text was not kept. It is the likely cause (same
   line, and the only failure reproduced), not proven.
-- The runs were 4 processes at once, not strictly one after another.
