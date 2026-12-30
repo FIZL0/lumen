@@ -19,13 +19,15 @@ To run it: `scripts/iphone-check.sh host`, then `phone` once (it pairs), then
 
 ## Before the fix: the check fails
 
-The whole of it is in `before.log`:
+The whole of it is in `before.log`. The times are UTC:
 
 - 06:05:13 audio output is running
 - 06:05:53 audio interruption: Began
 - 06:05:54 audio output has stopped running
 - 06:06:00 audio interruption: Ended { should_resume: true }
 - nothing after that: `FAIL: the sound output did not run again`
+
+That log was judged by the script's earlier, looser rule, and it failed even that.
 
 The Stream itself went on, with its picture live.
 
@@ -41,7 +43,21 @@ The Stream itself went on, with its picture live.
 
 ## After the fix
 
-PENDING
+Same check, same iPhone 15 Pro, 2026-12-30, fixed build: PASS. The whole log is in `after.log`. The times are UTC:
+
+- 07:07:10 audio output is running
+- 07:07:50 audio interruption: Began
+- 07:07:51 audio output has stopped running
+- 07:07:58.230 audio interruption: Ended { should_resume: true }
+- 07:07:58.393 audio output reopened
+- 07:07:59 audio output is running
+- no stop in the 15 s watched after that
+
+`scripts/iphone-check.sh`'s phone step also passed on this build.
+
+`scripts/check-targets.sh` (all platforms compile) exited 0. It ran just before the last small logging change (the fresh callback count after a reopen). The iOS build was made after that change.
+
+Spec review found no fault in the fix. It found two gaps, both fixed: the check script could pass on a line from before the interruption, and a short interruption might not log the output running again. The script now requires began, ended, reopened and running, in that order. The count of callbacks starts afresh at each reopen.
 
 ## Not verified
 

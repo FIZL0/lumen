@@ -123,6 +123,7 @@ has each one, and its header lists the steps.
   app switcher (B118), so send two to leave a Stream.
 - The keyboard button on the Keyboard toolbar, sideways, is at 2313,1052 in the sideways screenshot's pixels.
 - Terminate lumen before you launch it for a fresh Stream. A launch without that goes on with the old zoomed Stream.
+- To interrupt lumen's sound as Siri or a call does, let a 45 s Clock timer ring during a Stream. `journal/2026-12-29-B156-sound-after-siri/interruption-check.sh` does it. Siri is off on this phone, so `/wda/siri/activate` only opens its "Turn On Siri" page (B156).
 
 ## Settings
 

@@ -1,0 +1,8 @@
+Dec 30 02:07:09 Lumen[20506] <Notice>: 2026-12-30T07:07:09.166401Z  INFO lumen_audio::output: audio output started channels=2 buffer_frames=Some(960)
+Dec 30 02:07:10 Lumen[20506] <Notice>: 2026-12-30T07:07:10.171523Z  INFO lumen_audio::output: audio output is running
+Dec 30 02:07:50 Lumen[20506] <Notice>: 2026-12-30T07:07:50.740820Z  INFO lumen_audio::output: audio interruption: Began
+Dec 30 02:07:51 Lumen[20506] <Notice>: 2026-12-30T07:07:51.744369Z  INFO lumen_audio::output: audio output has stopped running
+Dec 30 02:07:58 Lumen[20506] <Notice>: 2026-12-30T07:07:58.230210Z  INFO lumen_audio::output: audio interruption: Ended { should_resume: true }
+Dec 30 02:07:58 Lumen[20506] <Notice>: 2026-12-30T07:07:58.393662Z  INFO lumen_audio::output: audio output started channels=2 buffer_frames=Some(960)
+Dec 30 02:07:58 Lumen[20506] <Notice>: 2026-12-30T07:07:58.393702Z  INFO lumen_audio::output: audio output reopened channels=2 buffer_frames=Some(960)
+Dec 30 02:07:59 Lumen[20506] <Notice>: 2026-12-30T07:07:59.393940Z  INFO lumen_audio::output: audio output is running
