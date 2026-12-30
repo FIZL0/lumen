@@ -2,6 +2,9 @@
 //! left, and on the right the chosen Host's details with Connect, or the chosen settings. A double click on a Host
 //! does what its button does. Add a computer and Forget are sheets that drop from the toolbar. It has nothing to
 //! pick or start an app with: the person only connects to a Host.
+//!
+//! In a smaller window the source list narrows, and then it takes turns with the pane: a click on a row shows the
+//! pane, and the toolbar's ‹ List goes back.
 
 use egui::{Align, Layout, Rect, Ui, pos2, vec2};
 
@@ -27,25 +30,38 @@ pub(super) struct Desktop {
     pub(super) search: String,
     /// The arrow keys chose a row: the source list scrolls to it.
     scroll: bool,
+    /// Where only one of the two fits, the pane shows and not the source list.
+    shows_pane: bool,
+    /// The click that put the pane where the source list was: the Host's row key, and when. A second click soon
+    /// after makes it a double click on that row.
+    opened: Option<(String, f64)>,
 }
 
-/// Where the four parts of the window are.
+/// Where the parts of the window are. There is no `side` or no `pane` where only one of the two fits.
 struct Parts {
     bar: Rect,
-    side: Rect,
-    pane: Rect,
+    side: Option<Rect>,
+    pane: Option<Rect>,
     status: Rect,
 }
 
-fn parts(screen: Rect) -> Parts {
+fn parts(screen: Rect, shows_pane: bool) -> Parts {
     let top = screen.top() + mac::TOOLBAR;
-    let bottom = screen.bottom() - mac::STATUS;
-    let right = screen.left() + mac::SIDE;
+    let bottom = (screen.bottom() - mac::STATUS).max(top);
+    let middle = Rect::from_min_max(pos2(screen.left(), top), pos2(screen.right(), bottom));
+    let (side, pane) = match mac::side_width(screen.width()) {
+        Some(width) => {
+            let (side, pane) = middle.split_left_right_at_x(screen.left() + width);
+            (Some(side), Some(pane))
+        }
+        None if shows_pane => (None, Some(middle)),
+        None => (Some(middle), None),
+    };
     Parts {
         bar: Rect::from_min_max(screen.min, pos2(screen.right(), top)),
-        side: Rect::from_min_max(pos2(screen.left(), top), pos2(right, bottom)),
-        pane: Rect::from_min_max(pos2(right, top), pos2(screen.right(), bottom)),
-        status: Rect::from_min_max(pos2(screen.left(), bottom), screen.max),
+        side,
+        pane,
+        status: Rect::from_min_size(pos2(screen.left(), bottom), vec2(screen.width(), mac::STATUS)),
     }
 }
 
@@ -89,6 +105,23 @@ fn search_id() -> egui::Id {
     egui::Id::unique("hosts-search")
 }
 
+impl Desktop {
+    /// The person chose `place`, to see it.
+    pub(super) fn choose(&mut self, place: Place) {
+        self.chosen = Some(place);
+        self.shows_pane = true;
+    }
+
+    /// The chosen Host is gone: where the pane shows alone, the source list comes back, and not another Host.
+    fn leave_if_gone(&mut self, rows: &[HostRow]) {
+        if let Some(Place::Host(key)) = &self.chosen
+            && !rows.iter().any(|r| row_key(r) == *key)
+        {
+            self.shows_pane = false;
+        }
+    }
+}
+
 impl HostsScreen {
     /// The whole screen, and the sheet over it. Not `live`, it lies under something else: it takes nothing.
     pub(super) fn desktop(
@@ -103,7 +136,8 @@ impl HostsScreen {
         let mut root = mac::part(ui, screen, Layout::top_down(Align::Min));
         mac::style(&mut root);
         let ui = &mut root;
-        let at = parts(screen);
+        self.desktop.leave_if_gone(rows);
+        let at = parts(screen, self.desktop.shows_pane);
         if live && self.sheet.is_none() {
             self.arrow_keys(ui.ctx(), rows);
         }
@@ -113,10 +147,17 @@ impl HostsScreen {
             _ => None,
         };
         mac::paint_split(ui, at.side, at.pane);
-        let mut action = self.source_list(ui, at.side, rows, place.as_ref());
-        let shown = self.pane(ui, at.pane, place.as_ref(), row, settings, live && self.sheet.is_none());
-        action = action.or(shown);
-        action = self.toolbar(ui, at.bar, row).or(action);
+        let mut action = None;
+        if let Some(side) = at.side {
+            action = self.source_list(ui, side, rows, place.as_ref(), at.pane.is_none());
+        }
+        if let Some(pane) = at.pane {
+            let alone = live && self.sheet.is_none();
+            let shown = self.pane(ui, pane, place.as_ref(), row, settings, alone);
+            action = action.or(shown);
+            action = self.second_click(ui, pane, rows).or(action);
+        }
+        action = self.toolbar(ui, &at, row).or(action);
         action = self.status_bar(ui, at.status, rows, row).or(action);
         if !live {
             return None;
@@ -129,14 +170,14 @@ impl HostsScreen {
         over.or(action)
     }
 
-    /// The window was narrower, with the phone's screens: what was open there is chosen here.
+    /// The UI lab had its Phone layout, with the phone's screens: what was open there is chosen here.
     fn from_phone_layout(&mut self) {
         if let Some(Sheet::Details(key)) = &self.sheet {
-            self.desktop.chosen = Some(Place::Host(key.clone()));
+            self.desktop.choose(Place::Host(key.clone()));
             self.sheet = None;
         }
         if self.page == Page::Settings {
-            self.desktop.chosen = Some(Place::Settings(Section::Stream));
+            self.desktop.choose(Place::Settings(Section::Stream));
             self.page = Page::List;
         }
     }
@@ -177,22 +218,51 @@ impl HostsScreen {
         let at = all.iter().position(|p| Some(p) == now.as_ref());
         let next = at.map_or(0, |at| at.saturating_add_signed(step).min(all.len() - 1));
         self.desktop.chosen = Some(all[next].clone());
+        // Beside the source list the pane shows it, and still does once only one of the two fits. The list alone
+        // stays, for the next press.
+        self.desktop.shows_pane |= mac::side_width(ctx.viewport_rect().width()).is_some();
         self.desktop.scroll = true;
         host_combos::set_open(ctx, None);
     }
 
-    fn toolbar(&mut self, ui: &mut Ui, bar: Rect, row: Option<&HostRow>) -> Option<HostsAction> {
+    /// The rest of a double click whose first click put the pane where the source list was. The pane takes no click
+    /// until it can no longer come.
+    fn second_click(&mut self, ui: &Ui, pane: Rect, rows: &[HostRow]) -> Option<HostsAction> {
+        let (key, when) = self.desktop.opened.clone()?;
+        let wait = ui.ctx().options(|o| o.input_options.max_double_click_delay);
+        let left = when + wait - ui.input(|i| i.time);
+        if left <= 0.0 {
+            self.desktop.opened = None;
+            return None;
+        }
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
+        let over = ui.interact(pane, egui::Id::unique("hosts-second-click"), egui::Sense::click());
+        if !over.double_clicked() {
+            return None;
+        }
+        self.desktop.opened = None;
+        let row = rows.iter().find(|r| row_key(r) == key)?;
+        row_tap(row, self.unknown(row))
+    }
+
+    fn toolbar(&mut self, ui: &mut Ui, at: &Parts, row: Option<&HostRow>) -> Option<HostsAction> {
+        let bar = at.bar;
         mac::paint_bar(ui, bar, true);
-        mac::bar_title(ui, bar, "lumen");
         let mut action = None;
         let inside = bar.shrink2(vec2(10.0, 0.0));
         let mut left = mac::part(ui, inside, Layout::left_to_right(Align::Center));
+        if at.side.is_none() {
+            let back = mac::button(&mut left, "‹ List", Kind::Plain);
+            if back.on_hover_text("Back to the computers and settings").clicked() {
+                self.desktop.shows_pane = false;
+            }
+        }
         let plus = Picture::Kit(Icon::Plus);
         if mac::picture_button(&mut left, plus, "Add a computer by its address").clicked() {
             self.sheet = Some(Sheet::Add { focused: false });
         }
         if mac::picture_button(&mut left, Picture::Kit(Icon::Gear), "Settings").clicked() {
-            self.desktop.chosen = Some(Place::Settings(Section::Stream));
+            self.desktop.choose(Place::Settings(Section::Stream));
             host_combos::set_open(ui.ctx(), None);
         }
         let wake = row.and_then(|r| row_tap(r, self.unknown(r)));
@@ -203,19 +273,27 @@ impl HostsScreen {
                 action = wake;
             }
         });
-        let mut right = mac::part(ui, inside, Layout::right_to_left(Align::Center));
-        let search = &mut self.desktop.search;
-        mac::search_field(&mut right, search_id(), search, "Search computers", 190.0);
+        let mut free = egui::Rangef::new(left.min_rect().right(), bar.right());
+        // It searches the source list.
+        let room = inside.right() - free.min - 8.0;
+        if at.side.is_some() && let Some(width) = mac::search_width(room) {
+            let mut right = mac::part(ui, inside, Layout::right_to_left(Align::Center));
+            let search = &mut self.desktop.search;
+            mac::search_field(&mut right, search_id(), search, "Search computers", width);
+            free.max = inside.right() - width;
+        }
+        mac::bar_title(ui, bar, free, "lumen");
         action
     }
 
-    /// My computers, Found nearby, and the settings.
+    /// My computers, Found nearby, and the settings. `alone`, without the pane beside it, it also has the message.
     fn source_list(
         &mut self,
         ui: &mut Ui,
         side: Rect,
         rows: &[HostRow],
         place: Option<&Place>,
+        alone: bool,
     ) -> Option<HostsAction> {
         let mut action = None;
         // Not over the line at its right edge.
@@ -228,12 +306,17 @@ impl HostsScreen {
             .id_salt("source-list")
             .auto_shrink(false)
             .show(&mut ui, |ui| {
+                if let Some(message) = self.message.as_ref().filter(|_| alone) {
+                    egui::Frame::new()
+                        .inner_margin(egui::Margin::same(10))
+                        .show(ui, |ui| look::banner(ui, message));
+                }
                 mac::side_head(ui, "MY COMPUTERS");
                 if mine.is_empty() {
                     mac::side_text(ui, if searched { "No match" } else { "None yet" });
                 }
                 for row in mine {
-                    action = self.side_host(ui, row, place).or(action.take());
+                    action = self.side_host(ui, row, place, alone).or(action.take());
                 }
                 mac::side_head(ui, "FOUND NEARBY");
                 let top = ui.cursor().top();
@@ -244,7 +327,7 @@ impl HostsScreen {
                     let shown = self.fade(ui, row, now);
                     let before = ui.opacity();
                     ui.multiply_opacity(shown);
-                    action = self.side_host(ui, row, place).or(action.take());
+                    action = self.side_host(ui, row, place, alone).or(action.take());
                     ui.set_opacity(before);
                 }
                 if searched {
@@ -272,7 +355,7 @@ impl HostsScreen {
                         row.scroll_to_me(None);
                     }
                     if row.clicked() {
-                        self.desktop.chosen = Some(Place::Settings(section));
+                        self.desktop.choose(Place::Settings(section));
                         host_combos::set_open(ui.ctx(), None);
                     }
                 }
@@ -282,7 +365,14 @@ impl HostsScreen {
     }
 
     /// One Host in the source list. A click shows it in the pane, a double click does what its button does.
-    fn side_host(&mut self, ui: &mut Ui, row: &HostRow, place: Option<&Place>) -> Option<HostsAction> {
+    /// `alone`, the pane then takes the source list's place.
+    fn side_host(
+        &mut self,
+        ui: &mut Ui,
+        row: &HostRow,
+        place: Option<&Place>,
+        alone: bool,
+    ) -> Option<HostsAction> {
         let unknown = self.unknown(row);
         let tap = row_tap(row, unknown);
         let badge = match &tap {
@@ -297,7 +387,10 @@ impl HostsScreen {
             response.scroll_to_me(None);
         }
         if response.clicked() || response.secondary_clicked() {
-            self.desktop.chosen = Some(here);
+            self.desktop.choose(here);
+            if alone && response.clicked() && !response.double_clicked() {
+                self.desktop.opened = Some((row_key(row), ui.input(|i| i.time)));
+            }
         }
         if response.double_clicked() { tap } else { None }
     }
@@ -322,14 +415,20 @@ impl HostsScreen {
             }
             None => String::new(),
         };
-        egui::ScrollArea::vertical()
+        let narrow = pane.width() < mac::PANE_CONTENT + 2.0 * mac::PANE_PAD;
+        let pad = if narrow { mac::PANE_PAD_NARROW } else { mac::PANE_PAD };
+        // No narrower than its controls: then it scrolls sideways too.
+        let sideways = pane.width() < mac::PANE_CONTENT + 2.0 * pad;
+        egui::ScrollArea::new([sideways, true])
             .id_salt(("pane", salt))
             .auto_shrink(false)
             .show(&mut ui, |ui| {
                 egui::Frame::new()
-                    .inner_margin(egui::Margin::same(mac::PANE_PAD as i8))
+                    .inner_margin(egui::Margin::same(pad as i8))
                     .show(ui, |ui| {
-                        if place.is_some() {
+                        if sideways {
+                            ui.set_max_width(mac::PANE_CONTENT);
+                        } else if place.is_some() {
                             ui.set_max_width(ui.available_width().min(640.0));
                         }
                         if let Some(message) = &self.message {
@@ -375,14 +474,17 @@ impl HostsScreen {
         let mut action = None;
         let unknown = self.unknown(row);
         let tap = row_tap(row, unknown);
+        // In a narrow pane the words get what the space and the button can spare.
+        let narrow = ui.available_width() < 400.0;
+        let (space, least) = if narrow { (10.0, 72.0) } else { (18.0, 96.0) };
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 18.0;
+            ui.spacing_mut().item_spacing.x = space;
             mac::monitor(ui, row.online);
             let size = vec2(ui.available_width(), 54.0);
             ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
                 let label = tap_label(tap.as_ref());
                 ui.add_enabled_ui(tap.is_some(), |ui| {
-                    if mac::button_at_least(ui, label, Kind::Round, 96.0).clicked() {
+                    if mac::button_at_least(ui, label, Kind::Round, least).clicked() {
                         action = tap.clone();
                     }
                 });
@@ -458,6 +560,15 @@ impl HostsScreen {
         let mut action = None;
         mac::paint_bar(ui, status, false);
         let inside = status.shrink2(vec2(8.0, 2.0));
+        let mut right = mac::part(ui, inside, Layout::right_to_left(Align::Center));
+        right.add_enabled_ui(!self.searching, |ui| {
+            if mac::button(ui, "Look again", Kind::Plain).clicked() {
+                action = Some(HostsAction::Refresh);
+            }
+        });
+        // The counts are cut short before they reach it.
+        let mut inside = inside;
+        inside.max.x = (right.min_rect().left() - 8.0).max(inside.left());
         let mut left = mac::part(ui, inside, Layout::left_to_right(Align::Center));
         left.spacing_mut().item_spacing.x = 4.0;
         if mac::picture_button(&mut left, Picture::Kit(Icon::Plus), "Add by address").clicked() {
@@ -475,13 +586,7 @@ impl HostsScreen {
         if self.searching {
             words += " · Looking…";
         }
-        left.label(egui::RichText::new(words).small());
-        let mut right = mac::part(ui, inside, Layout::right_to_left(Align::Center));
-        right.add_enabled_ui(!self.searching, |ui| {
-            if mac::button(ui, "Look again", Kind::Plain).clicked() {
-                action = Some(HostsAction::Refresh);
-            }
-        });
+        left.add(egui::Label::new(egui::RichText::new(words).small()).truncate());
         action
     }
 

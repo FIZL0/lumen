@@ -11,18 +11,20 @@ use crate::shell::ui::shots::{input_with, tap};
 const WINDOW: egui::Vec2 = egui::vec2(1280.0, 800.0);
 
 /// A desktop window, one frame at a time.
-struct Desk {
-    ctx: egui::Context,
-    screen: HostsScreen,
-    settings: Settings,
-    rows: Vec<HostRow>,
-    size: egui::Vec2,
-    now: f64,
-    texts: Vec<(String, egui::Rect)>,
+pub(super) struct Desk {
+    pub(super) ctx: egui::Context,
+    pub(super) screen: HostsScreen,
+    pub(super) settings: Settings,
+    pub(super) rows: Vec<HostRow>,
+    pub(super) size: egui::Vec2,
+    pub(super) now: f64,
+    pub(super) texts: Vec<(String, egui::Rect)>,
+    /// [`Desk::texts`], each with the part of the screen it is not cut off in.
+    pub(super) clips: Vec<(String, egui::Rect, egui::Rect)>,
 }
 
 impl Desk {
-    fn new(rows: Vec<HostRow>) -> Desk {
+    pub(super) fn new(rows: Vec<HostRow>) -> Desk {
         let mut desk = Desk {
             ctx: egui::Context::default(),
             screen: HostsScreen::default(),
@@ -31,32 +33,44 @@ impl Desk {
             size: WINDOW,
             now: 0.0,
             texts: Vec::new(),
+            clips: Vec::new(),
         };
         desk.settle();
         desk
     }
 
-    fn frame(&mut self, events: Vec<egui::Event>) -> Option<HostsAction> {
+    pub(super) fn frame(&mut self, events: Vec<egui::Event>) -> Option<HostsAction> {
         // Clicks this far apart are no double click.
-        self.now += 1.0;
+        self.frame_after(1.0, events)
+    }
+
+    /// A frame `secs` after the last one.
+    pub(super) fn frame_after(&mut self, secs: f64, events: Vec<egui::Event>) -> Option<HostsAction> {
+        self.now += secs;
         let raw = input_with(self.size, None, self.now, events);
         let mut action = None;
         let mut out = self
             .ctx
             .run_ui(raw, |ui| action = self.screen.show(ui, &self.rows, &mut self.settings));
         self.texts = painted(&out);
+        self.clips.clear();
+        for shape in std::mem::take(&mut out.shapes) {
+            let clip = shape.clip_rect;
+            let one = egui::FullOutput { shapes: vec![shape], ..Default::default() };
+            self.clips.extend(painted(&one).into_iter().map(|(text, at)| (text, at, clip)));
+        }
         std::mem::take(&mut out.textures_delta).clear();
         action
     }
 
-    fn settle(&mut self) {
+    pub(super) fn settle(&mut self) {
         for _ in 0..3 {
             assert_eq!(self.frame(vec![]), None);
         }
     }
 
     /// Every place where `text` is on the screen.
-    fn all(&self, text: &str) -> Vec<egui::Rect> {
+    pub(super) fn all(&self, text: &str) -> Vec<egui::Rect> {
         let found = self.texts.iter().filter(|(t, _)| t == text);
         let mut found: Vec<egui::Rect> = found.map(|(_, r)| *r).collect();
         // Embossed words are painted twice, a point apart.
@@ -65,7 +79,7 @@ impl Desk {
     }
 
     /// Where `text` is in the source list.
-    fn side(&self, text: &str) -> egui::Pos2 {
+    pub(super) fn side(&self, text: &str) -> egui::Pos2 {
         let all = self.all(text);
         let at = all.iter().find(|r| r.left() < mac2012::SIDE && r.top() > mac2012::TOOLBAR);
         at.unwrap_or_else(|| panic!("no {text:?} in the source list: {:?}", self.texts))
@@ -73,27 +87,27 @@ impl Desk {
     }
 
     /// Where the button or words `text` are, right of the source list or in the bars. The last painted is on top.
-    fn main(&self, text: &str) -> egui::Pos2 {
+    pub(super) fn main(&self, text: &str) -> egui::Pos2 {
         let all = self.all(text);
         let at = all.iter().rfind(|r| r.left() > mac2012::SIDE);
         at.unwrap_or_else(|| panic!("no {text:?} in the pane: {:?}", self.texts))
             .center()
     }
 
-    fn click(&mut self, at: egui::Pos2) -> Option<HostsAction> {
+    pub(super) fn click(&mut self, at: egui::Pos2) -> Option<HostsAction> {
         let action = self.frame(tap(at));
         self.frame(vec![]);
         self.frame(vec![]);
         action
     }
 
-    fn double_click(&mut self, at: egui::Pos2) -> Option<HostsAction> {
+    pub(super) fn double_click(&mut self, at: egui::Pos2) -> Option<HostsAction> {
         let mut twice = tap(at);
         twice.extend(tap(at));
         self.frame(twice)
     }
 
-    fn key(&mut self, key: egui::Key) -> Option<HostsAction> {
+    pub(super) fn key(&mut self, key: egui::Key) -> Option<HostsAction> {
         let press = |pressed| egui::Event::Key {
             key,
             physical_key: None,
@@ -106,12 +120,12 @@ impl Desk {
         action
     }
 
-    fn chosen(&self) -> Option<Place> {
+    pub(super) fn chosen(&self) -> Option<Place> {
         self.screen.desktop.chosen.clone()
     }
 }
 
-fn host(name: &str) -> Option<Place> {
+pub(super) fn host(name: &str) -> Option<Place> {
     Some(Place::Host(format!("id-{name}")))
 }
 
@@ -331,30 +345,6 @@ fn the_source_list_keeps_its_places_while_searching() {
     desk.rows = sample_rows();
     desk.settle();
     assert_eq!(desk.side("Stream"), nothing);
-}
-
-/// In the smallest window that has this look nothing is cut at the sides, and below it the phone's list shows.
-#[test]
-fn a_small_window_has_the_phones_screens() {
-    let mut desk = Desk::new(sample_rows());
-    desk.size = egui::vec2(700.0, 420.0);
-    for place in Section::ALL.map(Place::Settings).into_iter().chain(host("work-laptop")) {
-        desk.screen.desktop.chosen = Some(place.clone());
-        desk.settle();
-        for (text, at) in desk.texts.iter().filter(|(text, _)| !text.is_empty()) {
-            assert!(at.left() >= 0.0 && at.right() <= 700.0, "{place:?}: {text:?} at {at:?}");
-        }
-    }
-    assert!(!desk.all("MY COMPUTERS").is_empty());
-    desk.size.x = 690.0;
-    desk.settle();
-    assert!(desk.all("MY COMPUTERS").is_empty());
-    assert!(!desk.all("My computers").is_empty());
-    // Host details open there are the chosen Host once the window is wide again.
-    desk.screen.sheet = Some(Sheet::Details("id-work-laptop".into()));
-    desk.size = WINDOW;
-    desk.settle();
-    assert_eq!((desk.chosen(), desk.screen.sheet.clone()), (host("work-laptop"), None));
 }
 
 /// Pictures of every place and sheet, light and dark, for a look check by eye:

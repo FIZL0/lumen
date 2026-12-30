@@ -14,30 +14,46 @@ use super::{Icon, Mark, paint_icon};
 pub const TOOLBAR: f32 = 44.0;
 /// The status bar's height.
 pub const STATUS: f32 = 26.0;
-/// The source list's width.
+/// The source list's width beside the pane, and its least one: it narrows before the pane does.
 pub const SIDE: f32 = 220.0;
+const SIDE_LEAST: f32 = 160.0;
+/// The least width of the pane beside the source list. With less, the two take turns.
+const PANE_LEAST: f32 = 480.0;
 /// A row of the source list.
 pub const SIDE_ROW: f32 = 24.0;
 /// A button's height, and the least height of a line of a form.
 pub const CONTROL: f32 = 22.0;
 /// The space between the pane's edge and what is on it.
 pub const PANE_PAD: f32 = 28.0;
-/// The smallest window the source list and its pane fit in. A smaller one shows the phone's screens.
-const LEAST: Vec2 = vec2(700.0, 420.0);
+/// That space where the pane is narrow, and the least width of what is on it: in less it scrolls sideways.
+pub const PANE_PAD_NARROW: f32 = 14.0;
+pub const PANE_CONTENT: f32 = 360.0;
+/// The widest search field, and the narrowest one worth showing.
+const SEARCH: f32 = 190.0;
+const SEARCH_LEAST: f32 = 60.0;
 /// Where the controls of a form start, past their names.
 const NAMES: f32 = 150.0;
 /// The size of all text but titles.
 const TEXT: f32 = 13.0;
 
-/// Whether lumen's screens take the desktop's look: on a computer, in a window wide enough for it. A screen with a
-/// safe area is a phone's.
+/// Whether lumen's screens take the desktop's look: on a computer, however small its window is. A screen with a safe
+/// area is a phone's.
 pub fn fits(ctx: &egui::Context) -> bool {
     let (screen, safe) = (ctx.viewport_rect(), ctx.content_rect());
     let insets = (screen.size() - safe.size()).abs();
-    !crate::shell::phone_layout()
-        && insets.max_elem() < 0.5
-        && screen.width() >= LEAST.x
-        && screen.height() >= LEAST.y
+    !crate::shell::phone_layout() && insets.max_elem() < 0.5
+}
+
+/// The width of the source list beside the pane in a window `width` points wide. None: there is room for only one
+/// of the two.
+pub fn side_width(width: f32) -> Option<f32> {
+    let side = (width - PANE_LEAST).min(SIDE).round();
+    (side >= SIDE_LEAST).then_some(side)
+}
+
+/// The width of the search field where `room` points are left for it. None: there is no room.
+pub fn search_width(room: f32) -> Option<f32> {
+    (room >= SEARCH_LEAST).then_some(room.min(SEARCH))
 }
 
 // ---- Colours ----
@@ -207,13 +223,19 @@ pub fn paint_bar(ui: &Ui, rect: Rect, line_below: bool) {
     }
 }
 
-/// The ground of the source list and of the pane beside it.
-pub fn paint_split(ui: &Ui, side: Rect, pane: Rect) {
+/// The ground of the source list and of the pane beside it, or of the one that shows.
+pub fn paint_split(ui: &Ui, side: Option<Rect>, pane: Option<Rect>) {
     let p = palette(ui);
-    ui.painter().rect_filled(side, 0.0, p.side);
-    ui.painter().rect_filled(pane, 0.0, p.pane);
-    let line = Stroke::new(1.0, p.side_edge);
-    ui.painter().vline(side.right() - 0.5, side.y_range(), line);
+    if let Some(side) = side {
+        ui.painter().rect_filled(side, 0.0, p.side);
+    }
+    if let Some(pane) = pane {
+        ui.painter().rect_filled(pane, 0.0, p.pane);
+    }
+    if let (Some(side), Some(_)) = (side, pane) {
+        let line = Stroke::new(1.0, p.side_edge);
+        ui.painter().vline(side.right() - 0.5, side.y_range(), line);
+    }
 }
 
 /// A sheet's ground: square where it comes out from under the toolbar.
@@ -259,8 +281,14 @@ struct Ink {
     emboss: (f32, Color32),
 }
 
-/// The toolbar's title, in the middle of `bar`.
-pub fn bar_title(ui: &Ui, bar: Rect, title: &str) {
+/// The toolbar's title, in the middle of `bar`, unless that is outside `free`, the part with no buttons on it.
+pub fn bar_title(ui: &Ui, bar: Rect, free: egui::Rangef, title: &str) {
+    /// Half of what a short title takes, and the space beside it.
+    const HALF: f32 = 32.0;
+    let middle = bar.center().x;
+    if middle - HALF < free.min || middle + HALF > free.max {
+        return;
+    }
     let p = palette(ui);
     let ink = Ink {
         size: TEXT,

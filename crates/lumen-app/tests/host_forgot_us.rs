@@ -227,7 +227,9 @@ fn click(pos: egui::Pos2) -> Vec<egui::Event> {
 
 /// The Host list with `rows` on an upright phone, and then with the first Host's details open.
 fn list_and_details(rows: &[HostRow]) -> (HostListFrame, HostListFrame) {
-    let mut run = HostListRun::new(egui::vec2(390.0, 844.0), MarginF32::ZERO);
+    // An iPhone's status bar and home indicator.
+    let insets = MarginF32 { left: 0.0, right: 0.0, top: 59.0, bottom: 34.0 };
+    let mut run = HostListRun::new(egui::vec2(390.0, 844.0), insets);
     for i in 0..3 {
         run.frame(f64::from(i), false, rows, vec![]);
     }

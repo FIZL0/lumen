@@ -16,6 +16,7 @@ struct Phone {
 impl Phone {
     /// With the Add a computer sheet just opened.
     fn with_sheet() -> Phone {
+        crate::shell::PHONE_LAYOUT_IN_TEST.set(true);
         let mut phone = Phone {
             ctx: egui::Context::default(),
             screen: HostsScreen::default(),

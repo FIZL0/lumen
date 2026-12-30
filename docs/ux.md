@@ -88,32 +88,37 @@ nothing in A would be thrown away for it.
 
 Built:
 
-- Source list on a computer (F78, concept K4 option A): in a window at least 700 x 420 points, lumen's own screens
+- Source list on a computer (F78, concept K4 option A): at every window size, lumen's own screens
   take the 2012 Mac OS X look (`look::mac2012`), and the Host list becomes the source list at the left: MY COMPUTERS, FOUND
   NEARBY and SETTINGS (Stream, Keys, Clipboard, Finding computers). A click shows the chosen Host or setting in the
   pane on the right; a double click does what the Host's button does (Connect, Pair or Wake); Up and Down move through
-  the list. The toolbar has + (Add a computer), the gear (Settings), Wake when the chosen Host offers it, the title,
+  the list. In a window under 640 points wide the list and the pane show one at a time: the Source list narrows first
+  (from 220 to 160 points, the pane keeps 480). A click on a Host or setting, or the gear, shows the pane, and the
+  toolbar's "‹ List" button goes back; the chosen Host or setting stays while the window is resized, a double click
+  still does what the Host's button does, and Search computers shows only with the list. With the list alone, lumen's
+  message (e.g. "Paired with ...") is above it. If the chosen Host disappears, the list comes back. A pane under 388
+  points wide also scrolls sideways. The toolbar has + (Add a computer), the gear (Settings), Wake when the chosen Host offers it, the title,
   and Search computers, which filters the list by name or address. The status bar has +, − (Forget, which asks
   first), the counts and Look again. A Host's pane has Connect, Pair or Wake, how it was found, its addresses, its
   Virtual display choice and Forget…; it has no app list and lumen does not launch apps from this screen. A Host
-  with an App choice saved on this computer (in a small window, or before F78) shows "Streams <app>" with Use Desktop, because Connect still uses that choice.
+  with an App choice saved on this computer (by an earlier lumen, or in the UI lab's Phone layout) shows "Streams <app>" with Use Desktop, because Connect still uses that choice.
   The Settings panes are Stream (display, quality, sound), Keys (Key combo prefix, Input grab, Mouse when grabbed, Command key sends on a Mac, Touch, Host key combos),
   Clipboard and Finding computers. Add a computer, Forget and Pairing are sheets that drop from under the toolbar; the
-  Connecting HUD, the connect alert and the Stream are as on phones. Phones, iPads, the UI lab's Phone layout and
-  smaller windows keep the iOS 5 kit. Light and dark follow the system. Checked by pictures and a live run on Linux
+  Connecting HUD, the connect alert and the Stream are as on phones. Phones, iPads at any window size and the UI lab's Phone layout
+  keep the iOS 5 kit. Light and dark follow the system. Checked by pictures and a live run on Linux
   (journal/2026-12-28-F78-desktop-source-list); the Windows build under Wine; clicked through on GitHub's macOS
   (T187), not yet on real Windows, nor on a Retina Mac.
-- Host list on phones and small windows, with discovery over LAN (mDNS), Tailscale and added addresses (F55, concept K3 option B): a grouped
+- Host list on phones, with discovery over LAN (mDNS), Tailscale and added addresses (F55, concept K3 option B): a grouped
   list of My computers, Found nearby and Add by address, with Add a computer behind + (it offers Pair, Pair with Apollo's one-time PIN, and Save without pairing). Each row has its name and
   one plain line. ⋯ or a long press opens Host details (on a computer, the Host's pane in the source list): Found by, the addresses, the Host's own Virtual display
   choice, Connect, Pair or Wake, Forget and Close. A tap on a row connects, pairs or wakes, as the row offers.
-- Pairing sheet (F55, F64c; phones and small windows): a nav bar with the title and Cancel on the left, and no Cancel button at the bottom.
+- Pairing sheet (F55, F64c; phones): a nav bar with the title and Cancel on the left, and no Cancel button at the bottom.
   The PIN lumen chose is shown in four boxes, with a spinner line, "Waiting for the computer…". The steps for
   Apollo's or Sunshine's web page are a grouped table, and the address row copies the address when tapped. A tap
   beside the sheet does nothing. On the very first pairing lumen makes its client certificate before it asks the
   Host to pair, because the Host refuses a PIN typed before that. Until then the boxes hold a grey skeleton and the
   line says "Making a PIN…" (`Pin::Making` in `shell/ui/pair.rs`, `UserEvent::PinReady`).
-- Settings screen (F55, F64c; phones and small windows) in groups, as above. On a computer the settings are the source list's panes. ON/OFF switches. Short choices (Portrait, Scaling mode, Codec,
+- Settings screen (F55, F64c; phones) in groups, as above. On a computer the settings are the source list's panes. ON/OFF switches. Short choices (Portrait, Scaling mode, Codec,
   Colour, Input grab, Mouse when grabbed, Command key sends) are segmented controls in their row. Long ones (Resolution, Frame rate, Touch, Key combo
   prefix) show their value and a chevron, and open a list of their own with a checkmark on the chosen one and a
   pointed back button, "Settings". Escape or Back goes from a list to Settings, then to the Host list. The settings
@@ -192,16 +197,16 @@ Built:
   lumen looks for that Host every 5 s until it answers, as it already does after a Stream, so no press of Look again is
   needed (`hosts.rs` `wake_host`, `shell/look_again.rs` `on_wake_sent`, `HostRow::offers_wake`, tests in
   `crates/lumen-app/tests/wake_row.rs`). Checked with simulated (`scripts/wake-check.sh`) and virtual (`scripts/wake-vm-check.sh`, T167) sleeping computers; not yet with a real one.
-- Phone UI as a grouped list (F55), concept K3 option B, on phones and small windows: the Host list, the pairing sheet and the Settings screen
+- Phone UI as a grouped list (F55), concept K3 option B, on phones: the Host list, the pairing sheet and the Settings screen
   restyled in egui, with the shared look in `shell/ui/look.rs` (larger type, 44-point touch targets, sheets that
   hang from the bottom of a phone's safe area and move up while a text field has the keyboard). Add by address is
   the Host list's last row, and + opens the same sheet. Checked with the picture tests and the iOS build; not yet on a phone.
-- On phones, iPads, the UI lab's Phone layout and windows under 700 x 420 points, the look is the iOS 5 kit (F64a): buttons, sheets, alerts, the segmented control and the font, in
+- On phones, iPads at any window size and the UI lab's Phone layout, the look is the iOS 5 kit (F64a): buttons, sheets, alerts, the segmented control and the font, in
   `shell/ui/look/ios5.rs` and `shell/ui/look/fonts/`. Light is iFizBox's Classic and dark is Gunmetal, and both follow
   the device, on phones too, also when it changes while lumen runs (`shell/system_theme.rs`), checked in both on the
   iPhone 15 Pro and the Android emulator (B70). Motion stops under the system's reduce-motion setting (`shell/ui/look/motion.rs`). Checked by
   pictures and, in dark, on the iPhone 15 Pro (T91).
-- The Host list in the kit (F64b, phones and small windows): a fixed nav bar, and Found nearby shows 2 skeleton rows while lumen searches and
+- The Host list in the kit (F64b, phones): a fixed nav bar, and Found nearby shows 2 skeleton rows while lumen searches and
   nothing has answered. A saved Host not known to be on shows a spinner where its dot goes. Nothing found is plain
   text. Look again is a button, dimmed with a spinner while a search runs. Checked by pictures and, in dark, on the iPhone 15 Pro (T91).
 - The overlays over the Stream are in the iOS 5 kit too (F64e): the Keyboard toolbar rows,
