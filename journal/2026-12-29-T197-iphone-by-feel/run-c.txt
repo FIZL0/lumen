@@ -1,0 +1,14 @@
+  more-open         127 pictures in  2.1 s; apart median  16.67  p95  25.00  max  25.01 ms; over 25 ms: 12; dropped 0, replaced 0
+  more-close        126 pictures in  2.1 s; apart median  16.67  p95  25.01  max  29.17 ms; over 25 ms: 18; dropped 0, replaced 0
+  more-open2        126 pictures in  2.1 s; apart median  16.67  p95  25.01  max  29.17 ms; over 25 ms: 28; dropped 0, replaced 0
+  more-close2       130 pictures in  2.1 s; apart median  16.67  p95  25.01  max  29.17 ms; over 25 ms: 27; dropped 0, replaced 0
+  pinch             147 pictures in  2.4 s; apart median  16.67  p95  25.01  max  30.03 ms; over 25 ms: 25; dropped 0, replaced 0
+  drag-right         97 pictures in  1.6 s; apart median  16.67  p95  25.01  max  33.34 ms; over 25 ms: 8; dropped 0, replaced 0
+  drag-right2       101 pictures in  1.7 s; apart median  16.67  p95  29.17  max  29.17 ms; over 25 ms: 7; dropped 0, replaced 0
+  drag-left          92 pictures in  1.5 s; apart median  16.67  p95  29.17  max  29.18 ms; over 25 ms: 9; dropped 0, replaced 0
+  drag-left2         97 pictures in  1.6 s; apart median  16.67  p95  25.00  max  29.17 ms; over 25 ms: 5; dropped 0, replaced 0
+  drag-down          98 pictures in  1.6 s; apart median  16.67  p95  25.00  max  29.17 ms; over 25 ms: 6; dropped 0, replaced 0
+  drag-down2         92 pictures in  1.5 s; apart median  16.67  p95  20.84  max  29.17 ms; over 25 ms: 1; dropped 0, replaced 0
+  keyboard-up       174 pictures in  2.9 s; apart median  16.67  p95  29.17  max  41.67 ms; over 25 ms: 12; dropped 0, replaced 3
+  above-keyboard    101 pictures in  1.7 s; apart median  16.67  p95  25.00  max  33.33 ms; over 25 ms: 5; dropped 0, replaced 0
+  above-keyboard2   100 pictures in  1.7 s; apart median  16.67  p95  20.84  max  25.01 ms; over 25 ms: 1; dropped 0, replaced 0
