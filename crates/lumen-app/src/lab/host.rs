@@ -192,8 +192,17 @@ impl FakeHost {
         http_port: u16,
         paired: Vec<Vec<u8>>,
     ) -> io::Result<FakeHost> {
+        Self::start_on(spec, identity, TcpListener::bind(("127.0.0.1", http_port))?, paired)
+    }
+
+    /// Like [`FakeHost::start`], with its HTTP port already bound, so that no other program can have taken it.
+    pub fn start_on(
+        spec: FakeHostSpec,
+        identity: Arc<ClientIdentity>,
+        http: TcpListener,
+        paired: Vec<Vec<u8>>,
+    ) -> io::Result<FakeHost> {
         let _ = crate::install_tls_provider();
-        let http = TcpListener::bind(("127.0.0.1", http_port))?;
         // 5 below, as Sunshine has it, so that it is the same after an off and on: a Stream that reconnects asks the
         // port it knows. Any free port when another program has that one.
         let https = TcpListener::bind(("127.0.0.1", http.local_addr()?.port().saturating_sub(5)))

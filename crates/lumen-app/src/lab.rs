@@ -17,6 +17,7 @@ pub mod pattern;
 pub mod prompt;
 
 use std::collections::HashMap;
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -179,12 +180,6 @@ fn new_unique_id() -> String {
     format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
 }
 
-/// A free port on 127.0.0.1 (for a Host added while off).
-fn free_port() -> Result<u16, String> {
-    let l = std::net::TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
-    l.local_addr().map(|a| a.port()).map_err(|e| e.to_string())
-}
-
 /// The fake Hosts: what `lab.toml` lists, and the ones that are on, running.
 pub struct Lab {
     store: LabStore,
@@ -231,6 +226,11 @@ impl Lab {
     }
 
     fn start(&mut self, unique_id: &str) {
+        self.start_on(unique_id, None);
+    }
+
+    /// Starts a fake Host on `http`, or on the port `lab.toml` has for it.
+    fn start_on(&mut self, unique_id: &str, http: Option<TcpListener>) {
         let Some(h) = self.config.hosts.iter().find(|h| h.unique_id == unique_id).cloned() else {
             return;
         };
@@ -242,8 +242,12 @@ impl Lab {
                 slow: h.slow,
             };
             let paired = h.paired_clients.iter().filter_map(|c| unhex(c)).collect();
-            FakeHost::start(spec, Arc::new(identity), h.http_port, paired)
-                .map_err(|e| format!("could not start on port {}: {e}", h.http_port))
+            let identity = Arc::new(identity);
+            match http {
+                Some(http) => FakeHost::start_on(spec, identity, http, paired),
+                None => FakeHost::start(spec, identity, h.http_port, paired),
+            }
+            .map_err(|e| format!("could not start on port {}: {e}", h.http_port))
         });
         match started {
             Ok(fake) => {
@@ -283,13 +287,16 @@ impl Lab {
         };
         let unique_id = new_unique_id();
         let identity = self.store.host_identity(&unique_id)?;
+        // Kept bound until the Host starts on it: making the app's key below can take seconds, and another program
+        // could take the port meanwhile.
+        let http = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
         let mut host = LabHost {
             name: name.clone(),
             unique_id: unique_id.clone(),
             kind: new.kind,
             online: new.online,
             slow: new.slow,
-            http_port: free_port()?,
+            http_port: http.local_addr().map_err(|e| e.to_string())?.port(),
             paired_clients: Vec::new(),
         };
         if new.paired {
@@ -309,7 +316,7 @@ impl Lab {
         }
         self.config.hosts.push(host);
         if new.online {
-            self.start(&unique_id);
+            self.start_on(&unique_id, Some(http));
         }
         self.save()?;
         Ok(unique_id)

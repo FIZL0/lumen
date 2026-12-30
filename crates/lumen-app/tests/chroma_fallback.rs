@@ -146,6 +146,7 @@ impl Bench {
         let mut lab = Lab::open(lab_store, Arc::new(|| {})).unwrap();
         let new = NewHost { name: "sharp-box".into(), paired: true, ..NewHost::default() };
         let host = lab.add(&new, &store, &mut app).unwrap();
+        assert!(lab.fake(&host).is_some(), "the Host did not start: {:?}", lab.errors);
         Bench { _dir: dir, lab, store, app, host }
     }
 
