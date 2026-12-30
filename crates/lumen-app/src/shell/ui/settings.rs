@@ -52,8 +52,8 @@ fn command_key_note() -> &'static str {
         "For a hardware keyboard. Ctrl: Command+C and Command+V copy and paste on the computer. Super: Command \
          shortcuts stay on this device."
     } else {
-        "Ctrl: Command+C and Command+V copy and paste on a Linux or Windows computer. Super reaches it only with \
-         Input grab on."
+        "Ctrl: Command+C and Command+V copy and paste on a Linux or Windows computer. Without Input grab, Super stays \
+         on this Mac, and so do Command+Q and Command+H."
     }
 }
 

@@ -129,6 +129,7 @@ covered**. Each line left here says why the rig could not finish it, or names th
 
 - Use lumen by hand: the Host list shows, typing works, and a Stream shows the Host's picture (T27).
 - Input grab: macOS asks for the Accessibility permission the first time, and then Super, Cmd+Tab and Ctrl+Esc reach the Host (F13).
+- Command key sends (F91), by hand: with it set to Ctrl, Cmd+C and Cmd+V copy and paste on the Host with Input grab off, and again with Input grab on.
 - Key repeat: holding a key in a Stream repeats on the Host at the Mac's rate (T18, T36).
 - Hear the Host's sound on the Mac (F9).
 - Discovery on the Mac: a Host on the same LAN shows in the Host list (F14).

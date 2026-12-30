@@ -551,3 +551,10 @@ _Said_: absolute or relative mouse, mouse under grab
 _On screen_: Mouse when grabbed: Absolute, Relative
 _In code_: MouseChoice, GrabMouse, grab_mouse
 _Avoid_: pointer lock mode, mouse capture
+
+**Command key sends**:
+What the Command key of a Mac, or of an iPad's or iPhone's hardware keyboard, is to the Host: Super or Ctrl
+_Said_: make the Command key send Ctrl
+_On screen_: Command key sends: Super, Ctrl
+_In code_: CommandChoice, command_key, set_super_sends_ctrl
+_Avoid_: key remapping, swap modifiers
