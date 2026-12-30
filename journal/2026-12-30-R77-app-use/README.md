@@ -62,3 +62,14 @@ iPhone Simulator, iPhone 18 Pro, app built by scripts/build-ios-linux.sh --simul
 ## Left in place
 
 Nothing. The Simulator device was deleted and its lock released, the Test hosts were removed, and the App user was stopped.
+
+## Not tried
+
+The task stopped at its token cap.
+
+- Zoom (pinch) and dragging the pointer on the Simulator.
+- Disconnect, Wake, Clipboard sync and the Apollo test host.
+- A real iPhone, an Android phone, the MacBook Air, Windows and an iPad.
+- The spec review of this report was started, but its result was not read.
+
+Tokens: 429k of 400,000
