@@ -27,8 +27,8 @@ targets:
       path: Sources/Info.plist
       properties:
         CFBundleDisplayName: lumen
-        CFBundleShortVersionString: "0.6.3"
-        CFBundleVersion: "20"
+        CFBundleShortVersionString: "0.7.0"
+        CFBundleVersion: "21"
         UILaunchScreen: {}
         # Needed by the iOS 27 SDK: without a scene lifecycle iOS 27 stops the app at launch (SceneDelegate.swift).
         UIApplicationSceneManifest:
