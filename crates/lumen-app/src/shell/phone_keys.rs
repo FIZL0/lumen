@@ -5,6 +5,7 @@ use winit::keyboard::{KeyCode, ModifiersState};
 
 use super::stream_input::modifier_state;
 use super::{LumenApp, Screen, overlay, soft_keys};
+use crate::more_settings::CommandChoice;
 use crate::server_commands;
 use crate::soft_keyboard::SoftKey;
 
@@ -136,6 +137,9 @@ impl LumenApp {
         // Reports from outside a Stream (lumen's own text fields) are drained and dropped.
         if soft_keys::PHONE {
             let streaming = matches!(self.screen, Screen::Stream(_));
+            crate::soft_keyboard::set_command_sends_ctrl(
+                CommandChoice::HERE && self.config.settings.command_key.sends_ctrl(),
+            );
             crate::soft_keyboard::want_hardware_keys(streaming);
             if cfg!(target_os = "ios") && !streaming {
                 // The releases at a Stream's end are dropped below: the next Stream starts with none held.

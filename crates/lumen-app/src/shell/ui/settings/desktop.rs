@@ -129,6 +129,12 @@ fn keys(ui: &mut Ui, s: &mut Settings) {
         mac::segmented(ui, &mut s.grab_mouse, &MouseChoice::ALL.map(|c| (c, c.label())));
     });
     mac::form_note(ui, GRAB_MOUSE_NOTE);
+    if COMMAND_KEY_SHOWN {
+        mac::form_row(ui, COMMAND_KEY, |ui| {
+            mac::segmented(ui, &mut s.command_key, &CommandChoice::ALL.map(|c| (c, c.label())));
+        });
+        mac::form_note(ui, command_key_note());
+    }
     let title = ChoiceList::Touch.title();
     popup_row(ui, title, &mut s.touch, &TouchChoice::ALL, |c| c.label().to_string());
     let list = host_combos::Page::List;

@@ -8,7 +8,9 @@
 //!
 //! Ctrl goes to the Host at once. Shift and Alt wait until a key taken here needs them: with a letter they only
 //! choose the character, which arrives as text with the Shift it needs. Command, and any key pressed with it,
-//! stays with iOS, as the Super keys stay local while Input grab is off.
+//! stays with iOS, as the Super keys stay local while Input grab is off. With the Command key set to send Ctrl
+//! ([`HardwareKeys::set_command_sends_ctrl`]) it is handled as Ctrl is: it and its chords are taken, still named as
+//! the Super keys here, and the combo engine makes Ctrl of them.
 
 use winit::keyboard::KeyCode;
 
@@ -18,9 +20,11 @@ pub type KeyChange = (KeyCode, bool);
 /// The keys held on the hardware keyboard, as far as the Host is concerned.
 #[derive(Debug, Default)]
 pub struct HardwareKeys {
-    /// Ctrl, Shift and Alt keys held, and whether the Host was told.
+    /// Command is Ctrl to the Host.
+    command_sends_ctrl: bool,
+    /// Ctrl, Shift and Alt keys held (Command too when it is Ctrl to the Host), and whether the Host was told.
     modifiers: Vec<(KeyCode, bool)>,
-    /// Command keys held.
+    /// Command keys held that stay with iOS.
     command: Vec<KeyCode>,
     /// Other keys the Host was told are down.
     taken: Vec<KeyCode>,
@@ -28,18 +32,31 @@ pub struct HardwareKeys {
 
 impl HardwareKeys {
     pub const NONE: Self = Self {
+        command_sends_ctrl: false,
         modifiers: Vec::new(),
         command: Vec::new(),
         taken: Vec::new(),
     };
 
+    /// Sets whether Command is Ctrl to the Host. A change forgets every key held, as [`Self::release_all`] does.
+    pub fn set_command_sends_ctrl(&mut self, on: bool, out: &mut Vec<KeyChange>) {
+        if self.command_sends_ctrl != on {
+            self.release_all(out);
+            self.command_sends_ctrl = on;
+        }
+    }
+
+    pub fn command_sends_ctrl(&self) -> bool {
+        self.command_sends_ctrl
+    }
+
     /// A key went down. True when it was taken: it must not reach the text field too.
     pub fn press(&mut self, code: KeyCode, out: &mut Vec<KeyChange>) -> bool {
-        if is_command(code) {
+        if is_command(code) && !self.command_sends_ctrl {
             self.command.push(code);
             return false;
         }
-        if is_modifier(code) {
+        if is_modifier(code) || is_command(code) {
             if !self.modifiers.iter().any(|(m, _)| *m == code) {
                 self.modifiers.push((code, false));
             }
@@ -72,6 +89,10 @@ impl HardwareKeys {
     pub fn release(&mut self, code: KeyCode, out: &mut Vec<KeyChange>) -> bool {
         self.command.retain(|c| *c != code);
         if let Some(i) = self.modifiers.iter().position(|(m, _)| *m == code) {
+            if is_command(code) {
+                // iOS may keep the release of a key pressed with Command to itself.
+                out.extend(self.taken.drain(..).map(|c| (c, false)));
+            }
             if self.modifiers.remove(i).1 {
                 out.push((code, false));
             }
@@ -88,9 +109,9 @@ impl HardwareKeys {
     /// Forgets every key, with a release for each one the Host was told is down: the text field lost the focus or
     /// lumen is no longer in front, so the real releases may never come.
     pub fn release_all(&mut self, out: &mut Vec<KeyChange>) {
-        let Self {
-            modifiers, taken, ..
-        } = std::mem::take(self);
+        self.command.clear();
+        let modifiers = std::mem::take(&mut self.modifiers);
+        let taken = std::mem::take(&mut self.taken);
         out.extend(taken.into_iter().map(|c| (c, false)));
         out.extend(
             modifiers
@@ -103,7 +124,7 @@ impl HardwareKeys {
     fn ctrl_held(&self) -> bool {
         self.modifiers
             .iter()
-            .any(|(m, _)| matches!(m, KeyCode::ControlLeft | KeyCode::ControlRight))
+            .any(|(m, _)| matches!(m, KeyCode::ControlLeft | KeyCode::ControlRight) || is_command(*m))
     }
 
     fn send_modifiers(&mut self, out: &mut Vec<KeyChange>) {

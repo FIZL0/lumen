@@ -5,7 +5,9 @@
 
 use crate::config::{ChromaChoice, CodecChoice, Settings};
 use crate::frame_rate::FrameRateChoice;
-use crate::more_settings::{GrabChoice, MouseChoice, PrefixChoice, ScalingChoice, TouchChoice};
+use crate::more_settings::{
+    CommandChoice, GrabChoice, MouseChoice, PrefixChoice, ScalingChoice, TouchChoice,
+};
 use crate::portrait::PortraitChoice;
 use crate::resolution::ResolutionChoice;
 use crate::shell::phone_layout;
@@ -38,8 +40,22 @@ const CHROMA_NOTE: &str =
 const GRAB_MOUSE: &str = "Mouse when grabbed";
 const GRAB_MOUSE_NOTE: &str =
     "Absolute: the pointer can leave the window. Relative: it is locked in, and moves at the computer's own speed.";
+const COMMAND_KEY: &str = "Command key sends";
+/// Whether to show the Command key sends row. The tests lay it out and draw it on every platform.
+const COMMAND_KEY_SHOWN: bool = CommandChoice::HERE || cfg!(test);
 const CLIPBOARD_NOTE: &str =
     "Clipboard sync keeps copied text the same here and on an Apollo Host; Sunshine has no clipboard.";
+
+/// What each Command key sends choice does here.
+fn command_key_note() -> &'static str {
+    if phone_layout() {
+        "For a hardware keyboard. Ctrl: Command+C and Command+V copy and paste on the computer. Super: Command \
+         shortcuts stay on this device."
+    } else {
+        "Ctrl: Command+C and Command+V copy and paste on a Linux or Windows computer. Super reaches it only with \
+         Input grab on."
+    }
+}
 
 /// Every Resolution choice.
 fn resolutions() -> Vec<ResolutionChoice> {
@@ -401,12 +417,20 @@ fn groups(ui: &mut egui::Ui, s: &mut Settings) {
             let all = MouseChoice::ALL.map(|c| (c, c.label()));
             segments_row(g, GRAB_MOUSE, &mut s.grab_mouse, &all);
         }
+        if COMMAND_KEY_SHOWN {
+            let all = CommandChoice::ALL.map(|c| (c, c.label()));
+            segments_row(g, COMMAND_KEY, &mut s.command_key, &all);
+        }
         list_row(g, ChoiceList::KeyComboPrefix, s);
         let combos = host_combos::Page::List;
         if value_row(g, combos.title(), &host_combos::count_text(&s.host_combos)) {
             host_combos::set_open(g.ui.ctx(), Some(combos));
         }
     });
+
+    if COMMAND_KEY_SHOWN {
+        look::note(ui, command_key_note());
+    }
 
     look::section(ui, "Sound and clipboard");
     look::group(ui, |g| {

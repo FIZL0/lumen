@@ -74,7 +74,7 @@ impl LumenApp {
         };
         // A modifier latched in the phone's extra-keys row: the key goes with it as one chord.
         let engine_key = match keys::map(code) {
-            Some(MappedKey::Engine(key)) => Some(key),
+            Some(MappedKey::Engine(key)) => Some(s.engine.sent_as(key)),
             _ => None,
         };
         if let Some(packets) = s

@@ -31,7 +31,9 @@ pub mod lab_window;
 /// Public for tests/keep_awake.rs only.
 #[doc(hidden)]
 pub mod keep_awake;
-mod keys;
+/// Public for tests/command_key.rs only.
+#[doc(hidden)]
+pub mod keys;
 /// Public for tests/local_cursor.rs only.
 #[doc(hidden)]
 pub mod local_cursor;

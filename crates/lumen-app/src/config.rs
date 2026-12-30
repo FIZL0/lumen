@@ -16,7 +16,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::frame_rate::FrameRateChoice;
 use crate::host_combos::HostCombo;
-use crate::more_settings::{GrabChoice, MouseChoice, PrefixChoice, ScalingChoice, TouchChoice};
+use crate::more_settings::{
+    CommandChoice, GrabChoice, MouseChoice, PrefixChoice, ScalingChoice, TouchChoice,
+};
 use crate::portrait::PortraitChoice;
 use crate::resolution::ResolutionChoice;
 
@@ -103,6 +105,8 @@ pub struct Settings {
     pub input_grab: GrabChoice,
     /// The mouse while Input grab is on: Absolute or Relative.
     pub grab_mouse: MouseChoice,
+    /// What the Command key is to the Host: Super or Ctrl. Only a Mac, iPad or iPhone uses it.
+    pub command_key: CommandChoice,
     /// What a touch screen does in a Stream.
     pub touch: TouchChoice,
     /// The Key combo prefix; `None` takes `input.toml`'s (Ctrl+Alt+Shift unless changed there).
@@ -152,6 +156,7 @@ impl Default for Settings {
             app_hosts: BTreeMap::new(),
             input_grab: GrabChoice::default(),
             grab_mouse: MouseChoice::default(),
+            command_key: CommandChoice::default(),
             touch: TouchChoice::default(),
             combo_prefix: None,
             host_combos: Vec::new(),

@@ -18,7 +18,7 @@ use crate::host_displays::HostDisplays;
 use crate::hosts::{self, Connected};
 use crate::keymap::HostKeyboard;
 use crate::launch_or_resume::HostApp;
-use crate::more_settings;
+use crate::more_settings::{self, CommandChoice};
 use crate::permissions::Refused;
 use crate::portrait;
 use crate::resolution::{Limits, ResizeTracker, SizeChange, auto_bitrate_kbps};
@@ -256,6 +256,12 @@ impl LumenApp {
         let clipboard_queue = self.clipboard_worker(connected.client.clone());
         let running = HostApp::running(&connected.info).or_else(|| Some(HostApp::from(&app)));
         let displays_before = self.ask_displays_before(&connected);
+        let mut engine = ComboEngine::new(more_settings::with_prefix(
+            &self.input.combos,
+            self.config.settings.combo_prefix,
+        ));
+        let command_key = self.config.settings.command_key;
+        engine.set_super_sends_ctrl(CommandChoice::HERE && command_key.sends_ctrl());
         let mut s = Box::new(Streaming {
             host_name,
             connected,
@@ -276,10 +282,7 @@ impl LumenApp {
             bitrate_kbps: 0,
             slow_link: SlowLink::default(),
             codec_text: String::new(),
-            engine: ComboEngine::new(more_settings::with_prefix(
-                &self.input.combos,
-                self.config.settings.combo_prefix,
-            )),
+            engine,
             keyboard: HostKeyboard::default(),
             mouse: Default::default(),
             prefix_since: None,

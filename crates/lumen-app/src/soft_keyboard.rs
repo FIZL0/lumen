@@ -15,7 +15,7 @@
 //!
 //! On iOS the C functions `lumen_soft_key_text`, `lumen_soft_key_backspace`,
 //! `lumen_soft_keyboard_height`, `lumen_set_soft_keyboard_hook`, `lumen_set_hardware_keys_hook`,
-//! `lumen_hardware_key` and `lumen_hardware_keys_lost` (declared in `ios/Sources/lumen.h`) wrap these.
+//! `lumen_hardware_key`, `lumen_takes_command` and `lumen_hardware_keys_lost` (declared in `ios/Sources/lumen.h`) wrap these.
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -276,6 +276,25 @@ pub fn set_hardware_keys_hook(hook: Option<VisibilityHook>) {
     HARDWARE_KEYS.lock().unwrap_or_else(|e| e.into_inner()).hook = hook;
 }
 
+/// Whether the hardware keyboard's Command key is Ctrl to the Host (the Command key sends setting). A change lets
+/// go of every key held.
+pub fn set_command_sends_ctrl(on: bool) {
+    let mut changes = Vec::new();
+    HARDWARE_KEYS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .held
+        .set_command_sends_ctrl(on, &mut changes);
+    push_changes(changes);
+}
+
+/// Whether Command and the keys pressed with it are the Host's now: a Stream is up and Command is Ctrl to it. The
+/// platform must then keep its own Command shortcuts (Paste) off the text field.
+pub fn takes_command() -> bool {
+    let keys = HARDWARE_KEYS.lock().unwrap_or_else(|e| e.into_inner());
+    keys.wanted && keys.held.command_sends_ctrl()
+}
+
 /// Whether what a hardware keyboard types is wanted now (a Stream is up), also with the soft keyboard hidden.
 /// Tells the platform when that changed, so it can be called every turn of the event loop.
 pub fn want_hardware_keys(wanted: bool) {
@@ -361,6 +380,13 @@ pub extern "C" fn lumen_soft_key_backspace() {
 #[unsafe(no_mangle)]
 pub extern "C" fn lumen_hardware_key(usage: u16, pressed: bool) -> bool {
     hardware_key(usage, pressed)
+}
+
+/// Whether the hidden field must leave Command shortcuts to the Host: [`takes_command`].
+#[cfg(target_os = "ios")]
+#[unsafe(no_mangle)]
+pub extern "C" fn lumen_takes_command() -> bool {
+    takes_command()
 }
 
 /// The Swift host's hidden field lost the focus, or lumen is no longer in front: [`hardware_keys_lost`].
