@@ -10,12 +10,12 @@ about sound after Siri or a call, so there is no missed B71 check to explain.
 - Siri is off on this iPhone. `/wda/siri/activate` only opened the "Turn On Siri" page, and the sound was not
   interrupted. Turning Siri on accepts Apple's data terms, so it was left off.
 - A ringing timer of the Clock app interrupts the sound with the same iOS notification
-  (`AVAudioSessionInterruptionNotification`). `siri-check.sh` starts a 45 s timer, starts a Stream, lets the timer
+  (`AVAudioSessionInterruptionNotification`). `interruption-check.sh` starts a 45 s timer, starts a Stream, lets the timer
   ring, stops it, and reads lumen's audio lines 15 s later.
 - The first build only watches and logs, and does nothing about an interruption, so it behaves as main does.
 
 To run it: `scripts/iphone-check.sh host`, then `phone` once (it pairs), then
-`IPHONE_ME=B156 journal/2026-12-29-B156-sound-after-siri/siri-check.sh NAME SIGNED_IPA`.
+`IPHONE_ME=B156 journal/2026-12-29-B156-sound-after-siri/interruption-check.sh NAME SIGNED_IPA`.
 
 ## Before the fix: the check fails
 

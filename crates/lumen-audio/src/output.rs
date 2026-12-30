@@ -162,6 +162,9 @@ fn supervise(
         }
         // Stop the old stream first: a stuck one's thread spins on the error until it is dropped.
         drop(current.take());
+        // Count the new stream's callbacks from zero, so the log says when it runs.
+        callbacks.store(0, Ordering::Relaxed);
+        pulse = Pulse::new(Instant::now());
         let mut failures = 0u32;
         loop {
             let wait = REOPEN_BACKOFF.saturating_sub(last_open.elapsed());
